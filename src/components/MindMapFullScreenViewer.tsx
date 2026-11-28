@@ -104,10 +104,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const [hiddenNodeIds, setHiddenNodeIds] = useState<Set<string>>(() => new Set());
   const [showNodesPanel, setShowNodesPanel] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
-  const [showRelationships, setShowRelationships] = useState(true);
-  const [showCrossEdgeLabels, setShowCrossEdgeLabels] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 640 : false
-  );
+  const [showCrossLinks, setShowCrossLinks] = useState(false);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [activeColorMode, setActiveColorMode] = useState<MindMapColorMode>(mapDocument.colorMode || 'branch');
   const [selectedSwatchColor, setSelectedSwatchColor] = useState<string>(MIND_MAP_COLOR_SWATCHES[0].base);
@@ -792,6 +789,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const edgeGroups = Array.from(svg.querySelectorAll<SVGGElement>('.mm-edge[data-edge-id]'));
     const labelGroups = Array.from(svg.querySelectorAll<SVGGElement>('.mm-edge-label[data-edge-id]'));
     const activeEdges = edgeGroups.filter((edge) => {
+      if (edge.dataset.kind !== 'cross-link') return false;
       const from = edge.dataset.from || '';
       const to = edge.dataset.to || '';
       return selectedEdgeId
@@ -807,9 +805,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     edgeGroups.forEach((edge) => {
       const isActive = activeIds.has(edge.dataset.edgeId || '');
       const cross = edge.dataset.kind === 'cross-link';
-      edge.style.display = cross && !showRelationships ? 'none' : '';
-      edge.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.14' : '';
-      if (isActive && (!cross || showRelationships)) {
+      edge.style.display = cross && !showCrossLinks && !isActive ? 'none' : '';
+      edge.style.opacity = cross ? (isActive ? '1' : showCrossLinks ? '0.42' : '0.14') : '';
+      if (isActive) {
         const clone = edge.cloneNode(true) as SVGGElement;
         clone.style.opacity = '1';
         clone.querySelectorAll<SVGPathElement>('.mm-edge-path').forEach((path) => {
@@ -819,31 +817,23 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         overlay.appendChild(clone);
       }
     });
-    const hideSecondaryCrossLabels = !showCrossEdgeLabels && zoom < 0.85;
     labelGroups.forEach((label) => {
-      const isActive = activeIds.has(label.dataset.edgeId || '');
       const edgeId = label.dataset.edgeId || '';
       const relatedEdge = edgeGroups.find((edge) => edge.dataset.edgeId === edgeId);
       const cross = relatedEdge?.dataset.kind === 'cross-link' || label.dataset.crossLink === 'true';
-      const hideByToggle = cross && (!showRelationships || (hideSecondaryCrossLabels && !isActive));
-      label.style.display = hideByToggle ? 'none' : '';
-      label.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.14' : '';
-      if (isActive && (!cross || showRelationships)) {
-        const clone = label.cloneNode(true) as SVGGElement;
-        clone.style.display = '';
-        clone.style.opacity = '1';
-        clone.querySelector('rect')?.setAttribute('stroke-width', '2.4');
-        overlay.appendChild(clone);
-      }
+      // Cross-link labels live in the selected-node bottom sheet, never on the canvas.
+      label.style.display = cross ? 'none' : '';
+      label.style.opacity = (selectedNodeId || selectedEdgeId) && !activeIds.has(edgeId) ? '0.14' : '';
     });
+    if (selectedNodeId && activeEdges.length > 0) activeNodeIds.add(selectedNodeId);
     svg.querySelectorAll<SVGGElement>('.mm-node[data-node-id]').forEach((node) => {
       const id = node.dataset.nodeId || '';
-      node.style.opacity = (selectedNodeId || selectedEdgeId) && !activeNodeIds.has(id) && id !== selectedNodeId ? '0.38' : '';
+      node.style.opacity = selectedNodeId && activeEdges.length > 0 && !activeNodeIds.has(id) ? '0.38' : '';
       node.classList.toggle('relationship-focus', activeNodeIds.has(id));
       node.style.filter = activeNodeIds.has(id) ? 'drop-shadow(0 0 10px rgba(16,185,129,.72))' : '';
     });
     overlay.setAttribute('pointer-events', 'none');
-  }, [svgMarkup, selectedNodeId, selectedEdgeId, showRelationships, showCrossEdgeLabels, zoom]);
+  }, [svgMarkup, selectedNodeId, selectedEdgeId, showCrossLinks]);
 
   // Unified camera framing effect: frames selected node + its visible children, or fits entire map
   useEffect(() => {
@@ -1258,39 +1248,17 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               <div className={`my-1 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`} />
               <button
                 type="button"
-                aria-pressed={showRelationships}
-                onClick={() => {
-                  setShowRelationships((visible) => !visible);
-                  setShowToolsMenu(false);
-                }}
+                aria-pressed={showCrossLinks}
+                onClick={() => setShowCrossLinks((visible) => !visible)}
                 className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
-                  showRelationships
-                    ? 'bg-violet-500/15 text-violet-400'
-                    : isDark
-                      ? 'hover:bg-white/10'
-                      : 'hover:bg-slate-100'
-                }`}
-              >
-                {showRelationships ? 'إخفاء أسهم العلاقات' : 'إظهار أسهم العلاقات'}
-              </button>
-              <button
-                type="button"
-                aria-pressed={showCrossEdgeLabels}
-                onClick={() => {
-                  setShowCrossEdgeLabels((visible) => !visible);
-                  setShowToolsMenu(false);
-                }}
-                className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
-                  showCrossEdgeLabels
+                  showCrossLinks
                     ? 'bg-emerald-500/15 text-emerald-400'
                     : isDark
                       ? 'hover:bg-white/10'
                       : 'hover:bg-slate-100'
                 }`}
               >
-                {showCrossEdgeLabels
-                  ? 'إخفاء تسميات الروابط الثانوية'
-                  : 'إظهار تسميات الروابط الثانوية'}
+                {showCrossLinks ? 'إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}
               </button>
               <button
                 type="button"

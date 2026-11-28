@@ -246,40 +246,25 @@ function computeCrossLinkPath(
   tgt: PositionedMindMapNode,
   laneX: number
 ): { path: string; labelX: number; labelY: number; sourceX: number; sourceY: number } {
-  const dx = tgt.x - src.x;
-  const dy = tgt.y - src.y;
-  const clearance = 5;
+  const clearance = 8;
 
-  // If nodes are horizontally separated in different columns, connect directly between inner ports
-  // with an arched curve instead of forcing all curves outside the rightmost edge.
-  if (Math.abs(dx) > (src.width + tgt.width) * 0.55) {
-    const sourceX = dx >= 0 ? src.x + src.width / 2 + clearance : src.x - src.width / 2 - clearance;
-    const sourceY = src.y;
-    const targetX = dx >= 0 ? tgt.x - tgt.width / 2 - clearance : tgt.x + tgt.width / 2 + clearance;
-    const targetY = tgt.y;
-    const midX = (sourceX + targetX) / 2;
-    const arcLift = dy === 0 ? -34 : (dy > 0 ? -24 : 24);
-    const c1x = sourceX + (midX - sourceX) * 0.55;
-    const c2x = targetX - (targetX - midX) * 0.55;
-    const c1y = sourceY + arcLift;
-    const c2y = targetY + arcLift;
-    const path = `M ${sourceX} ${sourceY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${targetX} ${targetY}`;
-    const labelX = (sourceX + 3 * c1x + 3 * c2x + targetX) / 8;
-    const labelY = (sourceY + 3 * c1y + 3 * c2y + targetY) / 8;
-    return { path, labelX, labelY, sourceX, sourceY };
-  }
-
-  // Same-column or vertical cross-link: route cleanly along the outer right lane
+  // Cross-branch links always leave and re-enter from the outer right side.
+  // Their control points stay beyond the complete node field, so no curve
+  // crosses an unrelated branch or passes through an intermediate card.
   const sourceX = src.x + src.width / 2 + clearance;
   const sourceY = src.y;
   const targetX = tgt.x + tgt.width / 2 + clearance;
   const targetY = tgt.y;
-  const c1x = Math.max(laneX, sourceX + 26);
-  const c2x = Math.max(laneX, targetX + 26);
-  const path = `M ${sourceX} ${sourceY} C ${c1x} ${sourceY}, ${c2x} ${targetY}, ${targetX} ${targetY}`;
-
-  const labelX = (sourceX + 3 * c1x + 3 * c2x + targetX) / 8;
-  const labelY = (sourceY + 3 * sourceY + 3 * targetY + targetY) / 8;
+  const lane = Math.max(laneX, sourceX + 28, targetX + 28);
+  const bend = Math.max(34, Math.min(96, Math.abs(targetY - sourceY) * 0.18));
+  const direction = targetY >= sourceY ? 1 : -1;
+  const c1x = lane;
+  const c2x = lane;
+  const c1y = sourceY + direction * bend;
+  const c2y = targetY - direction * bend;
+  const path = `M ${sourceX} ${sourceY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${targetX} ${targetY}`;
+  const labelX = lane;
+  const labelY = (sourceY + targetY) / 2;
   return { path, labelX, labelY, sourceX, sourceY };
 }
 
@@ -892,7 +877,7 @@ export function computeMindMapLayout(
   ];
 
   for (const edge of positionedEdges) {
-    if (!edge.label) continue;
+    if (!edge.label || edge.isCrossLink) continue;
     const pill = estimateEdgeLabelPillSize(edge.label);
     if (pill.width <= 0) continue;
 
@@ -951,7 +936,7 @@ export function computeMindMapLayout(
   }
 
   for (const edge of positionedEdges) {
-    if (edge.label) {
+    if (edge.label && !edge.isCrossLink) {
       const pill = estimateEdgeLabelPillSize(edge.label);
       minX = Math.min(minX, edge.labelX - pill.width / 2 - 8);
       maxX = Math.max(maxX, edge.labelX + pill.width / 2 + 8);

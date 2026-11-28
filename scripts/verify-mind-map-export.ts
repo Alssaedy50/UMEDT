@@ -58,4 +58,24 @@ assert(mobileOverview.nodes.some((node)=>node.node.id===rootId),'Mobile overview
 assert(firstLevelIds.every((id)=>mobileOverview.nodes.some((node)=>node.node.id===id)),'Every first-level branch must remain visible in the mobile overview.');
 assert(!mobileOverview.nodes.some((node)=>node.node.id==='leaf-0-0'),'Deeper descendants must stay folded until their branch is opened.');
 
+
+const crossLinkMap=createBlankMindMap({title:'Cross-link routing',style:'hierarchical'});
+crossLinkMap.nodes.push(
+  {id:'branch-a',label:'Branch A',parentId:crossLinkMap.rootNodeId,role:'concept',order:1},
+  {id:'branch-b',label:'Branch B',parentId:crossLinkMap.rootNodeId,role:'concept',order:2},
+  {id:'leaf-a',label:'Leaf A',parentId:'branch-a',role:'mechanism',order:1},
+  {id:'leaf-b',label:'Leaf B',parentId:'branch-b',role:'mechanism',order:1}
+);
+crossLinkMap.edges.push({id:'cross-a-b',sourceId:'leaf-a',targetId:'leaf-b',label:'causes a downstream response',directed:true});
+const crossLayout=computeMindMapLayout(crossLinkMap,new Set(),true);
+const crossEdge=crossLayout.edges.find((edge)=>edge.id==='cross-a-b');
+assert(Boolean(crossEdge?.isCrossLink),'Explicit non-tree edges must remain classified as cross-links.');
+assert(Boolean(crossEdge?.path.includes(' C ')),'Cross-links must use curved perimeter routing.');
+const rightmostCrossNode=Math.max(...crossLayout.nodes.map((node)=>node.x+node.width/2));
+const crossControls=[...(crossEdge?.path.matchAll(/C\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)/g)||[])].map((match)=>Number(match[1]));
+assert(crossControls.length===2&&crossControls.every((x)=>x>rightmostCrossNode),
+  'Cross-link Bezier control points must stay outside the node field.');
+assert(crossEdge?.lineStyle==='dashed'&&crossEdge.directed,
+  'Cross-links must remain visually distinct and directional by default.');
+
 console.log('[PASS] Standalone Mind Map HTML export and offline interaction.');
