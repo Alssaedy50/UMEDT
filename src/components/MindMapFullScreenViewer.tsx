@@ -292,6 +292,22 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     [displayDocument, isSequentialMode, collapsedIds]
   );
 
+  const nodeBounds = useMemo(() => {
+    if (!layout.nodes.length) {
+      return { width: layout.bounds.width, height: layout.bounds.height, offsetX: 0, offsetY: 0 };
+    }
+    const minX = Math.min(...layout.nodes.map((node) => node.x - node.width / 2));
+    const minY = Math.min(...layout.nodes.map((node) => node.y - node.height / 2));
+    const maxX = Math.max(...layout.nodes.map((node) => node.x + node.width / 2));
+    const maxY = Math.max(...layout.nodes.map((node) => node.y + node.height / 2));
+    return {
+      width: Math.max(320, maxX - minX),
+      height: Math.max(240, maxY - minY),
+      offsetX: minX - layout.bounds.minX,
+      offsetY: minY - layout.bounds.minY
+    };
+  }, [layout.nodes, layout.bounds]);
+
   const fullLayout = useMemo(
     () => computeMindMapLayout(styledDocument, new Set()),
     [styledDocument]
@@ -461,8 +477,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const focusPrimaryOverview = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const width = Math.max(1, layout.bounds.width || 900);
-    const height = Math.max(1, layout.bounds.height || 600);
+    const width = Math.max(1, nodeBounds.width || 900);
+    const height = Math.max(1, nodeBounds.height || 600);
     const topInset = 14;
     const reservedBottom = getReservedBottomHeight(
       viewport.clientHeight,
@@ -478,18 +494,18 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     applyTransform(
       scale,
       {
-        x: (viewport.clientWidth - width * scale) / 2,
-        y: topInset + (usableHeight - height * scale) / 2
+        x: (viewport.clientWidth - width * scale) / 2 - nodeBounds.offsetX * scale,
+        y: topInset + (usableHeight - height * scale) / 2 - nodeBounds.offsetY * scale
       },
       true
     );
-  }, [layout.bounds.width, layout.bounds.height, isSequentialMode, applyTransform, getReservedBottomHeight]);
+  }, [nodeBounds, isSequentialMode, applyTransform, getReservedBottomHeight]);
 
   const fitToView = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const width = Math.max(1, layout.bounds.width || 900);
-    const height = Math.max(1, layout.bounds.height || 600);
+    const width = Math.max(1, nodeBounds.width || 900);
+    const height = Math.max(1, nodeBounds.height || 600);
     const topInset = 14;
     const reservedBottom = getReservedBottomHeight(
       viewport.clientHeight,
@@ -505,14 +521,13 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     applyTransform(
       scale,
       {
-        x: (viewport.clientWidth - width * scale) / 2,
-        y: topInset + (usableHeight - height * scale) / 2
+        x: (viewport.clientWidth - width * scale) / 2 - nodeBounds.offsetX * scale,
+        y: topInset + (usableHeight - height * scale) / 2 - nodeBounds.offsetY * scale
       },
       true
     );
   }, [
-    layout.bounds.width,
-    layout.bounds.height,
+    nodeBounds,
     isSequentialMode,
     applyTransform,
     getReservedBottomHeight
