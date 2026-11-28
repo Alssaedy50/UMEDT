@@ -150,7 +150,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;margin-top:8px;border-top:1px solid var(--line);min-width:0}
 .chip{min-height:29px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
 .chip.accent{background:#10b981;color:#042419;border-color:#10b981}
-.relationships{display:none;margin-top:8px;gap:6px;flex-direction:column}.relationship-note{width:100%;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid rgba(245,158,11,.28);border-radius:10px;background:rgba(245,158,11,.09);color:#fbbf24;text-align:right;font-size:11px;line-height:1.6}.relationship-note span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}.relationship-dialog{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}.relationship-dialog-card{width:100%;max-width:520px;padding:14px;border:1px solid rgba(245,158,11,.3);border-radius:18px;background:#0f172a;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}.relationship-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.relationship-target{min-height:64px;padding:10px;border:1px solid rgba(56,189,248,.3);border-radius:12px;background:rgba(14,165,233,.12);color:#e0f2fe;font-size:12px;font-weight:900;overflow-wrap:anywhere}
+.relationships{display:none;margin-top:8px;gap:6px;flex-direction:column}.relationship-note{width:100%;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid rgba(245,158,11,.28);border-radius:10px;background:rgba(245,158,11,.09);color:#fbbf24;text-align:right;font-size:11px;line-height:1.6}.relationship-note span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}.relationship-dialog{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}.relationship-dialog-card{width:100%;max-width:520px;padding:14px;border:1px solid rgba(245,158,11,.3);border-radius:18px;background:#0f172a;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}.relationship-pair{display:flex;align-items:stretch;gap:8px;direction:ltr;unicode-bidi:isolate}.relationship-target{min-width:0;min-height:64px;flex:1;padding:10px;border:1px solid rgba(56,189,248,.3);border-radius:12px;background:rgba(14,165,233,.12);color:#e0f2fe;font-size:12px;font-weight:900;overflow-wrap:anywhere;unicode-bidi:isolate}.relationship-arrow{display:grid;place-items:center;flex-shrink:0;color:#fbbf24;font-size:18px;font-weight:900}
 .card-nav-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .card-nav-btn{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;overflow:hidden}
 .card-nav-btn.primary{background:#10b981;color:#042419;border-color:#10b981;font-weight:900}
@@ -175,7 +175,7 @@ button{font:inherit;color:inherit;cursor:pointer}
         </div>
         <button class="action" id="smart-focus-toggle" type="button">تركيز ذكي</button>
         <button class="action" id="seq-toggle" type="button">تسلسلي</button>
-        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">إظهار الروابط</button>' : ''}
+        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">إظهار الروابط العرضية</button>' : ''}
         <button class="action" id="nodes-toggle" type="button">العقد</button>
         <button class="action" id="expand" type="button">توسيع الكل</button>
         <button class="action" id="collapse" type="button">طي الكل</button>
@@ -308,13 +308,15 @@ function getBundle(){
 function fit(){
   var b=getBundle().bounds||{minX:0,minY:0,width:900,height:600};
   var w=Math.max(1,b.width||900),h=Math.max(1,b.height||600);
+  var minX=Number.isFinite(b.minX)?b.minX:0;
   var topInset=12;
+  var safeX=18;
   var botInset=getReservedBot();
-  var uw=Math.max(200,viewport.clientWidth-16),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
+  var uw=Math.max(200,viewport.clientWidth-safeX*2),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
   var minZ=viewport.clientWidth<=640?0.22:0.2;
   scale=clamp(Math.min(uw/w,uh/h)*0.95,minZ,1.4);
-  tx=(viewport.clientWidth-w*scale)/2;
-  ty=topInset+(uh-h*scale)/2;
+  tx=safeX+(uw-w*scale)/2-minX*scale;
+  ty=topInset+(uh-h*scale)/2-(Number.isFinite(b.minY)?b.minY:0)*scale;
   transform(true);
 }
 
@@ -589,9 +591,10 @@ function renderDetails(){
         var title=document.createElement('span');title.textContent='البطاقتان المرتبطتان';
         var close=document.createElement('button');close.type='button';close.textContent='✕';close.className='mini-btn';close.onclick=function(){overlay.remove();};
         head.appendChild(title);head.appendChild(close);
-        var pair=document.createElement('div');pair.className='relationship-pair';
-        [sourceNode,targetNode].forEach(function(target){
-          var targetBtn=document.createElement('button');targetBtn.type='button';targetBtn.className='relationship-target';targetBtn.textContent=target.label;
+        var pair=document.createElement('div');pair.className='relationship-pair';pair.setAttribute('dir','ltr');pair.style.unicodeBidi='isolate';
+        [sourceNode,targetNode].forEach(function(target,index){
+          if(index===1){var arrow=document.createElement('span');arrow.className='relationship-arrow';arrow.textContent='→';arrow.setAttribute('aria-hidden','true');pair.appendChild(arrow);}
+          var targetBtn=document.createElement('button');targetBtn.type='button';targetBtn.className='relationship-target';targetBtn.setAttribute('dir','auto');targetBtn.style.unicodeBidi='isolate';targetBtn.textContent=target.label;
           targetBtn.onclick=function(){overlay.remove();selectNode(target.id,true);};
           pair.appendChild(targetBtn);
         });
