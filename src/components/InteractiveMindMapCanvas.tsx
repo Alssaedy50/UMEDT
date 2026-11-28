@@ -134,6 +134,15 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   showToast
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [isCompactViewport, setIsCompactViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 680
+  );
+  useEffect(() => {
+    const updateViewportMode = () => setIsCompactViewport(window.innerWidth <= 680);
+    window.addEventListener('resize', updateViewportMode);
+    return () => window.removeEventListener('resize', updateViewportMode);
+  }, []);
+  const useCompactLayout = compact || isCompactViewport;
   const toolsDropdownRef = useRef<HTMLDetailsElement | null>(null);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
     () =>
@@ -252,8 +261,8 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   }, [doc, localStyle, effectiveHiddenIds, dragNodeOverride]);
 
   const layout = useMemo(
-    () => computeMindMapLayout(effectiveDoc, collapsedIds, compact),
-    [effectiveDoc, collapsedIds, compact]
+    () => computeMindMapLayout(effectiveDoc, collapsedIds, useCompactLayout),
+    [effectiveDoc, collapsedIds, useCompactLayout]
   );
 
   const hasCustomPositions = useMemo(
@@ -700,7 +709,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     if (pointersRef.current.size >= 2) return;
     e.stopPropagation();
     dragStateRef.current = {
-      kind: editable && onChangeDocument ? 'node' : 'pan',
+      kind: editable && onChangeDocument && !isCompactViewport && !compact ? 'node' : 'pan',
       nodeId: pNode.node.id,
       startClientX: e.clientX,
       startClientY: e.clientY,
