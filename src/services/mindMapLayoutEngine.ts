@@ -727,38 +727,83 @@ export function computeMindMapLayout(
   }
   const renderedEdgePairs = new Set<string>();
 
+  // Compact mobile maps use a single reading column. Route parent-child
+  // connectors around the card column so long links never cross intervening cards.
+  const compactTreeLaneIntervals: Array<Array<[number, number]>> = [];
+  const compactTreeLane = new Map<string, number>();
+  if (compactVertical) {
+    const compactTreeEdges = positionedNodes
+      .filter((node) => Boolean(node.node.parentId && positionedMap.has(node.node.parentId)))
+      .map((node) => {
+        const parent = positionedMap.get(node.node.parentId!)!;
+        return { node, parent, key: `${parent.node.id}::`${node.node.id}` };
+      })
+      .sort((a, b) => Math.min(a.parent.y, a.node.y) - Math.min(b.parent.y, b.node.y));
+    for (const item of compactTreeEdges) {
+      const startY = Math.min(item.parent.y, item.node.y) - 12;
+      const endY = Math.max(item.parent.y, item.node.y) + 12;
+      let lane = compactTreeLaneIntervals.findIndex((intervals) =>
+        intervals.every(([a, b]) => endY < a || startY > b)
+      );
+      if (lane < 0) lane = compactTreeLaneIntervals.length;
+      if (!compactTreeLaneIntervals[lane]) compactTreeLaneIntervals[lane] = [];
+      compactTreeLaneIntervals[lane].push([startY, endY]);
+      compactTreeLane.set(item.key, lane);
+    }
+  }
+  const compactRightmostCardEdge = Math.max(
+    ...positionedNodes.map((node) => node.x + node.width / 2),
+    0
+  );
+  let compactTreeLaneExtent = 0;
+
   for (const pNode of positionedNodes) {
     const parentId = pNode.node.parentId;
     if (!parentId) continue;
     const pParent = positionedMap.get(parentId);
     if (!pParent) continue;
 
-    const pairKey = `${parentId}::${pNode.node.id}`;
+    const pairKey = `${parentId}::`${pNode.node.id}`;
     renderedEdgePairs.add(pairKey);
     const matchingCustomEdge = existingEdgeLookup.get(pairKey);
 
-    const anchor = computeAnchorPoints(pParent, pNode, doc.style);
-    const curve = computeCubicPath(
-      anchor.sx,
-      anchor.sy,
-      anchor.tx,
-      anchor.ty,
-      anchor.orientation
-    );
-
-    positionedEdges.push({
-      id: matchingCustomEdge?.id || `tree-${parentId}-${pNode.node.id}`,
-      sourceId: parentId,
-      targetId: pNode.node.id,
-      path: curve.path,
-      label: matchingCustomEdge?.label,
-      labelX: curve.labelX,
-      labelY: curve.labelY,
-      isCrossLink: false,
-      directed: matchingCustomEdge?.directed ?? doc.style === 'medical_flow',
-      lineStyle: matchingCustomEdge?.lineStyle || 'solid',
-      role: pNode.node.role as MindMapNodeRole
-    });
+    if (compactVertical) {
+      const laneIndex = compactTreeLane.get(pairKey) || 0;
+      const laneX = compactRightmostCardEdge + 22 + laneIndex * 12;
+      const curve = computeCrossLinkPath(pParent, pNode, laneX);
+      compactTreeLaneExtent = Math.max(compactTreeLaneExtent, laneX - compactRightmostCardEdge + 16);
+      positionedEdges.push({
+        id: matchingCustomEdge?.id || `tree-`${parentId}-`${pNode.node.id}`,
+        sourceId: parentId,
+        targetId: pNode.node.id,
+        path: curve.path,
+        label: matchingCustomEdge?.label,
+        labelX: curve.labelX,
+        labelY: curve.labelY,
+        sourceX: curve.sourceX,
+        sourceY: curve.sourceY,
+        isCrossLink: false,
+        directed: matchingCustomEdge?.directed ?? doc.style === 'medical_flow',
+        lineStyle: matchingCustomEdge?.lineStyle || 'solid',
+        role: pNode.node.role as MindMapNodeRole
+      });
+    } else {
+      const anchor = computeAnchorPoints(pParent, pNode, doc.style);
+      const curve = computeCubicPath(anchor.sx, anchor.sy, anchor.tx, anchor.ty, anchor.orientation);
+      positionedEdges.push({
+        id: matchingCustomEdge?.id || `tree-`${parentId}-`${pNode.node.id}`,
+        sourceId: parentId,
+        targetId: pNode.node.id,
+        path: curve.path,
+        label: matchingCustomEdge?.label,
+        labelX: curve.labelX,
+        labelY: curve.labelY,
+        isCrossLink: false,
+        directed: matchingCustomEdge?.directed ?? doc.style === 'medical_flow',
+        lineStyle: matchingCustomEdge?.lineStyle || 'solid',
+        role: pNode.node.role as MindMapNodeRole
+      });
+    }
   }
 
   const crossEdges = (doc.edges || []).filter((edge) => {
@@ -923,7 +968,7 @@ export function computeMindMapLayout(
   }
 
   const outerLaneCount = Math.max(1, ...Array.from(edgeLane.values(), (lane) => lane + 1));
-  const outerLaneExtent = crossEdges.length ? 36 + outerLaneCount * 24 : 0;
+  const outerLaneExtent = Math.max(crossEdges.length ? 36 + outerLaneCount * 24 : 0, compactTreeLaneExtent);
   const padding = 52;
   minX -= padding;
   maxX += Math.max(padding, outerLaneExtent);
