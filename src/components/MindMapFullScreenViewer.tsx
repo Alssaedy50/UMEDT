@@ -84,6 +84,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const transformRef = useRef({ zoom: 1, pan: { x: 0, y: 0 } });
   const onCloseRef = useRef(onClose);
   const historyEntryRef = useRef(false);
+  const editTransitionRef = useRef(false);
   const initialCameraKeyRef = useRef<string | null>(null);
   const toolsContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -133,6 +134,10 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const handlePopState = () => {
       historyEntryRef.current = false;
       overlayWindow.__umedtMindMapViewerOpen = false;
+      if (editTransitionRef.current) {
+        editTransitionRef.current = false;
+        return;
+      }
       onCloseRef.current();
     };
     window.addEventListener('popstate', handlePopState);
@@ -1111,7 +1116,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         </div>
         <div ref={toolsContainerRef} className="relative flex shrink-0 items-center gap-1.5">
           {onEdit && (
-            <button type="button" onClick={onEdit} className="flex h-10 items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-extrabold text-emerald-300">
+            <button type="button" onClick={() => { editTransitionRef.current = true; if (historyEntryRef.current) { historyEntryRef.current = false; window.history.back(); } onEdit(); }} className="flex h-10 items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-extrabold text-emerald-300">
               تحرير
             </button>
           )}
