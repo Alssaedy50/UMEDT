@@ -249,56 +249,23 @@ function computeCrossLinkPath(
   laneCoord: number,
   isVerticalLayout: boolean
 ): { path: string; labelX: number; labelY: number; sourceX: number; sourceY: number } {
-  const dx = tgt.x - src.x;
-  const dy = tgt.y - src.y;
-  const clearance = 4;
-
+  const clearance = 8;
   if (isVerticalLayout) {
-    const bottomSrcOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
-    const bottomTgtOffset = tgt.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
     const sourceX = src.x;
-    const sourceY = src.y + src.height / 2 + bottomSrcOffset;
+    const sourceY = src.y + src.height / 2 + (src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance);
     const targetX = tgt.x;
-    const targetY = tgt.y + tgt.height / 2 + bottomTgtOffset;
-    const c1y = Math.max(laneCoord, sourceY + 28);
-    const c2y = Math.max(laneCoord, targetY + 28);
-    const path = `M ${sourceX} ${sourceY} C ${sourceX} ${c1y}, ${targetX} ${c2y}, ${targetX} ${targetY}`;
-    const labelX = (sourceX + 3 * sourceX + 3 * targetX + targetX) / 8;
-    const labelY = (sourceY + 3 * c1y + 3 * c2y + targetY) / 8;
-    return { path, labelX, labelY, sourceX, sourceY };
+    const targetY = tgt.y + tgt.height / 2 + (tgt.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance);
+    const lane = Math.max(laneCoord, sourceY + 28, targetY + 28);
+    const path = `M ${sourceX} ${sourceY} C ${sourceX} ${lane}, ${targetX} ${lane}, ${targetX} ${targetY}`;
+    return { path, labelX: (sourceX + targetX) / 2, labelY: lane, sourceX, sourceY };
   }
-
-  if (Math.abs(dx) > (src.width + tgt.width) * 0.55) {
-    const rightOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
-    const sourceX = dx >= 0 ? src.x + src.width / 2 + rightOffset : src.x - src.width / 2 - clearance;
-    const sourceY = src.y;
-    const targetX = dx >= 0 ? tgt.x - tgt.width / 2 - clearance : tgt.x + tgt.width / 2 + clearance;
-    const targetY = tgt.y;
-    const midX = (sourceX + targetX) / 2;
-    const arcLift = dy === 0 ? -32 : dy > 0 ? -22 : 22;
-    const c1x = sourceX + (midX - sourceX) * 0.55;
-    const c2x = targetX - (targetX - midX) * 0.55;
-    const c1y = sourceY + arcLift;
-    const c2y = targetY + arcLift;
-    const path = `M ${sourceX} ${sourceY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${targetX} ${targetY}`;
-    const labelX = (sourceX + 3 * c1x + 3 * c2x + targetX) / 8;
-    const labelY = (sourceY + 3 * c1y + 3 * c2y + targetY) / 8;
-    return { path, labelX, labelY, sourceX, sourceY };
-  }
-
-  const sourceRightOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
-  const targetRightOffset = tgt.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
-  const sourceX = src.x + src.width / 2 + sourceRightOffset;
+  const sourceX = src.x + src.width / 2 + (src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance);
   const sourceY = src.y;
-  const targetX = tgt.x + tgt.width / 2 + targetRightOffset;
+  const targetX = tgt.x + tgt.width / 2 + (tgt.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance);
   const targetY = tgt.y;
-  const c1x = Math.max(laneCoord, sourceX + 28);
-  const c2x = Math.max(laneCoord, targetX + 28);
-  const path = `M ${sourceX} ${sourceY} C ${c1x} ${sourceY}, ${c2x} ${targetY}, ${targetX} ${targetY}`;
-
-  const labelX = (sourceX + 3 * c1x + 3 * c2x + targetX) / 8;
-  const labelY = (sourceY + 3 * sourceY + 3 * targetY + targetY) / 8;
-  return { path, labelX, labelY, sourceX, sourceY };
+  const lane = Math.max(laneCoord, sourceX + 28, targetX + 28);
+  const path = `M ${sourceX} ${sourceY} C ${lane} ${sourceY}, ${lane} ${targetY}, ${targetX} ${targetY}`;
+  return { path, labelX: lane, labelY: (sourceY + targetY) / 2, sourceX, sourceY };
 }
 
 function estimateEdgeLabelPillSize(label?: string): { width: number; height: number } {
@@ -924,8 +891,8 @@ export function computeMindMapLayout(
       sourceX: curve.sourceX,
       sourceY: curve.sourceY,
       isCrossLink: true,
-      directed: edge.directed ?? true,
-      lineStyle: edge.lineStyle || 'dashed',
+      directed: true,
+      lineStyle: 'dashed',
       role: pTgt.node.role
     });
   }
@@ -955,7 +922,7 @@ export function computeMindMapLayout(
   ];
 
   for (const edge of positionedEdges) {
-    if (!edge.label) continue;
+    if (!edge.label || edge.isCrossLink) continue;
     const pill = estimateEdgeLabelPillSize(edge.label);
     if (pill.width <= 0) continue;
 
@@ -1023,7 +990,7 @@ export function computeMindMapLayout(
   }
 
   for (const edge of positionedEdges) {
-    if (edge.label) {
+    if (edge.label && !edge.isCrossLink) {
       const pill = estimateEdgeLabelPillSize(edge.label);
       minX = Math.min(minX, edge.labelX - pill.width / 2 - 8);
       maxX = Math.max(maxX, edge.labelX + pill.width / 2 + 8);
