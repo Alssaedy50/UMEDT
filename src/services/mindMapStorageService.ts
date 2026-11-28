@@ -583,7 +583,7 @@ export function buildStandaloneMindMapSvg(
     .join('\n');
 
   const edgeLabelElements = layout.edges
-    .filter((edge) => Boolean(edge.label) && (edge.isCrossLink || doc.style === 'medical_flow'))
+    .filter((edge) => Boolean(edge.label) && !edge.isCrossLink && doc.style === 'medical_flow')
     .map((edge) => {
       const sourceNode = nodeById.get(edge.sourceId);
       const sourcePositioned = positionedById.get(edge.sourceId);
