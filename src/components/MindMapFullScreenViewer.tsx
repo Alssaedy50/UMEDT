@@ -77,6 +77,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pointersRef = useRef<Map<number, PointerPoint>>(new Map());
   const gestureRef = useRef<Gesture>(null);
+  const [isCompactViewport, setIsCompactViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 680
+  );
+  useEffect(() => {
+    const updateViewportMode = () => setIsCompactViewport(window.innerWidth <= 680);
+    window.addEventListener('resize', updateViewportMode);
+    return () => window.removeEventListener('resize', updateViewportMode);
+  }, []);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isAnimatingTransform, setIsAnimatingTransform] = useState(false);
@@ -293,7 +301,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   }, [styledDocument, isSequentialMode, sequentialVisibleIds]);
 
   const layout = useMemo(
-    () => computeMindMapLayout(displayDocument, isSequentialMode ? new Set() : collapsedIds),
+    () => computeMindMapLayout(displayDocument, isSequentialMode ? new Set() : collapsedIds, isCompactViewport),
     [displayDocument, isSequentialMode, collapsedIds]
   );
 
@@ -466,7 +474,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const fitScale = Math.min(usableWidth / clusterWidth, usableHeight / clusterHeight);
     const scale =
       viewport.clientWidth <= 640
-        ? Math.max(0.55, Math.min(0.88, fitScale))
+        ? Math.max(0.28, Math.min(0.92, fitScale))
         : Math.max(0.45, Math.min(1.1, fitScale));
     const centerX = (minX + maxX) / 2 - layout.bounds.minX;
     const centerY = (minY + maxY) / 2 - layout.bounds.minY;
@@ -1059,6 +1067,20 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       .filter((node) => node.parentId === selectedNode.id)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }, [styledDocument.nodes, selectedNode]);
+
+  const selectedRelationships = useMemo(() => {
+    if (!selectedNode) return [];
+    const visibleById = new Map(styledDocument.nodes.map((node) => [node.id, node]));
+    return styledDocument.edges
+      .filter((edge) => edge.sourceId === selectedNode.id || edge.targetId === selectedNode.id)
+      .map((edge) => ({
+        id: edge.id,
+        relatedNode: visibleById.get(edge.sourceId === selectedNode.id ? edge.targetId : edge.sourceId),
+        label: edge.label,
+        outgoing: edge.sourceId === selectedNode.id
+      }))
+      .filter((item) => Boolean(item.relatedNode));
+  }, [styledDocument.nodes, styledDocument.edges, selectedNode]);
 
   const siblingNav = useMemo(() => {
     if (!selectedNode || !selectedNode.parentId) return { prev: null, next: null };
@@ -1820,6 +1842,26 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     >
                       {selectedNode.note}
                     </p>
+                  )}
+
+                  {sheetSnap !== 'minimized' && selectedRelationships.length > 0 && (
+                    <div className="mt-2 space-y-1.5 border-t border-slate-500/15 pt-2">
+                      <div className="text-[10px] font-black text-slate-400">العلاقات المرتبطة بهذه العقدة</div>
+                      <div className="flex min-w-0 max-w-full flex-wrap gap-1.5">
+                        {selectedRelationships.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => item.relatedNode && selectNodeAndRevealChildren(item.relatedNode.id)}
+                            className={`max-w-full rounded-xl border px-2.5 py-1.5 text-[10px] font-bold ${isDark ? 'border-white/10 bg-white/5 text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-700'}`}
+                          >
+                            <span>{item.outgoing ? '→ ' : '← '}</span>
+                            {item.label ? <span className="text-emerald-500">[{item.label}] </span> : null}
+                            <span>{item.relatedNode?.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   )}
 
                   {sheetSnap !== 'minimized' &&
