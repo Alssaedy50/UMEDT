@@ -150,7 +150,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;margin-top:8px;border-top:1px solid var(--line);min-width:0}
 .chip{min-height:29px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
 .chip.accent{background:#10b981;color:#042419;border-color:#10b981}
-.relationships{display:none;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);gap:7px;flex-direction:column}.relationship-head{font-size:10px;font-weight:900;color:var(--muted)}.relationship-card{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid rgba(56,189,248,.28);border-radius:12px;background:rgba(14,165,233,.08);text-align:right}.relationship-route{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:900}.relationship-node{border:0;background:transparent;padding:0;color:var(--fg);font-weight:900;text-align:right;unicode-bidi:isolate}.relationship-arrow{color:#38bdf8}.relationship-label{font-size:11px;line-height:1.6;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.relationships{display:none;margin-top:8px;gap:6px;flex-direction:column}.relationship-note{width:100%;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid rgba(245,158,11,.28);border-radius:10px;background:rgba(245,158,11,.09);color:#fbbf24;text-align:right;font-size:11px;line-height:1.6}.relationship-note span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}.relationship-dialog{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}.relationship-dialog-card{width:100%;max-width:520px;padding:14px;border:1px solid rgba(245,158,11,.3);border-radius:18px;background:#0f172a;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}.relationship-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.relationship-target{min-height:64px;padding:10px;border:1px solid rgba(56,189,248,.3);border-radius:12px;background:rgba(14,165,233,.12);color:#e0f2fe;font-size:12px;font-weight:900;overflow-wrap:anywhere}
 .card-nav-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .card-nav-btn{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;overflow:hidden}
 .card-nav-btn.primary{background:#10b981;color:#042419;border-color:#10b981;font-weight:900}
@@ -169,17 +169,17 @@ button{font:inherit;color:inherit;cursor:pointer}
     <details class="tools-menu">
       <summary>☰ الأدوات <span aria-hidden="true">⌄</span></summary>
       <div class="tools-content">
-        <div class="style-group" role="group" aria-label="اتجاه عرض الخريطة">
-          <button class="style-btn" data-style="hierarchical" type="button">عرض أفقي</button>
-          <button class="style-btn" data-style="radial" type="button">عرض عمودي</button>
+        <div class="style-group" role="group" aria-label="الاتجاه">
+          <button class="style-btn" data-style="hierarchical" type="button">أفقي</button>
+          <button class="style-btn" data-style="radial" type="button">عمودي</button>
         </div>
-        <button class="action" id="smart-focus-toggle" type="button">تحكم يدوي حر (تفعيل العرض الذكي)</button>
-        <button class="action" id="seq-toggle" type="button">عرض تسلسلي خطوة بخطوة</button>
-        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">إظهار الروابط العرضية</button>' : ''}
-        <button class="action" id="nodes-toggle" type="button">التحكم بالعقد والفروع</button>
+        <button class="action" id="smart-focus-toggle" type="button">تركيز ذكي</button>
+        <button class="action" id="seq-toggle" type="button">تسلسلي</button>
+        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">إظهار الروابط</button>' : ''}
+        <button class="action" id="nodes-toggle" type="button">العقد</button>
         <button class="action" id="expand" type="button">توسيع الكل</button>
-        <button class="action" id="collapse" type="button">طي الفروع</button>
-        <button class="action" id="fit" type="button">ملاءمة الخريطة للشاشة</button>
+        <button class="action" id="collapse" type="button">طي الكل</button>
+        <button class="action" id="fit" type="button">ملاءمة</button>
         <button class="action" id="fullscreen" type="button" aria-label="ملء الشاشة" title="ملء الشاشة">ملء الشاشة</button>
       </div>
     </details>
@@ -575,18 +575,32 @@ function renderDetails(){
   if(related.length){
     relationPanel.style.display='flex';
     related.forEach(function(edge){
-      var outgoing=edge.sourceId===node.id;
-      var relatedId=outgoing?edge.targetId:edge.sourceId;
-      var relatedNode=nodes.get(relatedId);
-      if(!relatedNode)return;
-      var card=document.createElement('div');card.className='relationship-card';
-      var route=document.createElement('div');route.className='relationship-route';
-      var sourceButton=document.createElement('button');sourceButton.type='button';sourceButton.className='relationship-node';sourceButton.textContent=(nodes.get(edge.sourceId)||{}).label||'';sourceButton.onclick=function(){selectNode(edge.sourceId,true);};
-      var targetButton=document.createElement('button');targetButton.type='button';targetButton.className='relationship-node';targetButton.textContent=(nodes.get(edge.targetId)||{}).label||'';targetButton.onclick=function(){selectNode(edge.targetId,true);};
-      var arrow=document.createElement('span');arrow.className='relationship-arrow';arrow.textContent=edge.directed?'⟶':'↔';
-      route.appendChild(sourceButton);route.appendChild(arrow);route.appendChild(targetButton);card.appendChild(route);
-      if(edge.label){var label=document.createElement('div');label.className='relationship-label';label.textContent=edge.label;card.appendChild(label);}
-      relationList.appendChild(card);
+      var sourceNode=nodes.get(edge.sourceId),targetNode=nodes.get(edge.targetId);
+      if(!sourceNode||!targetNode)return;
+      var note=document.createElement('button');note.type='button';note.className='relationship-note';
+      var icon=document.createElement('span');icon.textContent='↔';
+      var label=document.createElement('span');label.textContent=edge.label||'ملاحظة ارتباط';
+      var hint=document.createElement('span');hint.textContent='عرض';
+      note.appendChild(icon);note.appendChild(label);note.appendChild(hint);
+      note.onclick=function(){
+        var overlay=document.createElement('div');overlay.className='relationship-dialog';
+        var panel=document.createElement('section');panel.className='relationship-dialog-card';
+        var head=document.createElement('div');head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px;font-weight:900;color:#fbbf24';
+        var title=document.createElement('span');title.textContent='البطاقتان المرتبطتان';
+        var close=document.createElement('button');close.type='button';close.textContent='✕';close.className='mini-btn';close.onclick=function(){overlay.remove();};
+        head.appendChild(title);head.appendChild(close);
+        var pair=document.createElement('div');pair.className='relationship-pair';
+        [sourceNode,targetNode].forEach(function(target){
+          var targetBtn=document.createElement('button');targetBtn.type='button';targetBtn.className='relationship-target';targetBtn.textContent=target.label;
+          targetBtn.onclick=function(){overlay.remove();selectNode(target.id,true);};
+          pair.appendChild(targetBtn);
+        });
+        panel.appendChild(head);panel.appendChild(pair);
+        if(edge.label){var desc=document.createElement('p');desc.style.cssText='margin-top:10px;padding:10px;border-radius:10px;background:rgba(245,158,11,.1);color:#fde68a;font-size:11px;line-height:1.7';desc.textContent=edge.label;panel.appendChild(desc);}
+        overlay.appendChild(panel);overlay.onclick=function(event){if(event.target===overlay)overlay.remove();};
+        document.body.appendChild(overlay);
+      };
+      relationList.appendChild(note);
     });
   }else{relationPanel.style.display='none';}
 
