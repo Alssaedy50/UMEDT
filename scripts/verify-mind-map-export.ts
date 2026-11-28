@@ -37,6 +37,16 @@ const compactMobileLayout=computeMindMapLayout(largeMap,new Set(),true);
 assert(compactMobileLayout.nodes.length===largeMap.nodes.length,'Compact mobile layout must preserve every visible node.');
 const compactXs=compactMobileLayout.nodes.map((node)=>node.x);
 assert(Math.max(...compactXs)-Math.min(...compactXs)<180,'Compact mobile layout must keep cards in a narrow vertical reading column.');
+const compactNodeById=new Map(compactMobileLayout.nodes.map((node)=>[node.node.id,node]));
+for(const edge of compactMobileLayout.edges){
+  const source=compactNodeById.get(edge.sourceId);
+  const target=compactNodeById.get(edge.targetId);
+  if(!source||!target||target.node.parentId!==source.node.id) continue;
+  const startX=Number(edge.path.match(/^M\\s+(-?[\\d.]+)/)?.[1]);
+  assert(Number.isFinite(startX)&&startX>=source.x+source.width/2,
+    'Compact parent-child connectors must start outside the source card face.');
+}
+
 const compactOrdered=[...compactMobileLayout.nodes].sort((a,b)=>a.y-b.y);
 for(let index=1;index<compactOrdered.length;index++){
   const previous=compactOrdered[index-1], current=compactOrdered[index];
