@@ -245,6 +245,20 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     [effectiveDoc, collapsedIds]
   );
 
+  const nodeBounds = useMemo(() => {
+    if (!layout.nodes.length) return layout.bounds;
+    const minX = Math.min(...layout.nodes.map((node) => node.x - node.width / 2));
+    const minY = Math.min(...layout.nodes.map((node) => node.y - node.height / 2));
+    const maxX = Math.max(...layout.nodes.map((node) => node.x + node.width / 2));
+    const maxY = Math.max(...layout.nodes.map((node) => node.y + node.height / 2));
+    return {
+      minX,
+      minY,
+      width: Math.max(320, maxX - minX),
+      height: Math.max(240, maxY - minY)
+    };
+  }, [layout.nodes, layout.bounds]);
+
   const hasCustomPositions = useMemo(
     () => doc.nodes.some((n) => Boolean(n.position)),
     [doc.nodes]
@@ -260,7 +274,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     const rect = el.getBoundingClientRect();
     const cw = Math.max(280, rect.width);
     const ch = Math.max(220, rect.height - 36);
-    const { minX, minY, width, height } = layout.bounds;
+    const { minX, minY, width, height } = nodeBounds;
 
     const scaleX = cw / Math.max(1, width);
     const scaleY = ch / Math.max(1, height);
@@ -274,7 +288,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       x: cw / 2 - centerX * nextZoom,
       y: ch / 2 - centerY * nextZoom
     });
-  }, [layout.bounds, collapsedIds.size]);
+  }, [nodeBounds, collapsedIds.size]);
 
   const fitPrimaryOverview = useCallback(() => {
     fitToView();
