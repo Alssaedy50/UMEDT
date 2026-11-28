@@ -143,6 +143,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   }, [doc.id, doc.style]);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(doc.rootNodeId || null);
+  const [hasExplicitNodeSelection, setHasExplicitNodeSelection] = useState(false);
   const [inspectorSnap, setInspectorSnap] = useState<'minimized' | 'compact' | 'expanded'>('compact');
   const [showRelationships, setShowRelationships] = useState<boolean>(false);
   const [smartFocusEnabled, setSmartFocusEnabled] = useState<boolean>(true);
@@ -347,6 +348,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   // Reset selected node when switching documents (keep full tree visible by default)
   useEffect(() => {
     setSelectedNodeId(doc.rootNodeId || doc.nodes[0]?.id || null);
+    setHasExplicitNodeSelection(false);
     setHiddenNodeIds(new Set());
     setCollapsedIds(new Set());
     setIsEditingNode(false);
@@ -360,9 +362,9 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   );
 
   const selectedCrossLinks = useMemo(
-    () => layout.edges.filter((edge) => edge.isCrossLink && selectedNodeId &&
+    () => layout.edges.filter((edge) => edge.isCrossLink && hasExplicitNodeSelection && selectedNodeId &&
       (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId)),
-    [layout.edges, selectedNodeId]
+    [layout.edges, selectedNodeId, hasExplicitNodeSelection]
   );
   const crossLinkFocusNodeIds = useMemo(() => {
     const ids = new Set<string>();
@@ -423,6 +425,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   const toggleCollapseNode = (nodeId: string, e?: React.MouseEvent | React.PointerEvent) => {
     e?.stopPropagation();
     setSelectedNodeId(nodeId);
+    setHasExplicitNodeSelection(true);
     setCollapsedIds((prev) => {
       const next = new Set(prev);
       if (next.has(nodeId)) {
@@ -605,6 +608,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     }
 
     setSelectedNodeId(pNode.node.id);
+    setHasExplicitNodeSelection(true);
     if (pNode.hasChildren && pNode.isCollapsed) {
       setCollapsedIds((prev) => {
         const next = new Set(prev);
