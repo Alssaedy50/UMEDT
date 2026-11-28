@@ -253,7 +253,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
   const layout = useMemo(
     () => computeMindMapLayout(effectiveDoc, collapsedIds, compact),
-    [effectiveDoc, collapsedIds]
+    [effectiveDoc, collapsedIds, compact]
   );
 
   const hasCustomPositions = useMemo(
