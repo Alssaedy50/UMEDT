@@ -273,7 +273,7 @@ function estimateEdgeLabelPillSize(label?: string): { width: number; height: num
   const clean = label.trim();
   if (!clean) return { width: 0, height: 0 };
   return {
-    width: Math.max(64, Math.min(230, Math.round(clean.length * 7.0 + 22))),
+    width: Math.max(64, Math.round(clean.length * 7.0 + 24)),
     height: 24
   };
 }
@@ -907,18 +907,13 @@ export function computeMindMapLayout(
     }));
 
   const candidateOffsets: Array<[number, number]> = [
-    [0, 0],
-    [0, -24],
-    [0, 24],
-    [-28, -22],
-    [-28, 22],
-    [0, -48],
-    [0, 48],
-    [-44, 0],
-    [28, -24],
-    [28, 24],
-    [0, -72],
-    [0, 72]
+    [0, 0], [0, -24], [0, 24], [-28, -22], [-28, 22],
+    [0, -48], [0, 48], [-44, 0], [28, -24], [28, 24],
+    [0, -72], [0, 72],
+    ...Array.from({ length: 20 }, (_, index) => [
+      0,
+      (index % 2 === 0 ? -1 : 1) * (96 + Math.floor(index / 2) * 30)
+    ] as [number, number])
   ];
 
   for (const edge of positionedEdges) {
@@ -933,27 +928,26 @@ export function computeMindMapLayout(
       bestX = Math.min(bestX, rightmostCardEdge + 24);
     }
 
+    let bestOverlapCount = Number.POSITIVE_INFINITY;
     for (const [dx, dy] of candidateOffsets) {
-      const cx = bestX + dx;
-      const cy = bestY + dy;
+      const cx = edge.labelX + dx;
+      const cy = edge.labelY + dy;
       const rect = {
-        minX: cx - pill.width / 2 - 4,
-        minY: cy - pill.height / 2 - 3,
-        maxX: cx + pill.width / 2 + 4,
-        maxY: cy + pill.height / 2 + 3
+        minX: cx - pill.width / 2 - 5,
+        minY: cy - pill.height / 2 - 5,
+        maxX: cx + pill.width / 2 + 5,
+        maxY: cy + pill.height / 2 + 5
       };
-      const collides = occupiedRects.some(
-        (r) =>
-          rect.minX < r.maxX &&
-          rect.maxX > r.minX &&
-          rect.minY < r.maxY &&
-          rect.maxY > r.minY
-      );
-      if (!collides) {
+      const overlapCount = occupiedRects.reduce((count, r) => count + (
+        rect.minX < r.maxX && rect.maxX > r.minX &&
+        rect.minY < r.maxY && rect.maxY > r.minY ? 1 : 0
+      ), 0);
+      if (overlapCount < bestOverlapCount) {
+        bestOverlapCount = overlapCount;
         bestX = cx;
         bestY = cy;
-        break;
       }
+      if (overlapCount === 0) break;
     }
 
     edge.labelX = Math.round(bestX);
