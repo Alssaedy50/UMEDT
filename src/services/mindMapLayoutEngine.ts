@@ -293,7 +293,8 @@ function computeCrossLinkPath(
  */
 export function computeMindMapLayout(
   doc: MindMapDocument,
-  collapsedIds: Set<string> = new Set()
+  collapsedIds: Set<string> = new Set(),
+  compactVertical = false
 ): MindMapLayoutResult {
   if (!doc.nodes || doc.nodes.length === 0) {
     return {
@@ -326,7 +327,33 @@ export function computeMindMapLayout(
 
   const autoPositions = new Map<string, { x: number; y: number; side: 'center' | 'left' | 'right' }>();
 
-  if (doc.style === 'radial') {
+  if (compactVertical) {
+    // Mobile-first outline: keep every card in one readable vertical stream.
+    // Branch depth is expressed as a modest horizontal indent, avoiding the
+    // wide bilateral canvas that makes radial maps unreadable on phones.
+    let cursorY = 0;
+    const visited = new Set<string>();
+    const placeCompactSubtree = (id: string, depth: number) => {
+      if (visited.has(id)) return;
+      visited.add(id);
+      const box = boxes.get(id) || { width: 170, height: 54 };
+      autoPositions.set(id, {
+        x: depth * 28,
+        y: cursorY + box.height / 2,
+        side: depth === 0 ? 'center' : 'right'
+      });
+      cursorY += box.height + 24;
+      for (const child of getVisibleChildren(id)) {
+        placeCompactSubtree(child.id, depth + 1);
+      }
+    };
+    placeCompactSubtree(rootId, 0);
+    for (const node of doc.nodes) {
+      if (visibleIds.has(node.id) && !visited.has(node.id)) {
+        placeCompactSubtree(node.id, depthMap.get(node.id) ?? 1);
+      }
+    }
+  } else if (doc.style === 'radial') {
     // Balanced Bilateral Radial Mind Map:
     // Root sits at (0,0); Level-1 branches split symmetrically between right and left wings,
     // each subtree allocated vertical space proportional to its leaf span so zero nodes collide.
@@ -584,10 +611,10 @@ export function computeMindMapLayout(
     if (!node) continue;
     const box = boxes.get(id)!;
     const auto = autoPositions.get(id) || { x: 0, y: 0, side: 'center' as const };
-    const x = typeof node.position?.x === 'number' && Number.isFinite(node.position.x)
+    const x = !compactVertical && typeof node.position?.x === 'number' && Number.isFinite(node.position.x)
       ? node.position.x
       : auto.x;
-    const y = typeof node.position?.y === 'number' && Number.isFinite(node.position.y)
+    const y = !compactVertical && typeof node.position?.y === 'number' && Number.isFinite(node.position.y)
       ? node.position.y
       : auto.y;
 
