@@ -32,7 +32,16 @@ for(let branch=0;branch<12;branch++){
     largeMap.nodes.push({id:`leaf-${branch}-${leaf}`,label:`Detail ${branch+1}.${leaf+1}`,parentId:branchId,role:'mechanism',order:leaf});
   }
 }
-const mobileOverview=computeMindMapLayout(largeMap,foldedBranchIds);
+const mobileOverview=computeMindMapLayout(largeMap,foldedBranchIds,true);
+const compactMobileLayout=computeMindMapLayout(largeMap,new Set(),true);
+assert(compactMobileLayout.nodes.length===largeMap.nodes.length,'Compact mobile layout must preserve every visible node.');
+const compactXs=compactMobileLayout.nodes.map((node)=>node.x);
+assert(Math.max(...compactXs)-Math.min(...compactXs)<180,'Compact mobile layout must keep cards in a narrow vertical reading column.');
+const compactOrdered=[...compactMobileLayout.nodes].sort((a,b)=>a.y-b.y);
+for(let index=1;index<compactOrdered.length;index++){
+  const previous=compactOrdered[index-1], current=compactOrdered[index];
+  assert(current.y-current.height/2 >= previous.y+previous.height/2+20,'Compact mobile cards must not overlap vertically.');
+}
 const firstLevelIds=largeMap.nodes.filter((node)=>node.parentId===rootId).map((node)=>node.id);
 assert(mobileOverview.nodes.length===firstLevelIds.length+1,'Mobile overview must show exactly the root and all first-level branches without flooding the viewport with deeper descendants.');
 assert(mobileOverview.nodes.some((node)=>node.node.id===rootId),'Mobile overview must keep the root concept visible.');
