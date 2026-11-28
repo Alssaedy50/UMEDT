@@ -255,7 +255,6 @@ function buildDefaultCollapsed(){
     if(kids.length&&id!==data.rootNodeId)collapsed.add(id);
   });
 }
-buildDefaultCollapsed();
 
 function buildSeqOrder(){
   seqOrder=[];
@@ -299,25 +298,15 @@ function fit(){
   var topInset=12;
   var botInset=getReservedBot();
   var uw=Math.max(200,viewport.clientWidth-16),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
-  var minZ=viewport.clientWidth<=640?0.36:0.25;
-  scale=clamp(Math.min(uw/w,uh/h)*0.95,minZ,1.5);
+  var minZ=viewport.clientWidth<=640?0.24:0.22;
+  scale=clamp(Math.min(uw/w,uh/h)*0.95,minZ,1.4);
   tx=(viewport.clientWidth-w*scale)/2;
   ty=topInset+(uh-h*scale)/2;
   transform(true);
 }
 
 function fitPrimary(){
-  var bundle=getBundle(),boxes=bundle.boxes||{},b=bundle.bounds||{minX:0,minY:0,width:900,height:600};
-  var ids=[data.rootNodeId].concat(children.get(data.rootNodeId)||[]).filter(function(id){return boxes[id];});
-  if(!ids.length){fit();return;}
-  var minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-  ids.forEach(function(id){var box=boxes[id];minX=Math.min(minX,box.x-box.width/2);maxX=Math.max(maxX,box.x+box.width/2);minY=Math.min(minY,box.y-box.height/2);maxY=Math.max(maxY,box.y+box.height/2);});
-  var w=Math.max(1,maxX-minX+56),h=Math.max(1,maxY-minY+56),top=12,bot=getReservedBot();
-  var uw=Math.max(200,viewport.clientWidth-24),uh=Math.max(150,viewport.clientHeight-top-bot);
-  var overviewFit=Math.min(uw/w,uh/h);
-  scale=viewport.clientWidth<=640?clamp(overviewFit,.55,.88):clamp(overviewFit,.32,1.5);
-  var cx=(minX+maxX)/2-b.minX,cy=(minY+maxY)/2-b.minY;
-  tx=viewport.clientWidth/2-cx*scale;ty=top+uh/2-cy*scale;transform(true);
+  fit();
 }
 
 function focusCluster(id){
@@ -338,10 +327,11 @@ function focusCluster(id){
   clusterIds.forEach(function(cid){
     var bx=boxes[cid];
     if(!bx)return;
+    var hasKids=(children.get(cid)||[]).length>0;
     var l=bx.x-bx.width/2-b.minX;
     var t=bx.y-bx.height/2-b.minY;
-    var r=bx.x+bx.width/2-b.minX;
-    var bt=bx.y+bx.height/2+16-b.minY;
+    var r=bx.x+bx.width/2+(hasKids?26:0)-b.minX;
+    var bt=bx.y+bx.height/2-b.minY;
     if(l<minLX)minLX=l;
     if(t<minLY)minLY=t;
     if(r>maxLX)maxLX=r;
@@ -369,38 +359,18 @@ function markDescendantsHidden(id){
 function updateActionBadges(){
   if(!svg)return;
   nodeEls.forEach(function(el){
-    var old=el.querySelector('.mm-node-action');
-    if(old)old.remove();
-    if(isSequential)return;
+    var badge=el.querySelector('.mm-node-action');
+    if(!badge)return;
     var id=el.dataset.nodeId;
     var kids=(children.get(id)||[]).filter(function(cid){return !userHidden.has(cid);});
-    if(!kids.length||id===data.rootNodeId)return;
+    if(isSequential||!kids.length){
+      badge.style.display='none';
+      return;
+    }
+    badge.style.display='';
     var isCol=collapsed.has(id);
-    var box=el.getBBox();
-    var g=document.createElementNS('http://www.w3.org/2000/svg','g');
-    g.setAttribute('class','mm-node-action');
-    g.setAttribute('data-node-id',id);
-    var cx=box.x+box.width/2,cy=box.y+box.height+2,pw=isCol?36:26,ph=20;
-    var rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
-    rect.setAttribute('x',String(cx-pw/2));
-    rect.setAttribute('y',String(cy-ph/2));
-    rect.setAttribute('width',String(pw));
-    rect.setAttribute('height',String(ph));
-    rect.setAttribute('rx','10');
-    rect.setAttribute('fill',isCol?'#10b981':'#1e293b');
-    rect.setAttribute('stroke','#10b981');
-    rect.setAttribute('stroke-width','1.8');
-    var txt=document.createElementNS('http://www.w3.org/2000/svg','text');
-    txt.setAttribute('x',String(cx));
-    txt.setAttribute('y',String(cy+3.5));
-    txt.setAttribute('text-anchor','middle');
-    txt.setAttribute('font-size','10.5');
-    txt.setAttribute('font-weight','900');
-    txt.setAttribute('fill',isCol?'#022c22':'#34d399');
-    txt.textContent=isCol?('+'+kids.length):'−';
-    g.appendChild(rect);
-    g.appendChild(txt);
-    el.appendChild(g);
+    var txt=badge.querySelector('text');
+    if(txt)txt.textContent=isCol?'>':'<';
   });
 }
 

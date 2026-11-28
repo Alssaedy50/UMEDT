@@ -549,28 +549,33 @@ function escapeXml(str: string): string {
 export function buildStandaloneMindMapSvg(
   doc: MindMapDocument,
   layout: MindMapLayoutResult,
-  isDark = false
+  isDark = true
 ): string {
   const { minX, minY, width, height } = layout.bounds;
-  const bg = isDark ? '#0f172a' : '#f8fafc';
-  const edgeStroke = isDark ? '#64748b' : '#94a3b8';
+  const bg = isDark ? '#0b111e' : '#f8fafc';
+  const edgeStroke = isDark ? '#818cf8' : '#6366f1';
   const nodeById = new Map(doc.nodes.map((node) => [node.id, node]));
+  const positionedById = new Map(layout.nodes.map((pn) => [pn.node.id, pn]));
 
   const edgeElements = layout.edges
     .map((edge) => {
       const sourceNode = nodeById.get(edge.sourceId);
-      const sourceColor = sourceNode ? getMindMapNodeColors(doc, sourceNode).stroke : edgeStroke;
-      const stroke = edge.isCrossLink ? sourceColor : '#2dd4bf';
+      const sourcePositioned = positionedById.get(edge.sourceId);
+      const sourceTheme = sourceNode
+        ? getMindMapNodeColors(doc, sourceNode, sourcePositioned?.depth)
+        : undefined;
+      const stroke = sourceTheme?.connectorStroke || sourceTheme?.stroke || edgeStroke;
       const markerId = `mm-arrow-${String(edge.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
-      const dash = edge.lineStyle === 'dashed' && !edge.isCrossLink ? ' stroke-dasharray="6 4"' : '';
-      const marker = edge.directed ? ` marker-end="url(#${markerId})"` : '';
-      const strokeW = edge.isCrossLink ? 2.35 : 3.1;
-      const opacity = edge.isCrossLink ? 0.38 : 0.94;
+      const dash =
+        edge.lineStyle === 'dashed' || edge.isCrossLink ? ' stroke-dasharray="5 4"' : '';
+      const marker = edge.isCrossLink && edge.directed ? ` marker-end="url(#${markerId})"` : '';
+      const strokeW = edge.isCrossLink ? 1.65 : 1.95;
+      const opacity = edge.isCrossLink ? 0.52 : 0.92;
       const originDot = edge.isCrossLink
-        ? `<circle class="mm-edge-origin" cx="${edge.sourceX ?? 0}" cy="${edge.sourceY ?? 0}" r="3.4" fill="${stroke}" />`
+        ? `<circle class="mm-edge-origin" cx="${edge.sourceX ?? 0}" cy="${edge.sourceY ?? 0}" r="3" fill="${stroke}" />`
         : '';
       return `<g class="mm-edge" data-edge-id="${escapeXml(edge.id)}" data-kind="${edge.isCrossLink ? 'cross-link' : 'tree-link'}" data-cross-link="${edge.isCrossLink ? 'true' : 'false'}" data-from="${escapeXml(edge.sourceId)}" data-to="${escapeXml(edge.targetId)}">
-        <defs><marker id="${markerId}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 1 L 9 5 L 0 9 z" fill="${stroke}" /></marker></defs>
+        <defs><marker id="${markerId}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 1 L 9 5 L 0 9 z" fill="${stroke}" /></marker></defs>
         <path class="mm-edge-path" d="${escapeXml(edge.path)}" fill="none" stroke="${stroke}" stroke-width="${strokeW}" opacity="${opacity}" stroke-linecap="round" stroke-linejoin="round" pointer-events="stroke"${dash}${marker} />
         ${originDot}
       </g>`;
@@ -578,15 +583,18 @@ export function buildStandaloneMindMapSvg(
     .join('\n');
 
   const edgeLabelElements = layout.edges
-    .filter((edge) => Boolean(edge.label))
+    .filter((edge) => Boolean(edge.label) && (edge.isCrossLink || doc.style === 'medical_flow'))
     .map((edge) => {
       const sourceNode = nodeById.get(edge.sourceId);
-      const accent = sourceNode ? getMindMapNodeColors(doc, sourceNode).stroke : edgeStroke;
+      const sourcePositioned = positionedById.get(edge.sourceId);
+      const accent = sourceNode
+        ? getMindMapNodeColors(doc, sourceNode, sourcePositioned?.depth).stroke
+        : edgeStroke;
       const rawLabel = edge.label || '';
       const labelDir = detectTextDirection(rawLabel);
       const labelWidth = Math.max(64, Math.min(236, Math.round(rawLabel.length * 6.8 + 24)));
       return `<g class="mm-edge-label" data-edge-id="${escapeXml(edge.id)}" data-kind="${edge.isCrossLink ? 'cross-link' : 'tree-link'}" data-cross-link="${edge.isCrossLink ? 'true' : 'false'}" data-from="${escapeXml(edge.sourceId)}" data-to="${escapeXml(edge.targetId)}" transform="translate(${edge.labelX}, ${edge.labelY})" role="button" tabindex="0" pointer-events="all" style="cursor:pointer">
-        <rect x="${-Math.round(labelWidth / 2)}" y="-11" width="${labelWidth}" height="22" rx="11" fill="#0b1220" fill-opacity=".96" stroke="${accent}" stroke-width="1.5" />
+        <rect x="${-Math.round(labelWidth / 2)}" y="-11" width="${labelWidth}" height="22" rx="11" fill="#0b1220" fill-opacity=".96" stroke="${accent}" stroke-width="1.35" />
         <text x="0" y="3.5" text-anchor="middle" dir="${labelDir}" direction="${labelDir}" unicode-bidi="isolate" style="direction:${labelDir};unicode-bidi:isolate" font-family="'IBM Plex Sans Arabic', Inter, Cairo, sans-serif" font-size="10" font-weight="800" fill="#e2e8f0">${escapeXml(rawLabel)}</text>
       </g>`;
     })
@@ -594,22 +602,23 @@ export function buildStandaloneMindMapSvg(
 
   const nodeElements = layout.nodes
     .map((pn) => {
-      const colors = getMindMapNodeColors(doc, pn.node);
+      const colors = getMindMapNodeColors(doc, pn.node, pn.depth);
       const fill = colors.fill;
       const stroke = colors.stroke;
       const textColor = colors.text;
       const x = pn.x - pn.width / 2;
       const y = pn.y - pn.height / 2;
       const shape = pn.node.shape || 'rounded';
-      const rx = shape === 'pill' ? pn.height / 2 : pn.node.role === 'root' ? 18 : 14;
+      const rx = shape === 'pill' ? pn.height / 2 : 9;
+      const strokeW = pn.node.role === 'root' ? 1.75 : 1.4;
       const shapeMarkup =
         shape === 'circle'
-          ? `<ellipse cx="${pn.x}" cy="${pn.y}" rx="${Math.max(pn.width, pn.height) / 2}" ry="${Math.max(pn.width, pn.height) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${pn.node.role === 'root' ? 2.5 : 1.75}"/>`
+          ? `<ellipse cx="${pn.x}" cy="${pn.y}" rx="${Math.max(pn.width, pn.height) / 2}" ry="${Math.max(pn.width, pn.height) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`
           : shape === 'diamond'
-            ? `<polygon points="${pn.x},${y} ${x + pn.width},${pn.y} ${pn.x},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${pn.node.role === 'root' ? 2.5 : 1.75}"/>`
+            ? `<polygon points="${pn.x},${y} ${x + pn.width},${pn.y} ${pn.x},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`
             : shape === 'hexagon'
-              ? `<polygon points="${x + pn.width * 0.18},${y} ${x + pn.width * 0.82},${y} ${x + pn.width},${pn.y} ${x + pn.width * 0.82},${y + pn.height} ${x + pn.width * 0.18},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${pn.node.role === 'root' ? 2.5 : 1.75}"/>`
-              : `<rect x="${x}" y="${y}" width="${pn.width}" height="${pn.height}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${pn.node.role === 'root' ? 2.5 : 1.75}"/>`;
+              ? `<polygon points="${x + pn.width * 0.18},${y} ${x + pn.width * 0.82},${y} ${x + pn.width},${pn.y} ${x + pn.width * 0.82},${y + pn.height} ${x + pn.width * 0.18},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`
+              : `<rect x="${x}" y="${y}" width="${pn.width}" height="${pn.height}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`;
 
       const parentNode = pn.node.parentId ? nodeById.get(pn.node.parentId) : undefined;
       const parentLabel = parentNode?.label || '';
@@ -618,15 +627,15 @@ export function buildStandaloneMindMapSvg(
         : '';
 
       const totalLines = pn.lines.length + (pn.sublabelLine ? 1 : 0);
-      const lineSpacing = 15.5;
+      const lineSpacing = 15;
       const startY = pn.y - ((totalLines - 1) * lineSpacing) / 2 + 4;
 
       const textLines = pn.lines
         .map((line, idx) => {
           const lineDir = detectTextDirection(line);
           return `<text x="${pn.x}" y="${startY + idx * lineSpacing}" text-anchor="middle" dir="${lineDir}" direction="${lineDir}" unicode-bidi="isolate" style="direction:${lineDir};unicode-bidi:isolate" font-family="'IBM Plex Sans Arabic', Inter, Cairo, sans-serif" font-size="${
-            pn.node.role === 'root' ? 13 : 12
-          }" font-weight="800" fill="${textColor}">${escapeXml(line)}</text>`;
+            pn.node.role === 'root' ? 12.5 : 12
+          }" font-weight="700" fill="${textColor}">${escapeXml(line)}</text>`;
         })
         .join('');
 
@@ -637,10 +646,24 @@ export function buildStandaloneMindMapSvg(
           )}</text>`
         : '';
 
+      const badgeCx = x + pn.width + 15;
+      const badgeCy = pn.y;
+      const badgeFill = colors.badgeFill || fill;
+      const badgeStroke = colors.badgeStroke || stroke;
+      const badgeText = colors.badgeText || textColor;
+      const toggleSymbol = pn.isCollapsed ? '&gt;' : '&lt;';
+      const rightToggleMarkup = pn.hasChildren
+        ? `<g class="mm-node-action mm-branch-toggle" data-node-id="${escapeXml(pn.node.id)}" data-toggle-node-id="${escapeXml(pn.node.id)}" role="button" tabindex="0" style="cursor:pointer" aria-label="${pn.isCollapsed ? 'توسيع الفرع' : 'طي الفرع'}">
+            <circle cx="${badgeCx}" cy="${badgeCy}" r="9.5" fill="${badgeFill}" stroke="${badgeStroke}" stroke-width="1.35" />
+            <text x="${badgeCx}" y="${badgeCy + 3.5}" text-anchor="middle" font-family="Inter, monospace, sans-serif" font-size="11" font-weight="800" fill="${badgeText}">${toggleSymbol}</text>
+          </g>`
+        : '';
+
       return `<g class="mm-node" data-node-id="${escapeXml(pn.node.id)}"${parentAttr} role="button" tabindex="0" aria-label="${escapeXml(pn.node.label)}">
         ${shapeMarkup}
         ${textLines}
         ${subLine}
+        ${rightToggleMarkup}
       </g>`;
     })
     .join('\n');

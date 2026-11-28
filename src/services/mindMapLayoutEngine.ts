@@ -8,8 +8,17 @@ import {
   PositionedMindMapNode
 } from '../types/mindMap';
 
-const MAX_LABEL_CHARS_PER_LINE = 26;
+const MAX_LABEL_CHARS_PER_LINE = 34;
 const MAX_LABEL_LINES = 2;
+
+/**
+ * Right-side expand/collapse circle badge geometry (relative to card right edge):
+ * Circle center is at cardRight +GGLE_BADGE_OFFSET_X, radius TOGGLE_BADGE_RADIUS.
+ * Outgoing tree connectors start at cardRight + TOGGLE_BADGE_CONNECTOR_START_X.
+ */
+export const TOGGLE_BADGE_OFFSET_X = 15;
+export const TOGGLE_BADGE_RADIUS = 9.5;
+export const TOGGLE_BADGE_CONNECTOR_START_X = 25;
 
 export function wrapConciseNodeLabel(label: string): string[] {
   const clean = String(label || '').replace(/\s+/g, ' ').trim();
@@ -57,13 +66,12 @@ export function wrapConciseNodeLabel(label: string): string[] {
 export function truncateSublabel(sublabel?: string): string | undefined {
   const clean = String(sublabel || '').replace(/\s+/g, ' ').trim();
   if (!clean) return undefined;
-  return clean.length > 30 ? `${clean.slice(0, 29)}…` : clean;
+  return clean.length > 36 ? `${clean.slice(0, 35)}…` : clean;
 }
 
 /**
- * Sleek, compact node card measurement:
- * Fits 1-2 title lines + optional 1-line sublabel without redundant 3rd-line parent breadcrumb
- * or multi-line note bloat inside the card.
+ * Compact, rounded rectangular node card sizing matching the NotebookLM reference:
+ * Snug width around 1-2 lines of text + optional sublabel, consistent compact height.
  */
 function measureNodeBox(
   node: MindMapNode,
@@ -79,17 +87,17 @@ function measureNodeBox(
   const sublabelLine = truncateSublabel(node.sublabel);
   const maxChars = Math.max(
     ...lines.map((l) => l.length),
-    sublabelLine ? Math.min(sublabelLine.length, 28) : 0
+    sublabelLine ? Math.min(sublabelLine.length, 34) : 0
   );
 
-  const minWidth = isRoot ? 192 : 156;
-  const maxWidth = isRoot ? 268 : 244;
-  const estimatedWidth = Math.round(maxChars * 7.4 + 42);
+  const minWidth = isRoot ? 156 : 124;
+  const maxWidth = isRoot ? 310 : 288;
+  const estimatedWidth = Math.round(maxChars * 7.45 + 32);
   const width = Math.max(minWidth, Math.min(maxWidth, estimatedWidth));
 
-  const baseHeight = isRoot ? 54 : 46;
-  const extraLine = (lines.length - 1) * 17;
-  const extraSub = sublabelLine ? 16 : 0;
+  const baseHeight = isRoot ? 42 : 38;
+  const extraLine = (lines.length - 1) * 16;
+  const extraSub = sublabelLine ? 15 : 0;
   const height = baseHeight + extraLine + extraSub;
 
   return { width, height, lines, sublabelLine, noteLines: [] };
@@ -159,7 +167,7 @@ function collectVisibleNodeIds(
 
   dfs(rootId, 0);
 
-  // Include any unattached / independent nodes (common in Medical Flow maps)
+  // Include any unattached / independent nodes
   for (const node of doc.nodes) {
     if (!visibleIds.has(node.id)) {
       const parentExists = Boolean(node.parentId && nodeMap.has(node.parentId));
@@ -180,8 +188,11 @@ function computeCubicPath(
   orientation: 'horizontal' | 'vertical'
 ): { path: string; labelX: number; labelY: number } {
   if (orientation === 'horizontal') {
-    const midX = (sx + tx) / 2;
-    const path = `M ${sx} ${sy} C ${midX} ${sy}, ${midX} ${ty}, ${tx} ${ty}`;
+    const dx = tx - sx;
+    const ctrlOffset = Math.max(28, Math.abs(dx) * 0.48);
+    const c1x = sx + (dx >= 0 ? ctrlOffset : -ctrlOffset);
+    const c2x = tx - (dx >= 0 ? ctrlOffset : -ctrlOffset);
+    const path = `M ${sx} ${sy} C ${c1x} ${sy}, ${c2x} ${ty}, ${tx} ${ty}`;
     return {
       path,
       labelX: (sx + tx) / 2,
@@ -202,42 +213,23 @@ function computeCubicPath(
 
 function computeAnchorPoints(
   src: PositionedMindMapNode,
-  tgt: PositionedMindMapNode,
-  style: MindMapDocument['style']
+  tgt: PositionedMindMapNode
 ): { sx: number; sy: number; tx: number; ty: number; orientation: 'horizontal' | 'vertical' } {
   const dx = tgt.x - src.x;
   const dy = tgt.y - src.y;
 
-  if (style === 'hierarchical') {
-    if (Math.abs(dx) >= Math.max(24, Math.abs(dy) * 1.15)) {
-      const sx = dx >= 0 ? src.x + src.width / 2 + 4 : src.x - src.width / 2 - 4;
-      const tx = dx >= 0 ? tgt.x - tgt.width / 2 - 4 : tgt.x + tgt.width / 2 + 4;
-      return { sx, sy: src.y, tx, ty: tgt.y, orientation: 'horizontal' };
-    }
-    const sy = dy >= 0 ? src.y + src.height / 2 + 4 : src.y - src.height / 2 - 4;
-    const ty = dy >= 0 ? tgt.y - tgt.height / 2 - 4 : tgt.y + tgt.height / 2 + 4;
-    return { sx: src.x, sy, tx: tgt.x, ty, orientation: 'vertical' };
-  }
-
-  if (style === 'medical_flow') {
-    if (Math.abs(dx) >= Math.abs(dy) * 0.75) {
-      const sx = dx >= 0 ? src.x + src.width / 2 + 4 : src.x - src.width / 2 - 4;
-      const tx = dx >= 0 ? tgt.x - tgt.width / 2 - 4 : tgt.x + tgt.width / 2 + 4;
-      return { sx, sy: src.y, tx, ty: tgt.y, orientation: 'horizontal' };
-    }
-    const sy = dy >= 0 ? src.y + src.height / 2 + 4 : src.y - src.height / 2 - 4;
-    const ty = dy >= 0 ? tgt.y - tgt.height / 2 - 4 : tgt.y + tgt.height / 2 + 4;
-    return { sx: src.x, sy, tx: tgt.x, ty, orientation: 'vertical' };
-  }
-
-  // Radial (bilateral / curved outward)
-  if (Math.abs(dx) >= Math.abs(dy) * 0.42) {
-    const sx = dx >= 0 ? src.x + src.width / 2 + 4 : src.x - src.width / 2 - 4;
-    const tx = dx >= 0 ? tgt.x - tgt.width / 2 - 4 : tgt.x + tgt.width / 2 + 4;
+  // Primary horizontal left-to-right tree connection:
+  // Starts at the right edge of the parent's expand/collapse circle badge and attaches cleanly
+  // to the left edge center of the child card.
+  if (dx > 0 || Math.abs(dx) >= Math.abs(dy) * 0.5) {
+    const rightBadgeOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : 0;
+    const sx = dx >= 0 ? src.x + src.width / 2 + rightBadgeOffset : src.x - src.width / 2;
+    const tx = dx >= 0 ? tgt.x - tgt.width / 2 : tgt.x + tgt.width / 2;
     return { sx, sy: src.y, tx, ty: tgt.y, orientation: 'horizontal' };
   }
-  const sy = dy >= 0 ? src.y + src.height / 2 + 4 : src.y - src.height / 2 - 4;
-  const ty = dy >= 0 ? tgt.y - tgt.height / 2 - 4 : tgt.y + tgt.height / 2 + 4;
+
+  const sy = dy >= 0 ? src.y + src.height / 2 : src.y - src.height / 2;
+  const ty = dy >= 0 ? tgt.y - tgt.height / 2 : tgt.y + tgt.height / 2;
   return { sx: src.x, sy, tx: tgt.x, ty, orientation: 'vertical' };
 }
 
@@ -248,17 +240,16 @@ function computeCrossLinkPath(
 ): { path: string; labelX: number; labelY: number; sourceX: number; sourceY: number } {
   const dx = tgt.x - src.x;
   const dy = tgt.y - src.y;
-  const clearance = 5;
+  const clearance = 4;
 
-  // If nodes are horizontally separated in different columns, connect directly between inner ports
-  // with an arched curve instead of forcing all curves outside the rightmost edge.
   if (Math.abs(dx) > (src.width + tgt.width) * 0.55) {
-    const sourceX = dx >= 0 ? src.x + src.width / 2 + clearance : src.x - src.width / 2 - clearance;
+    const rightOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
+    const sourceX = dx >= 0 ? src.x + src.width / 2 + rightOffset : src.x - src.width / 2 - clearance;
     const sourceY = src.y;
     const targetX = dx >= 0 ? tgt.x - tgt.width / 2 - clearance : tgt.x + tgt.width / 2 + clearance;
     const targetY = tgt.y;
     const midX = (sourceX + targetX) / 2;
-    const arcLift = dy === 0 ? -34 : (dy > 0 ? -24 : 24);
+    const arcLift = dy === 0 ? -32 : dy > 0 ? -22 : 22;
     const c1x = sourceX + (midX - sourceX) * 0.55;
     const c2x = targetX - (targetX - midX) * 0.55;
     const c1y = sourceY + arcLift;
@@ -269,13 +260,14 @@ function computeCrossLinkPath(
     return { path, labelX, labelY, sourceX, sourceY };
   }
 
-  // Same-column or vertical cross-link: route cleanly along the outer right lane
-  const sourceX = src.x + src.width / 2 + clearance;
+  const sourceRightOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
+  const targetRightOffset = tgt.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
+  const sourceX = src.x + src.width / 2 + sourceRightOffset;
   const sourceY = src.y;
-  const targetX = tgt.x + tgt.width / 2 + clearance;
+  const targetX = tgt.x + tgt.width / 2 + targetRightOffset;
   const targetY = tgt.y;
-  const c1x = Math.max(laneX, sourceX + 26);
-  const c2x = Math.max(laneX, targetX + 26);
+  const c1x = Math.max(laneX, sourceX + 28);
+  const c2x = Math.max(laneX, targetX + 28);
   const path = `M ${sourceX} ${sourceY} C ${c1x} ${sourceY}, ${c2x} ${targetY}, ${targetX} ${targetY}`;
 
   const labelX = (sourceX + 3 * c1x + 3 * c2x + targetX) / 8;
@@ -294,10 +286,12 @@ function estimateEdgeLabelPillSize(label?: string): { width: number; height: num
 }
 
 /**
- * Computes deterministic, non-overlapping node & edge geometry for all 3 academic styles:
- * - radial: Balanced bilateral radial branches extending smoothly left & right from the central concept
- * - hierarchical: Top-down structured medical taxonomy tree with multi-tier wrapping so mobile zoom stays large
- * - medical_flow: Layered clinical algorithm / pathophysiology pathway with collision-free edge labels
+ * Computes a horizontal, left-to-right progressive tree layout matching the NotebookLM reference:
+ * - Root node is placed on the far left (depth 0), vertically centered relative to its branches.
+ * - Child nodes branch progressively toward the right (depth 1, 2, 3, ...).
+ * - All nodes at depth `d` have their left edges aligned at `colLeftX[d]`.
+ * - Each parent node is vertically centered between its first and last visible child.
+ * - Sibling groups have crisp vertical breathing room so connectors never cross or overlap cards.
  */
 export function computeMindMapLayout(
   doc: MindMapDocument,
@@ -332,282 +326,141 @@ export function computeMindMapLayout(
     return (childrenMap.get(id) || []).filter((c) => visibleIds.has(c.id));
   };
 
+  // Compute column left-X positions per hierarchy depth level
+  const maxWidthByDepth = new Map<number, number>();
+  let maxDepth = 0;
+  for (const id of visibleIds) {
+    const d = depthMap.get(id) ?? 0;
+    if (d > maxDepth) maxDepth = d;
+    const w = boxes.get(id)?.width ?? 160;
+    const prev = maxWidthByDepth.get(d) ?? 0;
+    if (w > prev) maxWidthByDepth.set(d, w);
+  }
+
+  const levelGapX = doc.style === 'medical_flow' ? 116 : 104;
+  const colLeftX = new Map<number, number>();
+  let runningLeftX = 0;
+  for (let d = 0; d <= maxDepth + 1; d++) {
+    colLeftX.set(d, runningLeftX);
+    const colW = maxWidthByDepth.get(d) ?? 180;
+    runningLeftX += colW + levelGapX;
+  }
+
+  // Bottom-up subtree vertical span calculation
+  const leafGapY = 20;
+  const groupGapY = 32;
+  const subtreeSpanCache = new Map<string, number>();
+
+  const getSiblingVerticalGap = (childA: MindMapNode, childB: MindMapNode): number => {
+    const aHasVisibleKids = getVisibleChildren(childA.id).length > 0;
+    const bHasVisibleKids = getVisibleChildren(childB.id).length > 0;
+    return aHasVisibleKids || bHasVisibleKids ? groupGapY : leafGapY;
+  };
+
+  const measureSubtreeSpan = (id: string, seen = new Set<string>()): number => {
+    if (subtreeSpanCache.has(id)) return subtreeSpanCache.get(id)!;
+    if (seen.has(id)) return 42;
+    seen.add(id);
+
+    const box = boxes.get(id) || { width: 160, height: 40 };
+    const kids = getVisibleChildren(id);
+    if (kids.length === 0) {
+      subtreeSpanCache.set(id, box.height);
+      return box.height;
+    }
+
+    let childrenSpan = 0;
+    for (let i = 0; i < kids.length; i++) {
+      childrenSpan += measureSubtreeSpan(kids[i].id, seen);
+      if (i < kids.length - 1) {
+        childrenSpan += getSiblingVerticalGap(kids[i], kids[i + 1]);
+      }
+    }
+
+    const totalSpan = Math.max(box.height, childrenSpan);
+    subtreeSpanCache.set(id, totalSpan);
+    return totalSpan;
+  };
+
   const autoPositions = new Map<string, { x: number; y: number; side: 'center' | 'left' | 'right' }>();
 
-  if (doc.style === 'radial') {
-    autoPositions.set(rootId, { x: 0, y: 0, side: 'center' });
-    const rootChildren = getVisibleChildren(rootId);
+  const placeHorizontalSubtree = (
+    id: string,
+    topY: number,
+    seen = new Set<string>()
+  ) => {
+    if (seen.has(id)) return;
+    seen.add(id);
 
-    const verticalGap = 24;
-    const horizontalGap = 74;
+    const depth = depthMap.get(id) ?? 0;
+    const box = boxes.get(id) || { width: 160, height: 40 };
+    const leftX = colLeftX.get(depth) ?? depth * 280;
+    const centerX = leftX + box.width / 2;
+    const totalSpan = measureSubtreeSpan(id);
+    const kids = getVisibleChildren(id);
 
-    const subtreeHeightCache = new Map<string, number>();
-    const measureSubtreeHeight = (id: string, seen = new Set<string>()): number => {
-      if (subtreeHeightCache.has(id)) return subtreeHeightCache.get(id)!;
-      if (seen.has(id)) return 54;
-      seen.add(id);
-      const box = boxes.get(id) || { width: 160, height: 48 };
-      const kids = getVisibleChildren(id);
-      if (kids.length === 0) {
-        subtreeHeightCache.set(id, box.height);
-        return box.height;
+    if (kids.length === 0) {
+      const centerY = topY + totalSpan / 2;
+      autoPositions.set(id, {
+        x: centerX,
+        y: centerY,
+        side: depth === 0 ? 'center' : 'right'
+      });
+      return;
+    }
+
+    let childrenSpan = 0;
+    for (let i = 0; i < kids.length; i++) {
+      childrenSpan += measureSubtreeSpan(kids[i].id);
+      if (i < kids.length - 1) {
+        childrenSpan += getSiblingVerticalGap(kids[i], kids[i + 1]);
       }
-      const sumKids =
-        kids.reduce((acc, k) => acc + measureSubtreeHeight(k.id, seen), 0) +
-        verticalGap * (kids.length - 1);
-      const h = Math.max(box.height, sumKids);
-      subtreeHeightCache.set(id, h);
-      return h;
-    };
+    }
 
-    const rightBranchRoots: MindMapNode[] = [];
-    const leftBranchRoots: MindMapNode[] = [];
-    let rightWeight = 0;
-    let leftWeight = 0;
-
-    rootChildren.forEach((child, idx) => {
-      const w = measureSubtreeHeight(child.id);
-      if (idx === 0 || rightWeight <= leftWeight) {
-        rightBranchRoots.push(child);
-        rightWeight += w;
-      } else {
-        leftBranchRoots.push(child);
-        leftWeight += w;
+    let childCursorY = topY + Math.max(0, (totalSpan - childrenSpan) / 2);
+    for (let i = 0; i < kids.length; i++) {
+      const kid = kids[i];
+      const kidSpan = measureSubtreeSpan(kid.id);
+      placeHorizontalSubtree(kid.id, childCursorY, seen);
+      if (i < kids.length - 1) {
+        childCursorY += kidSpan + getSiblingVerticalGap(kids[i], kids[i + 1]);
       }
+    }
+
+    const firstChildPos = autoPositions.get(kids[0].id);
+    const lastChildPos = autoPositions.get(kids[kids.length - 1].id);
+    const centerY =
+      firstChildPos && lastChildPos
+        ? (firstChildPos.y + lastChildPos.y) / 2
+        : topY + totalSpan / 2;
+
+    autoPositions.set(id, {
+      x: centerX,
+      y: centerY,
+      side: depth === 0 ? 'center' : 'right'
     });
+  };
 
-    const placeRadialSubtree = (
-      id: string,
-      parentX: number,
-      parentWidth: number,
-      centerY: number,
-      dir: 1 | -1,
-      seen = new Set<string>()
-    ) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      const box = boxes.get(id) || { width: 160, height: 48 };
-      const x = parentX + dir * (parentWidth / 2 + horizontalGap + box.width / 2);
-      autoPositions.set(id, { x, y: centerY, side: dir === 1 ? 'right' : 'left' });
+  const rootTotalSpan = measureSubtreeSpan(rootId);
+  placeHorizontalSubtree(rootId, -rootTotalSpan / 2);
 
-      const kids = getVisibleChildren(id);
-      if (kids.length === 0) return;
-
-      const totalH =
-        kids.reduce((acc, k) => acc + measureSubtreeHeight(k.id), 0) +
-        verticalGap * (kids.length - 1);
-      let cursorY = centerY - totalH / 2;
-
-      for (const kid of kids) {
-        const kh = measureSubtreeHeight(kid.id);
-        const kidCenterY = cursorY + kh / 2;
-        placeRadialSubtree(kid.id, x, box.width, kidCenterY, dir, seen);
-        cursorY += kh + verticalGap;
-      }
-    };
-
-    const rootBox = boxes.get(rootId) || { width: 200, height: 54 };
-    const placeWing = (branchRoots: MindMapNode[], dir: 1 | -1) => {
-      if (branchRoots.length === 0) return;
-      const wingGap = 26;
-      const totalH =
-        branchRoots.reduce((acc, k) => acc + measureSubtreeHeight(k.id), 0) +
-        wingGap * (branchRoots.length - 1);
-      let cursorY = -totalH / 2;
-      for (const br of branchRoots) {
-        const bh = measureSubtreeHeight(br.id);
-        placeRadialSubtree(br.id, 0, rootBox.width, cursorY + bh / 2, dir);
-        cursorY += bh + wingGap;
-      }
-    };
-
-    placeWing(rightBranchRoots, 1);
-    placeWing(leftBranchRoots, -1);
-  } else if (doc.style === 'hierarchical') {
-    // Top-Down Structured Medical Taxonomy Tree with Mobile-Friendly Aspect Ratio
-    // Wraps wide sibling sets into balanced tiers (max 4 columns per tier) so the graph
-    // never becomes 2800px wide and never shrinks to an unreadable 16% zoom.
-    const hGap = 26;
-    const levelGap = 76;
-    const tierGap = 68;
-    const maxColsPerRow = 4;
-
-    const subtreeSizeCache = new Map<string, { width: number; height: number }>();
-    const measureSubtreeSize = (
-      id: string,
-      seen = new Set<string>()
-    ): { width: number; height: number } => {
-      if (subtreeSizeCache.has(id)) return subtreeSizeCache.get(id)!;
-      if (seen.has(id)) return { width: 170, height: 50 };
-      seen.add(id);
-      const box = boxes.get(id) || { width: 170, height: 50 };
-      const kids = getVisibleChildren(id);
-      if (kids.length === 0) {
-        const res = { width: box.width, height: box.height };
-        subtreeSizeCache.set(id, res);
-        return res;
-      }
-
-      // Split kids into rows of up to maxColsPerRow
-      let maxRowW = box.width;
-      let totalTiersH = 0;
-      for (let i = 0; i < kids.length; i += maxColsPerRow) {
-        const chunk = kids.slice(i, i + maxColsPerRow);
-        const chunkSizes = chunk.map((k) => measureSubtreeSize(k.id, new Set(seen)));
-        const rowW =
-          chunkSizes.reduce((acc, s) => acc + s.width, 0) +
-          hGap * Math.max(0, chunk.length - 1);
-        const rowH = Math.max(...chunkSizes.map((s) => s.height), 48);
-        if (rowW > maxRowW) maxRowW = rowW;
-        totalTiersH += rowH + (i > 0 ? tierGap : 0);
-      }
-
-      const res = {
-        width: maxRowW,
-        height: box.height + levelGap + totalTiersH
-      };
-      subtreeSizeCache.set(id, res);
-      return res;
-    };
-
-    const placeHierarchical = (
-      id: string,
-      centerX: number,
-      topY: number,
-      seen = new Set<string>()
-    ) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      const box = boxes.get(id) || { width: 170, height: 50 };
-      const y = topY + box.height / 2;
-      autoPositions.set(id, { x: centerX, y, side: 'center' });
-
-      const kids = getVisibleChildren(id);
-      if (kids.length === 0) return;
-
-      let tierTopY = topY + box.height + levelGap;
-      for (let i = 0; i < kids.length; i += maxColsPerRow) {
-        const chunk = kids.slice(i, i + maxColsPerRow);
-        const chunkSizes = chunk.map((k) => measureSubtreeSize(k.id));
-        const rowW =
-          chunkSizes.reduce((acc, s) => acc + s.width, 0) +
-          hGap * Math.max(0, chunk.length - 1);
-        const rowH = Math.max(...chunkSizes.map((s) => s.height), 48);
-        let cursorX = centerX - rowW / 2;
-
-        for (let j = 0; j < chunk.length; j++) {
-          const kid = chunk[j];
-          const kw = chunkSizes[j].width;
-          placeHierarchical(kid.id, cursorX + kw / 2, tierTopY, seen);
-          cursorX += kw + hGap;
-        }
-        tierTopY += rowH + tierGap;
-      }
-    };
-
-    placeHierarchical(rootId, 0, 0);
-  } else {
-    // Medical Flow Map (Layered Clinical Pathway / Diagnostic-Treatment Algorithm)
-    const outgoing = new Map<string, string[]>();
-    for (const id of visibleIds) {
-      outgoing.set(id, []);
-    }
-    for (const id of visibleIds) {
-      const node = nodeMap.get(id);
-      if (node?.parentId && visibleIds.has(node.parentId)) {
-        outgoing.get(node.parentId)!.push(id);
-      }
-    }
-    for (const edge of doc.edges || []) {
-      if (visibleIds.has(edge.sourceId) && visibleIds.has(edge.targetId)) {
-        outgoing.get(edge.sourceId)!.push(edge.targetId);
-      }
-    }
-
-    const layerOf = new Map<string, number>();
-    const queue: string[] = [rootId];
-    layerOf.set(rootId, 0);
-
-    while (queue.length > 0) {
-      const curr = queue.shift()!;
-      const currLayer = layerOf.get(curr) || 0;
-      const targets = outgoing.get(curr) || [];
-      for (const nextId of targets) {
-        if (!layerOf.has(nextId)) {
-          layerOf.set(nextId, currLayer + 1);
-          queue.push(nextId);
-        }
-      }
-    }
-
-    for (const id of visibleIds) {
-      if (!layerOf.has(id)) {
-        layerOf.set(id, depthMap.get(id) || 1);
-      }
-    }
-
-    const layers = new Map<number, string[]>();
-    for (const [id, layer] of layerOf.entries()) {
-      const bucket = layers.get(layer) || [];
-      bucket.push(id);
-      layers.set(layer, bucket);
-    }
-
-    const hierarchyRank = new Map<string, number>();
-    let nextRank = 0;
-    const rankTree = (id: string, seen = new Set<string>()) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      hierarchyRank.set(id, nextRank++);
-      (childrenMap.get(id) || []).forEach((child) => rankTree(child.id, seen));
-    };
-    rankTree(rootId);
-    const sortedLayers = Array.from(layers.keys()).sort((a, b) => a - b);
-    const colGap = 96;
-    const rowGap = 38;
-    let cursorX = 0;
-
-    for (const layerIdx of sortedLayers) {
-      const ids = layers.get(layerIdx) || [];
-      ids.sort(
-        (a, b) =>
-          (hierarchyRank.get(a) ?? Number.MAX_SAFE_INTEGER) -
-          (hierarchyRank.get(b) ?? Number.MAX_SAFE_INTEGER)
-      );
-
-      const maxColWidth = Math.max(...ids.map((id) => boxes.get(id)?.width ?? 170));
-      const totalColHeight =
-        ids.reduce((acc, id) => acc + (boxes.get(id)?.height ?? 48), 0) +
-        rowGap * Math.max(0, ids.length - 1);
-
-      const centerX = cursorX + maxColWidth / 2;
-      let cursorY = -totalColHeight / 2;
-
-      for (const id of ids) {
-        const box = boxes.get(id) || { width: 170, height: 48 };
-        autoPositions.set(id, {
-          x: centerX,
-          y: cursorY + box.height / 2,
-          side: layerIdx === 0 ? 'center' : 'right'
-        });
-        cursorY += box.height + rowGap;
-      }
-
-      cursorX += maxColWidth + colGap;
-    }
-  }
-
-  let extraIndex = 0;
+  // Place any unattached / independent root-less nodes below the main tree
+  let extraCursorY = rootTotalSpan / 2 + groupGapY * 1.5;
   for (const id of visibleIds) {
     if (!autoPositions.has(id)) {
-      autoPositions.set(id, {
-        x: 240,
-        y: 160 + extraIndex * 84,
-        side: 'right'
-      });
-      extraIndex += 1;
+      const span = measureSubtreeSpan(id);
+      placeHorizontalSubtree(id, extraCursorY);
+      extraCursorY += span + groupGapY;
     }
   }
+
+  // Check if manual positions are degenerate (e.g. multiple nodes stacked at 0,0)
+  const nodesWithPosition = Array.from(visibleIds)
+    .map((id) => nodeMap.get(id))
+    .filter((n): n is MindMapNode => Boolean(n && typeof n.position?.x === 'number' && typeof n.position?.y === 'number'));
+  const allAtOrigin =
+    nodesWithPosition.length > 1 &&
+    nodesWithPosition.every((n) => n.position!.x === 0 && n.position!.y === 0);
 
   const positionedNodes: PositionedMindMapNode[] = [];
   const positionedMap = new Map<string, PositionedMindMapNode>();
@@ -616,15 +469,16 @@ export function computeMindMapLayout(
     const node = nodeMap.get(id);
     if (!node) continue;
     const box = boxes.get(id)!;
-    const auto = autoPositions.get(id) || { x: 0, y: 0, side: 'center' as const };
-    const x =
-      typeof node.position?.x === 'number' && Number.isFinite(node.position.x)
-        ? node.position.x
-        : auto.x;
-    const y =
-      typeof node.position?.y === 'number' && Number.isFinite(node.position.y)
-        ? node.position.y
-        : auto.y;
+    const auto = autoPositions.get(id) || { x: 0, y: 0, side: 'right' as const };
+    const useManualPos =
+      !allAtOrigin &&
+      typeof node.position?.x === 'number' &&
+      Number.isFinite(node.position.x) &&
+      typeof node.position?.y === 'number' &&
+      Number.isFinite(node.position.y);
+
+    const x = useManualPos ? node.position!.x : auto.x;
+    const y = useManualPos ? node.position!.y : auto.y;
 
     const allChildren = childrenMap.get(id) || [];
     const isCollapsed = collapsedIds.has(id) && allChildren.length > 0;
@@ -649,7 +503,7 @@ export function computeMindMapLayout(
     positionedMap.set(id, pNode);
   }
 
-  // Resolve imported/manual coordinate collisions before drawing connectors.
+  // Resolve any remaining manual coordinate collisions before drawing connectors
   const positionedById = new Map(positionedNodes.map((node) => [node.node.id, node]));
   const orderedForCollision = [...positionedNodes].sort(
     (a, b) => a.depth - b.depth || a.y - b.y || a.x - b.x
@@ -710,7 +564,7 @@ export function computeMindMapLayout(
     renderedEdgePairs.add(pairKey);
     const matchingCustomEdge = existingEdgeLookup.get(pairKey);
 
-    const anchor = computeAnchorPoints(pParent, pNode, doc.style);
+    const anchor = computeAnchorPoints(pParent, pNode);
     const curve = computeCubicPath(
       anchor.sx,
       anchor.sy,
@@ -728,7 +582,7 @@ export function computeMindMapLayout(
       labelX: curve.labelX,
       labelY: curve.labelY,
       isCrossLink: false,
-      directed: matchingCustomEdge?.directed ?? doc.style === 'medical_flow',
+      directed: false,
       lineStyle: matchingCustomEdge?.lineStyle || 'solid',
       role: pNode.node.role as MindMapNodeRole
     });
@@ -873,9 +727,9 @@ export function computeMindMapLayout(
 
   for (const pn of positionedNodes) {
     minX = Math.min(minX, pn.x - pn.width / 2);
-    maxX = Math.max(maxX, pn.x + pn.width / 2);
+    maxX = Math.max(maxX, pn.x + pn.width / 2 + (pn.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X + 4 : 0));
     minY = Math.min(minY, pn.y - pn.height / 2);
-    maxY = Math.max(maxY, pn.y + pn.height / 2 + (pn.hasChildren ? 18 : 0));
+    maxY = Math.max(maxY, pn.y + pn.height / 2);
   }
 
   for (const edge of positionedEdges) {

@@ -1027,13 +1027,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         onPointerCancel={handleCanvasPointerUp}
         onWheel={handleWheelZoom}
         dir="ltr"
-        className={`relative w-full overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 select-none touch-none cursor-grab active:cursor-grabbing ${
-          heightClassName || (compact ? 'h-[360px] sm:h-[420px]' : 'h-[54vh] min-h-[380px]')
+        className={`relative w-full overflow-hidden rounded-2xl border border-slate-800 select-none touch-none cursor-grab active:cursor-grabbing ${
+          heightClassName || (compact ? 'h-[360px] sm:h-[420px]' : 'h-[58vh] min-h-[400px]')
         }`}
         style={{
+          backgroundColor: '#0b111e',
           backgroundImage:
-            'radial-gradient(circle, rgba(148,163,184,0.22) 1px, transparent 1px)',
-          backgroundSize: '22px 22px'
+            'radial-gradient(circle, rgba(148,163,184,0.08) 1px, transparent 1px)',
+          backgroundSize: '28px 28px'
         }}
       >
         {/* Transformed Pan/Zoom Layer */}
@@ -1067,20 +1068,41 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               const isHighlighted =
                 selectedNodeId &&
                 (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId);
-              const roleStroke = MIND_MAP_ROLE_META[edge.role]?.svgStroke || '#64748b';
+              const srcPositioned = layout.nodes.find((n) => n.node.id === edge.sourceId);
+              const srcColors = srcPositioned
+                ? getMindMapNodeColors(doc, srcPositioned.node, srcPositioned.depth)
+                : undefined;
+              const edgeColor =
+                srcColors?.connectorStroke ||
+                srcColors?.stroke ||
+                MIND_MAP_ROLE_META[edge.role]?.svgStroke ||
+                '#818cf8';
               return (
-                <g
-                  key={edge.id}
-                  className={isHighlighted ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-600'}
-                >
+                <g key={edge.id} style={{ color: edgeColor }}>
                   <path
                     d={edge.path}
                     fill="none"
-                    stroke={isHighlighted ? roleStroke : 'currentColor'}
-                    strokeWidth={isHighlighted ? 3 : 2.4}
-                    strokeDasharray={edge.lineStyle === 'dashed' ? '6 4' : undefined}
-                    markerEnd={edge.directed ? `url(#mm-arrow-${doc.id})` : undefined}
-                    opacity={searchMatches.size > 0 && !searchMatches.has(edge.sourceId) && !searchMatches.has(edge.targetId) ? 0.25 : 1}
+                    stroke={edgeColor}
+                    strokeWidth={isHighlighted ? 2.6 : edge.isCrossLink ? 1.65 : 1.95}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={
+                      edge.lineStyle === 'dashed' || edge.isCrossLink ? '5 4' : undefined
+                    }
+                    markerEnd={
+                      edge.isCrossLink && edge.directed ? `url(#mm-arrow-${doc.id})` : undefined
+                    }
+                    opacity={
+                      searchMatches.size > 0 &&
+                      !searchMatches.has(edge.sourceId) &&
+                      !searchMatches.has(edge.targetId)
+                        ? 0.22
+                        : isHighlighted
+                          ? 1
+                          : edge.isCrossLink
+                            ? 0.55
+                            : 0.92
+                    }
                   />
                 </g>
               );
@@ -1088,6 +1110,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             {layout.edges
               .filter((edge) => {
                 if (!edge.label) return false;
+                if (!edge.isCrossLink && doc.style !== 'medical_flow') return false;
                 if (!edge.isCrossLink) return true;
                 const isConnected =
                   selectedNodeId &&
@@ -1130,22 +1153,20 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
           {/* Interactive HTML Nodes Positioned in Exact Layout Coordinates */}
           {layout.nodes.map((pNode) => {
-            const roleMeta = MIND_MAP_ROLE_META[pNode.node.role] || MIND_MAP_ROLE_META.concept;
-            const RoleIcon = roleMeta.icon;
             const isSelected = selectedNodeId === pNode.node.id;
             const isLinkSource = linkSourceId === pNode.node.id;
             const isSearchMatch = searchMatches.has(pNode.node.id);
             const isDimmed = searchMatches.size > 0 && !isSearchMatch;
-            const nodeColors = getMindMapNodeColors(doc, pNode.node);
+            const nodeColors = getMindMapNodeColors(doc, pNode.node, pNode.depth);
             const shape = pNode.node.shape || 'rounded';
             const radiusClass =
               shape === 'pill' || shape === 'circle'
                 ? 'rounded-full'
                 : shape === 'diamond'
-                  ? 'rounded-lg'
+                  ? 'rounded-md'
                   : shape === 'hexagon'
-                    ? 'rounded-xl'
-                    : 'rounded-2xl';
+                    ? 'rounded-lg'
+                    : 'rounded-[9px]';
             const titleText = pNode.lines.join(' ');
             const titleDir = detectTextDirection(titleText);
 
@@ -1169,28 +1190,23 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   color: nodeColors.text,
                   fontFamily: "'IBM Plex Sans Arabic', Inter, Cairo, sans-serif",
                   boxShadow: isSelected
-                    ? '0 0 0 3px rgba(16,185,129,.28), 0 8px 22px rgba(0,0,0,.24)'
-                    : '0 3px 9px rgba(0,0,0,.2)'
+                    ? '0 0 0 2.5px rgba(52,211,153,.45), 0 8px 20px rgba(0,0,0,.35)'
+                    : '0 2px 8px rgba(0,0,0,.22)'
                 }}
-                className={`absolute ${radiusClass} border-2 px-3 py-2 flex flex-col items-center justify-center text-center transition-shadow cursor-pointer select-none ${
-                  'text-white shadow-sm border-slate-600/70'
-                } ${
-                  isSelected
-                    ? 'ring-3 ring-emerald-500/45 shadow-lg z-20'
-                    : 'hover:shadow-md z-10'
+                className={`absolute ${radiusClass} border-[1.5px] px-2.5 py-1.5 flex flex-col items-center justify-center text-center transition-shadow cursor-pointer select-none ${
+                  isSelected ? 'z-20' : 'hover:brightness-110 z-10'
                 } ${
                   isLinkSource ? 'ring-3 ring-amber-400 animate-pulse' : ''
                 } ${
                   isSearchMatch ? 'ring-3 ring-amber-500' : ''
                 } ${isDimmed ? 'opacity-30' : 'opacity-100'}`}
               >
-                {/* Small semantic role indicator & BiDi-isolated title */}
-                <div className="flex items-center justify-center gap-1 mb-0.5 max-w-full">
-                  <RoleIcon className="w-3 h-3 shrink-0 opacity-80" />
+                {/* BiDi-isolated Node Title */}
+                <div className="flex items-center justify-center max-w-full">
                   <span
                     dir={titleDir}
                     style={{ unicodeBidi: 'isolate' }}
-                    className="text-[11px] sm:text-xs font-extrabold leading-tight break-words"
+                    className="text-[11.5px] sm:text-xs font-bold leading-snug break-words"
                   >
                     {titleText}
                   </span>
@@ -1208,28 +1224,32 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
                 {pNode.node.note && (
                   <span
-                    className="absolute -top-2 -left-1.5 px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[9px] font-extrabold shadow-xs"
+                    className="absolute -top-1.5 -left-1 w-2 h-2 rounded-full bg-amber-400 shadow-xs"
                     title="يحتوي على ملاحظة سريرية"
-                  >
-                    ملاحظة
-                  </span>
+                  />
                 )}
 
-                {/* Branch Collapse/Expand Toggle */}
+                {/* Right-Edge Circular Expand/Collapse Toggle matching NotebookLM reference */}
                 {pNode.hasChildren && (
                   <button
                     type="button"
                     data-mm-interactive="true"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => toggleCollapseNode(pNode.node.id, e)}
-                    className={`absolute -bottom-3 left-1/2 -translate-x-1/2 min-h-[24px] min-w-[30px] px-2 rounded-full border text-[10px] font-mono font-extrabold flex items-center justify-center shadow-sm transition-colors ${
+                    style={{
+                      left: 'calc(100% + 5.5px)',
+                      backgroundColor: nodeColors.badgeFill || nodeColors.fill,
+                      borderColor: nodeColors.badgeStroke || nodeColors.stroke,
+                      color: nodeColors.badgeText || nodeColors.text
+                    }}
+                    className="absolute top-1/2 -translate-y-1/2 w-[19px] h-[19px] rounded-full border-[1.35px] text-[11px] font-mono font-extrabold flex items-center justify-center shadow-xs transition-transform hover:scale-110"
+                    title={
                       pNode.isCollapsed
-                        ? 'bg-emerald-600 text-white border-emerald-700'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500'
-                    }`}
-                    title={pNode.isCollapsed ? 'توسيع الفرع' : 'طي الفرع'}
+                        ? `توسيع الفرع (${pNode.hiddenDescendantsCount})`
+                        : 'طي الفرع'
+                    }
                   >
-                    {pNode.isCollapsed ? `+${pNode.hiddenDescendantsCount}` : '−'}
+                    {pNode.isCollapsed ? '>' : '<'}
                   </button>
                 )}
               </div>

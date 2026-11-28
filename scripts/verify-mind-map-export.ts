@@ -39,4 +39,33 @@ assert(mobileOverview.nodes.some((node)=>node.node.id===rootId),'Mobile overview
 assert(firstLevelIds.every((id)=>mobileOverview.nodes.some((node)=>node.node.id===id)),'Every first-level branch must remain visible in the mobile overview.');
 assert(!mobileOverview.nodes.some((node)=>node.node.id==='leaf-0-0'),'Deeper descendants must stay folded until their branch is opened.');
 
+// Verify full progressive left-to-right horizontal tree layout on a deep 4-level map
+const deepMap=createBlankMindMap({title:'Protein Digestion & Absorption',style:'hierarchical'});
+const deepRootId=deepMap.rootNodeId;
+deepMap.nodes=[{id:deepRootId,label:'Protein Digestion & Absorption',parentId:null,role:'root',order:0}];
+for(let b=0;b<5;b++){
+  const bId=`b-${b}`;
+  deepMap.nodes.push({id:bId,label:`Primary Branch ${b+1}`,parentId:deepRootId,role:'concept',order:b});
+  for(let c=0;c<4;c++){
+    const cId=`c-${b}-${c}`;
+    deepMap.nodes.push({id:cId,label:`Sub-Branch ${b+1}.${c+1}`,parentId:bId,role:'mechanism',order:c});
+    if(c>=2){
+      for(let d=0;d<3;d++){
+        deepMap.nodes.push({id:`d-${b}-${c}-${d}`,label:`Terminal Leaf ${b+1}.${c+1}.${d+1}`,parentId:cId,role:'treatment',order:d});
+      }
+    }
+  }
+}
+const deepLayout=computeMindMapLayout(deepMap);
+const leftEdgeByDepth=new Map<number,number>();
+for(const pn of deepLayout.nodes){
+  const leftX=Math.round(pn.x-pn.width/2);
+  if(!leftEdgeByDepth.has(pn.depth))leftEdgeByDepth.set(pn.depth,leftX);
+  assert(Math.abs((leftEdgeByDepth.get(pn.depth)??leftX)-leftX)<=1,'All nodes at the same hierarchy level must share left-edge column alignment.');
+}
+assert((leftEdgeByDepth.get(0)??0)<(leftEdgeByDepth.get(1)??0)&&(leftEdgeByDepth.get(1)??0)<(leftEdgeByDepth.get(2)??0)&&(leftEdgeByDepth.get(2)??0)<(leftEdgeByDepth.get(3)??0),'Hierarchy levels must progress strictly left-to-right from root (depth 0) to deeper levels.');
+const deepSvg=buildStandaloneMindMapSvg(deepMap,deepLayout);
+assert(deepSvg.includes('mm-branch-toggle')&&deepSvg.includes('#0b111e'),'SVG must render right-edge expand/collapse circle badges on a clean dark background.');
+
 console.log('[PASS] Standalone Mind Map HTML export and offline interaction.');
+

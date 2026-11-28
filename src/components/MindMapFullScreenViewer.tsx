@@ -180,13 +180,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     [mapDocument.nodes, mapDocument.rootNodeId]
   );
 
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() =>
-    buildDefaultCollapsedSet()
-  );
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
 
-  const isDark =
-    typeof window !== 'undefined' &&
-    window.document.documentElement.classList.contains('dark');
+  const isDark = true;
 
   // Compute all nodes hidden by explicit user hide (including their descendants)
   const effectiveHiddenIds = useMemo(() => {
@@ -304,11 +300,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
   const svgMarkup = useMemo(
     () =>
-      buildStandaloneMindMapSvg(displayDocument, layout, isDark).replace(
+      buildStandaloneMindMapSvg(displayDocument, layout, true).replace(
         /^<\?xml[^>]*>\s*/,
         ''
       ),
-    [displayDocument, layout, isDark]
+    [displayDocument, layout]
   );
 
   const selectedNode = useMemo(
@@ -392,15 +388,15 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       for (const pn of clusterNodes) {
         const localLeft = pn.x - pn.width / 2 - vbMinX;
         const localTop = pn.y - pn.height / 2 - vbMinY;
-        const localRight = pn.x + pn.width / 2 - vbMinX;
-        const localBottom = pn.y + pn.height / 2 + 16 - vbMinY;
+        const localRight = pn.x + pn.width / 2 + (pn.hasChildren ? 26 : 0) - vbMinX;
+        const localBottom = pn.y + pn.height / 2 - vbMinY;
         if (localLeft < minLocalX) minLocalX = localLeft;
         if (localTop < minLocalY) minLocalY = localTop;
         if (localRight > maxLocalX) maxLocalX = localRight;
         if (localBottom > maxLocalY) maxLocalY = localBottom;
       }
 
-      const padX = 26;
+      const padX = 28;
       const padY = 24;
       const clusterW = Math.max(140, maxLocalX - minLocalX + padX * 2);
       const clusterH = Math.max(90, maxLocalY - minLocalY + padY * 2);
@@ -444,41 +440,29 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const focusPrimaryOverview = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const primaryNodes = layout.nodes.filter(
-      (node) => node.node.id === mapDocument.rootNodeId || node.depth === 1
-    );
-    if (!primaryNodes.length) return;
-    const minX = Math.min(...primaryNodes.map((node) => node.x - node.width / 2));
-    const maxX = Math.max(...primaryNodes.map((node) => node.x + node.width / 2));
-    const minY = Math.min(...primaryNodes.map((node) => node.y - node.height / 2));
-    const maxY = Math.max(...primaryNodes.map((node) => node.y + node.height / 2));
-    const clusterWidth = Math.max(1, maxX - minX + 56);
-    const clusterHeight = Math.max(1, maxY - minY + 56);
-    const topInset = 16;
+    const width = Math.max(1, layout.bounds.width || 900);
+    const height = Math.max(1, layout.bounds.height || 600);
+    const topInset = 14;
     const reservedBottom = getReservedBottomHeight(
       viewport.clientHeight,
       Boolean(selectedNodeIdRef.current),
       sheetSnapRef.current,
       isSequentialMode
     );
-    const usableWidth = Math.max(200, viewport.clientWidth - 24);
+    const usableWidth = Math.max(200, viewport.clientWidth - 16);
     const usableHeight = Math.max(150, viewport.clientHeight - topInset - reservedBottom);
-    const fitScale = Math.min(usableWidth / clusterWidth, usableHeight / clusterHeight);
-    const scale =
-      viewport.clientWidth <= 640
-        ? Math.max(0.55, Math.min(0.88, fitScale))
-        : Math.max(0.45, Math.min(1.1, fitScale));
-    const centerX = (minX + maxX) / 2 - layout.bounds.minX;
-    const centerY = (minY + maxY) / 2 - layout.bounds.minY;
+    const rawFit = Math.min(usableWidth / width, usableHeight / height) * 0.95;
+    const minZoomFloor = viewport.clientWidth <= 640 ? 0.24 : 0.22;
+    const scale = Math.max(minZoomFloor, Math.min(1.35, rawFit));
     applyTransform(
       scale,
       {
-        x: viewport.clientWidth / 2 - centerX * scale,
-        y: topInset + usableHeight / 2 - centerY * scale
+        x: (viewport.clientWidth - width * scale) / 2,
+        y: topInset + (usableHeight - height * scale) / 2
       },
       true
     );
-  }, [layout, mapDocument.rootNodeId, isSequentialMode, applyTransform, getReservedBottomHeight]);
+  }, [layout.bounds.width, layout.bounds.height, isSequentialMode, applyTransform, getReservedBottomHeight]);
 
   const fitToView = useCallback(() => {
     const viewport = viewportRef.current;
@@ -495,9 +479,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const usableWidth = Math.max(200, viewport.clientWidth - 16);
     const usableHeight = Math.max(150, viewport.clientHeight - topInset - reservedBottom);
     const rawFit = Math.min(usableWidth / width, usableHeight / height) * 0.95;
-    const minZoomFloor =
-      collapsedIds.size > 0 && viewport.clientWidth <= 640 ? 0.36 : 0.26;
-    const scale = Math.max(minZoomFloor, Math.min(1.5, rawFit));
+    const minZoomFloor = viewport.clientWidth <= 640 ? 0.24 : 0.22;
+    const scale = Math.max(minZoomFloor, Math.min(1.4, rawFit));
     applyTransform(
       scale,
       {
@@ -510,7 +493,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     layout.bounds.width,
     layout.bounds.height,
     isSequentialMode,
-    collapsedIds.size,
     applyTransform,
     getReservedBottomHeight
   ]);
@@ -520,7 +502,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       const viewport = viewportRef.current;
       if (!viewport) return;
       const current = transformRef.current;
-      const nextZoom = Math.max(0.22, Math.min(3.2, current.zoom * factor));
+      const nextZoom = Math.max(0.18, Math.min(3.2, current.zoom * factor));
       const cx = viewport.clientWidth / 2;
       const cy = viewport.clientHeight * 0.42;
       const worldX = (cx - current.pan.x) / current.zoom;
@@ -571,7 +553,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     (nodeId: string) => {
       const hasChildren = (childCountMap.get(nodeId) || 0) > 0;
       if (!hasChildren || isSequentialMode) return;
-      setSelectedNodeId(nodeId);
       setCollapsedIds((previous) => {
         const next = new Set(previous);
         if (next.has(nodeId)) next.delete(nodeId);
@@ -662,66 +643,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     svg.style.maxWidth = 'none';
     svg.style.overflow = 'visible';
 
-    // Add expand/collapse badge ONLY to nodes that actually have child branches
-    if (!isSequentialMode) {
-      svg.querySelectorAll<SVGGElement>('.mm-node[data-node-id]').forEach((node) => {
-        if (node.querySelector('.mm-node-action')) return;
-        const nodeId = node.dataset.nodeId || '';
-        const childCount = childCountMap.get(nodeId) || 0;
-        if (childCount <= 0 || nodeId === styledDocument.rootNodeId) return;
-
-        const isCollapsed = collapsedIds.has(nodeId);
-        const box = node.getBBox();
-        const action = window.document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        action.setAttribute('class', 'mm-node-action');
-        action.setAttribute('data-node-id', nodeId);
-        action.setAttribute('role', 'button');
-        action.setAttribute('tabindex', '0');
-        action.setAttribute(
-          'aria-label',
-          isCollapsed ? `توسيع ${childCount} فروع` : 'طي الفرع'
-        );
-        action.style.cursor = 'pointer';
-
-        const cx = box.x + box.width / 2;
-        const cy = box.y + box.height + 2;
-        const pillW = isCollapsed ? 36 : 26;
-        const pillH = 20;
-
-        const badgeRect = window.document.createElementNS(
-          'http://www.w3.org/2000/svg',
-          'rect'
-        );
-        badgeRect.setAttribute('x', String(cx - pillW / 2));
-        badgeRect.setAttribute('y', String(cy - pillH / 2));
-        badgeRect.setAttribute('width', String(pillW));
-        badgeRect.setAttribute('height', String(pillH));
-        badgeRect.setAttribute('rx', '10');
-        badgeRect.setAttribute('fill', isCollapsed ? '#10b981' : isDark ? '#1e293b' : '#ffffff');
-        badgeRect.setAttribute('stroke', isCollapsed ? '#047857' : '#10b981');
-        badgeRect.setAttribute('stroke-width', '1.8');
-
-        const badgeText = window.document.createElementNS(
-          'http://www.w3.org/2000/svg',
-          'text'
-        );
-        badgeText.setAttribute('x', String(cx));
-        badgeText.setAttribute('y', String(cy + 3.5));
-        badgeText.setAttribute('text-anchor', 'middle');
-        badgeText.setAttribute('font-family', 'Cairo, system-ui, sans-serif');
-        badgeText.setAttribute('font-size', '10.5');
-        badgeText.setAttribute('font-weight', '900');
-        badgeText.setAttribute(
-          'fill',
-          isCollapsed ? '#022c22' : isDark ? '#34d399' : '#047857'
-        );
-        badgeText.textContent = isCollapsed ? `+${childCount}` : '−';
-
-        action.append(badgeRect, badgeText);
-        node.appendChild(action);
-      });
-    }
-
     // Highlight selected node immediately after SVG render
     if (selectedNodeIdRef.current) {
       const selected = Array.from(svg.querySelectorAll('.mm-node')).find(
@@ -763,11 +684,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     };
   }, [
     svgMarkup,
-    styledDocument.rootNodeId,
-    childCountMap,
-    collapsedIds,
-    isSequentialMode,
-    isDark,
     selectNodeAndRevealChildren,
     toggleNodeBranchCollapse
   ]);
@@ -800,13 +716,13 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       const isActive = activeIds.has(edge.dataset.edgeId || '');
       const cross = edge.dataset.kind === 'cross-link';
       edge.style.display = cross && !showRelationships ? 'none' : '';
-      edge.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.14' : '';
+      edge.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.18' : '';
       if (isActive && (!cross || showRelationships)) {
         const clone = edge.cloneNode(true) as SVGGElement;
         clone.style.opacity = '1';
         clone.querySelectorAll<SVGPathElement>('.mm-edge-path').forEach((path) => {
           path.setAttribute('opacity', '1');
-          path.setAttribute('stroke-width', cross ? '4.2' : '4');
+          path.setAttribute('stroke-width', cross ? '2.8' : '2.8');
         });
         overlay.appendChild(clone);
       }
@@ -819,20 +735,20 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       const cross = relatedEdge?.dataset.kind === 'cross-link' || label.dataset.crossLink === 'true';
       const hideByToggle = cross && (!showRelationships || (hideSecondaryCrossLabels && !isActive));
       label.style.display = hideByToggle ? 'none' : '';
-      label.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.14' : '';
+      label.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.18' : '';
       if (isActive && (!cross || showRelationships)) {
         const clone = label.cloneNode(true) as SVGGElement;
         clone.style.display = '';
         clone.style.opacity = '1';
-        clone.querySelector('rect')?.setAttribute('stroke-width', '2.4');
+        clone.querySelector('rect')?.setAttribute('stroke-width', '2.2');
         overlay.appendChild(clone);
       }
     });
     svg.querySelectorAll<SVGGElement>('.mm-node[data-node-id]').forEach((node) => {
       const id = node.dataset.nodeId || '';
-      node.style.opacity = (selectedNodeId || selectedEdgeId) && !activeNodeIds.has(id) && id !== selectedNodeId ? '0.38' : '';
+      node.style.opacity = (selectedNodeId || selectedEdgeId) && !activeNodeIds.has(id) && id !== selectedNodeId ? '0.42' : '';
       node.classList.toggle('relationship-focus', activeNodeIds.has(id));
-      node.style.filter = activeNodeIds.has(id) ? 'drop-shadow(0 0 10px rgba(16,185,129,.72))' : '';
+      node.style.filter = activeNodeIds.has(id) ? 'drop-shadow(0 0 8px rgba(52,211,153,.55))' : '';
     });
     overlay.setAttribute('pointer-events', 'none');
   }, [svgMarkup, selectedNodeId, selectedEdgeId, showRelationships, showCrossEdgeLabels, zoom]);
@@ -855,7 +771,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         focusNodeCluster(selectedNodeId, false, sheetSnap);
       } else if (initialCameraMapIdRef.current !== mapDocument.id) {
         initialCameraMapIdRef.current = mapDocument.id;
-        focusPrimaryOverview();
+        fitToView();
       } else {
         fitToView();
       }
@@ -1411,11 +1327,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         dir="ltr"
         className="relative z-0 min-h-0 flex-1 overflow-hidden touch-none select-none"
         style={{
-          backgroundColor: isDark ? '#0f172a' : '#f8fafc',
-          backgroundImage: isDark
-            ? 'radial-gradient(circle, rgba(148,163,184,.16) 1px, transparent 1px)'
-            : 'radial-gradient(circle, rgba(100,116,139,.12) 1px, transparent 1px)',
-          backgroundSize: '24px 24px'
+          backgroundColor: '#0b111e',
+          backgroundImage: 'radial-gradient(circle, rgba(148,163,184,.08) 1px, transparent 1px)',
+          backgroundSize: '28px 28px'
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
