@@ -488,11 +488,6 @@ function refresh(){
 
 function mountStyle(nextStyle){
   currentStyle=nextStyle==='radial'?'radial':'hierarchical';
-  var crossLinksToggle=document.getElementById('cross-links-toggle');
-if(crossLinksToggle){
-  function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ إخفاء الروابط العرضية':'إظهار الروابط العرضية';}
-  crossLinksToggle.addEventListener('click',function(){showRelationships=!showRelationships;syncCrossLinksToggle();refresh();});
-}
 Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
     btn.classList.toggle('active',btn.getAttribute('data-style')===currentStyle);
   });
@@ -800,6 +795,12 @@ viewport.addEventListener('wheel',function(e){
 Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
   btn.addEventListener('click',function(){mountStyle(btn.getAttribute('data-style'));});
 });
+
+var crossLinksToggle=document.getElementById('cross-links-toggle');
+if(crossLinksToggle){
+  function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ إخفاء الروابط العرضية':'إظهار الروابط العرضية';}
+  crossLinksToggle.addEventListener('click',function(){showRelationships=!showRelationships;syncCrossLinksToggle();refresh();});
+}
 
 document.getElementById('smart-focus-toggle').addEventListener('click',function(){
   smartFocus=!smartFocus;
