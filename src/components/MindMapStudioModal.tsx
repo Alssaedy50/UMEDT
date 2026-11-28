@@ -131,14 +131,14 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     setCreationTopicId(initialTopic?.id || '');
     setImportLinkedTopicId(initialTopic?.id || '');
     setCreationTitle(initialTopic?.titleEn || initialTopic?.title || '');
-    setStudioMode(initialMindMapId ? 'viewer' : 'list');
-
     if (initialMindMapId && loaded.some((m) => m.id === initialMindMapId)) {
       setActiveMapId(initialMindMapId);
+      setStudioMode('viewer');
     } else if (initialTopic) {
       const forTopic = loaded.filter((m) => m.linkedTopicId === initialTopic.id);
       if (forTopic.length > 0) {
         setActiveMapId(forTopic[0].id);
+        setStudioMode('viewer');
       } else {
         // Also check inline mind_map blocks inside the topic
         const inlineBlockMap = initialTopic.sections
@@ -151,12 +151,15 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
           });
           setAllMaps(synced);
           setActiveMapId(inlineBlockMap.id);
+          setStudioMode('viewer');
         } else {
           setActiveMapId(null);
+          setStudioMode('list');
         }
       }
     } else {
       setActiveMapId(loaded[0]?.id || null);
+      setStudioMode('list');
     }
   }, [isOpen, initialTopic, initialMindMapId]);
 
