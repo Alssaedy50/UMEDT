@@ -1953,12 +1953,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   <h3 className="text-sm font-black text-amber-300">البطاقتان المرتبطتان</h3>
                   <button type="button" onClick={() => setActiveRelationshipId(null)} className="rounded-lg bg-white/10 p-2" aria-label="إغلاق"><X className="h-4 w-4" /></button>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {[relation.sourceNode, relation.targetNode].map((node) => (
-                    <button key={node.id} type="button" onClick={() => { selectNodeAndRevealChildren(node.id); setActiveRelationshipId(null); }} className="min-h-20 rounded-xl border border-sky-400/25 bg-sky-500/10 p-3 text-center text-xs font-extrabold text-sky-100">
-                      {node.label}
-                    </button>
-                  ))}
+                <div dir="ltr" style={{ unicodeBidi: 'isolate' }} className="flex min-w-0 items-stretch gap-2">
+                  <button type="button" onClick={() => { selectNodeAndRevealChildren(relation.sourceNode!.id); setActiveRelationshipId(null); }} className="min-h-20 min-w-0 flex-1 break-words rounded-xl border border-sky-400/25 bg-sky-500/10 p-3 text-center text-xs font-extrabold text-sky-100" dir="auto" style={{ unicodeBidi: 'isolate' }}>
+                    {relation.sourceNode.label}
+                  </button>
+                  <span aria-hidden="true" className="flex shrink-0 items-center text-lg font-black text-amber-300">→</span>
+                  <button type="button" onClick={() => { selectNodeAndRevealChildren(relation.targetNode!.id); setActiveRelationshipId(null); }} className="min-h-20 min-w-0 flex-1 break-words rounded-xl border border-sky-400/25 bg-sky-500/10 p-3 text-center text-xs font-extrabold text-sky-100" dir="auto" style={{ unicodeBidi: 'isolate' }}>
+                    {relation.targetNode.label}
+                  </button>
                 </div>
                 {relation.label && <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100" dir="auto">{relation.label}</p>}
               </section>
