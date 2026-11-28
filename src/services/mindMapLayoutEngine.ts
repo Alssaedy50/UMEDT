@@ -736,7 +736,7 @@ export function computeMindMapLayout(
       .filter((node) => Boolean(node.node.parentId && positionedMap.has(node.node.parentId)))
       .map((node) => {
         const parent = positionedMap.get(node.node.parentId!)!;
-        return { node, parent, key: `${parent.node.id}::`${node.node.id}` };
+        return { node, parent, key: parent.node.id + "::" + node.node.id };
       })
       .sort((a, b) => Math.min(a.parent.y, a.node.y) - Math.min(b.parent.y, b.node.y));
     for (const item of compactTreeEdges) {
@@ -763,7 +763,7 @@ export function computeMindMapLayout(
     const pParent = positionedMap.get(parentId);
     if (!pParent) continue;
 
-    const pairKey = `${parentId}::`${pNode.node.id}`;
+    const pairKey = parentId + "::" + pNode.node.id;
     renderedEdgePairs.add(pairKey);
     const matchingCustomEdge = existingEdgeLookup.get(pairKey);
 
@@ -773,7 +773,7 @@ export function computeMindMapLayout(
       const curve = computeCrossLinkPath(pParent, pNode, laneX);
       compactTreeLaneExtent = Math.max(compactTreeLaneExtent, laneX - compactRightmostCardEdge + 16);
       positionedEdges.push({
-        id: matchingCustomEdge?.id || `tree-`${parentId}-`${pNode.node.id}`,
+        id: matchingCustomEdge?.id || "tree-" + parentId + "-" + pNode.node.id,
         sourceId: parentId,
         targetId: pNode.node.id,
         path: curve.path,
