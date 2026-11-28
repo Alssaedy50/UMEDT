@@ -438,9 +438,9 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                   {topics.map((topic) => <option key={topic.id} value={topic.id}>{topic.titleAr || topic.titleEn || topic.title}</option>)}
                 </select>
               </label>
-              <label className="block text-xs font-extrabold">نمط التخطيط
-                <select value={creationStyle} onChange={(e) => setCreationStyle(e.target.value as MindMapStyle)} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold">
-                  <option value="hierarchical">هرمي</option><option value="radial">شعاعي</option><option value="medical_flow">مسار سريري</option>
+              <label className="block text-xs font-extrabold">نمط التخطيط (اتجاه العرض)
+                <select value={creationStyle === 'radial' ? 'radial' : 'hierarchical'} onChange={(e) => setCreationStyle(e.target.value as MindMapStyle)} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold">
+                  <option value="hierarchical">عرض أفقي (يسار ← يمين)</option><option value="radial">عرض عمودي (أعلى ↓ أسفل)</option>
                 </select>
               </label>
               <div className="flex justify-end gap-2"><button type="button" onClick={() => setStudioMode('list')} className="min-h-10 rounded-xl px-4 text-xs font-bold bg-slate-100 dark:bg-slate-800">إلغاء</button><button type="button" disabled={!creationTitle.trim()} onClick={handleCreateBlank} className="min-h-10 rounded-xl bg-emerald-600 px-5 text-xs font-extrabold text-white disabled:opacity-40">إنشاء وفتح المحرر</button></div>
@@ -496,15 +496,14 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  نمط الخريطة
+                  اتجاه عرض الخريطة
                   <select
-                    value={promptStyle}
+                    value={promptStyle === 'radial' ? 'radial' : 'hierarchical'}
                     onChange={(e) => setPromptStyle(e.target.value as MindMapStyle)}
                     className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   >
-                    <option value="hierarchical">هرمية واضحة</option>
-                    <option value="radial">شعاعية متوازنة</option>
-                    <option value="medical_flow">مسار سريري</option>
+                    <option value="hierarchical">عرض أفقي (يسار ← يمين)</option>
+                    <option value="radial">عرض عمودي (أعلى ↓ أسفل)</option>
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
@@ -570,18 +569,17 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500">نمط العرض:</span>
+                  <span className="text-xs font-bold text-slate-500">اتجاه العرض:</span>
                   <select
-                    value={preferredStyle}
+                    value={preferredStyle === 'medical_flow' ? 'hierarchical' : preferredStyle}
                     onChange={(e) =>
                       setPreferredStyle(e.target.value as MindMapStyle | 'auto')
                     }
                     className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   >
-                    <option value="auto">تحديد تلقائي ذكي</option>
-                    <option value="radial">شعاعية متوازنة (Radial)</option>
-                    <option value="hierarchical">شجرة هرمية (Hierarchical)</option>
-                    <option value="medical_flow">مسار تدفق سريري (Medical Flow)</option>
+                    <option value="auto">عرض أفقي افتراضي (يسار ← يمين)</option>
+                    <option value="hierarchical">عرض أفقي تسلسلي (يسار ← يمين)</option>
+                    <option value="radial">عرض عمودي تسلسلي (أعلى ↓ أسفل)</option>
                   </select>
                 </div>
               </div>

@@ -28,7 +28,7 @@ export function buildStandaloneMindMapHtmlV2(
   isDark = false
 ): string {
   const styles: MindMapStyle[] = ['radial', 'hierarchical', 'medical_flow'];
-  const initialStyle: MindMapStyle = styles.includes(doc.style) ? doc.style : 'radial';
+  const initialStyle: MindMapStyle = doc.style === 'radial' ? 'radial' : 'hierarchical';
 
   const styleBundles: Record<
     string,
@@ -73,7 +73,7 @@ export function buildStandaloneMindMapHtmlV2(
     };
   }
 
-  const activeBundle = styleBundles[initialStyle] || styleBundles.radial;
+  const activeBundle = styleBundles[initialStyle] || styleBundles.hierarchical;
   const payload = safeJson({
     svg: activeBundle.svg,
     initialStyle,
@@ -85,39 +85,38 @@ export function buildStandaloneMindMapHtmlV2(
 
   const title = escapeHtml(doc.title || 'UMEDT Mind Map');
   const titleAlign = isLatinLeadText(doc.title || 'UMEDT Mind Map') ? 'left' : 'right';
-  const background = isDark ? '#07111f' : '#eef4f7';
-  const foreground = isDark ? '#e5edf7' : '#102033';
+  const background = '#0b111e';
+  const foreground = '#e5edf7';
 
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="${isDark ? '#07111f' : '#102033'}">
+<meta name="theme-color" content="#0b111e">
 <title>${title}</title>
 <style>
-:root{color-scheme:${isDark ? 'dark' : 'light'};--bg:${background};--fg:${foreground};--panel:${isDark ? 'rgba(13,27,45,.94)' : 'rgba(255,255,255,.94)'};--line:${isDark ? 'rgba(148,163,184,.2)' : 'rgba(15,35,55,.14)'};--muted:${isDark ? '#9fb0c5' : '#5d7084'};--accent:#10b981}
+:root{color-scheme:dark;--bg:${background};--fg:${foreground};--panel:rgba(15,23,42,.95);--line:rgba(148,163,184,.2);--muted:#9fb0c5;--accent:#10b981}
 *{box-sizing:border-box}
 html,body{width:100%;height:100%;margin:0;overflow:hidden}
-body{font-family:Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:radial-gradient(ellipse at 50% -15%,${isDark ? '#123c43' : '#d8f4e9'} 0,transparent 48%),var(--bg);color:var(--fg)}
+body{font-family:'IBM Plex Sans Arabic',Cairo,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--fg)}
 button{font:inherit;color:inherit;cursor:pointer}
 .app{height:100dvh;min-height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .topbar{position:relative;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);backdrop-filter:blur(18px)}
 .brand{min-width:0;flex:1}.eyebrow{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}.title{font-size:clamp(13px,2vw,17px);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;unicode-bidi:isolate;text-align:${titleAlign}}
 .actions{position:relative;display:flex;align-items:center;flex-shrink:0;max-width:100%;direction:rtl}
 .tools-menu{position:relative}
-.tools-menu>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:${isDark ? 'rgba(255,255,255,.06)' : '#fff'};font-size:12px;font-weight:900;cursor:pointer;list-style:none;white-space:nowrap}
+.tools-menu>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:12px;font-weight:900;cursor:pointer;list-style:none;white-space:nowrap}
 .tools-menu>summary::-webkit-details-marker{display:none}
-.tools-content{position:absolute;top:calc(100% + 8px);right:0;z-index:50;display:flex;flex-direction:column;gap:7px;width:min(320px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:min(72dvh,620px);overflow-y:auto;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 16px 44px rgba(0,0,0,.24);backdrop-filter:blur(18px)}
-.style-group{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border:1px solid var(--line);border-radius:11px;background:${isDark ? 'rgba(255,255,255,.04)' : 'rgba(15,35,55,.05)'}}
-.style-btn{min-height:30px;padding:0 9px;border:none;border-radius:8px;background:transparent;font-size:11px;font-weight:800;white-space:nowrap}
+.tools-content{position:absolute;top:calc(100% + 8px);left:0;z-index:50;display:flex;flex-direction:column;gap:7px;width:min(280px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:min(72dvh,580px);overflow-y:auto;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 16px 44px rgba(0,0,0,.35);backdrop-filter:blur(18px)}
+.style-group{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.04)}
+.style-btn{min-height:32px;padding:0 9px;border:none;border-radius:8px;background:transparent;font-size:11px;font-weight:800;white-space:nowrap}
 .style-btn.active{background:#10b981;color:#042419}
-.action{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:11px;background:${isDark ? 'rgba(255,255,255,.06)' : '#fff'};font-size:11px;font-weight:800;white-space:normal;line-height:1.35;text-align:right}
+.action{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.06);font-size:11px;font-weight:800;white-space:normal;line-height:1.35;text-align:right}
 .action.active,.action.primary{background:#10b981;color:#06251d;border-color:#10b981}
-.action.icon{width:34px;padding:0;display:grid;place-items:center;font-size:15px}
-.viewport{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;overscroll-behavior:contain;cursor:grab;direction:ltr;background-image:radial-gradient(circle,${isDark ? 'rgba(148,163,184,.14)' : 'rgba(71,96,118,.14)'} 1px,transparent 1px);background-size:24px 24px}
+.viewport{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;overscroll-behavior:contain;cursor:grab;direction:ltr;background-color:#0b111e;background-image:radial-gradient(circle,rgba(148,163,184,.08) 1px,transparent 1px);background-size:28px 28px}
 .viewport:active{cursor:grabbing}.stage{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}.stage svg{display:block;max-width:none;overflow:visible}
-.mm-node{cursor:pointer;outline:none}.mm-node rect,.mm-node polygon,.mm-node ellipse{filter:drop-shadow(0 3px 7px rgba(0,0,0,.22))}.mm-node:focus rect,.mm-node.selected rect,.mm-node:focus polygon,.mm-node.selected polygon,.mm-node:focus ellipse,.mm-node.selected ellipse{stroke:#10b981!important;stroke-width:3.8px!important;filter:drop-shadow(0 4px 12px rgba(16,185,129,.32))}
+.mm-node{cursor:pointer;outline:none}.mm-node rect,.mm-node polygon,.mm-node ellipse{filter:drop-shadow(0 3px 7px rgba(0,0,0,.22))}.mm-node:focus rect,.mm-node.selected rect,.mm-node:focus polygon,.mm-node.selected polygon,.mm-node:focus ellipse,.mm-node.selected ellipse{stroke:#10b981!important;stroke-width:3.5px!important;filter:drop-shadow(0 4px 12px rgba(16,185,129,.32))}
 .zoom-dock{position:absolute;top:12px;left:12px;z-index:10;display:flex;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--line);border-radius:14px;background:var(--panel);backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,.15);direction:rtl}
 .zoom-btn{width:34px;height:34px;border:1px solid transparent;border-radius:10px;background:transparent;font-size:17px;font-weight:900;display:grid;place-items:center}
 .zoom-btn:hover{border-color:var(--accent);background:rgba(16,185,129,.12)}
@@ -147,7 +146,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .details .sub{font-size:11.5px;font-weight:700;opacity:.85;margin-top:2px;unicode-bidi:isolate}
 .details p{margin:6px 0 0;font-size:12px;line-height:1.75;color:var(--fg);white-space:pre-wrap;word-break:break-word;unicode-bidi:isolate}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;margin-top:8px;border-top:1px solid var(--line);min-width:0}
-.chip{min-height:28px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:${isDark ? 'rgba(255,255,255,.05)' : 'rgba(15,35,55,.05)'};font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
+.chip{min-height:28px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
 .chip.accent{background:#10b981;color:#042419;border-color:#10b981}
 .hint{position:absolute;z-index:2;bottom:14px;left:50%;transform:translateX(-50%);padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:10px;font-weight:700;color:var(--muted);pointer-events:none;backdrop-filter:blur(12px);white-space:nowrap;direction:rtl}
 @media(max-width:600px){.topbar{padding:8px 10px}.eyebrow{display:none}.title{font-size:13px}}
@@ -159,19 +158,18 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="brand"><div class="eyebrow">UMEDT · INTERACTIVE MIND MAP</div><div class="title" dir="auto">${title}</div></div>
   <div class="actions">
     <details class="tools-menu">
-      <summary>☰ خيارات الخريطة <span aria-hidden="true">⌄</span></summary>
+      <summary>☰ الأدوات <span aria-hidden="true">⌄</span></summary>
       <div class="tools-content">
-        <div class="style-group" role="group" aria-label="طريقة عرض الخريطة">
-          <button class="style-btn" data-style="radial" type="button">شعاعية</button>
-          <button class="style-btn" data-style="hierarchical" type="button">هرمية</button>
-          <button class="style-btn" data-style="medical_flow" type="button">مسار سريري</button>
+        <div class="style-group" role="group" aria-label="اتجاه عرض الخريطة">
+          <button class="style-btn" data-style="hierarchical" type="button">عرض أفقي</button>
+          <button class="style-btn" data-style="radial" type="button">عرض عمودي</button>
         </div>
-        <button class="action" id="seq-toggle" type="button">عرض تسلسلي</button>
-        <button class="action" id="nodes-toggle" type="button">التحكم بالعقد</button>
-        <button class="action" id="relationships-toggle" type="button" aria-pressed="true">إخفاء أسهم العلاقات</button>
+        <button class="action" id="smart-focus-toggle" type="button">تحكم يدوي حر (تفعيل العرض الذكي)</button>
+        <button class="action" id="seq-toggle" type="button">عرض تسلسلي خطوة بخطوة</button>
+        <button class="action" id="nodes-toggle" type="button">التحكم بالعقد والفروع</button>
         <button class="action" id="expand" type="button">توسيع الكل</button>
         <button class="action" id="collapse" type="button">طي الفروع</button>
-        <button class="action" id="fit" type="button">ملاءمة حجم البطاقات</button>
+        <button class="action" id="fit" type="button">ملاءمة الخريطة للشاشة</button>
         <button class="action" id="fullscreen" type="button" aria-label="ملء الشاشة" title="ملء الشاشة">ملء الشاشة</button>
       </div>
     </details>
@@ -198,8 +196,9 @@ button{font:inherit;color:inherit;cursor:pointer}
           <div class="sub" id="node-sub" dir="auto"></div>
         </div>
         <div style="display:flex;gap:5px;flex-shrink:0">
+          <button class="mini-btn" id="node-focus-btn" type="button">تركيز ذكي</button>
           <button class="mini-btn" id="node-snap-btn" type="button">توسيع</button>
-          <button class="mini-btn" id="node-hide-btn" type="button">إخفاء العقدة</button>
+          <button class="mini-btn" id="node-hide-btn" type="button">إخفاء</button>
           <button class="mini-btn" id="node-expand-note" type="button" style="display:none">الشرح الكامل</button>
           <button class="mini-btn" id="details-close" type="button">✕</button>
         </div>
@@ -215,7 +214,7 @@ button{font:inherit;color:inherit;cursor:pointer}
       <button class="action primary" id="seq-next" type="button">التالي</button>
     </div>
   </div>
-  <div class="hint" id="hint">انقر على أي عقدة لإظهار فروعها وتفاصيلها · (+عدد) لفتح أو طي الفرع</div>
+  <div class="hint" id="hint">انقر على أي عقدة لإظهار تفاصيلها · اسحب للتحريك · إصبعان للتكبير</div>
 </main>
 </div>
 <script type="application/json" id="map-data">${payload}</script>
@@ -233,10 +232,10 @@ if(toolsContent&&toolsMenu){
   toolsContent.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('button'))toolsMenu.open=false;});
   document.addEventListener('pointerdown',function(e){if(!toolsMenu.contains(e.target))toolsMenu.open=false;},true);
 }
-var currentStyle=data.initialStyle||'radial';
+var currentStyle=data.initialStyle==='radial'?'radial':'hierarchical';
 var svg=null,nodeEls=[],edgeEls=[],edgeLabelEls=[];
 var nodes=new Map(),children=new Map(),collapsed=new Set(),userHidden=new Set(),hidden=new Set(),pointers=new Map();
-var scale=1,tx=0,ty=0,gesture=null,selectedId=null,selectedEdgeId=null,showRelationships=true,isSequential=false,seqIndex=0,seqOrder=[],noteExpanded=false;
+var scale=1,tx=0,ty=0,gesture=null,selectedId=null,selectedEdgeId=null,showRelationships=false,smartFocus=false,isSequential=false,seqIndex=0,seqOrder=[],noteExpanded=false;
 
 data.nodes.forEach(function(node){
   nodes.set(node.id,node);
@@ -289,7 +288,7 @@ function transform(animate){
 }
 
 function getBundle(){
-  return (data.styleBundles&&data.styleBundles[currentStyle])||data.styleBundles.radial||{svg:data.svg,bounds:{minX:0,minY:0,width:900,height:600},boxes:{}};
+  return (data.styleBundles&&data.styleBundles[currentStyle])||data.styleBundles.hierarchical||{svg:data.svg,bounds:{minX:0,minY:0,width:900,height:600},boxes:{}};
 }
 
 function fit(){
@@ -298,15 +297,11 @@ function fit(){
   var topInset=12;
   var botInset=getReservedBot();
   var uw=Math.max(200,viewport.clientWidth-16),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
-  var minZ=viewport.clientWidth<=640?0.24:0.22;
+  var minZ=viewport.clientWidth<=640?0.22:0.2;
   scale=clamp(Math.min(uw/w,uh/h)*0.95,minZ,1.4);
   tx=(viewport.clientWidth-w*scale)/2;
   ty=topInset+(uh-h*scale)/2;
   transform(true);
-}
-
-function fitPrimary(){
-  fit();
 }
 
 function focusCluster(id){
@@ -331,20 +326,21 @@ function focusCluster(id){
     var l=bx.x-bx.width/2-b.minX;
     var t=bx.y-bx.height/2-b.minY;
     var r=bx.x+bx.width/2+(hasKids?26:0)-b.minX;
-    var bt=bx.y+bx.height/2-b.minY;
+    var bt=bx.y+bx.height/2+(hasKids?26:0)-b.minY;
     if(l<minLX)minLX=l;
     if(t<minLY)minLY=t;
     if(r>maxLX)maxLX=r;
     if(bt>maxLY)maxLY=bt;
   });
-  var cw=Math.max(140,maxLX-minLX+56),ch=Math.max(90,maxLY-minLY+56);
+  var cw=Math.max(160,maxLX-minLX+56),ch=Math.max(100,maxLY-minLY+56);
   var lcx=(minLX+maxLX)/2,lcy=(minLY+maxLY)/2;
-  var topInset=14;
+  var leftInset=64,rightInset=14,topInset=14;
   var botInset=getReservedBot();
-  var uw=Math.max(200,viewport.clientWidth-20),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
-  var fitScale=Math.min(uw/cw,uh/ch);
-  scale=clusterIds.length>1?clamp(fitScale,0.4,1.12):clamp(Math.min(scale<0.68?0.92:scale,fitScale),0.68,1.15);
-  tx=viewport.clientWidth/2-lcx*scale;
+  var uw=Math.max(180,viewport.clientWidth-leftInset-rightInset),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
+  var maxSafeCardScale=uw/(targetBox.width+44);
+  var fitScale=Math.min(uw/cw,uh/ch,maxSafeCardScale);
+  scale=clamp(fitScale,0.36,Math.min(0.88,maxSafeCardScale));
+  tx=(leftInset+uw/2)-lcx*scale;
   ty=(topInset+uh/2)-lcy*scale;
   transform(true);
 }
@@ -358,6 +354,7 @@ function markDescendantsHidden(id){
 
 function updateActionBadges(){
   if(!svg)return;
+  var isVert=currentStyle==='radial';
   nodeEls.forEach(function(el){
     var badge=el.querySelector('.mm-node-action');
     if(!badge)return;
@@ -370,7 +367,7 @@ function updateActionBadges(){
     badge.style.display='';
     var isCol=collapsed.has(id);
     var txt=badge.querySelector('text');
-    if(txt)txt.textContent=isCol?'>':'<';
+    if(txt)txt.textContent=isVert?(isCol?'∨':'∧'):(isCol?'>':'<');
   });
 }
 
@@ -476,7 +473,7 @@ function refresh(){
 }
 
 function mountStyle(nextStyle){
-  currentStyle=nextStyle;
+  currentStyle=nextStyle==='radial'?'radial':'hierarchical';
   Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
     btn.classList.toggle('active',btn.getAttribute('data-style')===currentStyle);
   });
@@ -498,8 +495,7 @@ function mountStyle(nextStyle){
     toggleBranch(node.dataset.nodeId);
   });
   refresh();
-  if(selectedId)focusCluster(selectedId);
-  else fitPrimary();
+  fit();
 }
 
 function renderDetails(){
@@ -632,7 +628,7 @@ function selectNode(id,revealChildren){
   }
   refresh();
   renderDetails();
-  focusCluster(id);
+  if(smartFocus||isSequential)focusCluster(id);
 }
 
 function selectEdge(id){
@@ -656,33 +652,32 @@ function updateEdgeFocus(){
   active.forEach(function(edge){activeNodes.add(edge.dataset.from);activeNodes.add(edge.dataset.to);});
   edgeEls.forEach(function(edge){
     var cross=edge.dataset.kind==='cross-link',isActive=ids.has(edge.dataset.edgeId);
-    edge.style.opacity=(selectedId||selectedEdgeId)&&!isActive?'.12':'';
+    edge.style.opacity=(selectedId||selectedEdgeId)&&!isActive?'.28':'';
     if(isActive&&(!cross||showRelationships)){
       var clone=edge.cloneNode(true);
       clone.style.opacity='1';
       clone.querySelectorAll('.mm-edge-path').forEach(function(path){
         path.setAttribute('opacity','1');
-        path.setAttribute('stroke-width',cross?'4.2':'4');
+        path.setAttribute('stroke-width','2.5');
       });
       overlay.appendChild(clone);
     }
   });
   edgeLabelEls.forEach(function(label){
     var isActive=ids.has(label.dataset.edgeId);
-    label.style.opacity=(selectedId||selectedEdgeId)&&!isActive?'.12':'';
+    label.style.opacity=(selectedId||selectedEdgeId)&&!isActive?'.25':'';
     if(isActive){
       var clone=label.cloneNode(true);
       clone.style.opacity='1';
       var rect=clone.querySelector('rect');
-      if(rect)rect.setAttribute('stroke-width','2.4');
+      if(rect)rect.setAttribute('stroke-width','2');
       overlay.appendChild(clone);
     }
   });
   nodeEls.forEach(function(node){
-    var activeNode=activeNodes.has(node.dataset.nodeId);
-    node.style.opacity=(selectedId||selectedEdgeId)&&!activeNode?'.38':'';
+    var activeNode=activeNodes.has(node.dataset.nodeId)||node.dataset.nodeId===selectedId;
+    node.style.opacity=(selectedId||selectedEdgeId)&&!activeNode?'.58':'';
     node.classList.toggle('relationship-focus',activeNode);
-    node.style.filter=activeNode?'drop-shadow(0 0 10px rgba(16,185,129,.72))':'';
   });
   overlay.setAttribute('pointer-events','none');
 }
@@ -691,10 +686,9 @@ function toggleBranch(id){
   if(!(children.get(id)||[]).length||isSequential)return;
   if(collapsed.has(id))collapsed.delete(id);
   else collapsed.add(id);
-  selectedId=id;
   refresh();
-  renderDetails();
-  focusCluster(id);
+  if(selectedId)renderDetails();
+  if(smartFocus&&selectedId)focusCluster(selectedId);
 }
 
 function pointerDown(e){
@@ -764,19 +758,26 @@ Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(func
   btn.addEventListener('click',function(){mountStyle(btn.getAttribute('data-style'));});
 });
 
+document.getElementById('smart-focus-toggle').addEventListener('click',function(){
+  smartFocus=!smartFocus;
+  this.classList.toggle('active',smartFocus);
+  this.textContent=smartFocus?'✓ العرض الذكي المدمج (مفعل)':'تحكم يدوي حر (تفعيل العرض الذكي)';
+  if(smartFocus&&selectedId)focusCluster(selectedId);
+});
+
 document.getElementById('seq-toggle').addEventListener('click',function(){
   isSequential=!isSequential;
   this.classList.toggle('active',isSequential);
-  this.textContent=isSequential?'العرض الحر':'عرض تسلسلي';
+  this.textContent=isSequential?'إيقاف العرض التسلسلي':'عرض تسلسلي خطوة بخطوة';
   if(isSequential){
     seqIndex=0;
     selectedId=seqOrder[0]||data.rootNodeId;
   }else{
-    buildDefaultCollapsed();
+    collapsed.clear();
   }
   refresh();
   renderDetails();
-  if(selectedId)focusCluster(selectedId);else fit();
+  if(isSequential&&selectedId)focusCluster(selectedId);else fit();
 });
 
 document.getElementById('seq-prev').addEventListener('click',function(){
@@ -792,38 +793,22 @@ document.getElementById('nodes-toggle').addEventListener('click',function(){
   if(!open&&selectedId){sheetSnap='minimized';renderDetails();}
   this.classList.toggle('active',!open);
 });
-document.getElementById('relationships-toggle').addEventListener('click',function(){
-  showRelationships=!showRelationships;
-  this.classList.toggle('active',!showRelationships);
-  this.textContent=showRelationships?'إخفاء أسهم العلاقات':'إظهار أسهم العلاقات';
-  this.setAttribute('aria-pressed',String(showRelationships));
-  refresh();
-});
 document.getElementById('nodes-close').addEventListener('click',function(){
   nodesPanel.style.display='none';
   document.getElementById('nodes-toggle').classList.remove('active');
 });
 
 document.getElementById('fit').addEventListener('click',function(){
-  selectedId=null;
-  renderDetails();
-  refresh();
   fit();
 });
 document.getElementById('expand').addEventListener('click',function(){
   userHidden.clear();
   collapsed.clear();
-  selectedId=null;
-  renderDetails();
   refresh();
-  fit();
 });
 document.getElementById('collapse').addEventListener('click',function(){
   buildDefaultCollapsed();
-  selectedId=null;
-  renderDetails();
   refresh();
-  fit();
 });
 document.getElementById('zoom-plus').addEventListener('click',function(){
   var cx=viewport.clientWidth/2,cy=viewport.clientHeight*0.42;
@@ -839,15 +824,18 @@ function cycleSnap(){
   sheetSnap=sheetSnap==='minimized'?'compact':(sheetSnap==='compact'?'expanded':'minimized');
   noteExpanded=(sheetSnap==='expanded');
   renderDetails();
-  if(selectedId)focusCluster(selectedId);
+  if((smartFocus||isSequential)&&selectedId)focusCluster(selectedId);
 }
+document.getElementById('node-focus-btn').addEventListener('click',function(){
+  if(selectedId)focusCluster(selectedId);
+});
 document.getElementById('sheet-handle').addEventListener('click',cycleSnap);
 document.getElementById('node-snap-btn').addEventListener('click',cycleSnap);
 document.getElementById('node-expand-note').addEventListener('click',function(){
   noteExpanded=!noteExpanded;
   sheetSnap=noteExpanded?'expanded':'compact';
   renderDetails();
-  if(selectedId)focusCluster(selectedId);
+  if((smartFocus||isSequential)&&selectedId)focusCluster(selectedId);
 });
 document.getElementById('node-hide-btn').addEventListener('click',function(){
   if(!selectedId||selectedId===data.rootNodeId)return;
@@ -857,7 +845,6 @@ document.getElementById('node-hide-btn').addEventListener('click',function(){
   buildSeqOrder();
   refresh();
   renderDetails();
-  if(selectedId)focusCluster(selectedId);else fit();
 });
 document.getElementById('details-close').addEventListener('click',function(){
   selectedId=null;
@@ -878,9 +865,8 @@ fsBtn.addEventListener('click',function(){
 });
 document.addEventListener('fullscreenchange',syncFsLabel);
 
-window.addEventListener('resize',function(){if(selectedId)focusCluster(selectedId);else fit();});
 mountStyle(currentStyle);
-requestAnimationFrame(fitPrimary);
+requestAnimationFrame(fit);
 })();
 </script>
 </body>

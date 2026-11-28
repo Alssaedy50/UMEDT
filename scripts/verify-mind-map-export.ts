@@ -67,5 +67,16 @@ assert((leftEdgeByDepth.get(0)??0)<(leftEdgeByDepth.get(1)??0)&&(leftEdgeByDepth
 const deepSvg=buildStandaloneMindMapSvg(deepMap,deepLayout);
 assert(deepSvg.includes('mm-branch-toggle')&&deepSvg.includes('#0b111e'),'SVG must render right-edge expand/collapse circle badges on a clean dark background.');
 
+// Verify vertical top-to-bottom progressive tree layout (style: 'radial')
+const verticalMap={...deepMap,style:'radial' as const};
+const verticalLayout=computeMindMapLayout(verticalMap);
+const topEdgeByDepth=new Map<number,number>();
+for(const pn of verticalLayout.nodes){
+  const topY=Math.round(pn.y-pn.height/2);
+  if(!topEdgeByDepth.has(pn.depth))topEdgeByDepth.set(pn.depth,topY);
+  assert(Math.abs((topEdgeByDepth.get(pn.depth)??topY)-topY)<=1,'All nodes at the same hierarchy level in vertical mode must share top-edge row alignment.');
+}
+assert((topEdgeByDepth.get(0)??0)<(topEdgeByDepth.get(1)??0)&&(topEdgeByDepth.get(1)??0)<(topEdgeByDepth.get(2)??0)&&(topEdgeByDepth.get(2)??0)<(topEdgeByDepth.get(3)??0),'Vertical layout hierarchy levels must progress strictly top-to-bottom from root (depth 0) to deeper levels.');
+
 console.log('[PASS] Standalone Mind Map HTML export and offline interaction.');
 

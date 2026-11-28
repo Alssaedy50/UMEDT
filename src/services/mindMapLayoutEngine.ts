@@ -12,9 +12,10 @@ const MAX_LABEL_CHARS_PER_LINE = 34;
 const MAX_LABEL_LINES = 2;
 
 /**
- * Right-side expand/collapse circle badge geometry (relative to card right edge):
- * Circle center is at cardRight +GGLE_BADGE_OFFSET_X, radius TOGGLE_BADGE_RADIUS.
- * Outgoing tree connectors start at cardRight + TOGGLE_BADGE_CONNECTOR_START_X.
+ * Expand/collapse circle badge geometry (relative to card right edge in horizontal mode,
+ * or card bottom edge in vertical mode):
+ * Circle center is at cardEdge + TOGGLE_BADGE_OFFSET_X, radius TOGGLE_BADGE_RADIUS.
+ * Outgoing tree connectors start at cardEdge + TOGGLE_BADGE_CONNECTOR_START_X.
  */
 export const TOGGLE_BADGE_OFFSET_X = 15;
 export const TOGGLE_BADGE_RADIUS = 9.5;
@@ -200,7 +201,7 @@ function computeCubicPath(
     };
   }
   const dy = ty - sy;
-  const ctrl = Math.max(32, Math.abs(dy) * 0.45);
+  const ctrl = Math.max(30, Math.abs(dy) * 0.48);
   const c1y = sy + (dy >= 0 ? ctrl : -ctrl);
   const c2y = ty - (dy >= 0 ? ctrl : -ctrl);
   const path = `M ${sx} ${sy} C ${sx} ${c1y}, ${tx} ${c2y}, ${tx} ${ty}`;
@@ -213,8 +214,17 @@ function computeCubicPath(
 
 function computeAnchorPoints(
   src: PositionedMindMapNode,
-  tgt: PositionedMindMapNode
+  tgt: PositionedMindMapNode,
+  isVerticalLayout: boolean
 ): { sx: number; sy: number; tx: number; ty: number; orientation: 'horizontal' | 'vertical' } {
+  if (isVerticalLayout) {
+    const dy = tgt.y - src.y;
+    const bottomBadgeOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : 0;
+    const sy = dy >= 0 ? src.y + src.height / 2 + bottomBadgeOffset : src.y - src.height / 2;
+    const ty = dy >= 0 ? tgt.y - tgt.height / 2 : tgt.y + tgt.height / 2;
+    return { sx: src.x, sy, tx: tgt.x, ty, orientation: 'vertical' };
+  }
+
   const dx = tgt.x - src.x;
   const dy = tgt.y - src.y;
 
@@ -236,11 +246,27 @@ function computeAnchorPoints(
 function computeCrossLinkPath(
   src: PositionedMindMapNode,
   tgt: PositionedMindMapNode,
-  laneX: number
+  laneCoord: number,
+  isVerticalLayout: boolean
 ): { path: string; labelX: number; labelY: number; sourceX: number; sourceY: number } {
   const dx = tgt.x - src.x;
   const dy = tgt.y - src.y;
   const clearance = 4;
+
+  if (isVerticalLayout) {
+    const bottomSrcOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
+    const bottomTgtOffset = tgt.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
+    const sourceX = src.x;
+    const sourceY = src.y + src.height / 2 + bottomSrcOffset;
+    const targetX = tgt.x;
+    const targetY = tgt.y + tgt.height / 2 + bottomTgtOffset;
+    const c1y = Math.max(laneCoord, sourceY + 28);
+    const c2y = Math.max(laneCoord, targetY + 28);
+    const path = `M ${sourceX} ${sourceY} C ${sourceX} ${c1y}, ${targetX} ${c2y}, ${targetX} ${targetY}`;
+    const labelX = (sourceX + 3 * sourceX + 3 * targetX + targetX) / 8;
+    const labelY = (sourceY + 3 * c1y + 3 * c2y + targetY) / 8;
+    return { path, labelX, labelY, sourceX, sourceY };
+  }
 
   if (Math.abs(dx) > (src.width + tgt.width) * 0.55) {
     const rightOffset = src.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X : clearance;
@@ -266,8 +292,8 @@ function computeCrossLinkPath(
   const sourceY = src.y;
   const targetX = tgt.x + tgt.width / 2 + targetRightOffset;
   const targetY = tgt.y;
-  const c1x = Math.max(laneX, sourceX + 28);
-  const c2x = Math.max(laneX, targetX + 28);
+  const c1x = Math.max(laneCoord, sourceX + 28);
+  const c2x = Math.max(laneCoord, targetX + 28);
   const path = `M ${sourceX} ${sourceY} C ${c1x} ${sourceY}, ${c2x} ${targetY}, ${targetX} ${targetY}`;
 
   const labelX = (sourceX + 3 * c1x + 3 * c2x + targetX) / 8;
@@ -286,12 +312,13 @@ function estimateEdgeLabelPillSize(label?: string): { width: number; height: num
 }
 
 /**
- * Computes a horizontal, left-to-right progressive tree layout matching the NotebookLM reference:
- * - Root node is placed on the far left (depth 0), vertically centered relative to its branches.
- * - Child nodes branch progressively toward the right (depth 1, 2, 3, ...).
- * - All nodes at depth `d` have their left edges aligned at `colLeftX[d]`.
- * - Each parent node is vertically centered between its first and last visible child.
- * - Sibling groups have crisp vertical breathing room so connectors never cross or overlap cards.
+ * Computes a progressive tree layout matching the NotebookLM reference in two selectable orientations:
+ * - Horizontal Left-to-Right (`doc.style !== 'radial'`):
+ *   Root node on the far left (depth 0), child levels aligned in progressive columns `colLeftX[d]` toward the right,
+ *   parent vertically centered between first and last visible child.
+ * - Vertical Top-to-Bottom (`doc.style === 'radial'`):
+ *   Root node at the top (depth 0), child levels aligned in progressive rows `rowTopY[d]` toward the bottom,
+ *   parent horizontally centered between first and last visible child.
  */
 export function computeMindMapLayout(
   doc: MindMapDocument,
@@ -305,6 +332,7 @@ export function computeMindMapLayout(
     };
   }
 
+  const isVerticalLayout = doc.style === 'radial';
   const childrenMap = buildChildrenMap(doc.nodes);
   const { visibleIds, depthMap } = collectVisibleNodeIds(doc, childrenMap, collapsedIds);
   const nodeMap = new Map(doc.nodes.map((n) => [n.id, n]));
@@ -326,131 +354,248 @@ export function computeMindMapLayout(
     return (childrenMap.get(id) || []).filter((c) => visibleIds.has(c.id));
   };
 
-  // Compute column left-X positions per hierarchy depth level
-  const maxWidthByDepth = new Map<number, number>();
   let maxDepth = 0;
+  const maxWidthByDepth = new Map<number, number>();
+  const maxHeightByDepth = new Map<number, number>();
   for (const id of visibleIds) {
     const d = depthMap.get(id) ?? 0;
     if (d > maxDepth) maxDepth = d;
-    const w = boxes.get(id)?.width ?? 160;
-    const prev = maxWidthByDepth.get(d) ?? 0;
-    if (w > prev) maxWidthByDepth.set(d, w);
+    const box = boxes.get(id);
+    const w = box?.width ?? 160;
+    const h = box?.height ?? 40;
+    if (w > (maxWidthByDepth.get(d) ?? 0)) maxWidthByDepth.set(d, w);
+    if (h > (maxHeightByDepth.get(d) ?? 0)) maxHeightByDepth.set(d, h);
   }
-
-  const levelGapX = doc.style === 'medical_flow' ? 116 : 104;
-  const colLeftX = new Map<number, number>();
-  let runningLeftX = 0;
-  for (let d = 0; d <= maxDepth + 1; d++) {
-    colLeftX.set(d, runningLeftX);
-    const colW = maxWidthByDepth.get(d) ?? 180;
-    runningLeftX += colW + levelGapX;
-  }
-
-  // Bottom-up subtree vertical span calculation
-  const leafGapY = 20;
-  const groupGapY = 32;
-  const subtreeSpanCache = new Map<string, number>();
-
-  const getSiblingVerticalGap = (childA: MindMapNode, childB: MindMapNode): number => {
-    const aHasVisibleKids = getVisibleChildren(childA.id).length > 0;
-    const bHasVisibleKids = getVisibleChildren(childB.id).length > 0;
-    return aHasVisibleKids || bHasVisibleKids ? groupGapY : leafGapY;
-  };
-
-  const measureSubtreeSpan = (id: string, seen = new Set<string>()): number => {
-    if (subtreeSpanCache.has(id)) return subtreeSpanCache.get(id)!;
-    if (seen.has(id)) return 42;
-    seen.add(id);
-
-    const box = boxes.get(id) || { width: 160, height: 40 };
-    const kids = getVisibleChildren(id);
-    if (kids.length === 0) {
-      subtreeSpanCache.set(id, box.height);
-      return box.height;
-    }
-
-    let childrenSpan = 0;
-    for (let i = 0; i < kids.length; i++) {
-      childrenSpan += measureSubtreeSpan(kids[i].id, seen);
-      if (i < kids.length - 1) {
-        childrenSpan += getSiblingVerticalGap(kids[i], kids[i + 1]);
-      }
-    }
-
-    const totalSpan = Math.max(box.height, childrenSpan);
-    subtreeSpanCache.set(id, totalSpan);
-    return totalSpan;
-  };
 
   const autoPositions = new Map<string, { x: number; y: number; side: 'center' | 'left' | 'right' }>();
 
-  const placeHorizontalSubtree = (
-    id: string,
-    topY: number,
-    seen = new Set<string>()
-  ) => {
-    if (seen.has(id)) return;
-    seen.add(id);
+  if (isVerticalLayout) {
+    // Vertical Top-to-Bottom Progressive Tree Layout
+    const levelGapY = 96;
+    const rowTopY = new Map<number, number>();
+    let runningTopY = 0;
+    for (let d = 0; d <= maxDepth + 1; d++) {
+      rowTopY.set(d, runningTopY);
+      const rowH = maxHeightByDepth.get(d) ?? 42;
+      runningTopY += rowH + levelGapY;
+    }
 
-    const depth = depthMap.get(id) ?? 0;
-    const box = boxes.get(id) || { width: 160, height: 40 };
-    const leftX = colLeftX.get(depth) ?? depth * 280;
-    const centerX = leftX + box.width / 2;
-    const totalSpan = measureSubtreeSpan(id);
-    const kids = getVisibleChildren(id);
+    const leafGapX = 20;
+    const groupGapX = 34;
+    const subtreeWidthCache = new Map<string, number>();
 
-    if (kids.length === 0) {
-      const centerY = topY + totalSpan / 2;
+    const getSiblingHorizontalGap = (childA: MindMapNode, childB: MindMapNode): number => {
+      const aHasVisibleKids = getVisibleChildren(childA.id).length > 0;
+      const bHasVisibleKids = getVisibleChildren(childB.id).length > 0;
+      return aHasVisibleKids || bHasVisibleKids ? groupGapX : leafGapX;
+    };
+
+    const measureSubtreeWidthSpan = (id: string, seen = new Set<string>()): number => {
+      if (subtreeWidthCache.has(id)) return subtreeWidthCache.get(id)!;
+      if (seen.has(id)) return 160;
+      seen.add(id);
+
+      const box = boxes.get(id) || { width: 160, height: 40 };
+      const kids = getVisibleChildren(id);
+      if (kids.length === 0) {
+        subtreeWidthCache.set(id, box.width);
+        return box.width;
+      }
+
+      let childrenSpan = 0;
+      for (let i = 0; i < kids.length; i++) {
+        childrenSpan += measureSubtreeWidthSpan(kids[i].id, seen);
+        if (i < kids.length - 1) {
+          childrenSpan += getSiblingHorizontalGap(kids[i], kids[i + 1]);
+        }
+      }
+
+      const totalSpan = Math.max(box.width, childrenSpan);
+      subtreeWidthCache.set(id, totalSpan);
+      return totalSpan;
+    };
+
+    const placeVerticalSubtree = (
+      id: string,
+      leftX: number,
+      seen = new Set<string>()
+    ) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+
+      const depth = depthMap.get(id) ?? 0;
+      const box = boxes.get(id) || { width: 160, height: 40 };
+      const topY = rowTopY.get(depth) ?? depth * 136;
+      const centerY = topY + box.height / 2;
+      const totalSpan = measureSubtreeWidthSpan(id);
+      const kids = getVisibleChildren(id);
+
+      if (kids.length === 0) {
+        const centerX = leftX + totalSpan / 2;
+        autoPositions.set(id, {
+          x: centerX,
+          y: centerY,
+          side: 'center'
+        });
+        return;
+      }
+
+      let childrenSpan = 0;
+      for (let i = 0; i < kids.length; i++) {
+        childrenSpan += measureSubtreeWidthSpan(kids[i].id);
+        if (i < kids.length - 1) {
+          childrenSpan += getSiblingHorizontalGap(kids[i], kids[i + 1]);
+        }
+      }
+
+      let childCursorX = leftX + Math.max(0, (totalSpan - childrenSpan) / 2);
+      for (let i = 0; i < kids.length; i++) {
+        const kid = kids[i];
+        const kidSpan = measureSubtreeWidthSpan(kid.id);
+        placeVerticalSubtree(kid.id, childCursorX, seen);
+        if (i < kids.length - 1) {
+          childCursorX += kidSpan + getSiblingHorizontalGap(kids[i], kids[i + 1]);
+        }
+      }
+
+      const firstChildPos = autoPositions.get(kids[0].id);
+      const lastChildPos = autoPositions.get(kids[kids.length - 1].id);
+      const centerX =
+        firstChildPos && lastChildPos
+          ? (firstChildPos.x + lastChildPos.x) / 2
+          : leftX + totalSpan / 2;
+
+      autoPositions.set(id, {
+        x: centerX,
+        y: centerY,
+        side: 'center'
+      });
+    };
+
+    const rootWidthSpan = measureSubtreeWidthSpan(rootId);
+    placeVerticalSubtree(rootId, -rootWidthSpan / 2);
+
+    let extraCursorX = rootWidthSpan / 2 + groupGapX * 1.5;
+    for (const id of visibleIds) {
+      if (!autoPositions.has(id)) {
+        const span = measureSubtreeWidthSpan(id);
+        placeVerticalSubtree(id, extraCursorX);
+        extraCursorX += span + groupGapX;
+      }
+    }
+  } else {
+    // Horizontal Left-to-Right Progressive Tree Layout
+    const levelGapX = doc.style === 'medical_flow' ? 116 : 104;
+    const colLeftX = new Map<number, number>();
+    let runningLeftX = 0;
+    for (let d = 0; d <= maxDepth + 1; d++) {
+      colLeftX.set(d, runningLeftX);
+      const colW = maxWidthByDepth.get(d) ?? 180;
+      runningLeftX += colW + levelGapX;
+    }
+
+    const leafGapY = 20;
+    const groupGapY = 32;
+    const subtreeSpanCache = new Map<string, number>();
+
+    const getSiblingVerticalGap = (childA: MindMapNode, childB: MindMapNode): number => {
+      const aHasVisibleKids = getVisibleChildren(childA.id).length > 0;
+      const bHasVisibleKids = getVisibleChildren(childB.id).length > 0;
+      return aHasVisibleKids || bHasVisibleKids ? groupGapY : leafGapY;
+    };
+
+    const measureSubtreeSpan = (id: string, seen = new Set<string>()): number => {
+      if (subtreeSpanCache.has(id)) return subtreeSpanCache.get(id)!;
+      if (seen.has(id)) return 42;
+      seen.add(id);
+
+      const box = boxes.get(id) || { width: 160, height: 40 };
+      const kids = getVisibleChildren(id);
+      if (kids.length === 0) {
+        subtreeSpanCache.set(id, box.height);
+        return box.height;
+      }
+
+      let childrenSpan = 0;
+      for (let i = 0; i < kids.length; i++) {
+        childrenSpan += measureSubtreeSpan(kids[i].id, seen);
+        if (i < kids.length - 1) {
+          childrenSpan += getSiblingVerticalGap(kids[i], kids[i + 1]);
+        }
+      }
+
+      const totalSpan = Math.max(box.height, childrenSpan);
+      subtreeSpanCache.set(id, totalSpan);
+      return totalSpan;
+    };
+
+    const placeHorizontalSubtree = (
+      id: string,
+      topY: number,
+      seen = new Set<string>()
+    ) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+
+      const depth = depthMap.get(id) ?? 0;
+      const box = boxes.get(id) || { width: 160, height: 40 };
+      const leftX = colLeftX.get(depth) ?? depth * 280;
+      const centerX = leftX + box.width / 2;
+      const totalSpan = measureSubtreeSpan(id);
+      const kids = getVisibleChildren(id);
+
+      if (kids.length === 0) {
+        const centerY = topY + totalSpan / 2;
+        autoPositions.set(id, {
+          x: centerX,
+          y: centerY,
+          side: depth === 0 ? 'center' : 'right'
+        });
+        return;
+      }
+
+      let childrenSpan = 0;
+      for (let i = 0; i < kids.length; i++) {
+        childrenSpan += measureSubtreeSpan(kids[i].id);
+        if (i < kids.length - 1) {
+          childrenSpan += getSiblingVerticalGap(kids[i], kids[i + 1]);
+        }
+      }
+
+      let childCursorY = topY + Math.max(0, (totalSpan - childrenSpan) / 2);
+      for (let i = 0; i < kids.length; i++) {
+        const kid = kids[i];
+        const kidSpan = measureSubtreeSpan(kid.id);
+        placeHorizontalSubtree(kid.id, childCursorY, seen);
+        if (i < kids.length - 1) {
+          childCursorY += kidSpan + getSiblingVerticalGap(kids[i], kids[i + 1]);
+        }
+      }
+
+      const firstChildPos = autoPositions.get(kids[0].id);
+      const lastChildPos = autoPositions.get(kids[kids.length - 1].id);
+      const centerY =
+        firstChildPos && lastChildPos
+          ? (firstChildPos.y + lastChildPos.y) / 2
+          : topY + totalSpan / 2;
+
       autoPositions.set(id, {
         x: centerX,
         y: centerY,
         side: depth === 0 ? 'center' : 'right'
       });
-      return;
-    }
+    };
 
-    let childrenSpan = 0;
-    for (let i = 0; i < kids.length; i++) {
-      childrenSpan += measureSubtreeSpan(kids[i].id);
-      if (i < kids.length - 1) {
-        childrenSpan += getSiblingVerticalGap(kids[i], kids[i + 1]);
+    const rootTotalSpan = measureSubtreeSpan(rootId);
+    placeHorizontalSubtree(rootId, -rootTotalSpan / 2);
+
+    let extraCursorY = rootTotalSpan / 2 + groupGapY * 1.5;
+    for (const id of visibleIds) {
+      if (!autoPositions.has(id)) {
+        const span = measureSubtreeSpan(id);
+        placeHorizontalSubtree(id, extraCursorY);
+        extraCursorY += span + groupGapY;
       }
-    }
-
-    let childCursorY = topY + Math.max(0, (totalSpan - childrenSpan) / 2);
-    for (let i = 0; i < kids.length; i++) {
-      const kid = kids[i];
-      const kidSpan = measureSubtreeSpan(kid.id);
-      placeHorizontalSubtree(kid.id, childCursorY, seen);
-      if (i < kids.length - 1) {
-        childCursorY += kidSpan + getSiblingVerticalGap(kids[i], kids[i + 1]);
-      }
-    }
-
-    const firstChildPos = autoPositions.get(kids[0].id);
-    const lastChildPos = autoPositions.get(kids[kids.length - 1].id);
-    const centerY =
-      firstChildPos && lastChildPos
-        ? (firstChildPos.y + lastChildPos.y) / 2
-        : topY + totalSpan / 2;
-
-    autoPositions.set(id, {
-      x: centerX,
-      y: centerY,
-      side: depth === 0 ? 'center' : 'right'
-    });
-  };
-
-  const rootTotalSpan = measureSubtreeSpan(rootId);
-  placeHorizontalSubtree(rootId, -rootTotalSpan / 2);
-
-  // Place any unattached / independent root-less nodes below the main tree
-  let extraCursorY = rootTotalSpan / 2 + groupGapY * 1.5;
-  for (const id of visibleIds) {
-    if (!autoPositions.has(id)) {
-      const span = measureSubtreeSpan(id);
-      placeHorizontalSubtree(id, extraCursorY);
-      extraCursorY += span + groupGapY;
     }
   }
 
@@ -564,7 +709,7 @@ export function computeMindMapLayout(
     renderedEdgePairs.add(pairKey);
     const matchingCustomEdge = existingEdgeLookup.get(pairKey);
 
-    const anchor = computeAnchorPoints(pParent, pNode);
+    const anchor = computeAnchorPoints(pParent, pNode, isVerticalLayout);
     const curve = computeCubicPath(
       anchor.sx,
       anchor.sy,
@@ -601,6 +746,10 @@ export function computeMindMapLayout(
     ...positionedNodes.map((node) => node.x + node.width / 2),
     0
   );
+  const bottommostCardEdge = Math.max(
+    ...positionedNodes.map((node) => node.y + node.height / 2),
+    0
+  );
   const laneIntervals: Array<Array<[number, number]>> = [];
   const edgeLane = new Map<string, number>();
   const sortedCrossEdges = [...crossEdges].sort((a, b) => {
@@ -608,13 +757,15 @@ export function computeMindMapLayout(
     const aTgt = positionedMap.get(a.targetId)!;
     const bSrc = positionedMap.get(b.sourceId)!;
     const bTgt = positionedMap.get(b.targetId)!;
-    return Math.min(aSrc.y, aTgt.y) - Math.min(bSrc.y, bTgt.y);
+    return isVerticalLayout
+      ? Math.min(aSrc.x, aTgt.x) - Math.min(bSrc.x, bTgt.x)
+      : Math.min(aSrc.y, aTgt.y) - Math.min(bSrc.y, bTgt.y);
   });
   for (const edge of sortedCrossEdges) {
     const src = positionedMap.get(edge.sourceId)!;
     const tgt = positionedMap.get(edge.targetId)!;
-    const start = Math.min(src.y, tgt.y) - 18;
-    const end = Math.max(src.y, tgt.y) + 18;
+    const start = (isVerticalLayout ? Math.min(src.x, tgt.x) : Math.min(src.y, tgt.y)) - 18;
+    const end = (isVerticalLayout ? Math.max(src.x, tgt.x) : Math.max(src.y, tgt.y)) + 18;
     let lane = laneIntervals.findIndex((intervals) =>
       intervals.every(([a, b]) => end < a || start > b)
     );
@@ -628,8 +779,9 @@ export function computeMindMapLayout(
     const pSrc = positionedMap.get(edge.sourceId)!;
     const pTgt = positionedMap.get(edge.targetId)!;
     const laneIndex = edgeLane.get(edge.id) || 0;
-    const laneX = rightmostCardEdge + 38 + laneIndex * 32;
-    const curve = computeCrossLinkPath(pSrc, pTgt, laneX);
+    const laneCoord =
+      (isVerticalLayout ? bottommostCardEdge : rightmostCardEdge) + 38 + laneIndex * 32;
+    const curve = computeCrossLinkPath(pSrc, pTgt, laneCoord, isVerticalLayout);
     positionedEdges.push({
       id: edge.id,
       sourceId: edge.sourceId,
@@ -647,9 +799,7 @@ export function computeMindMapLayout(
     });
   }
 
-  // Edge Label Collision Avoidance & Viewport Bounds Inclusion:
-  // Prevent secondary cross-link edge labels ("depolarized by graded stimuli to", "threshold reached")
-  // from stacking on top of each other or overlapping node cards.
+  // Edge Label Collision Avoidance & Viewport Bounds Inclusion
   const occupiedRects: Array<{ minX: number; minY: number; maxX: number; maxY: number }> =
     positionedNodes.map((pn) => ({
       minX: pn.x - pn.width / 2 - 6,
@@ -681,8 +831,7 @@ export function computeMindMapLayout(
     let bestX = edge.labelX;
     let bestY = edge.labelY;
 
-    // For outer right-lane cross-links, pull label slightly inward so it doesn't jut out past the lane
-    if (edge.isCrossLink && bestX > rightmostCardEdge + 12) {
+    if (!isVerticalLayout && edge.isCrossLink && bestX > rightmostCardEdge + 12) {
       bestX = Math.min(bestX, rightmostCardEdge + 24);
     }
 
@@ -727,9 +876,19 @@ export function computeMindMapLayout(
 
   for (const pn of positionedNodes) {
     minX = Math.min(minX, pn.x - pn.width / 2);
-    maxX = Math.max(maxX, pn.x + pn.width / 2 + (pn.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X + 4 : 0));
+    maxX = Math.max(
+      maxX,
+      pn.x +
+        pn.width / 2 +
+        (!isVerticalLayout && pn.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X + 4 : 0)
+    );
     minY = Math.min(minY, pn.y - pn.height / 2);
-    maxY = Math.max(maxY, pn.y + pn.height / 2);
+    maxY = Math.max(
+      maxY,
+      pn.y +
+        pn.height / 2 +
+        (isVerticalLayout && pn.hasChildren ? TOGGLE_BADGE_CONNECTOR_START_X + 4 : 0)
+    );
   }
 
   for (const edge of positionedEdges) {
@@ -753,9 +912,9 @@ export function computeMindMapLayout(
   const outerLaneExtent = crossEdges.length ? 36 + outerLaneCount * 24 : 0;
   const padding = 52;
   minX -= padding;
-  maxX += Math.max(padding, outerLaneExtent);
+  maxX += isVerticalLayout ? padding : Math.max(padding, outerLaneExtent);
   minY -= padding;
-  maxY += padding;
+  maxY += isVerticalLayout ? Math.max(padding, outerLaneExtent) : padding;
 
   return {
     nodes: positionedNodes,

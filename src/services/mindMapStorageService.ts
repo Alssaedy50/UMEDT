@@ -646,12 +646,19 @@ export function buildStandaloneMindMapSvg(
           )}</text>`
         : '';
 
-      const badgeCx = x + pn.width + 15;
-      const badgeCy = pn.y;
+      const isVerticalLayout = doc.style === 'radial';
+      const badgeCx = isVerticalLayout ? pn.x : x + pn.width + 15;
+      const badgeCy = isVerticalLayout ? y + pn.height + 15 : pn.y;
       const badgeFill = colors.badgeFill || fill;
       const badgeStroke = colors.badgeStroke || stroke;
       const badgeText = colors.badgeText || textColor;
-      const toggleSymbol = pn.isCollapsed ? '&gt;' : '&lt;';
+      const toggleSymbol = isVerticalLayout
+        ? pn.isCollapsed
+          ? '&#8744;'
+          : '&#8743;'
+        : pn.isCollapsed
+          ? '&gt;'
+          : '&lt;';
       const rightToggleMarkup = pn.hasChildren
         ? `<g class="mm-node-action mm-branch-toggle" data-node-id="${escapeXml(pn.node.id)}" data-toggle-node-id="${escapeXml(pn.node.id)}" role="button" tabindex="0" style="cursor:pointer" aria-label="${pn.isCollapsed ? 'توسيع الفرع' : 'طي الفرع'}">
             <circle cx="${badgeCx}" cy="${badgeCy}" r="9.5" fill="${badgeFill}" stroke="${badgeStroke}" stroke-width="1.35" />

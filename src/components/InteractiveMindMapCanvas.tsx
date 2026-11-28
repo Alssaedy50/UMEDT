@@ -25,7 +25,6 @@ import {
   FileCode
 } from 'lucide-react';
 import {
-  MindMapColorMode,
   MindMapDocument,
   MindMapEdge,
   MindMapNode,
@@ -109,9 +108,8 @@ export const MIND_MAP_ROLE_META: Record<
 };
 
 const STYLE_LABELS: Array<{ id: MindMapStyle; labelAr: string; labelEn: string }> = [
-  { id: 'radial', labelAr: 'شعاعية', labelEn: 'Radial' },
-  { id: 'hierarchical', labelAr: 'هرمية', labelEn: 'Tree' },
-  { id: 'medical_flow', labelAr: 'مسار سريري', labelEn: 'Flow' }
+  { id: 'hierarchical', labelAr: 'عرض أفقي (يسار ← يمين)', labelEn: 'Horizontal' },
+  { id: 'radial', labelAr: 'عرض عمودي (أعلى ↓ أسفل)', labelEn: 'Vertical' }
 ];
 
 interface InteractiveMindMapCanvasProps {
@@ -135,29 +133,19 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const toolsDropdownRef = useRef<HTMLDetailsElement | null>(null);
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
-    () =>
-      new Set(
-        doc.nodes
-          .filter(
-            (node) =>
-              node.id !== doc.rootNodeId &&
-              doc.nodes.some((child) => child.parentId === node.id)
-          )
-          .map((node) => node.id)
-      )
-  );
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [hiddenNodeIds, setHiddenNodeIds] = useState<Set<string>>(() => new Set());
-  const [localStyle, setLocalStyle] = useState<MindMapStyle>(doc.style || 'radial');
+  const [localStyle, setLocalStyle] = useState<MindMapStyle>(
+    doc.style === 'radial' ? 'radial' : 'hierarchical'
+  );
   useEffect(() => {
-    setLocalStyle(doc.style || 'radial');
+    setLocalStyle(doc.style === 'radial' ? 'radial' : 'hierarchical');
   }, [doc.id, doc.style]);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(doc.rootNodeId || null);
   const [inspectorSnap, setInspectorSnap] = useState<'minimized' | 'compact' | 'expanded'>('compact');
-  const [showCrossEdgeLabels, setShowCrossEdgeLabels] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 640 : false
-  );
+  const [showRelationships, setShowRelationships] = useState<boolean>(false);
+  const [smartFocusEnabled, setSmartFocusEnabled] = useState<boolean>(false);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -288,40 +276,12 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   }, [layout.bounds, collapsedIds.size]);
 
   const fitPrimaryOverview = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width > 640) {
-      fitToView();
-      return;
-    }
-    const primary = layout.nodes.filter(
-      (node) => node.node.id === doc.rootNodeId || node.node.parentId === doc.rootNodeId
-    );
-    if (!primary.length) {
-      fitToView();
-      return;
-    }
-    const minX = Math.min(...primary.map((node) => node.x - node.width / 2));
-    const maxX = Math.max(...primary.map((node) => node.x + node.width / 2));
-    const minY = Math.min(...primary.map((node) => node.y - node.height / 2));
-    const maxY = Math.max(...primary.map((node) => node.y + node.height / 2));
-    const clusterW = Math.max(1, maxX - minX + 56);
-    const clusterH = Math.max(1, maxY - minY + 56);
-    const usableH = Math.max(160, rect.height - 46);
-    const scale = Math.max(
-      0.55,
-      Math.min(0.88, Math.min((rect.width - 24) / clusterW, usableH / clusterH))
-    );
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    setZoom(Number(scale.toFixed(2)));
-    setPan({ x: rect.width / 2 - cx * scale, y: usableH / 2 - cy * scale });
-  }, [layout.nodes, doc.rootNodeId, fitToView]);
+    fitToView();
+  }, [fitToView]);
 
   /**
-   * Frames a target node and all of its currently visible direct child cards
-   * inside the unobstructed canvas viewport area.
+   * Smart Focus: frames a target node and its visible direct children inside the canvas
+   * without over-zooming or clipping the card on narrow mobile viewports.
    */
   const focusNodeCluster = useCallback(
     (nodeId: string) => {
@@ -337,24 +297,22 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       for (const pn of cluster) {
         const l = pn.x - pn.width / 2;
         const t = pn.y - pn.height / 2;
-        const r = pn.x + pn.width / 2;
-        const b = pn.y + pn.height / 2 + 16;
+        const r = pn.x + pn.width / 2 + 24;
+        const b = pn.y + pn.height / 2 + 24;
         if (l < minX) minX = l;
         if (t < minY) minY = t;
         if (r > maxX) maxX = r;
         if (b > maxY) maxY = b;
       }
       const rect = el.getBoundingClientRect();
-      const cw = Math.max(260, rect.width - 24);
-      const ch = Math.max(180, rect.height - 44);
-      const clusterW = Math.max(150, maxX - minX + 56);
+      const cw = Math.max(240, rect.width - 28);
+      const ch = Math.max(180, rect.height - 48);
+      const clusterW = Math.max(160, maxX - minX + 56);
       const clusterH = Math.max(100, maxY - minY + 56);
-      const fitScale = Math.min(cw / clusterW, ch / clusterH);
+      const maxSafeCardScale = cw / (target.width + 44);
+      const fitScale = Math.min(cw / clusterW, ch / clusterH, maxSafeCardScale);
       const nextZoom = Number(
-        (cluster.length > 1
-          ? Math.max(0.42, Math.min(1.12, fitScale))
-          : Math.max(0.72, Math.min(1.14, Math.min(zoom < 0.72 ? 0.94 : zoom, fitScale)))
-        ).toFixed(2)
+        Math.max(0.36, Math.min(0.88, fitScale, maxSafeCardScale)).toFixed(2)
       );
       const cx = (minX + maxX) / 2;
       const cy = (minY + maxY) / 2;
@@ -364,7 +322,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         y: ch / 2 - cy * nextZoom
       });
     },
-    [layout.nodes, zoom]
+    [layout.nodes]
   );
 
   useEffect(() => {
@@ -381,26 +339,16 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     const key = `${doc.id}::${localStyle}`;
     if (lastFitKeyRef.current !== key) {
       lastFitKeyRef.current = key;
-      const timer = window.setTimeout(() => fitPrimaryOverview(), 30);
+      const timer = window.setTimeout(() => fitToView(), 30);
       return () => window.clearTimeout(timer);
     }
-  }, [doc.id, localStyle, fitPrimaryOverview]);
+  }, [doc.id, localStyle, fitToView]);
 
-  // Reset selected node when switching documents (keep root expanded so first-level branches are visible)
+  // Reset selected node when switching documents (keep full tree visible by default)
   useEffect(() => {
     setSelectedNodeId(doc.rootNodeId || doc.nodes[0]?.id || null);
     setHiddenNodeIds(new Set());
-    setCollapsedIds(
-      new Set(
-        doc.nodes
-          .filter(
-            (node) =>
-              node.id !== doc.rootNodeId &&
-              doc.nodes.some((child) => child.parentId === node.id)
-          )
-          .map((node) => node.id)
-      )
-    );
+    setCollapsedIds(new Set());
     setIsEditingNode(false);
     setLinkSourceId(null);
     setDragNodeOverride(null);
@@ -410,11 +358,6 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     () => doc.nodes.find((n) => n.id === selectedNodeId) || null,
     [doc.nodes, selectedNodeId]
   );
-
-  const updateColorMode = (mode: MindMapColorMode) => {
-    if (!onChangeDocument) return;
-    onChangeDocument({ ...doc, colorMode: mode, updatedAt: new Date().toISOString() });
-  };
 
   const applySwatchToSelectedNode = (color: string) => {
     if (!selectedNode || !onChangeDocument) return;
@@ -473,13 +416,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       }
       return next;
     });
-    setPendingFocusNodeId(nodeId);
+    if (smartFocusEnabled) {
+      setPendingFocusNodeId(nodeId);
+    }
   };
 
   const handleExpandAllBranches = () => {
     setHiddenNodeIds(new Set());
     setCollapsedIds(new Set());
-    window.setTimeout(() => fitToView(), 40);
   };
 
   const handleCollapseSubBranches = () => {
@@ -494,7 +438,6 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
           .map((node) => node.id)
       )
     );
-    window.setTimeout(() => fitToView(), 40);
   };
 
   const handleStyleChange = (nextStyle: MindMapStyle) => {
@@ -653,7 +596,9 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         return next;
       });
     }
-    setPendingFocusNodeId(pNode.node.id);
+    if (smartFocusEnabled) {
+      setPendingFocusNodeId(pNode.node.id);
+    }
   };
 
   // Pointer handlers for smooth pan, two-finger pinch zoom & node drag
@@ -852,123 +797,155 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-extrabold text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
           <span aria-hidden="true">☰</span><span>أدوات الخريطة وإعداداتها</span><span className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
         </summary>
-        <div onClick={(event) => { if ((event.target as HTMLElement).closest("button")) event.currentTarget.closest("details")?.removeAttribute("open"); }} className="absolute right-0 top-full mt-2 flex max-h-[min(72dvh,620px)] w-[min(340px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col gap-2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-        {/* Style Switcher */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-          {STYLE_LABELS.map((st) => {
-            const active = localStyle === st.id;
-            return (
+        <div
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('button'))
+              event.currentTarget.closest('details')?.removeAttribute('open');
+          }}
+          className="absolute right-0 top-full mt-2 flex max-h-[min(72dvh,600px)] w-[min(320px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col gap-2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+        >
+          {/* Orientation Switcher: Horizontal vs Vertical */}
+          <div className="space-y-1">
+            <div className="text-[10px] font-black text-slate-400 px-1">اتجاه عرض الخريطة</div>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+              {STYLE_LABELS.map((st) => {
+                const active = localStyle === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => handleStyleChange(st.id)}
+                    className={`px-2 py-2 rounded-lg text-[11px] font-extrabold transition-colors ${
+                      active
+                        ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {st.labelAr}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Camera Control Mode: Free Manual vs Smart Focus */}
+          <div className="space-y-1">
+            <div className="text-[10px] font-black text-slate-400 px-1">نظام الكاميرا والتركيز</div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !smartFocusEnabled;
+                setSmartFocusEnabled(next);
+                if (next && selectedNodeId) {
+                  setPendingFocusNodeId(selectedNodeId);
+                }
+              }}
+              className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl border text-[11px] font-extrabold text-right ${
+                smartFocusEnabled
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-500'
+                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {smartFocusEnabled
+                ? '✓ العرض الذكي المدمج (مفعل)'
+                : 'تحكم يدوي حر (تفعيل العرض الذكي)'}
+            </button>
+          </div>
+
+          {/* Fit, Expand/Collapse, Search & Export Controls */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={handleResetAutoLayout}
+              className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
+              title={hasCustomPositions ? 'إعادة الترتيب التلقائي وملاءمة الخريطة' : 'ملاءمة الخريطة للشاشة'}
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-emerald-500" />
+              <span>{hasCustomPositions ? 'ترتيب تلقائي' : 'ملاءمة الشاشة'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={collapsedIds.size > 0 ? handleExpandAllBranches : handleCollapseSubBranches}
+              className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
+              title={collapsedIds.size > 0 ? 'توسيع جميع الفروع' : 'طي الفروع الفرعية'}
+            >
+              <GitBranch className="w-3.5 h-3.5 text-emerald-500" />
+              <span>{collapsedIds.size > 0 ? 'توسيع الكل' : 'طي الفروع'}</span>
+            </button>
+
+            {layout.edges.some((e) => e.isCrossLink) && (
               <button
-                key={st.id}
                 type="button"
-                onClick={() => handleStyleChange(st.id)}
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                onClick={() => setShowRelationships((v) => !v)}
+                className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 ${
+                  showRelationships
+                    ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
                 }`}
               >
-                {st.labelAr}
+                <span>{showRelationships ? 'إخفاء الروابط الإضافية' : 'إظهار الروابط الإضافية'}</span>
               </button>
-            );
-          })}
-        </div>
+            )}
 
-        <div className="space-y-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-          <div className="text-[11px] font-black">نمط تلوين العقد</div>
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
-            <button type="button" onClick={() => updateColorMode('branch')} className={`rounded-lg px-2 py-2 text-[11px] font-extrabold ${(doc.colorMode || 'branch') === 'branch' ? 'bg-emerald-500 text-slate-950' : 'text-slate-500'}`}>حسب الفروع</button>
-            <button type="button" onClick={() => updateColorMode('role')} className={`rounded-lg px-2 py-2 text-[11px] font-extrabold ${doc.colorMode === 'role' ? 'bg-emerald-500 text-slate-950' : 'text-slate-500'}`}>حسب الدور الطبي</button>
+            <button
+              type="button"
+              onClick={() => setShowSearch((v) => !v)}
+              className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 ${
+                showSearch || searchTerm
+                  ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+              }`}
+              title="بحث داخل الخريطة"
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
+
+            {!compact && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleExportSvg()}
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
+                  title="تصدير صورة متجهة SVG"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>SVG</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportJson()}
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
+                  title="تصدير ملف JSON"
+                >
+                  <FileCode className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportHtml()}
+                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1"
+                  title="تصدير صفحة HTML مستقلة تعمل دون إنترنت"
+                >
+                  <FileCode className="w-3.5 h-3.5 text-sky-500" />
+                  <span>حفظ HTML تفاعلي</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onRequestFullscreen) onRequestFullscreen();
+                else setIsFullScreenViewerOpen(true);
+              }}
+              className="min-h-[34px] px-2.5 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-[11px] font-extrabold flex items-center gap-1"
+              title="فتح في الاستوديو الكامل"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>عرض الخريطة كاملة</span>
+            </button>
           </div>
-        </div>
-
-        {/* Fit, Expand/Collapse, Search & Export Controls */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleResetAutoLayout}
-            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-            title={hasCustomPositions ? 'إعادة الترتيب التلقائي وتوسيط الخريطة' : 'توسيط الخريطة'}
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="hidden sm:inline">
-              {hasCustomPositions ? 'ترتيب تلقائي' : 'توسيط'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={collapsedIds.size > 0 ? handleExpandAllBranches : handleCollapseSubBranches}
-            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-            title={collapsedIds.size > 0 ? 'توسيع جميع الفروع' : 'طي الفروع الفرعية'}
-          >
-            <GitBranch className="w-3.5 h-3.5 text-emerald-500" />
-            <span>{collapsedIds.size > 0 ? 'توسيع الكل' : 'طي الفروع'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowCrossEdgeLabels((v) => !v)}
-            className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 whitespace-normal leading-snug ${
-              showCrossEdgeLabels
-                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-            }`}
-            title="إظهار أو إخفاء تسميات الروابط الثانوية"
-          >
-            <span>{showCrossEdgeLabels ? 'إخفاء تسميات الروابط' : 'إظهار تسميات الروابط'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowSearch((v) => !v)}
-            className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 ${
-              showSearch || searchTerm
-                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-            }`}
-            title="بحث داخل الخريطة"
-          >
-            <Search className="w-3.5 h-3.5" />
-          </button>
-
-          {!compact && (
-            <>
-              <button
-                type="button"
-                onClick={() => void handleExportSvg()}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-                title="تصدير صورة متجهة SVG"
-              >
-                <Download className="w-3.5 h-3.5 text-emerald-500" />
-                <span>SVG</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExportJson()}
-                className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-                title="تصدير ملف JSON"
-              >
-                <FileCode className="w-3.5 h-3.5 text-emerald-500" />
-                <span>JSON</span>
-              </button>
-              <button type="button" onClick={() => void handleExportHtml()} className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1" title="تصدير صفحة HTML مستقلة تعمل دون إنترنت"><FileCode className="w-3.5 h-3.5 text-sky-500" /><span>حفظ HTML تفاعلي</span></button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              if (onRequestFullscreen) onRequestFullscreen();
-              else setIsFullScreenViewerOpen(true);
-            }}
-            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-[11px] font-extrabold flex items-center gap-1"
-            title="فتح في الاستوديو الكامل"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span>عرض الخريطة كاملة</span>
-          </button>
-        </div>
         </div>
       </details>
 
@@ -1064,58 +1041,56 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               </marker>
             </defs>
 
-            {layout.edges.map((edge) => {
-              const isHighlighted =
-                selectedNodeId &&
-                (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId);
-              const srcPositioned = layout.nodes.find((n) => n.node.id === edge.sourceId);
-              const srcColors = srcPositioned
-                ? getMindMapNodeColors(doc, srcPositioned.node, srcPositioned.depth)
-                : undefined;
-              const edgeColor =
-                srcColors?.connectorStroke ||
-                srcColors?.stroke ||
-                MIND_MAP_ROLE_META[edge.role]?.svgStroke ||
-                '#818cf8';
-              return (
-                <g key={edge.id} style={{ color: edgeColor }}>
-                  <path
-                    d={edge.path}
-                    fill="none"
-                    stroke={edgeColor}
-                    strokeWidth={isHighlighted ? 2.6 : edge.isCrossLink ? 1.65 : 1.95}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray={
-                      edge.lineStyle === 'dashed' || edge.isCrossLink ? '5 4' : undefined
-                    }
-                    markerEnd={
-                      edge.isCrossLink && edge.directed ? `url(#mm-arrow-${doc.id})` : undefined
-                    }
-                    opacity={
-                      searchMatches.size > 0 &&
-                      !searchMatches.has(edge.sourceId) &&
-                      !searchMatches.has(edge.targetId)
-                        ? 0.22
-                        : isHighlighted
-                          ? 1
-                          : edge.isCrossLink
-                            ? 0.55
-                            : 0.92
-                    }
-                  />
-                </g>
-              );
-            })}
+            {layout.edges
+              .filter((edge) => !edge.isCrossLink || showRelationships)
+              .map((edge) => {
+                const isHighlighted =
+                  selectedNodeId &&
+                  (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId);
+                const srcPositioned = layout.nodes.find((n) => n.node.id === edge.sourceId);
+                const srcColors = srcPositioned
+                  ? getMindMapNodeColors(doc, srcPositioned.node, srcPositioned.depth)
+                  : undefined;
+                const edgeColor =
+                  srcColors?.connectorStroke ||
+                  srcColors?.stroke ||
+                  MIND_MAP_ROLE_META[edge.role]?.svgStroke ||
+                  '#818cf8';
+                return (
+                  <g key={edge.id} style={{ color: edgeColor }}>
+                    <path
+                      d={edge.path}
+                      fill="none"
+                      stroke={edgeColor}
+                      strokeWidth={isHighlighted ? 2.5 : edge.isCrossLink ? 1.65 : 1.95}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray={
+                        edge.lineStyle === 'dashed' || edge.isCrossLink ? '5 4' : undefined
+                      }
+                      markerEnd={
+                        edge.isCrossLink && edge.directed ? `url(#mm-arrow-${doc.id})` : undefined
+                      }
+                      opacity={
+                        searchMatches.size > 0 &&
+                        !searchMatches.has(edge.sourceId) &&
+                        !searchMatches.has(edge.targetId)
+                          ? 0.22
+                          : isHighlighted
+                            ? 1
+                            : edge.isCrossLink
+                              ? 0.55
+                              : 0.92
+                      }
+                    />
+                  </g>
+                );
+              })}
             {layout.edges
               .filter((edge) => {
                 if (!edge.label) return false;
-                if (!edge.isCrossLink && doc.style !== 'medical_flow') return false;
-                if (!edge.isCrossLink) return true;
-                const isConnected =
-                  selectedNodeId &&
-                  (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId);
-                return showCrossEdgeLabels || zoom >= 0.85 || Boolean(isConnected);
+                if (edge.isCrossLink && !showRelationships) return false;
+                return edge.isCrossLink;
               })
               .map((edge) => {
                 const labelDir = detectTextDirection(edge.label || '');
@@ -1169,6 +1144,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     : 'rounded-[9px]';
             const titleText = pNode.lines.join(' ');
             const titleDir = detectTextDirection(titleText);
+            const isVertical = localStyle === 'radial';
 
             return (
               <div
@@ -1229,27 +1205,46 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   />
                 )}
 
-                {/* Right-Edge Circular Expand/Collapse Toggle matching NotebookLM reference */}
+                {/* Circular Expand/Collapse Toggle (Bottom center in Vertical mode, Right center in Horizontal mode) */}
                 {pNode.hasChildren && (
                   <button
                     type="button"
                     data-mm-interactive="true"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => toggleCollapseNode(pNode.node.id, e)}
-                    style={{
-                      left: 'calc(100% + 5.5px)',
-                      backgroundColor: nodeColors.badgeFill || nodeColors.fill,
-                      borderColor: nodeColors.badgeStroke || nodeColors.stroke,
-                      color: nodeColors.badgeText || nodeColors.text
-                    }}
-                    className="absolute top-1/2 -translate-y-1/2 w-[19px] h-[19px] rounded-full border-[1.35px] text-[11px] font-mono font-extrabold flex items-center justify-center shadow-xs transition-transform hover:scale-110"
+                    style={
+                      isVertical
+                        ? {
+                            top: 'calc(100% + 5.5px)',
+                            left: '50%',
+                            backgroundColor: nodeColors.badgeFill || nodeColors.fill,
+                            borderColor: nodeColors.badgeStroke || nodeColors.stroke,
+                            color: nodeColors.badgeText || nodeColors.text
+                          }
+                        : {
+                            left: 'calc(100% + 5.5px)',
+                            top: '50%',
+                            backgroundColor: nodeColors.badgeFill || nodeColors.fill,
+                            borderColor: nodeColors.badgeStroke || nodeColors.stroke,
+                            color: nodeColors.badgeText || nodeColors.text
+                          }
+                    }
+                    className={`absolute ${
+                      isVertical ? '-translate-x-1/2' : '-translate-y-1/2'
+                    } w-[19px] h-[19px] rounded-full border-[1.35px] text-[11px] font-mono font-extrabold flex items-center justify-center shadow-xs transition-transform hover:scale-110`}
                     title={
                       pNode.isCollapsed
                         ? `توسيع الفرع (${pNode.hiddenDescendantsCount})`
                         : 'طي الفرع'
                     }
                   >
-                    {pNode.isCollapsed ? '>' : '<'}
+                    {isVertical
+                      ? pNode.isCollapsed
+                        ? '∨'
+                        : '∧'
+                      : pNode.isCollapsed
+                        ? '>'
+                        : '<'}
                   </button>
                 )}
               </div>

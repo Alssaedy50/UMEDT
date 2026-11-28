@@ -53,9 +53,8 @@ type Gesture =
   | null;
 
 const STYLE_OPTIONS: Array<{ id: MindMapStyle; labelAr: string }> = [
-  { id: 'radial', labelAr: 'شعاعية' },
-  { id: 'hierarchical', labelAr: 'هرمية' },
-  { id: 'medical_flow', labelAr: 'مسار سريري' }
+  { id: 'hierarchical', labelAr: 'عرض أفقي (يسار ← يمين)' },
+  { id: 'radial', labelAr: 'عرض عمودي (أعلى ↓ أسفل)' }
 ];
 
 function distance(a: PointerPoint, b: PointerPoint): number {
@@ -83,23 +82,24 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const transformRef = useRef({ zoom: 1, pan: { x: 0, y: 0 } });
   const onCloseRef = useRef(onClose);
   const historyEntryRef = useRef(false);
-  const initialCameraMapIdRef = useRef<string | null>(null);
+  const initialCameraKeyRef = useRef<string | null>(null);
   const toolsContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Active style (user can freely switch between radial, hierarchical, medical_flow)
-  const [activeStyle, setActiveStyle] = useState<MindMapStyle>(mapDocument.style || 'radial');
+  // Active orientation (user can switch between horizontal left-to-right and vertical top-to-bottom)
+  const [activeStyle, setActiveStyle] = useState<MindMapStyle>(
+    mapDocument.style === 'radial' ? 'radial' : 'hierarchical'
+  );
   useEffect(() => {
-    setActiveStyle(mapDocument.style || 'radial');
+    setActiveStyle(mapDocument.style === 'radial' ? 'radial' : 'hierarchical');
   }, [mapDocument.id, mapDocument.style]);
 
   // Individual node show/hide control (allows hiding any main or sub-node)
   const [hiddenNodeIds, setHiddenNodeIds] = useState<Set<string>>(() => new Set());
   const [showNodesPanel, setShowNodesPanel] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
-  const [showRelationships, setShowRelationships] = useState(true);
-  const [showCrossEdgeLabels, setShowCrossEdgeLabels] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 640 : false
-  );
+  const [showRelationships, setShowRelationships] = useState(false);
+  const [showCrossEdgeLabels, setShowCrossEdgeLabels] = useState(false);
+  const [smartFocusEnabled, setSmartFocusEnabled] = useState(false);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [activeColorMode, setActiveColorMode] = useState<MindMapColorMode>(mapDocument.colorMode || 'branch');
   const [selectedSwatchColor, setSelectedSwatchColor] = useState<string>(MIND_MAP_COLOR_SWATCHES[0].base);
@@ -354,8 +354,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   );
 
   /**
-   * Frames a target node AND all of its currently visible direct child cards
-   * inside the unobstructed middle canvas area (between top header/bar and bottom sheet).
+   * Smart Focus: frames a target node AND its visible direct children inside the unobstructed
+   * canvas area (clearing the left zoom dock, top header, and bottom detail sheet) without
+   * ever clipping the selected card on mobile screens.
    */
   const focusNodeCluster = useCallback(
     (nodeId: string, includeParent = false, snapOverride?: SheetSnapState) => {
@@ -379,6 +380,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
       const vbMinX = layout.bounds.minX;
       const vbMinY = layout.bounds.minY;
+      const isVertical = activeStyle === 'radial';
 
       let minLocalX = Infinity;
       let minLocalY = Infinity;
@@ -388,8 +390,10 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       for (const pn of clusterNodes) {
         const localLeft = pn.x - pn.width / 2 - vbMinX;
         const localTop = pn.y - pn.height / 2 - vbMinY;
-        const localRight = pn.x + pn.width / 2 + (pn.hasChildren ? 26 : 0) - vbMinX;
-        const localBottom = pn.y + pn.height / 2 - vbMinY;
+        const localRight =
+          pn.x + pn.width / 2 + (!isVertical && pn.hasChildren ? 26 : 0) - vbMinX;
+        const localBottom =
+          pn.y + pn.height / 2 + (isVertical && pn.hasChildren ? 26 : 0) - vbMinY;
         if (localLeft < minLocalX) minLocalX = localLeft;
         if (localTop < minLocalY) minLocalY = localTop;
         if (localRight > maxLocalX) maxLocalX = localRight;
@@ -398,11 +402,13 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
       const padX = 28;
       const padY = 24;
-      const clusterW = Math.max(140, maxLocalX - minLocalX + padX * 2);
-      const clusterH = Math.max(90, maxLocalY - minLocalY + padY * 2);
+      const clusterW = Math.max(160, maxLocalX - minLocalX + padX * 2);
+      const clusterH = Math.max(100, maxLocalY - minLocalY + padY * 2);
       const localCenterX = (minLocalX + maxLocalX) / 2;
       const localCenterY = (minLocalY + maxLocalY) / 2;
 
+      const leftInset = 64; // Clear the floating zoom dock on the left
+      const rightInset = 14;
       const topInset = 16;
       const activeSnap = snapOverride || sheetSnapRef.current;
       const reservedBottom = getReservedBottomHeight(
@@ -411,18 +417,20 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         activeSnap,
         isSequentialMode
       );
-      const usableWidth = Math.max(200, viewport.clientWidth - 20);
+      const usableWidth = Math.max(180, viewport.clientWidth - leftInset - rightInset);
       const usableHeight = Math.max(140, viewport.clientHeight - topInset - reservedBottom);
 
-      const fitScale = Math.min(usableWidth / clusterW, usableHeight / clusterH);
-      const currentZoom = transformRef.current.zoom;
-      const minReadableScale = viewport.clientWidth <= 640 ? 0.44 : 0.34;
-      const nextScale =
-        clusterNodes.length > 1
-          ? Math.max(minReadableScale, Math.min(1.12, fitScale))
-          : Math.max(0.72, Math.min(1.15, Math.min(currentZoom < 0.72 ? 0.94 : currentZoom, fitScale)));
+      // Guarantee the selected card itself + generous margin fits 100% inside usableWidth
+      const targetCardSafeW = targetPositioned.width + 44;
+      const maxSafeCardScale = usableWidth / targetCardSafeW;
+      const fitScale = Math.min(usableWidth / clusterW, usableHeight / clusterH, maxSafeCardScale);
+      const minReadableScale = viewport.clientWidth <= 640 ? 0.36 : 0.32;
+      const nextScale = Math.max(
+        minReadableScale,
+        Math.min(0.88, fitScale, maxSafeCardScale)
+      );
 
-      const targetScreenX = viewport.clientWidth / 2;
+      const targetScreenX = leftInset + usableWidth / 2;
       const targetScreenY = topInset + usableHeight / 2;
 
       applyTransform(
@@ -434,7 +442,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         true
       );
     },
-    [layout, isSequentialMode, applyTransform, getReservedBottomHeight]
+    [layout, activeStyle, isSequentialMode, applyTransform, getReservedBottomHeight]
   );
 
   const focusPrimaryOverview = useCallback(() => {
@@ -452,7 +460,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const usableWidth = Math.max(200, viewport.clientWidth - 16);
     const usableHeight = Math.max(150, viewport.clientHeight - topInset - reservedBottom);
     const rawFit = Math.min(usableWidth / width, usableHeight / height) * 0.95;
-    const minZoomFloor = viewport.clientWidth <= 640 ? 0.24 : 0.22;
+    const minZoomFloor = viewport.clientWidth <= 640 ? 0.22 : 0.2;
     const scale = Math.max(minZoomFloor, Math.min(1.35, rawFit));
     applyTransform(
       scale,
@@ -479,7 +487,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const usableWidth = Math.max(200, viewport.clientWidth - 16);
     const usableHeight = Math.max(150, viewport.clientHeight - topInset - reservedBottom);
     const rawFit = Math.min(usableWidth / width, usableHeight / height) * 0.95;
-    const minZoomFloor = viewport.clientWidth <= 640 ? 0.24 : 0.22;
+    const minZoomFloor = viewport.clientWidth <= 640 ? 0.22 : 0.2;
     const scale = Math.max(minZoomFloor, Math.min(1.4, rawFit));
     applyTransform(
       scale,
@@ -688,9 +696,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     toggleNodeBranchCollapse
   ]);
 
-  // Elevate only the selected relationship (or all links attached to the selected node)
-  // into the pointer-transparent overlay above cards, and hide secondary cross-link labels
-  // on mobile until zoomed in or tapped unless showCrossEdgeLabels is enabled.
+  // Elevate active tree/cross links attached to the selected node into the pointer-transparent overlay
   useEffect(() => {
     const svg = stageRef.current?.querySelector('svg');
     if (!svg) return;
@@ -716,88 +722,75 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       const isActive = activeIds.has(edge.dataset.edgeId || '');
       const cross = edge.dataset.kind === 'cross-link';
       edge.style.display = cross && !showRelationships ? 'none' : '';
-      edge.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.18' : '';
+      edge.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.28' : '';
       if (isActive && (!cross || showRelationships)) {
         const clone = edge.cloneNode(true) as SVGGElement;
         clone.style.opacity = '1';
         clone.querySelectorAll<SVGPathElement>('.mm-edge-path').forEach((path) => {
           path.setAttribute('opacity', '1');
-          path.setAttribute('stroke-width', cross ? '2.8' : '2.8');
+          path.setAttribute('stroke-width', '2.5');
         });
         overlay.appendChild(clone);
       }
     });
-    const hideSecondaryCrossLabels = !showCrossEdgeLabels && zoom < 0.85;
     labelGroups.forEach((label) => {
       const isActive = activeIds.has(label.dataset.edgeId || '');
       const edgeId = label.dataset.edgeId || '';
       const relatedEdge = edgeGroups.find((edge) => edge.dataset.edgeId === edgeId);
       const cross = relatedEdge?.dataset.kind === 'cross-link' || label.dataset.crossLink === 'true';
-      const hideByToggle = cross && (!showRelationships || (hideSecondaryCrossLabels && !isActive));
+      const hideByToggle = cross && !showRelationships;
       label.style.display = hideByToggle ? 'none' : '';
-      label.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.18' : '';
+      label.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.25' : '';
       if (isActive && (!cross || showRelationships)) {
         const clone = label.cloneNode(true) as SVGGElement;
         clone.style.display = '';
         clone.style.opacity = '1';
-        clone.querySelector('rect')?.setAttribute('stroke-width', '2.2');
+        clone.querySelector('rect')?.setAttribute('stroke-width', '2');
         overlay.appendChild(clone);
       }
     });
     svg.querySelectorAll<SVGGElement>('.mm-node[data-node-id]').forEach((node) => {
       const id = node.dataset.nodeId || '';
-      node.style.opacity = (selectedNodeId || selectedEdgeId) && !activeNodeIds.has(id) && id !== selectedNodeId ? '0.42' : '';
+      node.style.opacity = (selectedNodeId || selectedEdgeId) && !activeNodeIds.has(id) && id !== selectedNodeId ? '0.58' : '';
       node.classList.toggle('relationship-focus', activeNodeIds.has(id));
-      node.style.filter = activeNodeIds.has(id) ? 'drop-shadow(0 0 8px rgba(52,211,153,.55))' : '';
     });
     overlay.setAttribute('pointer-events', 'none');
-  }, [svgMarkup, selectedNodeId, selectedEdgeId, showRelationships, showCrossEdgeLabels, zoom]);
+  }, [svgMarkup, selectedNodeId, selectedEdgeId, showRelationships]);
 
-  // Unified camera framing effect: frames selected node + its visible children, or fits entire map
+  // Update visual selection highlight without hijacking camera in manual mode
   useEffect(() => {
     const svg = stageRef.current?.querySelector('svg');
-    if (svg) {
-      svg.querySelectorAll('.mm-node').forEach((node) => node.classList.remove('selected'));
-      if (selectedNodeId) {
-        const selected = Array.from(svg.querySelectorAll('.mm-node')).find(
-          (node) => (node as SVGGElement).dataset.nodeId === selectedNodeId
-        );
-        selected?.classList.add('selected');
-      }
+    if (!svg) return;
+    svg.querySelectorAll('.mm-node').forEach((node) => node.classList.remove('selected'));
+    if (selectedNodeId) {
+      const selected = Array.from(svg.querySelectorAll('.mm-node')).find(
+        (node) => (node as SVGGElement).dataset.nodeId === selectedNodeId
+      );
+      selected?.classList.add('selected');
     }
+  }, [selectedNodeId, svgMarkup]);
 
+  // Initial map load & orientation switch: fit full map to screen
+  useEffect(() => {
+    const cameraKey = `${mapDocument.id}::${activeStyle}`;
+    if (initialCameraKeyRef.current !== cameraKey) {
+      initialCameraKeyRef.current = cameraKey;
+      const frame = window.requestAnimationFrame(() => {
+        fitToView();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [mapDocument.id, activeStyle, fitToView]);
+
+  // Built-in Smart Focus: only moves camera automatically when Smart Focus or Sequential Mode is active
+  useEffect(() => {
+    if (!smartFocusEnabled && !isSequentialMode) return;
+    if (!selectedNodeId) return;
     const frame = window.requestAnimationFrame(() => {
-      if (selectedNodeId) {
-        focusNodeCluster(selectedNodeId, false, sheetSnap);
-      } else if (initialCameraMapIdRef.current !== mapDocument.id) {
-        initialCameraMapIdRef.current = mapDocument.id;
-        fitToView();
-      } else {
-        fitToView();
-      }
+      focusNodeCluster(selectedNodeId, false, sheetSnap);
     });
-
-    const handleResize = () => {
-      if (selectedNodeIdRef.current) {
-        focusNodeCluster(selectedNodeIdRef.current, false, sheetSnapRef.current);
-      } else {
-        fitToView();
-      }
-    };
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [
-    selectedNodeId,
-    sheetSnap,
-    svgMarkup,
-    focusNodeCluster,
-    focusPrimaryOverview,
-    fitToView,
-    mapDocument.id
-  ]);
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedNodeId, smartFocusEnabled, isSequentialMode, sheetSnap, focusNodeCluster]);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -1122,13 +1115,15 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               dir="rtl"
               onPointerDown={(event) => event.stopPropagation()}
               onWheel={(event) => event.stopPropagation()}
-              className={`absolute right-0 top-full z-[150] mt-2 flex max-h-[min(76dvh,620px)] w-[min(300px,calc(100vw-24px))] max-w-[calc(100vw-24px)] flex-col gap-1 overflow-y-auto rounded-2xl border p-2 shadow-2xl backdrop-blur-xl ${
+              className={`absolute left-0 top-full z-[150] mt-2 flex max-h-[min(76dvh,580px)] w-[min(272px,calc(100vw-24px))] max-w-[calc(100vw-24px)] flex-col gap-1 overflow-y-auto rounded-2xl border p-2.5 shadow-2xl backdrop-blur-xl ${
                 isDark
                   ? 'border-slate-700 bg-slate-900/98 text-white'
                   : 'border-slate-200 bg-white/98 text-slate-900'
               }`}
             >
-              <div className="px-2 pb-1 pt-1 text-[10px] font-black text-slate-400">طريقة العرض</div>
+              <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-slate-400">
+                اتجاه عرض الخريطة
+              </div>
               {STYLE_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
@@ -1137,7 +1132,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     handleStyleSwitch(opt.id);
                     setShowToolsMenu(false);
                   }}
-                  className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                  className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
                     activeStyle === opt.id
                       ? 'bg-emerald-400 text-slate-950'
                       : isDark
@@ -1149,43 +1144,37 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   {opt.labelAr}
                 </button>
               ))}
+
               <div className={`my-1 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`} />
+              <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-slate-400">
+                نظام الكاميرا والتركيز
+              </div>
               <button
                 type="button"
-                aria-pressed={showRelationships}
+                aria-pressed={smartFocusEnabled}
                 onClick={() => {
-                  setShowRelationships((visible) => !visible);
+                  const next = !smartFocusEnabled;
+                  setSmartFocusEnabled(next);
+                  if (next && selectedNodeId) {
+                    window.requestAnimationFrame(() =>
+                      focusNodeCluster(selectedNodeId, false, sheetSnap)
+                    );
+                  }
                   setShowToolsMenu(false);
                 }}
-                className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
-                  showRelationships
-                    ? 'bg-violet-500/15 text-violet-400'
+                className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                  smartFocusEnabled
+                    ? 'bg-emerald-400 text-slate-950'
                     : isDark
-                      ? 'hover:bg-white/10'
-                      : 'hover:bg-slate-100'
+                      ? 'bg-white/5 hover:bg-white/10'
+                      : 'bg-slate-100 hover:bg-slate-200'
                 }`}
               >
-                {showRelationships ? 'إخفاء أسهم العلاقات' : 'إظهار أسهم العلاقات'}
+                {smartFocusEnabled
+                  ? '✓ العرض الذكي المدمج (مفعل)'
+                  : 'تحكم يدوي حر (تفعيل العرض الذكي)'}
               </button>
-              <button
-                type="button"
-                aria-pressed={showCrossEdgeLabels}
-                onClick={() => {
-                  setShowCrossEdgeLabels((visible) => !visible);
-                  setShowToolsMenu(false);
-                }}
-                className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
-                  showCrossEdgeLabels
-                    ? 'bg-emerald-500/15 text-emerald-400'
-                    : isDark
-                      ? 'hover:bg-white/10'
-                      : 'hover:bg-slate-100'
-                }`}
-              >
-                {showCrossEdgeLabels
-                  ? 'إخفاء تسميات الروابط الثانوية'
-                  : 'إظهار تسميات الروابط الثانوية'}
-              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -1196,11 +1185,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     setSelectedNodeId(sequenceNodes[0].id);
                     setSheetSnap('compact');
                   } else {
-                    setCollapsedIds(buildDefaultCollapsedSet());
+                    setCollapsedIds(new Set());
                   }
                   setShowToolsMenu(false);
                 }}
-                className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
                   isSequentialMode
                     ? 'bg-emerald-400 text-slate-950'
                     : isDark
@@ -1210,6 +1199,28 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               >
                 {isSequentialMode ? 'إيقاف العرض التسلسلي' : 'عرض تسلسلي خطوة بخطوة'}
               </button>
+
+              {layout.edges.some((e) => e.isCrossLink) && (
+                <button
+                  type="button"
+                  aria-pressed={showRelationships}
+                  onClick={() => {
+                    setShowRelationships((visible) => !visible);
+                    setShowToolsMenu(false);
+                  }}
+                  className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                    showRelationships
+                      ? 'bg-violet-500/15 text-violet-400'
+                      : isDark
+                        ? 'hover:bg-white/10'
+                        : 'hover:bg-slate-100'
+                  }`}
+                >
+                  {showRelationships ? 'إخفاء الروابط الإضافية' : 'إظهار الروابط الإضافية'}
+                </button>
+              )}
+
+              <div className={`my-1 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`} />
               <button
                 type="button"
                 onClick={() => {
@@ -1220,7 +1231,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   });
                   setShowToolsMenu(false);
                 }}
-                className={`flex min-h-10 items-center justify-between gap-2 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                className={`flex min-h-9 items-center justify-between gap-2 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
                   showNodesPanel || hiddenNodeIds.size
                     ? 'bg-emerald-500/15 text-emerald-500'
                     : isDark
@@ -1240,12 +1251,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedNodeId(null);
                       setHiddenNodeIds(new Set());
                       setCollapsedIds(new Set());
                       setShowToolsMenu(false);
                     }}
-                    className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                    className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
                       isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                     }`}
                   >
@@ -1254,11 +1264,10 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedNodeId(null);
                       setCollapsedIds(buildDefaultCollapsedSet());
                       setShowToolsMenu(false);
                     }}
-                    className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                    className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
                       isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                     }`}
                   >
@@ -1269,16 +1278,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedNodeId(null);
-                  setSelectedEdgeId(null);
                   window.requestAnimationFrame(() => fitToView());
                   setShowToolsMenu(false);
                 }}
-                className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
                   isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                 }`}
               >
-                ملاءمة حجم البطاقات
+                ملاءمة الخريطة للشاشة
               </button>
               <button
                 type="button"
@@ -1286,7 +1293,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   setShowToolsMenu(false);
                   void handleSaveInteractiveFile();
                 }}
-                className="min-h-10 rounded-xl bg-emerald-400 px-3 py-2 text-right text-xs font-black text-slate-950 whitespace-normal leading-snug"
+                className="min-h-9 rounded-xl bg-emerald-400 px-3 py-2 text-right text-xs font-black text-slate-950 whitespace-normal leading-snug"
               >
                 حفظ ملف HTML التفاعلي
               </button>
@@ -1296,11 +1303,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   setShowToolsMenu(false);
                   void handleExitFullscreenViewer();
                 }}
-                className={`min-h-10 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
+                className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold whitespace-normal leading-snug ${
                   isDark ? 'hover:bg-white/10 text-rose-300' : 'hover:bg-slate-100 text-rose-700'
                 }`}
               >
-                إنهاء ملء الشاشة
+                إغلاق الخريطة
               </button>
             </div>
           )}
@@ -1348,7 +1355,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
           }}
         />
 
-        {/* Floating Zoom In / Zoom Out Controls */}
+        {/* Floating Zoom In / Zoom Out / Fit Controls */}
         <div
           dir="rtl"
           onPointerDown={(e) => e.stopPropagation()}
@@ -1367,9 +1374,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
           >
             <Plus className="h-4 w-4" />
           </button>
-          <div className="text-center font-mono text-[10px] font-bold opacity-75">
+          <button
+            type="button"
+            onClick={() => fitToView()}
+            className="rounded-lg py-0.5 text-center font-mono text-[10px] font-bold opacity-85 hover:bg-white/10"
+            title="ملاءمة الخريطة للشاشة"
+          >
             {Math.round(zoom * 100)}%
-          </div>
+          </button>
           <button
             type="button"
             onClick={() => zoomByFactor(0.82)}
@@ -1412,7 +1424,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               <div className="flex items-center justify-between gap-2 text-[11px] font-black">
                 <span>ألوان الخريطة</span>
                 <span className="text-[10px] font-semibold text-slate-400">
-                  {activeColorMode === 'branch' ? 'حسب الفروع' : 'حسب الدور الطبي'}
+                  {activeColorMode === 'branch' ? 'حسب المستوى الهرمي' : 'حسب الدور الطبي'}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/10 p-1">
@@ -1423,7 +1435,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     activeColorMode === 'branch' ? 'bg-emerald-400 text-slate-950' : 'opacity-75'
                   }`}
                 >
-                  حسب الفروع
+                  حسب المستوى
                 </button>
                 <button
                   type="button"
@@ -1665,6 +1677,19 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => focusNodeCluster(selectedNode.id, false, sheetSnap)}
+                        className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
+                          isDark
+                            ? 'border-sky-400/35 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                            : 'border-sky-600/30 bg-sky-50 text-sky-800'
+                        }`}
+                        title="توسيط البطاقة وفروعها في منتصف الشاشة (العرض الذكي المدمج)"
+                      >
+                        <Maximize2 className="h-3 w-3" />
+                        <span>تركيز ذكي</span>
+                      </button>
                       {sheetSnap !== 'minimized' && selectedNode.id !== mapDocument.rootNodeId && (
                         <button
                           type="button"
