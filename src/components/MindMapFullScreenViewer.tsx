@@ -25,6 +25,7 @@ interface MindMapFullScreenViewerProps {
   onClose: () => void;
   showToast?: (message: string, type?: string) => void;
   onChangeDocument?: (nextDoc: MindMapDocument) => void;
+  onEdit?: () => void;
 }
 
 type PointerPoint = { x: number; y: number };
@@ -69,7 +70,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   mapDocument,
   onClose,
   showToast,
-  onChangeDocument
+  onChangeDocument,
+  onEdit
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -150,6 +152,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   }, []);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [activeRelationshipId, setActiveRelationshipId] = useState<string | null>(null);
   const selectedNodeIdRef = useRef<string | null>(null);
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
@@ -336,6 +339,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         id: edge.id,
         relatedNode: visibleById.get(edge.sourceId === selectedNode.id ? edge.targetId : edge.sourceId),
         label: edge.label,
+        sourceNode: visibleById.get(edge.sourceId),
+        targetNode: visibleById.get(edge.targetId),
         outgoing: edge.sourceId === selectedNode.id
       }))
       .filter((item) => Boolean(item.relatedNode));
@@ -1797,26 +1802,18 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       </p>
                     )}
 
-                    {selectedCrossRelationships.length > 0 && (
-                      <section className={`mt-3 space-y-2 rounded-xl border p-3 ${isDark ? 'border-sky-400/20 bg-sky-500/[0.06]' : 'border-sky-600/15 bg-sky-50/80'}`}>
-                        <div className="flex items-center justify-between gap-2">
-                          <div className={`text-[11px] font-black ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>روابط هذه البطاقة مع البطاقات الأخرى</div>
-                          <span className="shrink-0 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-500">{selectedCrossRelationships.length} علاقة</span>
-                        </div>
-                        <div className="grid min-w-0 grid-cols-1 gap-2">
-                          {selectedCrossRelationships.map((item) => (
-                            <div key={item.id} className={`min-w-0 rounded-lg border p-2.5 ${isDark ? 'border-white/10 bg-slate-950/45' : 'border-sky-600/10 bg-white'}`}>
-                              <div className="flex min-w-0 items-center gap-2 text-[11px] font-extrabold">
-                                <span className="min-w-0 flex-1 truncate" dir="auto">{item.outgoing ? selectedNode.label : item.relatedNode?.label}</span>
-                                <span className="shrink-0 text-sky-500">{item.outgoing ? '⟶' : '⟵'}</span>
-                                <button type="button" onClick={() => item.relatedNode && selectNodeAndRevealChildren(item.relatedNode.id)} className="min-w-0 flex-1 truncate text-right text-sky-500 hover:underline" dir="auto">{item.outgoing ? item.relatedNode?.label : selectedNode.label}</button>
-                              </div>
-                              {item.label && <p className={`mt-1.5 rounded-md px-2 py-1 text-[11px] leading-relaxed ${isDark ? 'bg-white/5 text-slate-300' : 'bg-sky-50 text-slate-700'}`} dir="auto">{item.label}</p>}
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    )}
+                    {selectedCrossRelationships.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveRelationshipId(item.id)}
+                        className="mt-2 flex w-full items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-right text-[11px] font-semibold text-amber-200 hover:bg-amber-400/15"
+                      >
+                        <span className="shrink-0 text-amber-400">↔</span>
+                        <span className="min-w-0 flex-1 break-words" dir="auto">{item.label || 'ملاحظة ارتباط'}</span>
+                        <span className="shrink-0 text-amber-400">عرض</span>
+                      </button>
+                    ))}
 
                     {/* Child branch chips */}
                     {selectedChildNodes.length > 0 && (
@@ -1964,6 +1961,28 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             )}
           </div>
         )}
+        {activeRelationshipId && (() => {
+          const relation = selectedCrossRelationships.find((item) => item.id === activeRelationshipId);
+          if (!relation?.sourceNode || !relation?.targetNode) return null;
+          return (
+            <div className="fixed inset-0 z-[180] flex items-end justify-center bg-black/65 p-3 backdrop-blur-sm" onClick={() => setActiveRelationshipId(null)}>
+              <section dir="rtl" className="w-full max-w-lg rounded-2xl border border-amber-400/30 bg-slate-900 p-4 text-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-black text-amber-300">البطاقتان المرتبطتان</h3>
+                  <button type="button" onClick={() => setActiveRelationshipId(null)} className="rounded-lg bg-white/10 p-2" aria-label="إغلاق"><X className="h-4 w-4" /></button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[relation.sourceNode, relation.targetNode].map((node) => (
+                    <button key={node.id} type="button" onClick={() => { selectNodeAndRevealChildren(node.id); setActiveRelationshipId(null); }} className="min-h-20 rounded-xl border border-sky-400/25 bg-sky-500/10 p-3 text-center text-xs font-extrabold text-sky-100">
+                      {node.label}
+                    </button>
+                  ))}
+                </div>
+                {relation.label && <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100" dir="auto">{relation.label}</p>}
+              </section>
+            </div>
+          );
+        })()}
         {!selectedNode && !isSequentialMode && (
           <div
             dir="rtl"
