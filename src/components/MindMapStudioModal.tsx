@@ -32,6 +32,7 @@ import {
   buildMindMapGenerationPrompt
 } from '../services/mindMapImportService';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
+import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
 import { parseUploadedFile } from '../services/fileParserService';
 import { MobileSafeNumericInput } from './MobileSafeInput';
 import { isLatinLeadText, formatMindMapCountsAr } from '../utils/bidiHelper';
@@ -61,7 +62,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [allMaps, setAllMaps] = useState<MindMapDocument[]>(() => loadMindMaps());
   const [scopeTopicId, setScopeTopicId] = useState<string>(initialTopic?.id || 'ALL');
   const [activeMapId, setActiveMapId] = useState<string | null>(initialMindMapId || null);
-  const [studioMode, setStudioMode] = useState<'list' | 'create' | 'import' | 'canvas'>('list');
+  const [studioMode, setStudioMode] = useState<'list' | 'create' | 'import' | 'canvas' | 'viewer'>('list');
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showMapPropsSheet, setShowMapPropsSheet] = useState(false);
   const [sortMode, setSortMode] = useState<'updated' | 'created' | 'name'>('updated');
@@ -130,7 +131,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     setCreationTopicId(initialTopic?.id || '');
     setImportLinkedTopicId(initialTopic?.id || '');
     setCreationTitle(initialTopic?.titleEn || initialTopic?.title || '');
-    setStudioMode(initialMindMapId ? 'canvas' : 'list');
+    setStudioMode(initialMindMapId ? 'viewer' : 'list');
 
     if (initialMindMapId && loaded.some((m) => m.id === initialMindMapId)) {
       setActiveMapId(initialMindMapId);
@@ -307,6 +308,17 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     }
   };
 
+  if (studioMode === 'viewer' && activeMap) {
+    return (
+      <MindMapFullScreenViewer
+        mapDocument={activeMap}
+        showToast={showToast}
+        onClose={() => setStudioMode('list')}
+        onEdit={() => setStudioMode('canvas')}
+      />
+    );
+  }
+
   return (
     <div
       onClick={requestClose}
@@ -377,7 +389,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h3 className="text-base font-black">خرائطي التفاعلية</h3>
-                  <p className="mt-1 text-xs text-slate-500">{allMaps.length} خريطة محفوظة · اختر خريطة لفتح محررها</p>
+                  <p className="mt-1 text-xs text-slate-500">{allMaps.length} خريطة محفوظة · اختر خريطة لعرضها</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <label className="text-[10px] font-bold text-slate-500">ترتيب حسب
@@ -407,7 +419,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                     const linkedTopic = topics.find((topic) => topic.id === map.linkedTopicId);
                     const mapTitleIsLatin = isLatinLeadText(map.title || '');
                     return (
-                      <button key={map.id} type="button" onClick={() => { setActiveMapId(map.id); setStudioMode('canvas'); }} className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 text-right shadow-sm transition hover:border-emerald-500 hover:shadow-md">
+                      <button key={map.id} type="button" onClick={() => { setActiveMapId(map.id); setStudioMode('viewer'); }} className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 text-right shadow-sm transition hover:border-emerald-500 hover:shadow-md">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <h4 dir="auto" style={{ unicodeBidi: 'isolate' }} className={`truncate text-sm font-black group-hover:text-emerald-600 ${mapTitleIsLatin ? 'text-left' : 'text-right'}`}>{map.title}</h4>
