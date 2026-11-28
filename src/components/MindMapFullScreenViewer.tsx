@@ -1207,8 +1207,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 }`}
               >
                 {smartFocusEnabled
-                  ? '✓ تركيز'
-                  : 'تركيز'}
+                  ? '✓ تركيز ذكي'
+                  : 'تركيز ذكي'}
               </button>
 
               <button
@@ -1704,34 +1704,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => focusNodeCluster(selectedNode.id, false, sheetSnap)}
-                      className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
-                        isDark
-                          ? 'border-sky-400/35 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-                          : 'border-sky-600/30 bg-sky-50 text-sky-800'
-                      }`}
-                      title="توسيط البطاقة وفروعها في منتصف الشاشة (العرض الذكي المدمج)"
-                    >
-                      <Maximize2 className="h-3 w-3" />
-                      <span>تركيز</span>
-                    </button>
-                    {sheetSnap !== 'minimized' && selectedNode.id !== mapDocument.rootNodeId && (
-                      <button
-                        type="button"
-                        onClick={() => toggleHideNode(selectedNode.id)}
-                        className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
-                          isDark
-                            ? 'border-white/15 bg-white/5 text-slate-300 hover:text-rose-300'
-                            : 'border-slate-300 bg-slate-100 text-slate-700 hover:text-rose-700'
-                        }`}
-                        title="إخفاء هذه العقدة من الخريطة"
-                      >
-                        <EyeOff className="h-3 w-3" />
-                        <span>إخفاء</span>
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={cycleSheetSnap}
