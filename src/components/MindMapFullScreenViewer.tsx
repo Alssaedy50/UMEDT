@@ -98,8 +98,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const [showNodesPanel, setShowNodesPanel] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [showRelationships, setShowRelationships] = useState(false);
-  const [showCrossEdgeLabels, setShowCrossEdgeLabels] = useState(false);
-  const [smartFocusEnabled, setSmartFocusEnabled] = useState(false);
+  const [smartFocusEnabled, setSmartFocusEnabled] = useState(true);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [activeColorMode, setActiveColorMode] = useState<MindMapColorMode>(mapDocument.colorMode || 'branch');
   const [selectedSwatchColor, setSelectedSwatchColor] = useState<string>(MIND_MAP_COLOR_SWATCHES[0].base);
@@ -311,6 +310,20 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     () => styledDocument.nodes.find((node) => node.id === selectedNodeId) || null,
     [styledDocument.nodes, selectedNodeId]
   );
+
+  const selectedCrossRelationships = useMemo(() => {
+    if (!selectedNode) return [];
+    const visibleById = new Map(displayDocument.nodes.map((node) => [node.id, node]));
+    return displayDocument.edges
+      .filter((edge) => edge.sourceId === selectedNode.id || edge.targetId === selectedNode.id)
+      .map((edge) => ({
+        id: edge.id,
+        relatedNode: visibleById.get(edge.sourceId === selectedNode.id ? edge.targetId : edge.sourceId),
+        label: edge.label,
+        outgoing: edge.sourceId === selectedNode.id
+      }))
+      .filter((item) => Boolean(item.relatedNode));
+  }, [displayDocument.nodes, displayDocument.edges, selectedNode]);
 
   const selectedNodePath = useMemo(() => {
     if (!selectedNode) return [];
@@ -706,6 +719,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const edgeGroups = Array.from(svg.querySelectorAll<SVGGElement>('.mm-edge[data-edge-id]'));
     const labelGroups = Array.from(svg.querySelectorAll<SVGGElement>('.mm-edge-label[data-edge-id]'));
     const activeEdges = edgeGroups.filter((edge) => {
+      if (edge.dataset.kind !== 'cross-link') return false;
       const from = edge.dataset.from || '';
       const to = edge.dataset.to || '';
       return selectedEdgeId
@@ -721,9 +735,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     edgeGroups.forEach((edge) => {
       const isActive = activeIds.has(edge.dataset.edgeId || '');
       const cross = edge.dataset.kind === 'cross-link';
-      edge.style.display = cross && !showRelationships ? 'none' : '';
-      edge.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.28' : '';
-      if (isActive && (!cross || showRelationships)) {
+      edge.style.display = cross && !showRelationships && !isActive ? 'none' : '';
+      edge.style.opacity = cross ? (isActive ? '1' : showRelationships ? '0.42' : '0.12') : '';
+      if (isActive) {
         const clone = edge.cloneNode(true) as SVGGElement;
         clone.style.opacity = '1';
         clone.querySelectorAll<SVGPathElement>('.mm-edge-path').forEach((path) => {
@@ -734,24 +748,16 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       }
     });
     labelGroups.forEach((label) => {
-      const isActive = activeIds.has(label.dataset.edgeId || '');
       const edgeId = label.dataset.edgeId || '';
       const relatedEdge = edgeGroups.find((edge) => edge.dataset.edgeId === edgeId);
       const cross = relatedEdge?.dataset.kind === 'cross-link' || label.dataset.crossLink === 'true';
-      const hideByToggle = cross && !showRelationships;
-      label.style.display = hideByToggle ? 'none' : '';
-      label.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.25' : '';
-      if (isActive && (!cross || showRelationships)) {
-        const clone = label.cloneNode(true) as SVGGElement;
-        clone.style.display = '';
-        clone.style.opacity = '1';
-        clone.querySelector('rect')?.setAttribute('stroke-width', '2');
-        overlay.appendChild(clone);
-      }
+      label.style.display = cross ? 'none' : '';
+      label.style.opacity = (selectedNodeId || selectedEdgeId) && !activeIds.has(edgeId) ? '0.25' : '';
     });
     svg.querySelectorAll<SVGGElement>('.mm-node[data-node-id]').forEach((node) => {
       const id = node.dataset.nodeId || '';
-      node.style.opacity = (selectedNodeId || selectedEdgeId) && !activeNodeIds.has(id) && id !== selectedNodeId ? '0.58' : '';
+      if (selectedNodeId && activeEdges.length > 0) activeNodeIds.add(selectedNodeId);
+      node.style.opacity = selectedNodeId && activeEdges.length > 0 && !activeNodeIds.has(id) ? '0.38' : '';
       node.classList.toggle('relationship-focus', activeNodeIds.has(id));
     });
     overlay.setAttribute('pointer-events', 'none');
@@ -1216,7 +1222,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         : 'hover:bg-slate-100'
                   }`}
                 >
-                  {showRelationships ? 'إخفاء الروابط الإضافية' : 'إظهار الروابط الإضافية'}
+                  {showRelationships ? 'إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}
                 </button>
               )}
 
@@ -1774,6 +1780,23 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       >
                         {selectedNode.note}
                       </p>
+                    )}
+
+                    {selectedCrossRelationships.length > 0 && (
+                      <div className="mt-3 space-y-1.5 border-t border-slate-500/15 pt-2">
+                        <div className="text-[10px] font-black text-slate-400">العلاقات العرضية المرتبطة بهذه العقدة</div>
+                        <div className="flex min-w-0 max-w-full flex-wrap gap-1.5">
+                          {selectedCrossRelationships.map((item) => (
+                            <button key={item.id} type="button"
+                              onClick={() => item.relatedNode && selectNodeAndRevealChildren(item.relatedNode.id)}
+                              className={`max-w-full rounded-xl border px-2.5 py-1.5 text-[10px] font-bold ${isDark ? 'border-sky-400/25 bg-sky-500/10 text-slate-100' : 'border-sky-600/20 bg-sky-50 text-slate-700'}`}>
+                              <span>{item.outgoing ? '→ ' : '← '}</span>
+                              {item.label ? <span className="font-extrabold text-sky-500">[{item.label}] </span> : null}
+                              <span>{item.relatedNode?.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     )}
 
                     {/* Child branch chips */}
