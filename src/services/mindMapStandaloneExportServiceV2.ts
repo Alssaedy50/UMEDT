@@ -175,7 +175,7 @@ button{font:inherit;color:inherit;cursor:pointer}
         </div>
         <button class="action" id="smart-focus-toggle" type="button">تحكم يدوي حر (تفعيل العرض الذكي)</button>
         <button class="action" id="seq-toggle" type="button">عرض تسلسلي خطوة بخطوة</button>
-        <button class="action" id="cross-links-toggle" type="button">إظهار الروابط العرضية</button>
+        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">إظهار الروابط العرضية</button>' : ''}
         <button class="action" id="nodes-toggle" type="button">التحكم بالعقد والفروع</button>
         <button class="action" id="expand" type="button">توسيع الكل</button>
         <button class="action" id="collapse" type="button">طي الفروع</button>
@@ -489,8 +489,10 @@ function refresh(){
 function mountStyle(nextStyle){
   currentStyle=nextStyle==='radial'?'radial':'hierarchical';
   var crossLinksToggle=document.getElementById('cross-links-toggle');
-function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ إخفاء الروابط العرضية':'إظهار الروابط العرضية';}
-crossLinksToggle.addEventListener('click',function(){showRelationships=!showRelationships;syncCrossLinksToggle();refresh();});
+if(crossLinksToggle){
+  function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ إخفاء الروابط العرضية':'إظهار الروابط العرضية';}
+  crossLinksToggle.addEventListener('click',function(){showRelationships=!showRelationships;syncCrossLinksToggle();refresh();});
+}
 Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
     btn.classList.toggle('active',btn.getAttribute('data-style')===currentStyle);
   });
