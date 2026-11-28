@@ -1520,34 +1520,31 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 </div>
               )}
 
-              {/* Connected custom edges */}
+              {/* Connected custom edges: readable relationship cards instead of crowded inline pills */}
               {inspectorSnap !== 'minimized' && connectedEdgesForSelected.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-                  <span className="text-[11px] font-bold text-slate-400">العلاقات:</span>
-                  {connectedEdgesForSelected.map((ed) => (
-                    <span
-                      key={ed.id}
-                      dir="auto"
-                      style={{ unicodeBidi: 'isolate' }}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200"
-                    >
-                      <span>
-                        {nodeTitleMap.get(ed.sourceId)} ← {ed.label ? `[${ed.label}] ` : ''}
-                        {nodeTitleMap.get(ed.targetId)}
-                      </span>
-                      {editable && onChangeDocument && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEdge(ed.id)}
-                          className="text-rose-500 hover:text-rose-400"
-                          title="حذف العلاقة"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
+                <section className="mt-2 space-y-2 rounded-xl border border-sky-500/20 bg-sky-500/[0.045] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black text-sky-600 dark:text-sky-300">العلاقات مع البطاقات الأخرى</span>
+                    <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">{connectedEdgesForSelected.length} علاقة</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {connectedEdgesForSelected.map((ed) => (
+                      <div key={ed.id} className="min-w-0 rounded-lg border border-slate-200 bg-white/80 p-2 dark:border-slate-700 dark:bg-slate-950/45">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 dark:text-slate-100" dir="auto">{nodeTitleMap.get(ed.sourceId)}</span>
+                          <span className="shrink-0 text-sky-500">⟶</span>
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 dark:text-slate-100" dir="auto">{nodeTitleMap.get(ed.targetId)}</span>
+                          {editable && onChangeDocument && (
+                            <button type="button" onClick={() => handleDeleteEdge(ed.id)} className="shrink-0 rounded-md p-1 text-rose-500 hover:bg-rose-500/10" title="حذف العلاقة" aria-label="حذف العلاقة">
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                        {ed.label && <p className="mt-1.5 rounded-md bg-sky-500/[0.06] px-2 py-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300" dir="auto">{ed.label}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </section>
               )}
 
               {/* Optional link edge settings when linkSourceId is active */}
