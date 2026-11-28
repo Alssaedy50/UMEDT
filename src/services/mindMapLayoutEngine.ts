@@ -791,7 +791,7 @@ export function computeMindMapLayout(
       const anchor = computeAnchorPoints(pParent, pNode, doc.style);
       const curve = computeCubicPath(anchor.sx, anchor.sy, anchor.tx, anchor.ty, anchor.orientation);
       positionedEdges.push({
-        id: matchingCustomEdge?.id || `tree-`${parentId}-`${pNode.node.id}`,
+        id: matchingCustomEdge?.id || "tree-" + parentId + "-" + pNode.node.id,
         sourceId: parentId,
         targetId: pNode.node.id,
         path: curve.path,
