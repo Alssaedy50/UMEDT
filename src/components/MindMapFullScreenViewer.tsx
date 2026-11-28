@@ -25,6 +25,7 @@ interface MindMapFullScreenViewerProps {
   onClose: () => void;
   showToast?: (message: string, type?: string) => void;
   onChangeDocument?: (nextDoc: MindMapDocument) => void;
+  onEdit?: () => void;
 }
 
 type PointerPoint = { x: number; y: number };
@@ -53,8 +54,8 @@ type Gesture =
   | null;
 
 const STYLE_OPTIONS: Array<{ id: MindMapStyle; labelAr: string }> = [
-  { id: 'hierarchical', labelAr: 'عرض أفقي (يسار ← يمين)' },
-  { id: 'radial', labelAr: 'عرض عمودي (أعلى ↓ أسفل)' }
+  { id: 'hierarchical', labelAr: 'أفقي' },
+  { id: 'radial', labelAr: 'عمودي' }
 ];
 
 function distance(a: PointerPoint, b: PointerPoint): number {
@@ -69,7 +70,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   mapDocument,
   onClose,
   showToast,
-  onChangeDocument
+  onChangeDocument,
+  onEdit
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -82,6 +84,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const transformRef = useRef({ zoom: 1, pan: { x: 0, y: 0 } });
   const onCloseRef = useRef(onClose);
   const historyEntryRef = useRef(false);
+  const editTransitionRef = useRef(false);
   const initialCameraKeyRef = useRef<string | null>(null);
   const toolsContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -98,8 +101,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const [showNodesPanel, setShowNodesPanel] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [showRelationships, setShowRelationships] = useState(false);
-  const [showCrossEdgeLabels, setShowCrossEdgeLabels] = useState(false);
-  const [smartFocusEnabled, setSmartFocusEnabled] = useState(false);
+  const [smartFocusEnabled, setSmartFocusEnabled] = useState(true);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [activeColorMode, setActiveColorMode] = useState<MindMapColorMode>(mapDocument.colorMode || 'branch');
   const [selectedSwatchColor, setSelectedSwatchColor] = useState<string>(MIND_MAP_COLOR_SWATCHES[0].base);
@@ -132,6 +134,10 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const handlePopState = () => {
       historyEntryRef.current = false;
       overlayWindow.__umedtMindMapViewerOpen = false;
+      if (editTransitionRef.current) {
+        editTransitionRef.current = false;
+        return;
+      }
       onCloseRef.current();
     };
     window.addEventListener('popstate', handlePopState);
@@ -151,6 +157,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   }, []);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [activeRelationshipId, setActiveRelationshipId] = useState<string | null>(null);
   const selectedNodeIdRef = useRef<string | null>(null);
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
@@ -293,6 +300,22 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     [displayDocument, isSequentialMode, collapsedIds]
   );
 
+  const nodeBounds = useMemo(() => {
+    if (!layout.nodes.length) {
+      return { width: layout.bounds.width, height: layout.bounds.height, offsetX: 0, offsetY: 0 };
+    }
+    const minX = Math.min(...layout.nodes.map((node) => node.x - node.width / 2));
+    const minY = Math.min(...layout.nodes.map((node) => node.y - node.height / 2));
+    const maxX = Math.max(...layout.nodes.map((node) => node.x + node.width / 2));
+    const maxY = Math.max(...layout.nodes.map((node) => node.y + node.height / 2));
+    return {
+      width: Math.max(320, maxX - minX),
+      height: Math.max(240, maxY - minY),
+      offsetX: minX - layout.bounds.minX,
+      offsetY: minY - layout.bounds.minY
+    };
+  }, [layout.nodes, layout.bounds]);
+
   const fullLayout = useMemo(
     () => computeMindMapLayout(styledDocument, new Set()),
     [styledDocument]
@@ -311,6 +334,22 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     () => styledDocument.nodes.find((node) => node.id === selectedNodeId) || null,
     [styledDocument.nodes, selectedNodeId]
   );
+
+  const selectedCrossRelationships = useMemo(() => {
+    if (!selectedNode) return [];
+    const visibleById = new Map(displayDocument.nodes.map((node) => [node.id, node]));
+    return displayDocument.edges
+      .filter((edge) => edge.sourceId === selectedNode.id || edge.targetId === selectedNode.id)
+      .map((edge) => ({
+        id: edge.id,
+        relatedNode: visibleById.get(edge.sourceId === selectedNode.id ? edge.targetId : edge.sourceId),
+        label: edge.label,
+        sourceNode: visibleById.get(edge.sourceId),
+        targetNode: visibleById.get(edge.targetId),
+        outgoing: edge.sourceId === selectedNode.id
+      }))
+      .filter((item) => Boolean(item.relatedNode));
+  }, [displayDocument.nodes, displayDocument.edges, selectedNode]);
 
   const selectedNodePath = useMemo(() => {
     if (!selectedNode) return [];
@@ -448,8 +487,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const focusPrimaryOverview = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const width = Math.max(1, layout.bounds.width || 900);
-    const height = Math.max(1, layout.bounds.height || 600);
+    const width = Math.max(1, nodeBounds.width || 900);
+    const height = Math.max(1, nodeBounds.height || 600);
     const topInset = 14;
     const reservedBottom = getReservedBottomHeight(
       viewport.clientHeight,
@@ -465,18 +504,18 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     applyTransform(
       scale,
       {
-        x: (viewport.clientWidth - width * scale) / 2,
-        y: topInset + (usableHeight - height * scale) / 2
+        x: (viewport.clientWidth - width * scale) / 2 - nodeBounds.offsetX * scale,
+        y: topInset + (usableHeight - height * scale) / 2 - nodeBounds.offsetY * scale
       },
       true
     );
-  }, [layout.bounds.width, layout.bounds.height, isSequentialMode, applyTransform, getReservedBottomHeight]);
+  }, [nodeBounds, isSequentialMode, applyTransform, getReservedBottomHeight]);
 
   const fitToView = useCallback(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const width = Math.max(1, layout.bounds.width || 900);
-    const height = Math.max(1, layout.bounds.height || 600);
+    const width = Math.max(1, nodeBounds.width || 900);
+    const height = Math.max(1, nodeBounds.height || 600);
     const topInset = 14;
     const reservedBottom = getReservedBottomHeight(
       viewport.clientHeight,
@@ -492,14 +531,13 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     applyTransform(
       scale,
       {
-        x: (viewport.clientWidth - width * scale) / 2,
-        y: topInset + (usableHeight - height * scale) / 2
+        x: (viewport.clientWidth - width * scale) / 2 - nodeBounds.offsetX * scale,
+        y: topInset + (usableHeight - height * scale) / 2 - nodeBounds.offsetY * scale
       },
       true
     );
   }, [
-    layout.bounds.width,
-    layout.bounds.height,
+    nodeBounds,
     isSequentialMode,
     applyTransform,
     getReservedBottomHeight
@@ -706,6 +744,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const edgeGroups = Array.from(svg.querySelectorAll<SVGGElement>('.mm-edge[data-edge-id]'));
     const labelGroups = Array.from(svg.querySelectorAll<SVGGElement>('.mm-edge-label[data-edge-id]'));
     const activeEdges = edgeGroups.filter((edge) => {
+      if (edge.dataset.kind !== 'cross-link') return false;
       const from = edge.dataset.from || '';
       const to = edge.dataset.to || '';
       return selectedEdgeId
@@ -721,9 +760,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     edgeGroups.forEach((edge) => {
       const isActive = activeIds.has(edge.dataset.edgeId || '');
       const cross = edge.dataset.kind === 'cross-link';
-      edge.style.display = cross && !showRelationships ? 'none' : '';
-      edge.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.28' : '';
-      if (isActive && (!cross || showRelationships)) {
+      edge.style.display = cross && !showRelationships && !isActive ? 'none' : '';
+      edge.style.opacity = cross ? (isActive ? '1' : showRelationships ? '0.42' : '0.12') : '';
+      if (isActive) {
         const clone = edge.cloneNode(true) as SVGGElement;
         clone.style.opacity = '1';
         clone.querySelectorAll<SVGPathElement>('.mm-edge-path').forEach((path) => {
@@ -734,24 +773,16 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       }
     });
     labelGroups.forEach((label) => {
-      const isActive = activeIds.has(label.dataset.edgeId || '');
       const edgeId = label.dataset.edgeId || '';
       const relatedEdge = edgeGroups.find((edge) => edge.dataset.edgeId === edgeId);
       const cross = relatedEdge?.dataset.kind === 'cross-link' || label.dataset.crossLink === 'true';
-      const hideByToggle = cross && !showRelationships;
-      label.style.display = hideByToggle ? 'none' : '';
-      label.style.opacity = (selectedNodeId || selectedEdgeId) && !isActive ? '0.25' : '';
-      if (isActive && (!cross || showRelationships)) {
-        const clone = label.cloneNode(true) as SVGGElement;
-        clone.style.display = '';
-        clone.style.opacity = '1';
-        clone.querySelector('rect')?.setAttribute('stroke-width', '2');
-        overlay.appendChild(clone);
-      }
+      label.style.display = cross ? 'none' : '';
+      label.style.opacity = (selectedNodeId || selectedEdgeId) && !activeIds.has(edgeId) ? '0.25' : '';
     });
     svg.querySelectorAll<SVGGElement>('.mm-node[data-node-id]').forEach((node) => {
       const id = node.dataset.nodeId || '';
-      node.style.opacity = (selectedNodeId || selectedEdgeId) && !activeNodeIds.has(id) && id !== selectedNodeId ? '0.58' : '';
+      if (selectedNodeId && activeEdges.length > 0) activeNodeIds.add(selectedNodeId);
+      node.style.opacity = selectedNodeId && activeEdges.length > 0 && !activeNodeIds.has(id) ? '0.38' : '';
       node.classList.toggle('relationship-focus', activeNodeIds.has(id));
     });
     overlay.setAttribute('pointer-events', 'none');
@@ -1084,6 +1115,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
           </div>
         </div>
         <div ref={toolsContainerRef} className="relative flex shrink-0 items-center gap-1.5">
+          {onEdit && (
+            <button type="button" onClick={() => { editTransitionRef.current = true; if (historyEntryRef.current) { historyEntryRef.current = false; window.history.back(); } onEdit(); }} className="flex h-10 items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-extrabold text-emerald-300">
+              تحرير
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1122,7 +1158,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               }`}
             >
               <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-slate-400">
-                اتجاه عرض الخريطة
+                الاتجاه
               </div>
               {STYLE_OPTIONS.map((opt) => (
                 <button
@@ -1147,7 +1183,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
               <div className={`my-1 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`} />
               <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-slate-400">
-                نظام الكاميرا والتركيز
+                الكاميرا
               </div>
               <button
                 type="button"
@@ -1171,8 +1207,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 }`}
               >
                 {smartFocusEnabled
-                  ? '✓ العرض الذكي المدمج (مفعل)'
-                  : 'تحكم يدوي حر (تفعيل العرض الذكي)'}
+                  ? '✓ تركيز ذكي'
+                  : 'تركيز ذكي'}
               </button>
 
               <button
@@ -1197,7 +1233,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       : 'hover:bg-slate-100'
                 }`}
               >
-                {isSequentialMode ? 'إيقاف العرض التسلسلي' : 'عرض تسلسلي خطوة بخطوة'}
+                {isSequentialMode ? 'إيقاف التسلسل' : 'تسلسلي'}
               </button>
 
               {layout.edges.some((e) => e.isCrossLink) && (
@@ -1216,7 +1252,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         : 'hover:bg-slate-100'
                   }`}
                 >
-                  {showRelationships ? 'إخفاء الروابط الإضافية' : 'إظهار الروابط الإضافية'}
+                  {showRelationships ? 'إخفاء الروابط' : 'إظهار الروابط'}
                 </button>
               )}
 
@@ -1239,7 +1275,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       : 'hover:bg-slate-100'
                 }`}
               >
-                <span>التحكم بالعقد والفروع</span>
+                <span>العقد</span>
                 {hiddenNodeIds.size > 0 && (
                   <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
                     {hiddenNodeIds.size}
@@ -1259,7 +1295,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                     }`}
                   >
-                    إظهار وتوسيع جميع العقد
+                    توسيع الكل
                   </button>
                   <button
                     type="button"
@@ -1271,7 +1307,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                     }`}
                   >
-                    طي الفروع الفرعية
+                    طي الكل
                   </button>
                 </>
               )}
@@ -1285,7 +1321,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                 }`}
               >
-                ملاءمة الخريطة للشاشة
+                ملاءمة
               </button>
               <button
                 type="button"
@@ -1378,7 +1414,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             type="button"
             onClick={() => fitToView()}
             className="rounded-lg py-0.5 text-center font-mono text-[10px] font-bold opacity-85 hover:bg-white/10"
-            title="ملاءمة الخريطة للشاشة"
+            title="ملاءمة"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -1564,7 +1600,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                                 ? 'border-white/15 bg-white/5 text-emerald-300'
                                 : 'border-slate-300 bg-white text-emerald-700'
                           }`}
-                          title={isFolded ? 'فتح الفروع الفرعية' : 'طي الفروع الفرعية'}
+                          title={isFolded ? 'فتح الفروع الفرعية' : 'طي الكل'}
                         >
                           {isFolded ? `+${childCount}` : 'طي'}
                         </button>
@@ -1670,34 +1706,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => focusNodeCluster(selectedNode.id, false, sheetSnap)}
-                      className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
-                        isDark
-                          ? 'border-sky-400/35 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-                          : 'border-sky-600/30 bg-sky-50 text-sky-800'
-                      }`}
-                      title="توسيط البطاقة وفروعها في منتصف الشاشة (العرض الذكي المدمج)"
-                    >
-                      <Maximize2 className="h-3 w-3" />
-                      <span>تركيز ذكي</span>
-                    </button>
-                    {sheetSnap !== 'minimized' && selectedNode.id !== mapDocument.rootNodeId && (
-                      <button
-                        type="button"
-                        onClick={() => toggleHideNode(selectedNode.id)}
-                        className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
-                          isDark
-                            ? 'border-white/15 bg-white/5 text-slate-300 hover:text-rose-300'
-                            : 'border-slate-300 bg-slate-100 text-slate-700 hover:text-rose-700'
-                        }`}
-                        title="إخفاء هذه العقدة من الخريطة"
-                      >
-                        <EyeOff className="h-3 w-3" />
-                        <span>إخفاء</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
                       onClick={cycleSheetSnap}
                       className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-extrabold ${
                         isDark
@@ -1709,12 +1717,12 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       {sheetSnap === 'minimized' ? (
                         <>
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>عرض الشرح</span>
+                          <span>شرح</span>
                         </>
                       ) : sheetSnap === 'compact' ? (
                         <>
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>الشرح الكامل</span>
+                          <span>تكبير</span>
                         </>
                       ) : (
                         <>
@@ -1775,6 +1783,19 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         {selectedNode.note}
                       </p>
                     )}
+
+                    {selectedCrossRelationships.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActiveRelationshipId(item.id)}
+                        className="mt-2 flex w-full items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-right text-[11px] font-semibold text-amber-200 hover:bg-amber-400/15"
+                      >
+                        <span className="shrink-0 text-amber-400">↔</span>
+                        <span className="min-w-0 flex-1 break-words" dir="auto">{item.label || 'ملاحظة ارتباط'}</span>
+                        <span className="shrink-0 text-amber-400">عرض</span>
+                      </button>
+                    ))}
 
                     {/* Child branch chips */}
                     {selectedChildNodes.length > 0 && (
@@ -1922,6 +1943,30 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             )}
           </div>
         )}
+        {activeRelationshipId && (() => {
+          const relation = selectedCrossRelationships.find((item) => item.id === activeRelationshipId);
+          if (!relation?.sourceNode || !relation?.targetNode) return null;
+          return (
+            <div className="fixed inset-0 z-[180] flex items-end justify-center bg-black/65 p-3 backdrop-blur-sm" onClick={() => setActiveRelationshipId(null)}>
+              <section dir="rtl" className="w-full max-w-lg rounded-2xl border border-amber-400/30 bg-slate-900 p-4 text-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-black text-amber-300">البطاقتان المرتبطتان</h3>
+                  <button type="button" onClick={() => setActiveRelationshipId(null)} className="rounded-lg bg-white/10 p-2" aria-label="إغلاق"><X className="h-4 w-4" /></button>
+                </div>
+                <div dir="ltr" style={{ unicodeBidi: 'isolate' }} className="flex min-w-0 items-stretch gap-2">
+                  <button type="button" onClick={() => { selectNodeAndRevealChildren(relation.sourceNode!.id); setActiveRelationshipId(null); }} className="min-h-20 min-w-0 flex-1 break-words rounded-xl border border-sky-400/25 bg-sky-500/10 p-3 text-center text-xs font-extrabold text-sky-100" dir="auto" style={{ unicodeBidi: 'isolate' }}>
+                    {relation.sourceNode.label}
+                  </button>
+                  <span aria-hidden="true" className="flex shrink-0 items-center text-lg font-black text-amber-300">→</span>
+                  <button type="button" onClick={() => { selectNodeAndRevealChildren(relation.targetNode!.id); setActiveRelationshipId(null); }} className="min-h-20 min-w-0 flex-1 break-words rounded-xl border border-sky-400/25 bg-sky-500/10 p-3 text-center text-xs font-extrabold text-sky-100" dir="auto" style={{ unicodeBidi: 'isolate' }}>
+                    {relation.targetNode.label}
+                  </button>
+                </div>
+                {relation.label && <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100" dir="auto">{relation.label}</p>}
+              </section>
+            </div>
+          );
+        })()}
         {!selectedNode && !isSequentialMode && (
           <div
             dir="rtl"

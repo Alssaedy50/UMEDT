@@ -80,3 +80,12 @@ Use the **Copy AI prompt** action inside the portal. Replace the subject placeho
 - Read or edit the selected node's full explanation in the detail editor.
 - Set a node's color and shape independently.
 - Use **Share interactive HTML** to generate a self-contained HTML map. It can be shared as a file and opened independently; the app does not require a cloud connection to export it.
+
+
+## Mobile cross-link focus and routing
+
+- Parent-child hierarchy connectors remain solid tree lines; explicit cross-branch relationships are rendered as dashed directional curves.
+- Cross-branch links are hidden by default. Selecting a node reveals its connected cross-links; the Tools menu can show or hide all cross-links.
+- Relationship labels are presented in the selected-node details sheet instead of floating over cards or tree connectors.
+- Cross-branch curves route through dedicated outer lanes beyond the node field to avoid cutting through unrelated branches.
+- Mobile auto-fit excludes floating cross-link label pills. Smart camera focus moves to the active branch when nodes are expanded.

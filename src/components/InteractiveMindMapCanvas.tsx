@@ -143,9 +143,10 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   }, [doc.id, doc.style]);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(doc.rootNodeId || null);
+  const [hasExplicitNodeSelection, setHasExplicitNodeSelection] = useState(false);
   const [inspectorSnap, setInspectorSnap] = useState<'minimized' | 'compact' | 'expanded'>('compact');
   const [showRelationships, setShowRelationships] = useState<boolean>(false);
-  const [smartFocusEnabled, setSmartFocusEnabled] = useState<boolean>(false);
+  const [smartFocusEnabled, setSmartFocusEnabled] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -244,6 +245,20 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     [effectiveDoc, collapsedIds]
   );
 
+  const nodeBounds = useMemo(() => {
+    if (!layout.nodes.length) return layout.bounds;
+    const minX = Math.min(...layout.nodes.map((node) => node.x - node.width / 2));
+    const minY = Math.min(...layout.nodes.map((node) => node.y - node.height / 2));
+    const maxX = Math.max(...layout.nodes.map((node) => node.x + node.width / 2));
+    const maxY = Math.max(...layout.nodes.map((node) => node.y + node.height / 2));
+    return {
+      minX,
+      minY,
+      width: Math.max(320, maxX - minX),
+      height: Math.max(240, maxY - minY)
+    };
+  }, [layout.nodes, layout.bounds]);
+
   const hasCustomPositions = useMemo(
     () => doc.nodes.some((n) => Boolean(n.position)),
     [doc.nodes]
@@ -259,7 +274,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     const rect = el.getBoundingClientRect();
     const cw = Math.max(280, rect.width);
     const ch = Math.max(220, rect.height - 36);
-    const { minX, minY, width, height } = layout.bounds;
+    const { minX, minY, width, height } = nodeBounds;
 
     const scaleX = cw / Math.max(1, width);
     const scaleY = ch / Math.max(1, height);
@@ -273,7 +288,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       x: cw / 2 - centerX * nextZoom,
       y: ch / 2 - centerY * nextZoom
     });
-  }, [layout.bounds, collapsedIds.size]);
+  }, [nodeBounds, collapsedIds.size]);
 
   const fitPrimaryOverview = useCallback(() => {
     fitToView();
@@ -347,6 +362,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   // Reset selected node when switching documents (keep full tree visible by default)
   useEffect(() => {
     setSelectedNodeId(doc.rootNodeId || doc.nodes[0]?.id || null);
+    setHasExplicitNodeSelection(false);
     setHiddenNodeIds(new Set());
     setCollapsedIds(new Set());
     setIsEditingNode(false);
@@ -358,6 +374,22 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     () => doc.nodes.find((n) => n.id === selectedNodeId) || null,
     [doc.nodes, selectedNodeId]
   );
+
+  const selectedCrossLinks = useMemo(
+    () => layout.edges.filter((edge) => edge.isCrossLink && hasExplicitNodeSelection && selectedNodeId &&
+      (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId)),
+    [layout.edges, selectedNodeId, hasExplicitNodeSelection]
+  );
+  const crossLinkFocusNodeIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!selectedCrossLinks.length) return ids;
+    if (selectedNodeId) ids.add(selectedNodeId);
+    selectedCrossLinks.forEach((edge) => {
+      ids.add(edge.sourceId);
+      ids.add(edge.targetId);
+    });
+    return ids;
+  }, [selectedCrossLinks, selectedNodeId]);
 
   const applySwatchToSelectedNode = (color: string) => {
     if (!selectedNode || !onChangeDocument) return;
@@ -407,6 +439,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   const toggleCollapseNode = (nodeId: string, e?: React.MouseEvent | React.PointerEvent) => {
     e?.stopPropagation();
     setSelectedNodeId(nodeId);
+    setHasExplicitNodeSelection(true);
     setCollapsedIds((prev) => {
       const next = new Set(prev);
       if (next.has(nodeId)) {
@@ -589,6 +622,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     }
 
     setSelectedNodeId(pNode.node.id);
+    setHasExplicitNodeSelection(true);
     if (pNode.hasChildren && pNode.isCollapsed) {
       setCollapsedIds((prev) => {
         const next = new Set(prev);
@@ -884,7 +918,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
                 }`}
               >
-                <span>{showRelationships ? 'إخفاء الروابط الإضافية' : 'إظهار الروابط الإضافية'}</span>
+                <span>{showRelationships ? 'إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}</span>
               </button>
             )}
 
@@ -1042,7 +1076,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             </defs>
 
             {layout.edges
-              .filter((edge) => !edge.isCrossLink || showRelationships)
+              .filter((edge) => !edge.isCrossLink || showRelationships || selectedCrossLinks.some((active) => active.id === edge.id))
               .map((edge) => {
                 const isHighlighted =
                   selectedNodeId &&
@@ -1079,51 +1113,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           : isHighlighted
                             ? 1
                             : edge.isCrossLink
-                              ? 0.55
+                              ? (showRelationships ? 0.42 : 0.12)
                               : 0.92
                       }
                     />
                   </g>
                 );
               })}
-            {layout.edges
-              .filter((edge) => {
-                if (!edge.label) return false;
-                if (edge.isCrossLink && !showRelationships) return false;
-                return edge.isCrossLink;
-              })
-              .map((edge) => {
-                const labelDir = detectTextDirection(edge.label || '');
-                const labelW = Math.max(64, Math.min(236, Math.round(edge.label!.length * 6.8 + 24)));
-                return (
-                  <g
-                    key={`label-${edge.id}`}
-                    transform={`translate(${edge.labelX}, ${edge.labelY})`}
-                    pointerEvents="none"
-                  >
-                    <rect
-                      x={-Math.round(labelW / 2)}
-                      y={-11}
-                      width={labelW}
-                      height={22}
-                      rx={11}
-                      fill="#0b1220"
-                      stroke="#64748b"
-                      strokeWidth={1.2}
-                    />
-                    <text
-                      x={0}
-                      y={3.5}
-                      textAnchor="middle"
-                      className="fill-slate-100 text-[10px] font-bold"
-                      direction={labelDir}
-                      style={{ direction: labelDir, unicodeBidi: 'isolate' }}
-                    >
-                      {edge.label}
-                    </text>
-                  </g>
-                );
-              })}
+
           </svg>
 
           {/* Interactive HTML Nodes Positioned in Exact Layout Coordinates */}
@@ -1131,7 +1128,9 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             const isSelected = selectedNodeId === pNode.node.id;
             const isLinkSource = linkSourceId === pNode.node.id;
             const isSearchMatch = searchMatches.has(pNode.node.id);
-            const isDimmed = searchMatches.size > 0 && !isSearchMatch;
+            const isDimmed =
+              (searchMatches.size > 0 && !isSearchMatch) ||
+              (crossLinkFocusNodeIds.size > 0 && !crossLinkFocusNodeIds.has(pNode.node.id));
             const nodeColors = getMindMapNodeColors(doc, pNode.node, pNode.depth);
             const shape = pNode.node.shape || 'rounded';
             const radiusClass =
@@ -1521,34 +1520,31 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 </div>
               )}
 
-              {/* Connected custom edges */}
+              {/* Connected custom edges: readable relationship cards instead of crowded inline pills */}
               {inspectorSnap !== 'minimized' && connectedEdgesForSelected.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-                  <span className="text-[11px] font-bold text-slate-400">العلاقات:</span>
-                  {connectedEdgesForSelected.map((ed) => (
-                    <span
-                      key={ed.id}
-                      dir="auto"
-                      style={{ unicodeBidi: 'isolate' }}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200"
-                    >
-                      <span>
-                        {nodeTitleMap.get(ed.sourceId)} ← {ed.label ? `[${ed.label}] ` : ''}
-                        {nodeTitleMap.get(ed.targetId)}
-                      </span>
-                      {editable && onChangeDocument && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEdge(ed.id)}
-                          className="text-rose-500 hover:text-rose-400"
-                          title="حذف العلاقة"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
+                <section className="mt-2 space-y-2 rounded-xl border border-sky-500/20 bg-sky-500/[0.045] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black text-sky-600 dark:text-sky-300">العلاقات مع البطاقات الأخرى</span>
+                    <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">{connectedEdgesForSelected.length} علاقة</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {connectedEdgesForSelected.map((ed) => (
+                      <div key={ed.id} className="min-w-0 rounded-lg border border-slate-200 bg-white/80 p-2 dark:border-slate-700 dark:bg-slate-950/45">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 dark:text-slate-100" dir="auto">{nodeTitleMap.get(ed.sourceId)}</span>
+                          <span className="shrink-0 text-sky-500">⟶</span>
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 dark:text-slate-100" dir="auto">{nodeTitleMap.get(ed.targetId)}</span>
+                          {editable && onChangeDocument && (
+                            <button type="button" onClick={() => handleDeleteEdge(ed.id)} className="shrink-0 rounded-md p-1 text-rose-500 hover:bg-rose-500/10" title="حذف العلاقة" aria-label="حذف العلاقة">
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                        {ed.label && <p className="mt-1.5 rounded-md bg-sky-500/[0.06] px-2 py-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300" dir="auto">{ed.label}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </section>
               )}
 
               {/* Optional link edge settings when linkSourceId is active */}

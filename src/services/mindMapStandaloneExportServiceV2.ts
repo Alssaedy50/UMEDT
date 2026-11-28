@@ -80,7 +80,8 @@ export function buildStandaloneMindMapHtmlV2(
     styleBundles,
     title: doc.title || 'UMEDT Mind Map',
     rootNodeId: doc.rootNodeId,
-    nodes: doc.nodes
+    nodes: doc.nodes,
+    relationships: layout.edges.filter((edge) => edge.isCrossLink).map((edge) => ({ id: edge.id, sourceId: edge.sourceId, targetId: edge.targetId, label: edge.label || '', directed: Boolean(edge.directed) }))
   });
 
   const title = escapeHtml(doc.title || 'UMEDT Mind Map');
@@ -149,6 +150,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;margin-top:8px;border-top:1px solid var(--line);min-width:0}
 .chip{min-height:29px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
 .chip.accent{background:#10b981;color:#042419;border-color:#10b981}
+.relationships{display:none;margin-top:8px;gap:6px;flex-direction:column}.relationship-note{width:100%;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid rgba(245,158,11,.28);border-radius:10px;background:rgba(245,158,11,.09);color:#fbbf24;text-align:right;font-size:11px;line-height:1.6}.relationship-note span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}.relationship-dialog{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}.relationship-dialog-card{width:100%;max-width:520px;padding:14px;border:1px solid rgba(245,158,11,.3);border-radius:18px;background:#0f172a;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}.relationship-pair{display:flex;align-items:stretch;gap:8px;direction:ltr;unicode-bidi:isolate}.relationship-target{min-width:0;min-height:64px;flex:1;padding:10px;border:1px solid rgba(56,189,248,.3);border-radius:12px;background:rgba(14,165,233,.12);color:#e0f2fe;font-size:12px;font-weight:900;overflow-wrap:anywhere;unicode-bidi:isolate}.relationship-arrow{display:grid;place-items:center;flex-shrink:0;color:#fbbf24;font-size:18px;font-weight:900}
 .card-nav-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .card-nav-btn{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;overflow:hidden}
 .card-nav-btn.primary{background:#10b981;color:#042419;border-color:#10b981;font-weight:900}
@@ -167,16 +169,17 @@ button{font:inherit;color:inherit;cursor:pointer}
     <details class="tools-menu">
       <summary>☰ الأدوات <span aria-hidden="true">⌄</span></summary>
       <div class="tools-content">
-        <div class="style-group" role="group" aria-label="اتجاه عرض الخريطة">
-          <button class="style-btn" data-style="hierarchical" type="button">عرض أفقي</button>
-          <button class="style-btn" data-style="radial" type="button">عرض عمودي</button>
+        <div class="style-group" role="group" aria-label="الاتجاه">
+          <button class="style-btn" data-style="hierarchical" type="button">أفقي</button>
+          <button class="style-btn" data-style="radial" type="button">عمودي</button>
         </div>
-        <button class="action" id="smart-focus-toggle" type="button">تحكم يدوي حر (تفعيل العرض الذكي)</button>
-        <button class="action" id="seq-toggle" type="button">عرض تسلسلي خطوة بخطوة</button>
-        <button class="action" id="nodes-toggle" type="button">التحكم بالعقد والفروع</button>
+        <button class="action" id="smart-focus-toggle" type="button">تركيز ذكي</button>
+        <button class="action" id="seq-toggle" type="button">تسلسلي</button>
+        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">إظهار الروابط العرضية</button>' : ''}
+        <button class="action" id="nodes-toggle" type="button">العقد</button>
         <button class="action" id="expand" type="button">توسيع الكل</button>
-        <button class="action" id="collapse" type="button">طي الفروع</button>
-        <button class="action" id="fit" type="button">ملاءمة الخريطة للشاشة</button>
+        <button class="action" id="collapse" type="button">طي الكل</button>
+        <button class="action" id="fit" type="button">ملاءمة</button>
         <button class="action" id="fullscreen" type="button" aria-label="ملء الشاشة" title="ملء الشاشة">ملء الشاشة</button>
       </div>
     </details>
@@ -211,6 +214,7 @@ button{font:inherit;color:inherit;cursor:pointer}
           <div class="sub" id="node-sub" dir="auto"></div>
         </div>
         <p id="node-note" dir="auto"></p>
+        <section class="relationships" id="node-relationships"><div class="relationship-head">العلاقات مع البطاقات الأخرى</div><div id="relationship-list" aria-live="polite"></div></section>
         <div class="chips" id="node-chips"></div>
         <div class="card-nav-row" id="card-nav-row">
           <button class="card-nav-btn primary" id="card-next-btn" type="button"><span>البطاقة التالية:</span><span class="lbl" id="card-next-lbl" dir="auto"></span></button>
@@ -304,13 +308,15 @@ function getBundle(){
 function fit(){
   var b=getBundle().bounds||{minX:0,minY:0,width:900,height:600};
   var w=Math.max(1,b.width||900),h=Math.max(1,b.height||600);
+  var minX=Number.isFinite(b.minX)?b.minX:0;
   var topInset=12;
+  var safeX=18;
   var botInset=getReservedBot();
-  var uw=Math.max(200,viewport.clientWidth-16),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
+  var uw=Math.max(200,viewport.clientWidth-safeX*2),uh=Math.max(150,viewport.clientHeight-topInset-botInset);
   var minZ=viewport.clientWidth<=640?0.22:0.2;
   scale=clamp(Math.min(uw/w,uh/h)*0.95,minZ,1.4);
-  tx=(viewport.clientWidth-w*scale)/2;
-  ty=topInset+(uh-h*scale)/2;
+  tx=safeX+(uw-w*scale)/2-minX*scale;
+  ty=topInset+(uh-h*scale)/2-(Number.isFinite(b.minY)?b.minY:0)*scale;
   transform(true);
 }
 
@@ -484,7 +490,7 @@ function refresh(){
 
 function mountStyle(nextStyle){
   currentStyle=nextStyle==='radial'?'radial':'hierarchical';
-  Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
+Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
     btn.classList.toggle('active',btn.getAttribute('data-style')===currentStyle);
   });
   stage.innerHTML=getBundle().svg;
@@ -563,6 +569,43 @@ function renderDetails(){
       crumb.appendChild(b);
     });
   }
+
+  var relationPanel=document.getElementById('node-relationships');
+  var relationList=document.getElementById('relationship-list');
+  relationList.innerHTML='';
+  var related=(data.relationships||[]).filter(function(edge){return edge.sourceId===node.id||edge.targetId===node.id;});
+  if(related.length){
+    relationPanel.style.display='flex';
+    related.forEach(function(edge){
+      var sourceNode=nodes.get(edge.sourceId),targetNode=nodes.get(edge.targetId);
+      if(!sourceNode||!targetNode)return;
+      var note=document.createElement('button');note.type='button';note.className='relationship-note';
+      var icon=document.createElement('span');icon.textContent='↔';
+      var label=document.createElement('span');label.textContent=edge.label||'ملاحظة ارتباط';
+      var hint=document.createElement('span');hint.textContent='عرض';
+      note.appendChild(icon);note.appendChild(label);note.appendChild(hint);
+      note.onclick=function(){
+        var overlay=document.createElement('div');overlay.className='relationship-dialog';
+        var panel=document.createElement('section');panel.className='relationship-dialog-card';
+        var head=document.createElement('div');head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px;font-weight:900;color:#fbbf24';
+        var title=document.createElement('span');title.textContent='البطاقتان المرتبطتان';
+        var close=document.createElement('button');close.type='button';close.textContent='✕';close.className='mini-btn';close.onclick=function(){overlay.remove();};
+        head.appendChild(title);head.appendChild(close);
+        var pair=document.createElement('div');pair.className='relationship-pair';pair.setAttribute('dir','ltr');pair.style.unicodeBidi='isolate';
+        [sourceNode,targetNode].forEach(function(target,index){
+          if(index===1){var arrow=document.createElement('span');arrow.className='relationship-arrow';arrow.textContent='→';arrow.setAttribute('aria-hidden','true');pair.appendChild(arrow);}
+          var targetBtn=document.createElement('button');targetBtn.type='button';targetBtn.className='relationship-target';targetBtn.setAttribute('dir','auto');targetBtn.style.unicodeBidi='isolate';targetBtn.textContent=target.label;
+          targetBtn.onclick=function(){overlay.remove();selectNode(target.id,true);};
+          pair.appendChild(targetBtn);
+        });
+        panel.appendChild(head);panel.appendChild(pair);
+        if(edge.label){var desc=document.createElement('p');desc.style.cssText='margin-top:10px;padding:10px;border-radius:10px;background:rgba(245,158,11,.1);color:#fde68a;font-size:11px;line-height:1.7';desc.textContent=edge.label;panel.appendChild(desc);}
+        overlay.appendChild(panel);overlay.onclick=function(event){if(event.target===overlay)overlay.remove();};
+        document.body.appendChild(overlay);
+      };
+      relationList.appendChild(note);
+    });
+  }else{relationPanel.style.display='none';}
 
   var chips=document.getElementById('node-chips');
   chips.innerHTML='';
@@ -769,6 +812,12 @@ viewport.addEventListener('wheel',function(e){
 Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
   btn.addEventListener('click',function(){mountStyle(btn.getAttribute('data-style'));});
 });
+
+var crossLinksToggle=document.getElementById('cross-links-toggle');
+if(crossLinksToggle){
+  function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ إخفاء الروابط العرضية':'إظهار الروابط العرضية';}
+  crossLinksToggle.addEventListener('click',function(){showRelationships=!showRelationships;syncCrossLinksToggle();refresh();});
+}
 
 document.getElementById('smart-focus-toggle').addEventListener('click',function(){
   smartFocus=!smartFocus;

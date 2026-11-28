@@ -76,7 +76,9 @@ assert(parentAwareSvg.includes('↳ Root') || parentAwareSvg.includes('↳ Branc
 
 const studioPath = path.join(process.cwd(), 'src/components/MindMapStudioModal.tsx');
 const studio = fs.readFileSync(studioPath, 'utf8');
-assert(studio.includes("useState<'list' | 'create' | 'import' | 'canvas'>('list')"), 'The dedicated mind-map page must open on its central list.');
+assert(studio.includes("useState<'list' | 'create' | 'import' | 'canvas' | 'viewer'>('list')"), 'The dedicated mind-map page must support a direct fullscreen viewer mode.');
+assert(studio.includes("setStudioMode('viewer')") && studio.includes('<MindMapFullScreenViewer'), 'Selecting a saved map must open the fullscreen viewer directly.');
+assert(studio.includes("setStudioMode('canvas')") && studio.includes('onEdit={() => setStudioMode(\'canvas\')}'), 'Editing must remain available through an explicit viewer action.');
 assert(studio.includes('sortMode') && studio.includes('localeCompare') && studio.includes("sortMode === 'created'"), 'Mind maps must be sortable by name and timestamps.');
 assert(studio.includes('CalendarClock') && studio.includes('Clock3'), 'Map cards must show creation and last-update timestamps.');
 assert(studio.includes('إنشاء يدوي') && studio.includes('استيراد خريطة'), 'The compact add menu must expose only manual creation and import.');
