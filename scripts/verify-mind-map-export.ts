@@ -78,5 +78,38 @@ for(const pn of verticalLayout.nodes){
 }
 assert((topEdgeByDepth.get(0)??0)<(topEdgeByDepth.get(1)??0)&&(topEdgeByDepth.get(1)??0)<(topEdgeByDepth.get(2)??0)&&(topEdgeByDepth.get(2)??0)<(topEdgeByDepth.get(3)??0),'Vertical layout hierarchy levels must progress strictly top-to-bottom from root (depth 0) to deeper levels.');
 
+
+const crossLinkMap=createBlankMindMap({title:'Cross-link routing',style:'hierarchical'});
+const crossRoot=crossLinkMap.rootNodeId;
+crossLinkMap.nodes.push(
+  {id:'branch-a',label:'Branch A',parentId:crossRoot,role:'concept',order:1},
+  {id:'branch-b',label:'Branch B',parentId:crossRoot,role:'concept',order:2},
+  {id:'leaf-a',label:'Leaf A',parentId:'branch-a',role:'mechanism',order:1},
+  {id:'leaf-b',label:'Leaf B',parentId:'branch-b',role:'mechanism',order:1}
+);
+crossLinkMap.edges.push({id:'cross-a-b',sourceId:'leaf-a',targetId:'leaf-b',label:'causes a downstream response'});
+const horizontalCrossLayout=computeMindMapLayout(crossLinkMap,new Set());
+const horizontalCrossEdge=horizontalCrossLayout.edges.find((edge)=>edge.id==='cross-a-b');
+assert(Boolean(horizontalCrossEdge?.isCrossLink),'Explicit non-tree edges must remain cross-links.');
+assert(Boolean(horizontalCrossEdge?.path.includes(' C ')),'Cross-links must use Bezier curves.');
+const rightmostNodeEdge=Math.max(...horizontalCrossLayout.nodes.map((node)=>node.x+node.width/2));
+const horizontalControls=[...(horizontalCrossEdge?.path.matchAll(/C\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)/g)||[])].map((match)=>Number(match[1]));
+assert(horizontalControls.length===2&&horizontalControls.every((x)=>x>rightmostNodeEdge),
+  'Horizontal cross-link control points must stay beyond the right edge of all cards.');
+assert(horizontalCrossEdge?.lineStyle==='dashed'&&horizontalCrossEdge.directed,
+  'Cross-links must be dashed and directional regardless of imported edge styling.');
+const withoutCrossLabel=JSON.parse(JSON.stringify(crossLinkMap)) as typeof crossLinkMap;
+withoutCrossLabel.edges[0].label='';
+const unlabeledLayout=computeMindMapLayout(withoutCrossLabel,new Set());
+assert(horizontalCrossLayout.bounds.width===unlabeledLayout.bounds.width&&horizontalCrossLayout.bounds.height===unlabeledLayout.bounds.height,
+  'Floating cross-link labels must not change the initial auto-fit bounds.');
+const verticalCrossMap={...crossLinkMap,style:'radial' as const,nodes:crossLinkMap.nodes.map((node)=>({...node,position:undefined}))};
+const verticalCrossLayout=computeMindMapLayout(verticalCrossMap,new Set());
+const verticalCrossEdge=verticalCrossLayout.edges.find((edge)=>edge.id==='cross-a-b');
+const bottommostNodeEdge=Math.max(...verticalCrossLayout.nodes.map((node)=>node.y+node.height/2));
+const verticalControls=[...(verticalCrossEdge?.path.matchAll(/C\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)/g)||[])].map((match)=>Number(match[2]));
+assert(verticalControls.length===2&&verticalControls.every((y)=>y>bottommostNodeEdge),
+  'Vertical cross-link control points must stay below the bottom edge of all cards.');
+
 console.log('[PASS] Standalone Mind Map HTML export and offline interaction.');
 
