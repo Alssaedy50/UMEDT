@@ -80,7 +80,8 @@ export function buildStandaloneMindMapHtmlV2(
     styleBundles,
     title: doc.title || 'UMEDT Mind Map',
     rootNodeId: doc.rootNodeId,
-    nodes: doc.nodes
+    nodes: doc.nodes,
+    relationships: layout.edges.filter((edge) => edge.isCrossLink).map((edge) => ({ id: edge.id, sourceId: edge.sourceId, targetId: edge.targetId, label: edge.label || '', directed: Boolean(edge.directed) }))
   });
 
   const title = escapeHtml(doc.title || 'UMEDT Mind Map');
@@ -149,6 +150,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;margin-top:8px;border-top:1px solid var(--line);min-width:0}
 .chip{min-height:29px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
 .chip.accent{background:#10b981;color:#042419;border-color:#10b981}
+.relationships{display:none;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);gap:7px;flex-direction:column}.relationship-head{font-size:10px;font-weight:900;color:var(--muted)}.relationship-card{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid rgba(56,189,248,.28);border-radius:12px;background:rgba(14,165,233,.08);text-align:right}.relationship-route{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:900}.relationship-node{border:0;background:transparent;padding:0;color:var(--fg);font-weight:900;text-align:right;unicode-bidi:isolate}.relationship-arrow{color:#38bdf8}.relationship-label{font-size:11px;line-height:1.6;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .card-nav-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .card-nav-btn{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;overflow:hidden}
 .card-nav-btn.primary{background:#10b981;color:#042419;border-color:#10b981;font-weight:900}
@@ -173,6 +175,7 @@ button{font:inherit;color:inherit;cursor:pointer}
         </div>
         <button class="action" id="smart-focus-toggle" type="button">تحكم يدوي حر (تفعيل العرض الذكي)</button>
         <button class="action" id="seq-toggle" type="button">عرض تسلسلي خطوة بخطوة</button>
+        <button class="action" id="cross-links-toggle" type="button">إظهار الروابط العرضية</button>
         <button class="action" id="nodes-toggle" type="button">التحكم بالعقد والفروع</button>
         <button class="action" id="expand" type="button">توسيع الكل</button>
         <button class="action" id="collapse" type="button">طي الفروع</button>
@@ -211,6 +214,7 @@ button{font:inherit;color:inherit;cursor:pointer}
           <div class="sub" id="node-sub" dir="auto"></div>
         </div>
         <p id="node-note" dir="auto"></p>
+        <section class="relationships" id="node-relationships"><div class="relationship-head">العلاقات مع البطاقات الأخرى</div><div id="relationship-list"></div></section>
         <div class="chips" id="node-chips"></div>
         <div class="card-nav-row" id="card-nav-row">
           <button class="card-nav-btn primary" id="card-next-btn" type="button"><span>البطاقة التالية:</span><span class="lbl" id="card-next-lbl" dir="auto"></span></button>
@@ -484,7 +488,10 @@ function refresh(){
 
 function mountStyle(nextStyle){
   currentStyle=nextStyle==='radial'?'radial':'hierarchical';
-  Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
+  var crossLinksToggle=document.getElementById('cross-links-toggle');
+function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ إخفاء الروابط العرضية':'إظهار الروابط العرضية';}
+crossLinksToggle.addEventListener('click',function(){showRelationships=!showRelationships;syncCrossLinksToggle();refresh();});
+Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(function(btn){
     btn.classList.toggle('active',btn.getAttribute('data-style')===currentStyle);
   });
   stage.innerHTML=getBundle().svg;
@@ -563,6 +570,28 @@ function renderDetails(){
       crumb.appendChild(b);
     });
   }
+
+  var relationPanel=document.getElementById('node-relationships');
+  var relationList=document.getElementById('relationship-list');
+  relationList.innerHTML='';
+  var related=(data.relationships||[]).filter(function(edge){return edge.sourceId===node.id||edge.targetId===node.id;});
+  if(related.length){
+    relationPanel.style.display='flex';
+    related.forEach(function(edge){
+      var outgoing=edge.sourceId===node.id;
+      var relatedId=outgoing?edge.targetId:edge.sourceId;
+      var relatedNode=nodes.get(relatedId);
+      if(!relatedNode)return;
+      var card=document.createElement('div');card.className='relationship-card';
+      var route=document.createElement('div');route.className='relationship-route';
+      var sourceButton=document.createElement('button');sourceButton.type='button';sourceButton.className='relationship-node';sourceButton.textContent=(nodes.get(edge.sourceId)||{}).label||'';sourceButton.onclick=function(){selectNode(edge.sourceId,true);};
+      var targetButton=document.createElement('button');targetButton.type='button';targetButton.className='relationship-node';targetButton.textContent=(nodes.get(edge.targetId)||{}).label||'';targetButton.onclick=function(){selectNode(edge.targetId,true);};
+      var arrow=document.createElement('span');arrow.className='relationship-arrow';arrow.textContent=edge.directed?'⟶':'↔';
+      route.appendChild(sourceButton);route.appendChild(arrow);route.appendChild(targetButton);card.appendChild(route);
+      if(edge.label){var label=document.createElement('div');label.className='relationship-label';label.textContent=edge.label;card.appendChild(label);}
+      relationList.appendChild(card);
+    });
+  }else{relationPanel.style.display='none';}
 
   var chips=document.getElementById('node-chips');
   chips.innerHTML='';
