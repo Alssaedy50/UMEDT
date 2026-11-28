@@ -302,7 +302,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
   const layout = useMemo(
     () => computeMindMapLayout(displayDocument, isSequentialMode ? new Set() : collapsedIds, isCompactViewport),
-    [displayDocument, isSequentialMode, collapsedIds]
+    [displayDocument, isSequentialMode, collapsedIds, isCompactViewport]
   );
 
   const fullLayout = useMemo(
