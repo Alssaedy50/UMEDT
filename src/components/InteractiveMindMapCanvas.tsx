@@ -310,8 +310,8 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     const clusterH = Math.max(1, maxY - minY + 56);
     const usableH = Math.max(160, rect.height - 46);
     const scale = Math.max(
-      0.55,
-      Math.min(0.88, Math.min((rect.width - 24) / clusterW, usableH / clusterH))
+      0.28,
+      Math.min(0.92, Math.min((rect.width - 24) / clusterW, usableH / clusterH))
     );
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
