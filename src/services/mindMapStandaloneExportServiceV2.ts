@@ -214,7 +214,7 @@ button{font:inherit;color:inherit;cursor:pointer}
           <div class="sub" id="node-sub" dir="auto"></div>
         </div>
         <p id="node-note" dir="auto"></p>
-        <section class="relationships" id="node-relationships"><div class="relationship-head">العلاقات مع البطاقات الأخرى</div><div id="relationship-list"></div></section>
+        <section class="relationships" id="node-relationships"><div class="relationship-head">العلاقات مع البطاقات الأخرى</div><div id="relationship-list" aria-live="polite"></div></section>
         <div class="chips" id="node-chips"></div>
         <div class="card-nav-row" id="card-nav-row">
           <button class="card-nav-btn primary" id="card-next-btn" type="button"><span>البطاقة التالية:</span><span class="lbl" id="card-next-lbl" dir="auto"></span></button>
