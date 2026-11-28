@@ -1316,58 +1316,47 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             inspectorSnap === 'minimized' && !isEditingNode
               ? 'px-3 py-2'
               : inspectorSnap === 'compact' && !isEditingNode
-                ? 'p-3 max-h-[26dvh] overflow-y-auto'
-                : 'p-3.5 max-h-[48dvh] overflow-y-auto'
+                ? 'p-3 max-h-[34dvh] overflow-y-auto'
+                : 'p-3.5 max-h-[54dvh] overflow-y-auto'
           }`}
         >
           {!isEditingNode ? (
             <div className="space-y-2">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(() => {
-                      const rm = MIND_MAP_ROLE_META[selectedNode.role] || MIND_MAP_ROLE_META.concept;
-                      const RIcon = rm.icon;
-                      return (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${rm.badgeClass}`}
-                        >
-                          <RIcon className="w-3 h-3" />
-                          <span>{rm.labelAr}</span>
-                        </span>
-                      );
-                    })()}
-                    {selectedNode.sublabel && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  {(() => {
+                    const rm = MIND_MAP_ROLE_META[selectedNode.role] || MIND_MAP_ROLE_META.concept;
+                    const RIcon = rm.icon;
+                    return (
                       <span
-                        dir="auto"
-                        style={{ unicodeBidi: 'isolate' }}
-                        className="text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${rm.badgeClass}`}
                       >
-                        {selectedNode.sublabel}
+                        <RIcon className="w-3 h-3" />
+                        <span>{rm.labelAr}</span>
                       </span>
-                    )}
-                  </div>
-                  <h4
-                    dir={detectTextDirection(selectedNode.label)}
-                    style={{ unicodeBidi: 'isolate' }}
-                    className="text-sm font-extrabold text-slate-900 dark:text-white break-words"
-                  >
-                    {selectedNode.label}
-                  </h4>
-                  {inspectorSnap !== 'minimized' && selectedNode.note && (
-                    <p
-                      dir="auto"
+                    );
+                  })()}
+                  {inspectorSnap === 'minimized' && (
+                    <span
+                      dir={detectTextDirection(selectedNode.label)}
                       style={{ unicodeBidi: 'isolate' }}
-                      className={`text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line bg-slate-50 dark:bg-slate-950 p-2 rounded-xl border border-slate-200/70 dark:border-slate-800 ${
-                        inspectorSnap === 'compact' ? 'line-clamp-2' : ''
-                      }`}
+                      className="text-xs font-extrabold text-slate-900 dark:text-white truncate max-w-[160px]"
                     >
-                      {selectedNode.note}
-                    </p>
+                      {selectedNode.label}
+                    </span>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => focusNodeCluster(selectedNode.id)}
+                    className="min-h-[30px] px-2 py-1 rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[10px] font-extrabold flex items-center gap-1"
+                    title="توسيط البطاقة وفروعها في منتصف الشاشة"
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    <span>تركيز ذكي</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
@@ -1385,17 +1374,17 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     {inspectorSnap === 'minimized' ? (
                       <>
                         <ChevronUp className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>توسيع</span>
+                        <span>عرض الشرح</span>
                       </>
                     ) : inspectorSnap === 'compact' ? (
                       <>
                         <ChevronUp className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>كامل</span>
+                        <span>الشرح الكامل</span>
                       </>
                     ) : (
                       <>
                         <ChevronDown className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>طي</span>
+                        <span>تصغير</span>
                       </>
                     )}
                   </button>
@@ -1445,6 +1434,38 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   )}
                 </div>
               </div>
+
+              {inspectorSnap !== 'minimized' && (
+                <div className="space-y-1.5">
+                  <h4
+                    dir={detectTextDirection(selectedNode.label)}
+                    style={{ unicodeBidi: 'isolate' }}
+                    className="text-sm font-extrabold text-slate-900 dark:text-white break-words"
+                  >
+                    {selectedNode.label}
+                  </h4>
+                  {selectedNode.sublabel && (
+                    <div
+                      dir="auto"
+                      style={{ unicodeBidi: 'isolate' }}
+                      className="text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                    >
+                      {selectedNode.sublabel}
+                    </div>
+                  )}
+                  {selectedNode.note && (
+                    <p
+                      dir="auto"
+                      style={{ unicodeBidi: 'isolate' }}
+                      className={`text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 ${
+                        inspectorSnap === 'compact' ? 'line-clamp-4' : ''
+                      }`}
+                    >
+                      {selectedNode.note}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {inspectorSnap === 'expanded' && editable && onChangeDocument && (
                 <div className="space-y-2 rounded-xl border border-slate-200 p-2.5 dark:border-slate-700">

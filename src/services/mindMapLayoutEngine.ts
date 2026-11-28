@@ -380,8 +380,8 @@ export function computeMindMapLayout(
       runningTopY += rowH + levelGapY;
     }
 
-    const leafGapX = 20;
-    const groupGapX = 34;
+    const leafGapX = 16;
+    const groupGapX = 24;
     const subtreeWidthCache = new Map<string, number>();
 
     const getSiblingHorizontalGap = (childA: MindMapNode, childB: MindMapNode): number => {
@@ -458,6 +458,71 @@ export function computeMindMapLayout(
         }
       }
 
+      // Compact direct leaf siblings adjacent to a wide branch so there is no empty gap between direct siblings
+      const shiftSubtreeX = (nodeId: string, dx: number, visitedShift = new Set<string>()) => {
+        if (visitedShift.has(nodeId) || dx === 0) return;
+        visitedShift.add(nodeId);
+        const pos = autoPositions.get(nodeId);
+        if (pos) autoPositions.set(nodeId, { ...pos, x: pos.x + dx });
+        for (const c of getVisibleChildren(nodeId)) {
+          shiftSubtreeX(c.id, dx, visitedShift);
+        }
+      };
+
+      const collectBoundsByDepthX = (
+        nodeId: string,
+        mapByDepth: Map<number, { min: number; max: number }>,
+        visitedBounds = new Set<string>()
+      ) => {
+        if (visitedBounds.has(nodeId)) return;
+        visitedBounds.add(nodeId);
+        const pos = autoPositions.get(nodeId);
+        const b = boxes.get(nodeId) || { width: 160, height: 40 };
+        const d = depthMap.get(nodeId) ?? 0;
+        if (pos) {
+          const left = pos.x - b.width / 2;
+          const right = pos.x + b.width / 2;
+          const prev = mapByDepth.get(d);
+          mapByDepth.set(d, {
+            min: prev ? Math.min(prev.min, left) : left,
+            max: prev ? Math.max(prev.max, right) : right
+          });
+        }
+        for (const c of getVisibleChildren(nodeId)) {
+          collectBoundsByDepthX(c.id, mapByDepth, visitedBounds);
+        }
+      };
+
+      if (kids.length > 1) {
+        const placedEnvelope = new Map<number, { min: number; max: number }>();
+        collectBoundsByDepthX(kids[0].id, placedEnvelope);
+        for (let i = 1; i < kids.length; i++) {
+          const curBounds = new Map<number, { min: number; max: number }>();
+          collectBoundsByDepthX(kids[i].id, curBounds);
+          const gap = getSiblingHorizontalGap(kids[i - 1], kids[i]);
+          let maxAllowedLeftShift = Infinity;
+          for (const [d, cur] of curBounds.entries()) {
+            const prev = placedEnvelope.get(d);
+            if (prev) {
+              const allowed = cur.min - (prev.max + gap);
+              if (allowed < maxAllowedLeftShift) maxAllowedLeftShift = allowed;
+            }
+          }
+          if (Number.isFinite(maxAllowedLeftShift) && maxAllowedLeftShift > 1) {
+            shiftSubtreeX(kids[i].id, -maxAllowedLeftShift);
+            curBounds.clear();
+            collectBoundsByDepthX(kids[i].id, curBounds);
+          }
+          for (const [d, cur] of curBounds.entries()) {
+            const prev = placedEnvelope.get(d);
+            placedEnvelope.set(d, {
+              min: prev ? Math.min(prev.min, cur.min) : cur.min,
+              max: prev ? Math.max(prev.max, cur.max) : cur.max
+            });
+          }
+        }
+      }
+
       const firstChildPos = autoPositions.get(kids[0].id);
       const lastChildPos = autoPositions.get(kids[kids.length - 1].id);
       const centerX =
@@ -485,7 +550,7 @@ export function computeMindMapLayout(
     }
   } else {
     // Horizontal Left-to-Right Progressive Tree Layout
-    const levelGapX = doc.style === 'medical_flow' ? 116 : 104;
+    const levelGapX = doc.style === 'medical_flow' ? 112 : 98;
     const colLeftX = new Map<number, number>();
     let runningLeftX = 0;
     for (let d = 0; d <= maxDepth + 1; d++) {
@@ -494,8 +559,8 @@ export function computeMindMapLayout(
       runningLeftX += colW + levelGapX;
     }
 
-    const leafGapY = 20;
-    const groupGapY = 32;
+    const leafGapY = 14;
+    const groupGapY = 22;
     const subtreeSpanCache = new Map<string, number>();
 
     const getSiblingVerticalGap = (childA: MindMapNode, childB: MindMapNode): number => {
@@ -569,6 +634,72 @@ export function computeMindMapLayout(
         placeHorizontalSubtree(kid.id, childCursorY, seen);
         if (i < kids.length - 1) {
           childCursorY += kidSpan + getSiblingVerticalGap(kids[i], kids[i + 1]);
+        }
+      }
+
+      // Contour-based vertical compaction: pull sibling subtrees together at each depth so leaf cards
+      // directly below a deep branch don't have huge empty vertical gaps
+      const shiftSubtreeY = (nodeId: string, dy: number, visitedShift = new Set<string>()) => {
+        if (visitedShift.has(nodeId) || dy === 0) return;
+        visitedShift.add(nodeId);
+        const pos = autoPositions.get(nodeId);
+        if (pos) autoPositions.set(nodeId, { ...pos, y: pos.y + dy });
+        for (const c of getVisibleChildren(nodeId)) {
+          shiftSubtreeY(c.id, dy, visitedShift);
+        }
+      };
+
+      const collectBoundsByDepthY = (
+        nodeId: string,
+        mapByDepth: Map<number, { min: number; max: number }>,
+        visitedBounds = new Set<string>()
+      ) => {
+        if (visitedBounds.has(nodeId)) return;
+        visitedBounds.add(nodeId);
+        const pos = autoPositions.get(nodeId);
+        const b = boxes.get(nodeId) || { width: 160, height: 40 };
+        const d = depthMap.get(nodeId) ?? 0;
+        if (pos) {
+          const top = pos.y - b.height / 2;
+          const bottom = pos.y + b.height / 2;
+          const prev = mapByDepth.get(d);
+          mapByDepth.set(d, {
+            min: prev ? Math.min(prev.min, top) : top,
+            max: prev ? Math.max(prev.max, bottom) : bottom
+          });
+        }
+        for (const c of getVisibleChildren(nodeId)) {
+          collectBoundsByDepthY(c.id, mapByDepth, visitedBounds);
+        }
+      };
+
+      if (kids.length > 1) {
+        const placedEnvelope = new Map<number, { min: number; max: number }>();
+        collectBoundsByDepthY(kids[0].id, placedEnvelope);
+        for (let i = 1; i < kids.length; i++) {
+          const curBounds = new Map<number, { min: number; max: number }>();
+          collectBoundsByDepthY(kids[i].id, curBounds);
+          const gap = getSiblingVerticalGap(kids[i - 1], kids[i]);
+          let maxAllowedUpShift = Infinity;
+          for (const [d, cur] of curBounds.entries()) {
+            const prev = placedEnvelope.get(d);
+            if (prev) {
+              const allowed = cur.min - (prev.max + gap);
+              if (allowed < maxAllowedUpShift) maxAllowedUpShift = allowed;
+            }
+          }
+          if (Number.isFinite(maxAllowedUpShift) && maxAllowedUpShift > 1) {
+            shiftSubtreeY(kids[i].id, -maxAllowedUpShift);
+            curBounds.clear();
+            collectBoundsByDepthY(kids[i].id, curBounds);
+          }
+          for (const [d, cur] of curBounds.entries()) {
+            const prev = placedEnvelope.get(d);
+            placedEnvelope.set(d, {
+              min: prev ? Math.min(prev.min, cur.min) : cur.min,
+              max: prev ? Math.max(prev.max, cur.max) : cur.max
+            });
+          }
         }
       }
 

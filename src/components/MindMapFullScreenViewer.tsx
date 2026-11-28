@@ -344,11 +344,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
   const getReservedBottomHeight = useCallback(
     (vh: number, hasSelected: boolean, snap: SheetSnapState, isSeq = false): number => {
-      const seqHeight = isSeq ? 58 : 0;
+      const seqHeight = isSeq ? 62 : 0;
       if (!hasSelected) return 18 + seqHeight;
-      if (snap === 'minimized') return 64 + seqHeight;
-      if (snap === 'expanded') return Math.min(340, Math.round(vh * 0.45)) + 16 + seqHeight;
-      return Math.min(185, Math.round(vh * 0.22)) + 14 + seqHeight;
+      if (snap === 'minimized') return 66 + seqHeight;
+      if (snap === 'expanded') return Math.min(420, Math.round(vh * 0.56)) + 16 + seqHeight;
+      return Math.min(280, Math.round(vh * 0.34)) + 14 + seqHeight;
     },
     []
   );
@@ -1610,10 +1610,10 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               <div
                 className={`pointer-events-auto flex w-full flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl transition-all duration-200 ${
                   sheetSnap === 'minimized'
-                    ? 'max-h-[56px]'
+                    ? 'max-h-[60px]'
                     : sheetSnap === 'expanded'
-                      ? 'max-h-[45dvh]'
-                      : 'max-h-[min(22dvh,185px)]'
+                      ? 'max-h-[58dvh]'
+                      : 'max-h-[min(36dvh,285px)]'
                 } ${
                   isDark
                     ? 'border-emerald-400/30 bg-slate-900/95 text-white'
@@ -1624,189 +1624,162 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 <div
                   onPointerDown={handleSheetHandlePointerDown}
                   onPointerUp={handleSheetHandlePointerUp}
-                  className="flex cursor-grab touch-none items-center justify-center pt-1.5 pb-0.5 active:cursor-grabbing"
+                  className="flex cursor-grab touch-none items-center justify-center pt-1.5 pb-1 active:cursor-grabbing"
                   title="اسحب للأعلى أو الأسفل لتغيير حجم البطاقة"
                 >
                   <div className="h-1 w-10 rounded-full bg-slate-400/45" />
                 </div>
 
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2.5 pt-1 sm:px-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      {sheetSnap !== 'minimized' && selectedNodePath.length > 1 && (
-                        <div className="mb-1 flex flex-wrap items-center gap-1 text-[10px] text-slate-400">
-                          {selectedNodePath.map((node, index) => (
-                            <React.Fragment key={node.id}>
-                              {index > 0 && <span aria-hidden="true">‹</span>}
-                              <button
-                                type="button"
-                                dir="auto"
-                                style={{ unicodeBidi: 'isolate' }}
-                                onClick={() => selectNodeAndRevealChildren(node.id)}
-                                className={`max-w-[160px] truncate ${
-                                  index === selectedNodePath.length - 1
-                                    ? 'font-black text-emerald-400'
-                                    : 'hover:underline'
-                                }`}
-                              >
-                                {node.label}
-                              </button>
-                            </React.Fragment>
-                          ))}
-                        </div>
-                      )}
+                {/* Top Action Bar (Full width so action buttons never squeeze or crush the title) */}
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pb-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+                    {sheetSnap !== 'minimized' && selectedNodePath.length > 1 ? (
+                      selectedNodePath.map((node, index) => (
+                        <React.Fragment key={node.id}>
+                          {index > 0 && (
+                            <span aria-hidden="true" className="shrink-0 text-[10px] text-slate-400">
+                              ‹
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            dir="auto"
+                            style={{ unicodeBidi: 'isolate' }}
+                            onClick={() => selectNodeAndRevealChildren(node.id)}
+                            className={`shrink-0 max-w-[140px] truncate text-[10px] ${
+                              index === selectedNodePath.length - 1
+                                ? 'font-black text-emerald-400'
+                                : 'text-slate-400 hover:underline'
+                            }`}
+                          >
+                            {node.label}
+                          </button>
+                        </React.Fragment>
+                      ))
+                    ) : (
                       <div
                         dir={detectTextDirection(selectedNode.label)}
                         style={{ unicodeBidi: 'isolate' }}
-                        className={`truncate text-xs font-black sm:text-sm ${
-                          isDark ? 'text-emerald-300' : 'text-emerald-700'
-                        }`}
+                        className="min-w-0 flex-1 truncate text-xs font-black text-emerald-300"
                       >
                         {selectedNode.label}
                       </div>
-                      {sheetSnap !== 'minimized' && selectedNode.sublabel && (
-                        <p
-                          dir="auto"
-                          style={{ unicodeBidi: 'isolate' }}
-                          className={`mt-0.5 text-[11px] font-semibold ${
-                            isDark ? 'text-emerald-200' : 'text-emerald-700'
-                          }`}
-                        >
-                          {selectedNode.sublabel}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => focusNodeCluster(selectedNode.id, false, sheetSnap)}
-                        className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
-                          isDark
-                            ? 'border-sky-400/35 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
-                            : 'border-sky-600/30 bg-sky-50 text-sky-800'
-                        }`}
-                        title="توسيط البطاقة وفروعها في منتصف الشاشة (العرض الذكي المدمج)"
-                      >
-                        <Maximize2 className="h-3 w-3" />
-                        <span>تركيز ذكي</span>
-                      </button>
-                      {sheetSnap !== 'minimized' && selectedNode.id !== mapDocument.rootNodeId && (
-                        <button
-                          type="button"
-                          onClick={() => toggleHideNode(selectedNode.id)}
-                          className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
-                            isDark
-                              ? 'border-white/15 bg-white/5 text-slate-300 hover:text-rose-300'
-                              : 'border-slate-300 bg-slate-100 text-slate-700 hover:text-rose-700'
-                          }`}
-                          title="إخفاء هذه العقدة من الخريطة"
-                        >
-                          <EyeOff className="h-3 w-3" />
-                          <span className="hidden sm:inline">إخفاء</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={cycleSheetSnap}
-                        className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-extrabold ${
-                          isDark
-                            ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
-                            : 'border-emerald-600/30 bg-emerald-50 text-emerald-800'
-                        }`}
-                        title="تغيير حجم بطاقة الشرح"
-                      >
-                        {sheetSnap === 'minimized' ? (
-                          <>
-                            <ChevronUp className="h-3.5 w-3.5" />
-                            <span>توسيع</span>
-                          </>
-                        ) : sheetSnap === 'compact' ? (
-                          <>
-                            <ChevronUp className="h-3.5 w-3.5" />
-                            <span>الشرح الكامل</span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3.5 w-3.5" />
-                            <span>طي الشريط</span>
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedNodeId(null)}
-                        className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border text-xs font-bold ${
-                          isDark
-                            ? 'border-white/15 bg-white/5 text-slate-300 hover:text-white'
-                            : 'border-slate-300 bg-slate-100 text-slate-600 hover:text-slate-900'
-                        }`}
-                        title="إغلاق بطاقة التفاصيل"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    )}
                   </div>
 
-                  {sheetSnap !== 'minimized' && selectedNode.note && (
-                    <p
-                      dir="auto"
-                      style={{ unicodeBidi: 'isolate' }}
-                      className={`mt-1.5 whitespace-pre-wrap break-words text-xs leading-5 ${
-                        sheetSnap === 'expanded'
-                          ? ''
-                          : '[display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical] overflow-hidden'
-                      } ${isDark ? 'text-slate-100' : 'text-slate-700'}`}
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => focusNodeCluster(selectedNode.id, false, sheetSnap)}
+                      className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
+                        isDark
+                          ? 'border-sky-400/35 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                          : 'border-sky-600/30 bg-sky-50 text-sky-800'
+                      }`}
+                      title="توسيط البطاقة وفروعها في منتصف الشاشة (العرض الذكي المدمج)"
                     >
-                      {selectedNode.note}
-                    </p>
-                  )}
+                      <Maximize2 className="h-3 w-3" />
+                      <span>تركيز ذكي</span>
+                    </button>
+                    {sheetSnap !== 'minimized' && selectedNode.id !== mapDocument.rootNodeId && (
+                      <button
+                        type="button"
+                        onClick={() => toggleHideNode(selectedNode.id)}
+                        className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
+                          isDark
+                            ? 'border-white/15 bg-white/5 text-slate-300 hover:text-rose-300'
+                            : 'border-slate-300 bg-slate-100 text-slate-700 hover:text-rose-700'
+                        }`}
+                        title="إخفاء هذه العقدة من الخريطة"
+                      >
+                        <EyeOff className="h-3 w-3" />
+                        <span>إخفاء</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={cycleSheetSnap}
+                      className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-extrabold ${
+                        isDark
+                          ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
+                          : 'border-emerald-600/30 bg-emerald-50 text-emerald-800'
+                      }`}
+                      title="تغيير حجم بطاقة الشرح"
+                    >
+                      {sheetSnap === 'minimized' ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          <span>عرض الشرح</span>
+                        </>
+                      ) : sheetSnap === 'compact' ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          <span>الشرح الكامل</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" />
+                          <span>تصغير</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedNodeId(null)}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border text-xs font-bold ${
+                        isDark
+                          ? 'border-white/15 bg-white/5 text-slate-300 hover:text-white'
+                          : 'border-slate-300 bg-slate-100 text-slate-600 hover:text-slate-900'
+                      }`}
+                      title="إغلاق بطاقة التفاصيل"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
 
-                  {sheetSnap !== 'minimized' &&
-                    (selectedChildNodes.length > 0 || siblingNav.prev || siblingNav.next) && (
-                      <div className="mt-2 flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
-                        {siblingNav.prev && (
-                          <button
-                            type="button"
-                            onClick={() => selectNodeAndRevealChildren(siblingNav.prev!.id)}
-                            className={`flex min-w-0 shrink-0 max-w-[155px] items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
-                              isDark
-                                ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
-                                : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                            title={`السابق: ${siblingNav.prev.label}`}
-                          >
-                            <span className="shrink-0 text-emerald-400">السابق:</span>
-                            <span
-                              dir="auto"
-                              style={{ unicodeBidi: 'isolate' }}
-                              className="min-w-0 truncate"
-                            >
-                              {siblingNav.prev.label}
-                            </span>
-                          </button>
-                        )}
-                        {siblingNav.next && (
-                          <button
-                            type="button"
-                            onClick={() => selectNodeAndRevealChildren(siblingNav.next!.id)}
-                            className={`flex min-w-0 shrink-0 max-w-[155px] items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
-                              isDark
-                                ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
-                                : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
-                            }`}
-                            title={`التالي: ${siblingNav.next.label}`}
-                          >
-                            <span className="shrink-0 text-emerald-400">التالي:</span>
-                            <span
-                              dir="auto"
-                              style={{ unicodeBidi: 'isolate' }}
-                              className="min-w-0 truncate"
-                            >
-                              {siblingNav.next.label}
-                            </span>
-                          </button>
-                        )}
-                        {!isSequentialMode && selectedChildNodes.length > 0 && (
+                {/* Scrollable Full-Width Title, Explanation Note & Navigation Body */}
+                {sheetSnap !== 'minimized' && (
+                  <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pb-3 pt-2">
+                    <div
+                      dir={detectTextDirection(selectedNode.label)}
+                      style={{ unicodeBidi: 'isolate' }}
+                      className={`text-sm font-black leading-snug sm:text-base ${
+                        isDark ? 'text-emerald-300' : 'text-emerald-700'
+                      }`}
+                    >
+                      {selectedNode.label}
+                    </div>
+                    {selectedNode.sublabel && (
+                      <p
+                        dir="auto"
+                        style={{ unicodeBidi: 'isolate' }}
+                        className={`mt-0.5 text-xs font-bold leading-snug ${
+                          isDark ? 'text-emerald-200' : 'text-emerald-700'
+                        }`}
+                      >
+                        {selectedNode.sublabel}
+                      </p>
+                    )}
+
+                    {selectedNode.note && (
+                      <p
+                        dir="auto"
+                        style={{ unicodeBidi: 'isolate' }}
+                        className={`mt-2 whitespace-pre-wrap break-words text-xs sm:text-[13px] leading-6 ${
+                          sheetSnap === 'expanded'
+                            ? ''
+                            : '[display:-webkit-box] [-webkit-line-clamp:4] [-webkit-box-orient:vertical] overflow-hidden'
+                        } ${isDark ? 'text-slate-100' : 'text-slate-700'}`}
+                      >
+                        {selectedNode.note}
+                      </p>
+                    )}
+
+                    {/* Child branch chips */}
+                    {selectedChildNodes.length > 0 && (
+                      <div className="mt-2.5 flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
+                        {!isSequentialMode && (
                           <button
                             type="button"
                             onClick={() => toggleNodeBranchCollapse(selectedNode.id)}
@@ -1833,7 +1806,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                             dir="auto"
                             style={{ unicodeBidi: 'isolate' }}
                             onClick={() => selectNodeAndRevealChildren(child.id)}
-                            className={`min-w-0 shrink-0 max-w-[185px] truncate rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
+                            className={`min-w-0 shrink-0 max-w-[195px] truncate rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
                               isDark
                                 ? 'border-white/15 bg-white/5 text-slate-100 hover:bg-white/10'
                                 : 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
@@ -1844,24 +1817,81 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         ))}
                       </div>
                     )}
-                </div>
+
+                    {/* Prominent Prev/Next Card Navigation inside the explanation sheet (when not in sequential bar mode) */}
+                    {!isSequentialMode && sequenceNodes.length > 1 && (
+                      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
+                        {(() => {
+                          const currSeqIdx = sequenceNodes.findIndex((n) => n.id === selectedNode.id);
+                          const nextCard =
+                            currSeqIdx >= 0 && currSeqIdx < sequenceNodes.length - 1
+                              ? sequenceNodes[currSeqIdx + 1]
+                              : siblingNav.next;
+                          const prevCard =
+                            currSeqIdx > 0 ? sequenceNodes[currSeqIdx - 1] : siblingNav.prev;
+                          return (
+                            <>
+                              {/* Right side in RTL: التالي (Next Card) */}
+                              <button
+                                type="button"
+                                disabled={!nextCard}
+                                onClick={() => nextCard && selectNodeAndRevealChildren(nextCard.id)}
+                                className="flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-300 disabled:opacity-35"
+                              >
+                                <span className="shrink-0">البطاقة التالية:</span>
+                                {nextCard && (
+                                  <span
+                                    dir="auto"
+                                    style={{ unicodeBidi: 'isolate' }}
+                                    className="min-w-0 truncate font-extrabold"
+                                  >
+                                    {nextCard.label}
+                                  </span>
+                                )}
+                              </button>
+                              {/* Left side in RTL: السابق (Previous / Return Card) */}
+                              <button
+                                type="button"
+                                disabled={!prevCard}
+                                onClick={() => prevCard && selectNodeAndRevealChildren(prevCard.id)}
+                                className="flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-extrabold text-slate-100 hover:bg-white/10 disabled:opacity-35"
+                              >
+                                <span className="shrink-0 text-emerald-300">السابقة:</span>
+                                {prevCard && (
+                                  <span
+                                    dir="auto"
+                                    style={{ unicodeBidi: 'isolate' }}
+                                    className="min-w-0 truncate"
+                                  >
+                                    {prevCard.label}
+                                  </span>
+                                )}
+                              </button>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Sequential Step-by-Step Navigation Bar (Bottom Thumb-Friendly Dock) */}
+            {/* Sequential Step-by-Step Navigation Bar: Next (التالي) on the RIGHT, Previous (السابق) on the LEFT */}
             {isSequentialMode && (
-              <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-2 rounded-2xl border border-emerald-400/35 bg-slate-900/95 p-2 text-white shadow-2xl backdrop-blur-xl">
+              <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-2.5 rounded-2xl border border-emerald-400/35 bg-slate-900/95 p-2.5 text-white shadow-2xl backdrop-blur-xl">
+                {/* First child in dir="rtl" renders on the RIGHT side: التالي */}
                 <button
                   type="button"
-                  disabled={sequenceIndex <= 0}
+                  disabled={sequenceIndex >= sequenceNodes.length - 1}
                   onClick={() => {
-                    const next = Math.max(0, sequenceIndex - 1);
+                    const next = Math.min(sequenceNodes.length - 1, sequenceIndex + 1);
                     setSequenceIndex(next);
                     setSelectedNodeId(sequenceNodes[next]?.id || null);
                   }}
-                  className="min-h-9 shrink-0 rounded-xl border border-white/15 bg-white/5 px-3.5 text-xs font-extrabold hover:bg-white/10 disabled:opacity-40"
+                  className="min-h-10 min-w-[92px] shrink-0 rounded-xl bg-emerald-400 px-4 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-300 disabled:opacity-40"
                 >
-                  السابق
+                  التالي
                 </button>
                 <div className="min-w-0 flex-1 text-center">
                   <div
@@ -1871,21 +1901,22 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   >
                     {(selectedNode || sequenceNodes[sequenceIndex])?.label || ''}
                   </div>
-                  <div className="mt-0.5 text-[10px] text-slate-400">
+                  <div className="mt-0.5 text-[10px] font-bold text-slate-400">
                     {sequenceIndex + 1} / {sequenceNodes.length}
                   </div>
                 </div>
+                {/* Last child in dir="rtl" renders on the LEFT side: السابق */}
                 <button
                   type="button"
-                  disabled={sequenceIndex >= sequenceNodes.length - 1}
+                  disabled={sequenceIndex <= 0}
                   onClick={() => {
-                    const next = Math.min(sequenceNodes.length - 1, sequenceIndex + 1);
+                    const next = Math.max(0, sequenceIndex - 1);
                     setSequenceIndex(next);
                     setSelectedNodeId(sequenceNodes[next]?.id || null);
                   }}
-                  className="min-h-9 shrink-0 rounded-xl bg-emerald-400 px-3.5 text-xs font-black text-slate-950 hover:bg-emerald-300 disabled:opacity-40"
+                  className="min-h-10 min-w-[92px] shrink-0 rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-extrabold hover:bg-white/10 disabled:opacity-40"
                 >
-                  التالي
+                  السابق
                 </button>
               </div>
             )}

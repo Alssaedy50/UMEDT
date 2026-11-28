@@ -133,21 +133,28 @@ button{font:inherit;color:inherit;cursor:pointer}
 .node-row.dim{opacity:.48}
 .node-row-lbl{min-width:0;flex:1;text-align:right;background:none;border:none;padding:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:isolate}
 .mini-btn{min-height:24px;padding:0 7px;border:1px solid var(--line);border-radius:7px;background:transparent;font-size:10px;font-weight:800}
-.details{width:100%;max-height:min(23dvh,175px);overflow-y:auto;padding:8px 14px 12px;border:1px solid rgba(16,185,129,.34);border-radius:18px;background:var(--panel);backdrop-filter:blur(20px);box-shadow:0 14px 48px rgba(0,0,0,.22);display:none;direction:rtl;transition:max-height 180ms ease}
-.details.minimized{max-height:58px;overflow:hidden;padding:6px 12px}
-.details.expanded{max-height:46dvh}
+.details{width:100%;max-height:min(36dvh,285px);overflow-y:auto;padding:8px 14px 12px;border:1px solid rgba(16,185,129,.34);border-radius:18px;background:var(--panel);backdrop-filter:blur(20px);box-shadow:0 14px 48px rgba(0,0,0,.22);display:none;direction:rtl;transition:max-height 180ms ease}
+.details.minimized{max-height:60px;overflow:hidden;padding:6px 12px}
+.details.expanded{max-height:58dvh}
 .sheet-handle{display:flex;justify-content:center;padding:2px 0 6px;cursor:pointer}
 .sheet-pill{width:38px;height:4px;border-radius:999px;background:rgba(148,163,184,.45)}
-.details-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-.crumb{font-size:10px;color:var(--muted);margin-bottom:3px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.crumb button{background:none;border:none;padding:0;color:inherit;font-size:10px;font-weight:700;unicode-bidi:isolate}
+.details-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,.16)}
+.crumb{font-size:10px;color:var(--muted);min-width:0;flex:1;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;align-items:center}
+.crumb button{background:none;border:none;padding:0;color:inherit;font-size:10px;font-weight:700;white-space:nowrap;flex-shrink:0;unicode-bidi:isolate}
 .crumb button.curr{color:var(--accent);font-weight:900}
-.details strong{display:block;font-size:14px;color:var(--accent);font-weight:900;unicode-bidi:isolate}
-.details .sub{font-size:11.5px;font-weight:700;opacity:.85;margin-top:2px;unicode-bidi:isolate}
-.details p{margin:6px 0 0;font-size:12px;line-height:1.75;color:var(--fg);white-space:pre-wrap;word-break:break-word;unicode-bidi:isolate}
+.details-heading{margin-top:8px}
+.details strong{display:block;font-size:14.5px;line-height:1.4;color:var(--accent);font-weight:900;unicode-bidi:isolate}
+.details .sub{font-size:12px;font-weight:700;opacity:.88;margin-top:3px;line-height:1.4;unicode-bidi:isolate}
+.details p{margin:8px 0 0;font-size:12.5px;line-height:1.78;color:var(--fg);white-space:pre-wrap;word-break:break-word;unicode-bidi:isolate}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;margin-top:8px;border-top:1px solid var(--line);min-width:0}
-.chip{min-height:28px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
+.chip{min-height:29px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
 .chip.accent{background:#10b981;color:#042419;border-color:#10b981}
+.card-nav-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.card-nav-btn{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;overflow:hidden}
+.card-nav-btn.primary{background:#10b981;color:#042419;border-color:#10b981;font-weight:900}
+.card-nav-btn:disabled{opacity:.35;cursor:default}
+.card-nav-btn span.lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate}
+.seq-btn{min-height:40px;min-width:92px;padding:0 16px;border-radius:12px;font-size:12.5px;font-weight:900}
 .hint{position:absolute;z-index:2;bottom:14px;left:50%;transform:translateX(-50%);padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:10px;font-weight:700;color:var(--muted);pointer-events:none;backdrop-filter:blur(12px);white-space:nowrap;direction:rtl}
 @media(max-width:600px){.topbar{padding:8px 10px}.eyebrow{display:none}.title{font-size:13px}}
 </style>
@@ -189,29 +196,32 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="bottom-dock">
     <aside class="details" id="details">
       <div class="sheet-handle" id="sheet-handle" title="تغيير حجم بطاقة الشرح"><div class="sheet-pill"></div></div>
-      <div class="details-top">
-        <div style="min-width:0;flex:1">
-          <div class="crumb" id="node-crumb"></div>
-          <strong id="node-title" dir="auto"></strong>
-          <div class="sub" id="node-sub" dir="auto"></div>
-        </div>
+      <div class="details-toolbar">
+        <div class="crumb" id="node-crumb"></div>
         <div style="display:flex;gap:5px;flex-shrink:0">
           <button class="mini-btn" id="node-focus-btn" type="button">تركيز ذكي</button>
-          <button class="mini-btn" id="node-snap-btn" type="button">توسيع</button>
           <button class="mini-btn" id="node-hide-btn" type="button">إخفاء</button>
-          <button class="mini-btn" id="node-expand-note" type="button" style="display:none">الشرح الكامل</button>
+          <button class="mini-btn" id="node-snap-btn" type="button">الشرح الكامل</button>
           <button class="mini-btn" id="details-close" type="button">✕</button>
         </div>
       </div>
       <div id="details-body">
+        <div class="details-heading">
+          <strong id="node-title" dir="auto"></strong>
+          <div class="sub" id="node-sub" dir="auto"></div>
+        </div>
         <p id="node-note" dir="auto"></p>
         <div class="chips" id="node-chips"></div>
+        <div class="card-nav-row" id="card-nav-row">
+          <button class="card-nav-btn primary" id="card-next-btn" type="button"><span>البطاقة التالية:</span><span class="lbl" id="card-next-lbl" dir="auto"></span></button>
+          <button class="card-nav-btn" id="card-prev-btn" type="button"><span style="color:var(--accent)">السابقة:</span><span class="lbl" id="card-prev-lbl" dir="auto"></span></button>
+        </div>
       </div>
     </aside>
     <div class="seq-bar" id="seq-bar">
-      <button class="action" id="seq-prev" type="button">السابق</button>
+      <button class="action primary seq-btn" id="seq-next" type="button">التالي</button>
       <div class="seq-center"><div class="seq-title" id="seq-title" dir="auto"></div><div class="seq-step" id="seq-step"></div></div>
-      <button class="action primary" id="seq-next" type="button">التالي</button>
+      <button class="action seq-btn" id="seq-prev" type="button">السابق</button>
     </div>
   </div>
   <div class="hint" id="hint">انقر على أي عقدة لإظهار تفاصيلها · اسحب للتحريك · إصبعان للتكبير</div>
@@ -273,12 +283,12 @@ function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 function mid(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
 function getReservedBot(){
-  var seqH=isSequential?58:0;
+  var seqH=isSequential?62:0;
   if(!selectedId)return 16+seqH;
   var vh=viewport.clientHeight;
   if(sheetSnap==='minimized')return 66+seqH;
-  if(sheetSnap==='expanded')return Math.min(360,vh*0.46)+14+seqH;
-  return Math.min(185,vh*0.23)+14+seqH;
+  if(sheetSnap==='expanded')return Math.min(420,vh*0.56)+16+seqH;
+  return Math.min(280,vh*0.34)+14+seqH;
 }
 function transform(animate){
   stage.style.transition=animate?'transform 220ms cubic-bezier(0.22,1,0.36,1)':'none';
@@ -512,17 +522,13 @@ function renderDetails(){
   subEl.style.display=(node.sublabel&&sheetSnap!=='minimized')?'block':'none';
   var noteText=node.note||'';
   var noteEl=document.getElementById('node-note');
-  var expandBtn=document.getElementById('node-expand-note');
   var snapBtn=document.getElementById('node-snap-btn');
   var bodyEl=document.getElementById('details-body');
-  if(snapBtn)snapBtn.textContent=sheetSnap==='minimized'?'عرض':(sheetSnap==='compact'?'توسيع':'تصغير');
+  if(snapBtn)snapBtn.textContent=sheetSnap==='minimized'?'عرض الشرح':(sheetSnap==='compact'?'الشرح الكامل':'تصغير');
   if(bodyEl)bodyEl.style.display=sheetSnap==='minimized'?'none':'block';
-  if(noteText.length>140){
-    expandBtn.style.display=sheetSnap==='minimized'?'none':'inline-block';
-    expandBtn.textContent=(noteExpanded||sheetSnap==='expanded')?'تصغير':'الشرح الكامل';
-    noteEl.textContent=(noteExpanded||sheetSnap==='expanded')?noteText:(noteText.slice(0,140)+'…');
+  if(noteText.length>260&&sheetSnap==='compact'&&!noteExpanded){
+    noteEl.textContent=noteText.slice(0,260)+'…';
   }else{
-    expandBtn.style.display='none';
     noteEl.textContent=noteText;
   }
   noteEl.style.display=noteText?'block':'none';
@@ -532,14 +538,20 @@ function renderDetails(){
 
   var crumb=document.getElementById('node-crumb');
   crumb.innerHTML='';
-  crumb.style.display=sheetSnap==='minimized'?'none':'flex';
   var path=[],curr=node,seen=new Set();
   while(curr&&!seen.has(curr.id)){
     seen.add(curr.id);
     path.unshift(curr);
     curr=curr.parentId?nodes.get(curr.parentId):null;
   }
-  if(path.length>1){
+  if(sheetSnap==='minimized'||path.length<=1){
+    var mTitle=document.createElement('button');
+    mTitle.type='button';
+    mTitle.className='curr';
+    mTitle.setAttribute('dir','auto');
+    mTitle.textContent=node.label||'';
+    crumb.appendChild(mTitle);
+  }else{
     path.forEach(function(pNode,idx){
       if(idx>0){var sep=document.createElement('span');sep.textContent='‹';crumb.appendChild(sep);}
       var b=document.createElement('button');
@@ -555,30 +567,8 @@ function renderDetails(){
   var chips=document.getElementById('node-chips');
   chips.innerHTML='';
   var kids=(children.get(node.id)||[]).filter(function(cid){return !userHidden.has(cid);});
-  var sibs=node.parentId?(children.get(node.parentId)||[]).filter(function(sid){return !userHidden.has(sid);}):[];
-  var sibIdx=sibs.indexOf(node.id);
-  var prevSib=sibIdx>0?nodes.get(sibs[sibIdx-1]):null;
-  var nextSib=(sibIdx>=0&&sibIdx<sibs.length-1)?nodes.get(sibs[sibIdx+1]):null;
-  if(kids.length||prevSib||nextSib){
+  if(kids.length){
     chips.style.display='flex';
-    if(prevSib){
-      var pBtn=document.createElement('button');
-      pBtn.type='button';
-      pBtn.className='chip';
-      pBtn.setAttribute('dir','auto');
-      pBtn.textContent='السابق: '+prevSib.label;
-      pBtn.onclick=function(){selectNode(prevSib.id,true);};
-      chips.appendChild(pBtn);
-    }
-    if(nextSib){
-      var nBtn=document.createElement('button');
-      nBtn.type='button';
-      nBtn.className='chip';
-      nBtn.setAttribute('dir','auto');
-      nBtn.textContent='التالي: '+nextSib.label;
-      nBtn.onclick=function(){selectNode(nextSib.id,true);};
-      chips.appendChild(nBtn);
-    }
     if(!isSequential&&node.id!==data.rootNodeId&&kids.length){
       var toggleChip=document.createElement('button');
       toggleChip.type='button';
@@ -600,6 +590,28 @@ function renderDetails(){
     });
   }else{
     chips.style.display='none';
+  }
+
+  var navRow=document.getElementById('card-nav-row');
+  var nextBtn=document.getElementById('card-next-btn');
+  var prevBtn=document.getElementById('card-prev-btn');
+  var nextLbl=document.getElementById('card-next-lbl');
+  var prevLbl=document.getElementById('card-prev-lbl');
+  if(!isSequential&&seqOrder.length>1){
+    navRow.style.display='grid';
+    var cIdx=seqOrder.indexOf(node.id);
+    var nextId=(cIdx>=0&&cIdx<seqOrder.length-1)?seqOrder[cIdx+1]:null;
+    var prevId=cIdx>0?seqOrder[cIdx-1]:null;
+    var nextNode=nextId?nodes.get(nextId):null;
+    var prevNode=prevId?nodes.get(prevId):null;
+    nextBtn.disabled=!nextNode;
+    prevBtn.disabled=!prevNode;
+    nextLbl.textContent=nextNode?nextNode.label:'—';
+    prevLbl.textContent=prevNode?prevNode.label:'—';
+    nextBtn.onclick=function(){if(nextNode)selectNode(nextNode.id,true);};
+    prevBtn.onclick=function(){if(prevNode)selectNode(prevNode.id,true);};
+  }else{
+    navRow.style.display='none';
   }
 
   details.style.display='block';
@@ -831,12 +843,6 @@ document.getElementById('node-focus-btn').addEventListener('click',function(){
 });
 document.getElementById('sheet-handle').addEventListener('click',cycleSnap);
 document.getElementById('node-snap-btn').addEventListener('click',cycleSnap);
-document.getElementById('node-expand-note').addEventListener('click',function(){
-  noteExpanded=!noteExpanded;
-  sheetSnap=noteExpanded?'expanded':'compact';
-  renderDetails();
-  if((smartFocus||isSequential)&&selectedId)focusCluster(selectedId);
-});
 document.getElementById('node-hide-btn').addEventListener('click',function(){
   if(!selectedId||selectedId===data.rootNodeId)return;
   var p=nodes.get(selectedId)?nodes.get(selectedId).parentId:null;
