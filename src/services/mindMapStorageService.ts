@@ -592,7 +592,7 @@ export function buildStandaloneMindMapSvg(
         : edgeStroke;
       const rawLabel = edge.label || '';
       const labelDir = detectTextDirection(rawLabel);
-      const labelWidth = Math.max(64, Math.min(236, Math.round(rawLabel.length * 6.8 + 24)));
+      const labelWidth = Math.max(64, Math.round(rawLabel.length * 7.0 + 24));
       return `<g class="mm-edge-label" data-edge-id="${escapeXml(edge.id)}" data-kind="${edge.isCrossLink ? 'cross-link' : 'tree-link'}" data-cross-link="${edge.isCrossLink ? 'true' : 'false'}" data-from="${escapeXml(edge.sourceId)}" data-to="${escapeXml(edge.targetId)}" transform="translate(${edge.labelX}, ${edge.labelY})" role="button" tabindex="0" pointer-events="all" style="cursor:pointer">
         <rect x="${-Math.round(labelWidth / 2)}" y="-11" width="${labelWidth}" height="22" rx="11" fill="#0b1220" fill-opacity=".96" stroke="${accent}" stroke-width="1.35" />
         <text x="0" y="3.5" text-anchor="middle" dir="${labelDir}" direction="${labelDir}" unicode-bidi="isolate" style="direction:${labelDir};unicode-bidi:isolate" font-family="'IBM Plex Sans Arabic', Inter, Cairo, sans-serif" font-size="10" font-weight="800" fill="#e2e8f0">${escapeXml(rawLabel)}</text>
