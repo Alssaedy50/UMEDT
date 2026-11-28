@@ -145,7 +145,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(doc.rootNodeId || null);
   const [inspectorSnap, setInspectorSnap] = useState<'minimized' | 'compact' | 'expanded'>('compact');
   const [showRelationships, setShowRelationships] = useState<boolean>(false);
-  const [smartFocusEnabled, setSmartFocusEnabled] = useState<boolean>(false);
+  const [smartFocusEnabled, setSmartFocusEnabled] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -358,6 +358,22 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     () => doc.nodes.find((n) => n.id === selectedNodeId) || null,
     [doc.nodes, selectedNodeId]
   );
+
+  const selectedCrossLinks = useMemo(
+    () => layout.edges.filter((edge) => edge.isCrossLink && selectedNodeId &&
+      (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId)),
+    [layout.edges, selectedNodeId]
+  );
+  const crossLinkFocusNodeIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!selectedCrossLinks.length) return ids;
+    if (selectedNodeId) ids.add(selectedNodeId);
+    selectedCrossLinks.forEach((edge) => {
+      ids.add(edge.sourceId);
+      ids.add(edge.targetId);
+    });
+    return ids;
+  }, [selectedCrossLinks, selectedNodeId]);
 
   const applySwatchToSelectedNode = (color: string) => {
     if (!selectedNode || !onChangeDocument) return;
@@ -884,7 +900,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
                 }`}
               >
-                <span>{showRelationships ? 'إخفاء الروابط الإضافية' : 'إظهار الروابط الإضافية'}</span>
+                <span>{showRelationships ? 'إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}</span>
               </button>
             )}
 
@@ -1042,7 +1058,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             </defs>
 
             {layout.edges
-              .filter((edge) => !edge.isCrossLink || showRelationships)
+              .filter((edge) => !edge.isCrossLink || showRelationships || selectedCrossLinks.some((active) => active.id === edge.id))
               .map((edge) => {
                 const isHighlighted =
                   selectedNodeId &&
@@ -1079,51 +1095,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           : isHighlighted
                             ? 1
                             : edge.isCrossLink
-                              ? 0.55
+                              ? (showRelationships ? 0.42 : 0.12)
                               : 0.92
                       }
                     />
                   </g>
                 );
               })}
-            {layout.edges
-              .filter((edge) => {
-                if (!edge.label) return false;
-                if (edge.isCrossLink && !showRelationships) return false;
-                return edge.isCrossLink;
-              })
-              .map((edge) => {
-                const labelDir = detectTextDirection(edge.label || '');
-                const labelW = Math.max(64, Math.min(236, Math.round(edge.label!.length * 6.8 + 24)));
-                return (
-                  <g
-                    key={`label-${edge.id}`}
-                    transform={`translate(${edge.labelX}, ${edge.labelY})`}
-                    pointerEvents="none"
-                  >
-                    <rect
-                      x={-Math.round(labelW / 2)}
-                      y={-11}
-                      width={labelW}
-                      height={22}
-                      rx={11}
-                      fill="#0b1220"
-                      stroke="#64748b"
-                      strokeWidth={1.2}
-                    />
-                    <text
-                      x={0}
-                      y={3.5}
-                      textAnchor="middle"
-                      className="fill-slate-100 text-[10px] font-bold"
-                      direction={labelDir}
-                      style={{ direction: labelDir, unicodeBidi: 'isolate' }}
-                    >
-                      {edge.label}
-                    </text>
-                  </g>
-                );
-              })}
+
           </svg>
 
           {/* Interactive HTML Nodes Positioned in Exact Layout Coordinates */}
@@ -1131,7 +1110,9 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             const isSelected = selectedNodeId === pNode.node.id;
             const isLinkSource = linkSourceId === pNode.node.id;
             const isSearchMatch = searchMatches.has(pNode.node.id);
-            const isDimmed = searchMatches.size > 0 && !isSearchMatch;
+            const isDimmed =
+              (searchMatches.size > 0 && !isSearchMatch) ||
+              (crossLinkFocusNodeIds.size > 0 && !crossLinkFocusNodeIds.has(pNode.node.id));
             const nodeColors = getMindMapNodeColors(doc, pNode.node, pNode.depth);
             const shape = pNode.node.shape || 'rounded';
             const radiusClass =
