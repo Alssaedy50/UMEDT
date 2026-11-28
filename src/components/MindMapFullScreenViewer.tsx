@@ -73,6 +73,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pointersRef = useRef<Map<number, PointerPoint>>(new Map());
   const gestureRef = useRef<Gesture>(null);
+  const [isCompactViewport, setIsCompactViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 680
+  );
+  useEffect(() => {
+    const updateViewportMode = () => setIsCompactViewport(window.innerWidth <= 680);
+    window.addEventListener('resize', updateViewportMode);
+    return () => window.removeEventListener('resize', updateViewportMode);
+  }, []);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isAnimatingTransform, setIsAnimatingTransform] = useState(false);
@@ -279,7 +287,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   }, [styledDocument, isSequentialMode, sequentialVisibleIds]);
 
   const layout = useMemo(
-    () => computeMindMapLayout(displayDocument, isSequentialMode ? new Set() : collapsedIds),
+    () => computeMindMapLayout(displayDocument, isSequentialMode ? new Set() : collapsedIds, isCompactViewport),
     [displayDocument, isSequentialMode, collapsedIds]
   );
 
@@ -429,7 +437,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     const usableWidth = Math.max(200, viewport.clientWidth - 24);
     const usableHeight = Math.max(150, viewport.clientHeight - topInset - reservedBottom);
     const fitScale = Math.min(usableWidth / clusterWidth, usableHeight / clusterHeight);
-    const scale = viewport.clientWidth <= 640 ? Math.max(0.65, Math.min(0.8, fitScale)) : Math.min(1.1, fitScale);
+    const scale = viewport.clientWidth <= 640 ? Math.max(0.28, Math.min(0.92, fitScale)) : Math.min(1.1, fitScale);
     const centerX = (minX + maxX) / 2 - layout.bounds.minX;
     const centerY = (minY + maxY) / 2 - layout.bounds.minY;
     applyTransform(scale, { x: viewport.clientWidth / 2 - centerX * scale, y: topInset + usableHeight / 2 - centerY * scale }, true);
@@ -981,6 +989,25 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   }, [styledDocument.nodes, selectedNode]);
 
+  const selectedRelationships = useMemo(() => {
+    if (!selectedNode) return [];
+    const visibleById = new Map(styledDocument.nodes.map((node) => [node.id, node]));
+    return styledDocument.edges
+      .filter((edge) => edge.sourceId === selectedNode.id || edge.targetId === selectedNode.id)
+      .map((edge) => ({
+        id: edge.id,
+        relatedNode: visibleById.get(edge.sourceId === selectedNode.id ? edge.targetId : edge.sourceId),
+        label: edge.label,
+        outgoing: edge.sourceId === selectedNode.id
+      }))
+      .filter((item) => Boolean(item.relatedNode));
+  }, [styledDocument.nodes, styledDocument.edges, selectedNode]);
+
+  const selectedEdge = useMemo(
+    () => selectedEdgeId ? styledDocument.edges.find((edge) => edge.id === selectedEdgeId) || null : null,
+    [styledDocument.edges, selectedEdgeId]
+  );
+
   // Hierarchy tree list for the Nodes & Branches Visibility Panel
   const treeRows = useMemo(() => {
     const byParent = new Map<string, typeof mapDocument.nodes>();
@@ -1459,7 +1486,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             onPointerDown={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
             className={`absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-2 right-2 z-10 mx-auto ${
-              isNoteExpanded ? 'max-h-[58dvh]' : 'max-h-[min(28dvh,220px)]'
+              isNoteExpanded ? 'max-h-[64dvh]' : 'max-h-[min(34dvh,260px)]'
             } max-w-3xl overflow-y-auto rounded-2xl border p-3 shadow-2xl backdrop-blur-xl transition-all sm:bottom-4 sm:p-3.5 ${
               isDark
                 ? 'border-emerald-400/30 bg-slate-900/95 text-white'
@@ -1571,6 +1598,26 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               </p>
             )}
 
+            {selectedRelationships.length > 0 && (
+              <div className="mt-2 space-y-1.5 border-t border-slate-500/15 pt-2">
+                <div className="text-[10px] font-black text-slate-400">العلاقات المرتبطة بهذه العقدة</div>
+                <div className="flex max-w-full flex-wrap gap-1.5">
+                  {selectedRelationships.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => item.relatedNode && selectNodeAndRevealChildren(item.relatedNode.id)}
+                      className={`max-w-full rounded-xl border px-2.5 py-1.5 text-[10px] font-bold ${isDark ? 'border-white/10 bg-white/5 text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-700'}`}
+                    >
+                      <span>{item.outgoing ? '→ ' : '← '}</span>
+                      {item.label ? <span className="text-emerald-500">[{item.label}] </span> : null}
+                      <span>{item.relatedNode?.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {selectedChildNodes.length > 0 && (
               <div className="mt-2 flex max-w-full items-center gap-1.5 overflow-x-auto pb-1">
                 {!isSequentialMode && (
@@ -1611,7 +1658,24 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             )}
           </div>
         )}
-        {!selectedNode && (
+        {!selectedNode && selectedEdge && (
+          <div
+            dir="rtl"
+            onPointerDown={(event) => event.stopPropagation()}
+            className={`absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-2 right-2 z-10 mx-auto max-w-2xl rounded-2xl border p-3 shadow-xl backdrop-blur-xl ${isDark ? 'border-emerald-400/30 bg-slate-900/95 text-white' : 'border-slate-300 bg-white/95 text-slate-900'}`}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="text-xs font-black">تفاصيل العلاقة</div>
+              <button type="button" onClick={() => setSelectedEdgeId(null)} aria-label="إغلاق تفاصيل العلاقة" className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-500/30"><X className="h-3.5 w-3.5" /></button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <button type="button" onClick={() => selectNodeAndRevealChildren(selectedEdge.sourceId)} className="rounded-lg bg-emerald-500/15 px-2.5 py-1.5">{styledDocument.nodes.find((node) => node.id === selectedEdge.sourceId)?.label}</button>
+              <span className="text-emerald-500">→ {selectedEdge.label || 'يرتبط بـ'} →</span>
+              <button type="button" onClick={() => selectNodeAndRevealChildren(selectedEdge.targetId)} className="rounded-lg bg-emerald-500/15 px-2.5 py-1.5">{styledDocument.nodes.find((node) => node.id === selectedEdge.targetId)?.label}</button>
+            </div>
+          </div>
+        )}
+        {!selectedNode && !selectedEdge && (
           <div
             dir="rtl"
             className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-slate-950/75 px-3 py-1 text-[10px] font-semibold text-slate-300 backdrop-blur sm:bottom-5"
