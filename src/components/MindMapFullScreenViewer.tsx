@@ -1798,20 +1798,24 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     )}
 
                     {selectedCrossRelationships.length > 0 && (
-                      <div className="mt-3 space-y-1.5 border-t border-slate-500/15 pt-2">
-                        <div className="text-[10px] font-black text-slate-400">العلاقات العرضية المرتبطة بهذه العقدة</div>
-                        <div className="flex min-w-0 max-w-full flex-wrap gap-1.5">
+                      <section className={`mt-3 space-y-2 rounded-xl border p-3 ${isDark ? 'border-sky-400/20 bg-sky-500/[0.06]' : 'border-sky-600/15 bg-sky-50/80'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className={`text-[11px] font-black ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>روابط هذه البطاقة مع البطاقات الأخرى</div>
+                          <span className="shrink-0 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-500">{selectedCrossRelationships.length} علاقة</span>
+                        </div>
+                        <div className="grid min-w-0 grid-cols-1 gap-2">
                           {selectedCrossRelationships.map((item) => (
-                            <button key={item.id} type="button"
-                              onClick={() => item.relatedNode && selectNodeAndRevealChildren(item.relatedNode.id)}
-                              className={`max-w-full rounded-xl border px-2.5 py-1.5 text-[10px] font-bold ${isDark ? 'border-sky-400/25 bg-sky-500/10 text-slate-100' : 'border-sky-600/20 bg-sky-50 text-slate-700'}`}>
-                              <span>{item.outgoing ? '→ ' : '← '}</span>
-                              {item.label ? <span className="font-extrabold text-sky-500">[{item.label}] </span> : null}
-                              <span>{item.relatedNode?.label}</span>
-                            </button>
+                            <div key={item.id} className={`min-w-0 rounded-lg border p-2.5 ${isDark ? 'border-white/10 bg-slate-950/45' : 'border-sky-600/10 bg-white'}`}>
+                              <div className="flex min-w-0 items-center gap-2 text-[11px] font-extrabold">
+                                <span className="min-w-0 flex-1 truncate" dir="auto">{item.outgoing ? selectedNode.label : item.relatedNode?.label}</span>
+                                <span className="shrink-0 text-sky-500">{item.outgoing ? '⟶' : '⟵'}</span>
+                                <button type="button" onClick={() => item.relatedNode && selectNodeAndRevealChildren(item.relatedNode.id)} className="min-w-0 flex-1 truncate text-right text-sky-500 hover:underline" dir="auto">{item.outgoing ? item.relatedNode?.label : selectedNode.label}</button>
+                              </div>
+                              {item.label && <p className={`mt-1.5 rounded-md px-2 py-1 text-[11px] leading-relaxed ${isDark ? 'bg-white/5 text-slate-300' : 'bg-sky-50 text-slate-700'}`} dir="auto">{item.label}</p>}
+                            </div>
                           ))}
                         </div>
-                      </div>
+                      </section>
                     )}
 
                     {/* Child branch chips */}
