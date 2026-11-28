@@ -54,8 +54,8 @@ type Gesture =
   | null;
 
 const STYLE_OPTIONS: Array<{ id: MindMapStyle; labelAr: string }> = [
-  { id: 'hierarchical', labelAr: 'عرض أفقي (يسار ← يمين)' },
-  { id: 'radial', labelAr: 'عرض عمودي (أعلى ↓ أسفل)' }
+  { id: 'hierarchical', labelAr: 'أفقي' },
+  { id: 'radial', labelAr: 'عمودي' }
 ];
 
 function distance(a: PointerPoint, b: PointerPoint): number {
@@ -1110,6 +1110,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
           </div>
         </div>
         <div ref={toolsContainerRef} className="relative flex shrink-0 items-center gap-1.5">
+          {onEdit && (
+            <button type="button" onClick={onEdit} className="flex h-10 items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-extrabold text-emerald-300">
+              تحرير
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1148,7 +1153,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               }`}
             >
               <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-slate-400">
-                اتجاه عرض الخريطة
+                الاتجاه
               </div>
               {STYLE_OPTIONS.map((opt) => (
                 <button
@@ -1173,7 +1178,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
               <div className={`my-1 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`} />
               <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-slate-400">
-                نظام الكاميرا والتركيز
+                الكاميرا
               </div>
               <button
                 type="button"
@@ -1197,8 +1202,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 }`}
               >
                 {smartFocusEnabled
-                  ? '✓ العرض الذكي المدمج (مفعل)'
-                  : 'تحكم يدوي حر (تفعيل العرض الذكي)'}
+                  ? '✓ تركيز'
+                  : 'تركيز'}
               </button>
 
               <button
@@ -1223,7 +1228,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       : 'hover:bg-slate-100'
                 }`}
               >
-                {isSequentialMode ? 'إيقاف العرض التسلسلي' : 'عرض تسلسلي خطوة بخطوة'}
+                {isSequentialMode ? 'إيقاف التسلسل' : 'تسلسلي'}
               </button>
 
               {layout.edges.some((e) => e.isCrossLink) && (
@@ -1242,7 +1247,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         : 'hover:bg-slate-100'
                   }`}
                 >
-                  {showRelationships ? 'إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}
+                  {showRelationships ? 'إخفاء الروابط' : 'إظهار الروابط'}
                 </button>
               )}
 
@@ -1265,7 +1270,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       : 'hover:bg-slate-100'
                 }`}
               >
-                <span>التحكم بالعقد والفروع</span>
+                <span>العقد</span>
                 {hiddenNodeIds.size > 0 && (
                   <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
                     {hiddenNodeIds.size}
@@ -1285,7 +1290,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                     }`}
                   >
-                    إظهار وتوسيع جميع العقد
+                    توسيع الكل
                   </button>
                   <button
                     type="button"
@@ -1297,7 +1302,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                     }`}
                   >
-                    طي الفروع الفرعية
+                    طي الكل
                   </button>
                 </>
               )}
@@ -1311,7 +1316,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   isDark ? 'hover:bg-white/10' : 'hover:bg-slate-100'
                 }`}
               >
-                ملاءمة الخريطة للشاشة
+                ملاءمة
               </button>
               <button
                 type="button"
@@ -1404,7 +1409,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             type="button"
             onClick={() => fitToView()}
             className="rounded-lg py-0.5 text-center font-mono text-[10px] font-bold opacity-85 hover:bg-white/10"
-            title="ملاءمة الخريطة للشاشة"
+            title="ملاءمة"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -1590,7 +1595,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                                 ? 'border-white/15 bg-white/5 text-emerald-300'
                                 : 'border-slate-300 bg-white text-emerald-700'
                           }`}
-                          title={isFolded ? 'فتح الفروع الفرعية' : 'طي الفروع الفرعية'}
+                          title={isFolded ? 'فتح الفروع الفرعية' : 'طي الكل'}
                         >
                           {isFolded ? `+${childCount}` : 'طي'}
                         </button>
@@ -1705,7 +1710,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       title="توسيط البطاقة وفروعها في منتصف الشاشة (العرض الذكي المدمج)"
                     >
                       <Maximize2 className="h-3 w-3" />
-                      <span>تركيز ذكي</span>
+                      <span>تركيز</span>
                     </button>
                     {sheetSnap !== 'minimized' && selectedNode.id !== mapDocument.rootNodeId && (
                       <button
@@ -1735,12 +1740,12 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       {sheetSnap === 'minimized' ? (
                         <>
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>عرض الشرح</span>
+                          <span>شرح</span>
                         </>
                       ) : sheetSnap === 'compact' ? (
                         <>
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>الشرح الكامل</span>
+                          <span>تكبير</span>
                         </>
                       ) : (
                         <>
