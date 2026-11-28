@@ -245,7 +245,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   }, [doc, localStyle, effectiveHiddenIds, dragNodeOverride]);
 
   const layout = useMemo(
-    () => computeMindMapLayout(effectiveDoc, collapsedIds),
+    () => computeMindMapLayout(effectiveDoc, collapsedIds, compact),
     [effectiveDoc, collapsedIds]
   );
 
