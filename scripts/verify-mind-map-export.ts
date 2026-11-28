@@ -93,7 +93,7 @@ const horizontalCrossEdge=horizontalCrossLayout.edges.find((edge)=>edge.id==='cr
 assert(Boolean(horizontalCrossEdge?.isCrossLink),'Explicit non-tree edges must remain cross-links.');
 assert(Boolean(horizontalCrossEdge?.path.includes(' C ')),'Cross-links must use Bezier curves.');
 const rightmostNodeEdge=Math.max(...horizontalCrossLayout.nodes.map((node)=>node.x+node.width/2));
-const horizontalControls=[...(horizontalCrossEdge?.path.matchAll(/C\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)/g)||[])].map((match)=>Number(match[1]));
+const horizontalControls=[...(horizontalCrossEdge?.path.matchAll(/C\s+(-?[\d.]+)\s+(-?[\d.]+)/g)||[])].map((match)=>Number(match[1]));
 assert(horizontalControls.length===2&&horizontalControls.every((x)=>x>rightmostNodeEdge),
   'Horizontal cross-link control points must stay beyond the right edge of all cards.');
 assert(horizontalCrossEdge?.lineStyle==='dashed'&&horizontalCrossEdge.directed,
@@ -107,7 +107,7 @@ const verticalCrossMap={...crossLinkMap,style:'radial' as const,nodes:crossLinkM
 const verticalCrossLayout=computeMindMapLayout(verticalCrossMap,new Set());
 const verticalCrossEdge=verticalCrossLayout.edges.find((edge)=>edge.id==='cross-a-b');
 const bottommostNodeEdge=Math.max(...verticalCrossLayout.nodes.map((node)=>node.y+node.height/2));
-const verticalControls=[...(verticalCrossEdge?.path.matchAll(/C\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)/g)||[])].map((match)=>Number(match[2]));
+const verticalControls=[...(verticalCrossEdge?.path.matchAll(/C\s+(-?[\d.]+)\s+(-?[\d.]+)/g)||[])].map((match)=>Number(match[2]));
 assert(verticalControls.length===2&&verticalControls.every((y)=>y>bottommostNodeEdge),
   'Vertical cross-link control points must stay below the bottom edge of all cards.');
 
