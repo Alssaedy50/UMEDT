@@ -1,5 +1,6 @@
 import { createBlankMindMap, buildStandaloneMindMapSvg } from '../src/services/mindMapStorageService';
 import { computeMindMapLayout } from '../src/services/mindMapLayoutEngine';
+import { getMindMapNodeColors } from '../src/services/mindMapColorEngine';
 import { buildStandaloneMindMapHtmlV2 as buildStandaloneMindMapHtml } from '../src/services/mindMapStandaloneExportServiceV2';
 function assert(ok: boolean, message: string): void { if (!ok) throw new Error('MIND MAP EXPORT TEST FAILED: ' + message); }
 const map=createBlankMindMap({title:'Atherosclerosis',style:'medical_flow'});
@@ -56,6 +57,10 @@ for(let b=0;b<5;b++){
     }
   }
 }
+const branchFills = deepMap.nodes
+  .filter((node) => node.parentId === deepRootId)
+  .map((node) => getMindMapNodeColors(deepMap, node).fill);
+assert(new Set(branchFills).size === branchFills.length, 'Independent first-level branches must use distinct colors in branch color mode.');
 const deepLayout=computeMindMapLayout(deepMap);
 const leftEdgeByDepth=new Map<number,number>();
 for(const pn of deepLayout.nodes){
