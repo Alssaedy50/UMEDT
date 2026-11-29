@@ -3484,9 +3484,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           terms={terms}
           questions={loadQuizQuestions(topics, terms)}
           attempts={loadQuizAttempts()}
-          initialBlockId={activeExamModal.blockId || null}
-          initialSubjectId={activeExamModal.subjectId || null}
-          initialTopicId={activeExamModal.topicIds?.[0] || null}
+          initialBlockId={activeExamModal?.blockId || null}
+          initialSubjectId={activeExamModal?.subjectId || null}
+          initialTopicId={activeExamModal?.topicIds?.[0] || null}
           initialExam={activeExamModal}
           onSaveQuestions={(incomingQ) => {
             const current = loadQuizQuestions(topics, terms);
