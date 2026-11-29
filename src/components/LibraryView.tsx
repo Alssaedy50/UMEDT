@@ -3458,18 +3458,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       <AiContentGuideModal
         isOpen={isAiGuideOpen}
         onClose={() => setIsAiGuideOpen(false)}
-        onOpenMindMapImport={() => onOpenMindMapImport?.()}
-        onOpenQuestionImport={() => setIsQuizBuilderOpen(true)}
-        onOpenPasteModal={(targetType) => {
-          if (targetType) setImportDataType(targetType);
-          setOfflineFeedback(null);
-          setActiveIngestModal('paste_text');
-        }}
-        onOpenUploadModal={(targetType) => {
-          if (targetType) setImportDataType(targetType);
-          setOfflineFeedback(null);
-          setActiveIngestModal('file_upload');
-        }}
+        onOpenImportCenter={() => setShowUnifiedImportPicker(true)}
         showToast={showToast}
       />
 
