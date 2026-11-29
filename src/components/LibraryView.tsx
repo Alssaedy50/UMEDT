@@ -3067,18 +3067,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveIngestModal(null);
-                    setIsAiGuideOpen(true);
-                  }}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>فتح مولّد البرومبت</span>
-                </button>
-
-                <button
-                  type="button"
                   onClick={() =>
                     parseRawTextToStaged(
                       rawBatchInput,
