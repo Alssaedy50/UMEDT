@@ -1,6 +1,8 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { X, Copy, Check, Sparkles, BookOpen, Languages, Download, Layers, Upload, FileText, FileJson, FileArchive } from 'lucide-react';
 import { loadMedicalBlocks, loadMedicalSubjects } from '../services/learningHierarchyService';
+import { buildMindMapGenerationPrompt } from '../services/mindMapImportService';
+import type { MindMapStyle } from '../types/mindMap';
 import {
   MobileSafeInput,
   MobileSafeNumericInput,
@@ -16,7 +18,7 @@ interface AiContentGuideModalProps {
   onOpenUploadModal?: (targetType?: 'terms' | 'topics') => void;
 }
 
-type GeneratorMode = 'topic' | 'terms';
+type GeneratorMode = 'topic' | 'terms' | 'mindmap' | 'questions';
 type TermsOutputFormat = 'text' | 'json' | 'zip';
 
 const slugify = (value: string): string =>
@@ -46,6 +48,11 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const [termCount, setTermCount] = useState('');
   const [termsOutputFormat, setTermsOutputFormat] = useState<TermsOutputFormat>('text');
   const [includeArabicTranslation, setIncludeArabicTranslation] = useState(false);
+  const [mindMapTopic, setMindMapTopic] = useState('');
+  const [mindMapNodeCount, setMindMapNodeCount] = useState('');
+  const [mindMapStyle, setMindMapStyle] = useState<MindMapStyle>('hierarchical');
+  const [mindMapOutputFormat, setMindMapOutputFormat] = useState<'text' | 'file'>('text');
+  const [questionTopicId, setQuestionTopicId] = useState('');
   const [copied, setCopied] = useState(false);
 
   const parsedQuestionCount = useMemo(() => {
@@ -268,8 +275,86 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     ].join('\n');
   }, [parsedTermCount, deferredTermDomain, termsOutputFormat, includeArabicTranslation]);
 
-  const generatedPrompt = mode === 'topic' ? topicPrompt : termsPrompt;
-  const promptReady = mode === 'topic' ? hierarchyReady : termDomain.trim().length > 0 && parsedTermCount > 0;
+  const mindMapPrompt = useMemo(() => {
+    if (!mindMapTopic.trim()) return '';
+    const parsedNodeCount = normalizeNumericDigits(mindMapNodeCount).replace(/[^\\d]/g, '');
+    return buildMindMapGenerationPrompt({
+      topic: mindMapTopic.trim(),
+      ...(parsedNodeCount && Number.isSafeInteger(Number(parsedNodeCount)) ? { nodeCount: Number(parsedNodeCount) } : {}),
+      style: mindMapStyle,
+      outputFormat: mindMapOutputFormat,
+      includeArabicTranslation
+    });
+  }, [mindMapTopic, mindMapNodeCount, mindMapStyle, mindMapOutputFormat, includeArabicTranslation]);
+
+  const questionsPrompt = useMemo(() => {
+    if (!selectedBlock || !selectedSubject || !questionTopicId.trim() || !topicTitleEn.trim() || effectiveQuestionCount < 1) return '';
+    const question = {
+      id: 'q-' + slugify(questionTopicId) + '-1',
+      type: 'single_choice',
+      blockId: selectedBlock.id,
+      subjectId: selectedSubject.id,
+      topicId: questionTopicId.trim(),
+      difficulty: 'medium',
+      questionEn: 'Clinical vignette and question?',
+      ...(includeArabicTranslation ? { questionAr: 'Optional Arabic translation of the question' } : {}),
+      options: [
+        { key: 'A', textEn: 'Option A', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) },
+        { key: 'B', textEn: 'Option B', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) },
+        { key: 'C', textEn: 'Option C', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) },
+        { key: 'D', textEn: 'Option D', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) }
+      ],
+      correctOptionKeys: ['A'],
+      explanationEn: 'Explain why the correct option is correct and why each distractor is incorrect.',
+      ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic explanation' } : {}),
+      linkedTermIds: []
+    };
+    return [
+      'You are a medical assessment specialist generating validated UMEDT question records.',
+      '',
+      'EXISTING LOCAL HIERARCHY — USE THESE IDS EXACTLY:',
+      JSON.stringify({
+        block: { id: selectedBlock.id, code: selectedBlock.code, titleEn: selectedBlock.titleEn },
+        subject: { id: selectedSubject.id, blockId: selectedSubject.blockId, code: selectedSubject.code, titleEn: selectedSubject.titleEn },
+        existingTopic: { id: questionTopicId.trim(), titleEn: topicTitleEn.trim() }
+      }, null, 2),
+      '',
+      'QUESTION REQUEST:',
+      '- Generate exactly ' + effectiveQuestionCount + ' original, clinically accurate single-best-answer questions.',
+      '- Topic focus: ' + topicTitleEn.trim() + '.',
+      '- Include a balanced mix of foundational knowledge, mechanisms, clinical interpretation, and exam-level application.',
+      '- Each question must have four plausible options (A-D), exactly one correct option, and a detailed English explanation addressing every distractor.',
+      includeArabicTranslation
+        ? '- Add concise Arabic translations only in optional questionAr, option textAr, and explanationAr fields. English fields remain complete.'
+        : '- English only. Omit questionAr, option textAr, and explanationAr fields.',
+      '',
+      'STRICT UMEDT QUESTION IMPORT CONTRACT:',
+      '- Return exactly one valid JSON object with a single "questions" array. No Markdown fences, preface, commentary, or trailing text.',
+      '- Use the exact blockId, subjectId, and existing topicId above. Never create or modify blocks, subjects, or topics.',
+      '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; Arabic fields are optional only when requested.',
+      '- Use type "single_choice" and difficulty "easy", "medium", or "hard".',
+      '- Every option must have a unique key and non-empty textEn. correctOptionKeys must contain exactly one existing option key.',
+      '- Do not include dictionary terms or any unrelated record type.',
+      '',
+      'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
+      JSON.stringify({ questions: Array.from({ length: Math.min(effectiveQuestionCount, 2) }, (_, index) => ({ ...question, id: 'q-' + slugify(questionTopicId) + '-' + (index + 1) })) }, null, 2)
+    ].join('\\n');
+  }, [selectedBlock, selectedSubject, questionTopicId, topicTitleEn, effectiveQuestionCount, includeArabicTranslation]);
+
+  const generatedPrompt = mode === 'topic'
+    ? topicPrompt
+    : mode === 'terms'
+    ? termsPrompt
+    : mode === 'mindmap'
+    ? mindMapPrompt
+    : questionsPrompt;
+  const promptReady = mode === 'topic'
+    ? hierarchyReady
+    : mode === 'terms'
+    ? termDomain.trim().length > 0 && parsedTermCount > 0
+    : mode === 'mindmap'
+    ? mindMapTopic.trim().length > 0
+    : Boolean(selectedBlock && selectedSubject && questionTopicId.trim() && topicTitleEn.trim() && effectiveQuestionCount > 0);
 
   const copyPrompt = async () => {
     try {
@@ -298,7 +383,11 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     anchor.href = url;
     anchor.download = mode === 'topic'
       ? 'UMEDT_Topic_Prompt_' + slugify(topicTitleEn) + '.txt'
-      : 'UMEDT_Global_Terms_Prompt_' + termsOutputFormat.toUpperCase() + '.txt';
+      : mode === 'terms'
+      ? 'UMEDT_Global_Terms_Prompt_' + termsOutputFormat.toUpperCase() + '.txt'
+      : mode === 'mindmap'
+      ? 'UMEDT_Mind_Map_Prompt_' + slugify(mindMapTopic) + '.txt'
+      : 'UMEDT_Questions_Prompt_' + slugify(questionTopicId) + '.txt';
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
@@ -316,19 +405,25 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             <span className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0"><Sparkles className="w-5 h-5" /></span>
             <div className="min-w-0">
               <h2 className="font-extrabold text-slate-900 dark:text-white">مركز توليد محتوى UMEDT</h2>
-              <p className="text-xs text-slate-500">مساران فقط · موضوع تعليمي أو قاموس مصطلحات</p>
+              <p className="text-xs text-slate-500">أربعة مسارات مستقلة لتوليد بيانات UMEDT</p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="إغلاق" className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center"><X className="w-4 h-4" /></button>
         </header>
 
         <div className="p-3 sm:p-5 overflow-y-auto space-y-4">
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
             <button type="button" onClick={() => setMode('topic')} className={'rounded-xl px-3 py-3 text-sm font-extrabold flex items-center justify-center gap-2 ' + (mode === 'topic' ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300')}>
               <BookOpen className="w-4 h-4" /> توليد موضوع
             </button>
             <button type="button" onClick={() => setMode('terms')} className={'rounded-xl px-3 py-3 text-sm font-extrabold flex items-center justify-center gap-2 ' + (mode === 'terms' ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300')}>
               <Languages className="w-4 h-4" /> توليد مصطلحات
+            </button>
+            <button type="button" onClick={() => setMode('mindmap')} className={'rounded-xl px-3 py-3 text-sm font-extrabold flex items-center justify-center gap-2 ' + (mode === 'mindmap' ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300')}>
+              <Network className="w-4 h-4" /> خريطة ذهنية
+            </button>
+            <button type="button" onClick={() => setMode('questions')} className={'rounded-xl px-3 py-3 text-sm font-extrabold flex items-center justify-center gap-2 ' + (mode === 'questions' ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm' : 'text-slate-600 dark:text-slate-300')}>
+              <FileText className="w-4 h-4" /> أسئلة
             </button>
           </div>
 
@@ -460,7 +555,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 </label>
               </div>
             </div>
-          ) : (
+          ) : mode === 'terms' ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
               <h3 className="text-sm font-extrabold">قاموس المصطلحات العام</h3>
               <p className="text-xs text-slate-500">هذا المسار مستقل عن أي بلوك أو مادة أو موضوع. ستُستورد المصطلحات إلى القاموس المحلي، ويمكن ربطها تلقائياً بنصوص المواضيع.</p>
@@ -543,22 +638,95 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
               <div className="rounded-xl bg-slate-50 dark:bg-slate-950 p-3 text-xs text-slate-600 dark:text-slate-300">{includeArabicTranslation ? 'Each record includes an English term, Arabic translation, English definition, and optional Arabic definition and example.' : 'Each record contains an English term, English definition, pronunciation, and an English example. Arabic fields are omitted.'} Duplicate terms are merged or skipped during import.</div>
             </div>
+          ) : mode === 'mindmap' ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
+              <h3 className="text-sm font-extrabold">إعداد الخريطة الذهنية</h3>
+              <p className="text-xs text-slate-500">يستخدم هذا المسار مولّد البرومبت الرسمي نفسه المستخدم في صفحة إنشاء الخرائط، دون نسخ مخطط أو إنشاء مسار استيراد جديد.</p>
+              <label className="space-y-1 block">
+                <span className="text-xs font-bold">عنوان / موضوع الخريطة *</span>
+                <MobileSafeInput value={mindMapTopic} onValueChange={setMindMapTopic} placeholder="e.g. Cardiovascular Pathology" className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left" dir="ltr" />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1 block">
+                  <span className="text-xs font-bold">عدد العقد (اختياري)</span>
+                  <MobileSafeNumericInput value={mindMapNodeCount} onRawChange={setMindMapNodeCount} min={3} max={80} placeholder="Automatic" className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm" />
+                </label>
+                <label className="space-y-1 block">
+                  <span className="text-xs font-bold">نمط الخريطة</span>
+                  <select value={mindMapStyle} onChange={(event) => setMindMapStyle(event.target.value as MindMapStyle)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm">
+                    <option value="hierarchical">Hierarchical</option><option value="radial">Radial</option><option value="medical_flow">Medical flow</option>
+                  </select>
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1 block">
+                  <span className="text-xs font-bold">صيغة الإخراج</span>
+                  <select value={mindMapOutputFormat} onChange={(event) => setMindMapOutputFormat(event.target.value as 'text' | 'file')} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm">
+                    <option value="text">Raw JSON text</option><option value="file">Downloadable JSON file</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold">
+                  <input type="checkbox" checked={includeArabicTranslation} onChange={(event) => setIncludeArabicTranslation(event.target.checked)} />
+                  Arabic node sublabels
+                </label>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
+              <h3 className="text-sm font-extrabold">توليد أسئلة لموضوع محفوظ</h3>
+              <p className="text-xs text-slate-500">هذا المسار ينشئ سجلات أسئلة فقط ويربطها بموضوع موجود. لن ينشئ أو يعدّل موضوعاً أو بلوكاً أو مادة.</p>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <label className="space-y-1 block">
+                  <span className="text-xs font-bold">البلوك الموجود *</span>
+                  <select value={selectedBlockId} onChange={(event) => { setSelectedBlockId(event.target.value); setSelectedSubjectId(''); }} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm">
+                    <option value="">اختر بلوكاً محفوظاً</option>
+                    {blocks.map((block) => <option key={block.id} value={block.id}>{block.code} — {block.titleAr || block.titleEn}</option>)}
+                  </select>
+                </label>
+                <label className="space-y-1 block">
+                  <span className="text-xs font-bold">المادة الموجودة *</span>
+                  <select value={selectedSubjectId} onChange={(event) => setSelectedSubjectId(event.target.value)} disabled={!selectedBlockId} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-50">
+                    <option value="">اختر مادة تابعة للبلوك</option>
+                    {availableSubjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.code} — {subject.titleAr || subject.titleEn}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label className="space-y-1 block">
+                <span className="text-xs font-bold">معرّف الموضوع الموجود (topicId) *</span>
+                <MobileSafeInput value={questionTopicId} onValueChange={setQuestionTopicId} placeholder="Paste the exact existing topic ID" className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left" dir="ltr" />
+              </label>
+              <label className="space-y-1 block">
+                <span className="text-xs font-bold">عنوان الموضوع لتحديد نطاق الأسئلة *</span>
+                <MobileSafeInput value={topicTitleEn} onValueChange={setTopicTitleEn} placeholder="e.g. Acute Coronary Syndrome" className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left" dir="ltr" />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="space-y-1 block">
+                  <span className="text-xs font-bold">عدد الأسئلة (1–100)</span>
+                  <MobileSafeNumericInput value={questionCountText} onRawChange={setQuestionCountText} min={1} max={100} placeholder="10" className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm" />
+                </label>
+                <label className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold">
+                  <input type="checkbox" checked={includeArabicTranslation} onChange={(event) => setIncludeArabicTranslation(event.target.checked)} />
+                  Arabic translations (optional)
+                </label>
+              </div>
+              {selectedBlock && selectedSubject ? <p className="text-[11px] text-emerald-700 dark:text-emerald-300">سيتم استخدام المعرّفين: {selectedBlock.id} / {selectedSubject.id}</p> : null}
+            </div>
           )}
 
           <section className="rounded-2xl bg-slate-950 text-slate-100 p-3 sm:p-4 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div><div className="text-sm font-extrabold">{mode === 'topic' ? 'البرومبت النهائي للموضوع' : 'البرومبت النهائي للمصطلحات'}</div><p className="text-[11px] text-slate-400">جاهز للنسخ إلى ChatGPT أو Gemini أو أي نموذج آخر</p></div>
+              <div><div className="text-sm font-extrabold">{mode === 'topic' ? 'البرومبت النهائي للموضوع' : mode === 'terms' ? 'البرومبت النهائي للمصطلحات' : mode === 'mindmap' ? 'البرومبت الرسمي للخريطة الذهنية' : 'البرومبت النهائي للأسئلة'}</div><p className="text-[11px] text-slate-400">جاهز للنسخ إلى ChatGPT أو Gemini أو أي نموذج آخر</p></div>
               <span className="text-[10px] rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1">
                 {mode === 'topic'
                   ? 'TOPIC JSON'
-                  : termsOutputFormat === 'text'
-                  ? 'TERMS TEXT'
-                  : termsOutputFormat === 'zip'
-                  ? 'TERMS ZIP'
-                  : 'GLOBAL TERMS JSON'}
+                  : mode === 'terms'
+                  ? termsOutputFormat === 'text' ? 'TERMS TEXT' : termsOutputFormat === 'zip' ? 'TERMS ZIP' : 'GLOBAL TERMS JSON'
+                  : mode === 'mindmap'
+                  ? 'OFFICIAL MIND MAP JSON'
+                  : 'QUESTIONS JSON'}
               </span>
             </div>
-            <pre dir={promptReady ? 'ltr' : 'rtl'} className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-900 p-3 text-[11px] leading-relaxed text-emerald-100">{promptReady ? generatedPrompt : mode === 'topic' ? 'أكمل اختيار البلوك والمادة وعنوان الموضوع لعرض البرومبت النهائي.' : 'أدخل مجال المصطلحات وعدد المصطلحات المطلوب لعرض البرومبت النهائي.'}</pre>
+            <pre dir={promptReady ? 'ltr' : 'rtl'} className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-900 p-3 text-[11px] leading-relaxed text-emerald-100">{promptReady ? generatedPrompt : mode === 'topic' ? 'أكمل اختيار البلوك والمادة وعنوان الموضوع لعرض البرومبت النهائي.' : mode === 'terms' ? 'أدخل مجال المصطلحات وعدد المصطلحات المطلوب لعرض البرومبت النهائي.' : mode === 'mindmap' ? 'أدخل عنوان الخريطة لعرض البرومبت الرسمي.' : 'اختر البلوك والمادة، ثم أدخل topicId الموجود وعنوان الموضوع وعدد الأسئلة.'}</pre>
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={!promptReady} onClick={() => void copyPrompt()} className="min-h-10 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white disabled:opacity-40 flex items-center gap-2">{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{copied ? 'تم النسخ' : 'نسخ البرومبت'}</button>
               <button type="button" disabled={!promptReady} onClick={downloadPrompt} className="min-h-10 rounded-xl bg-slate-800 px-4 text-xs font-extrabold text-white disabled:opacity-40 flex items-center gap-2"><Download className="w-4 h-4" />تنزيل TXT</button>
@@ -569,11 +737,15 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {mode === 'terms' && termsOutputFormat === 'text'
                 ? 'بعد توليد الأسطر النصية من الذكاء الاصطناعي، انسخها والصقها مباشرة داخل التطبيق.'
+                : mode === 'mindmap'
+                ? 'استخدم مسار استيراد الخرائط الرسمي من صفحة الخرائط الذهنية؛ لم يتم تغيير أي منطق للاستيراد أو العرض.'
+                : mode === 'questions'
+                ? 'استورد ملف أو نص الأسئلة عبر مسار استيراد الموضوعات الحالي، مع التأكد من أن topicId يشير إلى موضوع موجود.'
                 : 'بعد أن ينتج الذكاء الاصطناعي النصوص أو ملف JSON / ZIP، استورده محلياً من التطبيق.'}
             </p>
             <div className="flex gap-2">
-              {onOpenPasteModal ? <button type="button" onClick={() => { onClose(); onOpenPasteModal(mode === 'topic' ? 'topics' : 'terms'); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold">لصق النص</button> : null}
-              {onOpenUploadModal ? <button type="button" onClick={() => { onClose(); onOpenUploadModal(mode === 'topic' ? 'topics' : 'terms'); }} className="min-h-9 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />رفع ملف (.json / .zip)</button> : null}
+              {onOpenPasteModal && mode !== 'mindmap' ? <button type="button" onClick={() => { onClose(); onOpenPasteModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold">لصق النص</button> : null}
+              {onOpenUploadModal && mode !== 'mindmap' ? <button type="button" onClick={() => { onClose(); onOpenUploadModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />رفع ملف (.json / .zip)</button> : null}
             </div>
           </div>
         </div>
