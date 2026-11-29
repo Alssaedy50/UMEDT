@@ -337,7 +337,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Do not include dictionary terms or any unrelated record type.',
       '',
       'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
-      JSON.stringify({ questions: Array.from({ length: Math.min(effectiveQuestionCount, 2) }, (_, index) => ({ ...question, id: 'q-' + slugify(questionTopicId) + '-' + (index + 1) })) }, null, 2)
+      JSON.stringify({ questions: [question] }, null, 2)
     ].join('\\n');
   }, [selectedBlock, selectedSubject, questionTopicId, topicTitleEn, effectiveQuestionCount, includeArabicTranslation]);
 
