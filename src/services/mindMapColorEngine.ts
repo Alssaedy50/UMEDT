@@ -1,6 +1,6 @@
-import { MindMapDocument, MindMapNode, MindMapNodeRole } from '../types/mindMap';
+import { MindMapColorMode, MindMapDocument, MindMapNode, MindMapNodeRole } from '../types/mindMap';
 
-export type MindMapColorMode = 'branch' | 'role';
+export type { MindMapColorMode };
 
 export interface MindMapNodeColors {
   fill: string;
@@ -11,6 +11,18 @@ export interface MindMapNodeColors {
   badgeText?: string;
   connectorStroke?: string;
 }
+
+export const MIND_MAP_COLOR_MODES: Array<{
+  id: MindMapColorMode;
+  labelAr: string;
+  shortLabelAr: string;
+}> = [
+  { id: 'branch', labelAr: 'تلوين كل قسم / فرع', shortLabelAr: 'كل قسم' },
+  { id: 'single', labelAr: 'لون واحد موحد', shortLabelAr: 'لون موحد' },
+  { id: 'card', labelAr: 'تلوين كل بطاقة', shortLabelAr: 'كل بطاقة' },
+  { id: 'level', labelAr: 'حسب المستوى الهرمي', shortLabelAr: 'حسب المستوى' },
+  { id: 'role', labelAr: 'حسب الدور الطبي', shortLabelAr: 'الدور الطبي' }
+];
 
 export const MIND_MAP_COLOR_SWATCHES = [
   { name: 'Indigo', base: '#4338ca', shades: ['#4338ca', '#3730a3', '#312e81', '#1e1b4b'] },
@@ -99,6 +111,21 @@ const BRANCH_PALETTE = [
   '#4f46e5'  // indigo
 ] as const;
 
+const CARD_PALETTE = [
+  '#2563eb', // royal blue
+  '#0d9488', // teal
+  '#7c3aed', // violet
+  '#db2777', // rose pink
+  '#ea580c', // warm orange
+  '#0284c7', // sky blue
+  '#059669', // emerald
+  '#9333ea', // purple
+  '#d97706', // amber
+  '#4f46e5', // indigo
+  '#be123c', // crimson
+  '#0891b2'  // cyan
+] as const;
+
 function getTopLevelBranchIndex(
   doc: Pick<MindMapDocument, 'nodes' | 'rootNodeId'>,
   node: MindMapNode
@@ -168,26 +195,45 @@ export function getNodeHierarchyDepth(
   return depth;
 }
 
+function buildPaletteFromBaseHex(baseHex: string): MindMapNodeColors {
+  const stroke = lightenHex(baseHex, 0.34);
+  const badgeFill = darkenHex(baseHex, 0.16);
+  return {
+    fill: baseHex,
+    stroke,
+    text: '#f8fafc',
+    badgeFill,
+    badgeStroke: stroke,
+    badgeText: '#f8fafc',
+    connectorStroke: stroke
+  };
+}
+
 export function getMindMapNodeColors(
   doc: Pick<MindMapDocument, 'nodes' | 'rootNodeId' | 'colorMode'>,
   node: MindMapNode,
   explicitDepth?: number
 ): MindMapNodeColors {
-  if (node.color && /^#[0-9a-f]{6}$/i.test(node.color)) {
-    const stroke = lightenHex(node.color, 0.34);
-    const badgeFill = darkenHex(node.color, 0.16);
-    return {
-      fill: node.color,
-      stroke,
-      text: '#f8fafc',
-      badgeFill,
-      badgeStroke: stroke,
-      badgeText: '#f8fafc',
-      connectorStroke: stroke
-    };
+  const mode: MindMapColorMode = doc.colorMode || 'branch';
+
+  // In single/unified color mode, use the root node's custom color (if set) or a unified deep slate-blue theme for every card
+  if (mode === 'single') {
+    const rootNode =
+      doc.nodes.find((item) => item.id === doc.rootNodeId) ||
+      doc.nodes.find((item) => !item.parentId);
+    const unifiedHex =
+      rootNode?.color && /^#[0-9a-f]{6}$/i.test(rootNode.color)
+        ? rootNode.color
+        : '#1e3a8a';
+    return buildPaletteFromBaseHex(unifiedHex);
   }
 
-  if (doc.colorMode === 'role') {
+  // Per-node manual color override takes precedence in non-single modes
+  if (node.color && /^#[0-9a-f]{6}$/i.test(node.color)) {
+    return buildPaletteFromBaseHex(node.color);
+  }
+
+  if (mode === 'role') {
     return ROLE_COLORS[node.role] || ROLE_COLORS.concept;
   }
 
@@ -196,6 +242,20 @@ export function getMindMapNodeColors(
       ? explicitDepth
       : getNodeHierarchyDepth(doc, node);
 
+  if (mode === 'level') {
+    return HIERARCHY_LEVEL_COLORS[
+      Math.min(Math.max(0, depth), HIERARCHY_LEVEL_COLORS.length - 1)
+    ];
+  }
+
+  if (mode === 'card') {
+    if (depth === 0) return HIERARCHY_LEVEL_COLORS[0];
+    const nodeIdx = Math.max(0, doc.nodes.findIndex((item) => item.id === node.id));
+    const cardHex = CARD_PALETTE[nodeIdx % CARD_PALETTE.length] || CARD_PALETTE[0];
+    return buildPaletteFromBaseHex(cardHex);
+  }
+
+  // Default: 'branch' (color each main section/branch with its own hue family)
   if (depth === 0) return HIERARCHY_LEVEL_COLORS[0];
 
   const branchIndex = getTopLevelBranchIndex(doc, node);

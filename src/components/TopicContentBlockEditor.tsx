@@ -147,6 +147,32 @@ const MindMapBlockEditorFields: React.FC<{
     (blk.mindMapId ? savedMaps.find((m) => m.id === blk.mindMapId) : undefined) ||
     createBlankMindMap({ title: blk.titleEn || blk.titleAr || 'خريطة ذهنية' });
 
+  const handleCreateNewIndependentMap = () => {
+    // Ensure current map is safely persisted in system storage before creating the new one
+    if (currentDoc && currentDoc.nodes.length > 0) {
+      upsertMindMap(currentDoc);
+    }
+    const freshTitle =
+      blk.titleEn?.trim() ||
+      blk.titleAr?.trim() ||
+      `خريطة ذهنية جديدة (${savedMaps.length + 1})`;
+    const created = createBlankMindMap({
+      title: freshTitle
+    });
+    const linkedDoc: MindMapDocument = {
+      ...created,
+      linkedTopicId: topicId && topicId !== 'draft-topic' ? topicId : undefined
+    };
+    upsertMindMap(linkedDoc);
+    onUpdate({
+      titleEn: linkedDoc.title,
+      titleAr: blk.titleAr || linkedDoc.title,
+      mindMapId: linkedDoc.id,
+      mindMapData: linkedDoc
+    });
+    showToast('تم إنشاء خريطة تفاعلية جديدة مستقلة مع الاحتفاظ بالخريطة السابقة في النظام');
+  };
+
   const handleApplyParsed = () => {
     const res = parseMindMapInput(rawPaste, {
       linkedTopicId: topicId && topicId !== 'draft-topic' ? topicId : undefined
@@ -154,6 +180,10 @@ const MindMapBlockEditorFields: React.FC<{
     if (!res.success || !res.document) {
       showToast(res.error || 'تعذر تحليل النص المدخل', 'info');
       return;
+    }
+    // Keep any previous map safely stored in system storage
+    if (currentDoc && currentDoc.nodes.length > 0) {
+      upsertMindMap(currentDoc);
     }
     const saved = res.document;
     upsertMindMap(saved);
@@ -165,7 +195,7 @@ const MindMapBlockEditorFields: React.FC<{
     });
     setRawPaste('');
     setShowImportBox(false);
-    showToast(`تم تحديث الخريطة (${saved.nodes.length} عقدة)`);
+    showToast(`تم إنشاء واستيراد الخريطة الجديدة (${saved.nodes.length} عقدة) مع حفظ السابقة في النظام`);
   };
 
   return (
@@ -220,11 +250,21 @@ const MindMapBlockEditorFields: React.FC<{
 
         <button
           type="button"
+          onClick={handleCreateNewIndependentMap}
+          className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1 shadow-xs"
+          title="إنشاء خريطة تفاعلية جديدة مستقلة دون حذف الخريطة الأولى من النظام"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>+ إنشاء خريطة تفاعلية جديدة</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setShowImportBox((v) => !v)}
           className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1"
         >
           <Upload className="w-3.5 h-3.5" />
-          <span>{showImportBox ? 'إخفاء الاستيراد' : 'استيراد من Markdown / Flow / JSON'}</span>
+          <span>{showImportBox ? 'إخفاء الاستيراد' : 'استيراد خريطة جديدة (JSON / Markdown)'}</span>
         </button>
       </div>
 
@@ -235,7 +275,7 @@ const MindMapBlockEditorFields: React.FC<{
             dir="auto"
             value={rawPaste}
             onValueChange={setRawPaste}
-            placeholder="الصق نص Markdown (# / ## / -) أو مسار أسهم (A -> B -> C) أو JSON..."
+            placeholder="الصق نص Markdown (# / ## / -) أو مسار أسهم (A -> B -> C) أو JSON لإنشاء خريطة جديدة مستقلة..."
             className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono"
           />
           <div className="flex justify-end">
@@ -245,7 +285,7 @@ const MindMapBlockEditorFields: React.FC<{
               className="min-h-[34px] px-3.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>تطبيق النص على الخريطة</span>
+              <span>إنشاء واعتماد الخريطة الجديدة</span>
             </button>
           </div>
         </div>

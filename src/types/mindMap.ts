@@ -1,5 +1,5 @@
 export type MindMapStyle = 'radial' | 'hierarchical' | 'medical_flow';
-export type MindMapColorMode = 'branch' | 'role';
+export type MindMapColorMode = 'branch' | 'single' | 'card' | 'level' | 'role';
 
 export type MindMapNodeRole =
   | 'root'

@@ -31,6 +31,7 @@ import {
   parseMindMapInput,
   buildMindMapGenerationPrompt
 } from '../services/mindMapImportService';
+import { MIND_MAP_COLOR_MODES } from '../services/mindMapColorEngine';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
 import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
 import { parseUploadedFile } from '../services/fileParserService';
@@ -69,6 +70,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [creationTitle, setCreationTitle] = useState(initialTopic?.titleEn || initialTopic?.title || '');
   const [creationTopicId, setCreationTopicId] = useState(initialTopic?.id || '');
   const [creationStyle, setCreationStyle] = useState<MindMapStyle>('hierarchical');
+  const [creationColorMode, setCreationColorMode] = useState<MindMapColorMode>('branch');
   const [importLinkedTopicId, setImportLinkedTopicId] = useState(initialTopic?.id || '');
 
   // Importer state
@@ -135,28 +137,21 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       setActiveMapId(initialMindMapId);
       setStudioMode('viewer');
     } else if (initialTopic) {
-      const forTopic = loaded.filter((m) => m.linkedTopicId === initialTopic.id);
-      if (forTopic.length > 0) {
-        setActiveMapId(forTopic[0].id);
-        setStudioMode('viewer');
-      } else {
-        // Also check inline mind_map blocks inside the topic
-        const inlineBlockMap = initialTopic.sections
-          ?.flatMap((s) => s.contentBlocks || [])
-          .find((b) => b.type === 'mind_map' && b.mindMapData)?.mindMapData;
-        if (inlineBlockMap) {
-          const synced = upsertMindMap({
-            ...inlineBlockMap,
-            linkedTopicId: inlineBlockMap.linkedTopicId || initialTopic.id
-          });
-          setAllMaps(synced);
-          setActiveMapId(inlineBlockMap.id);
-          setStudioMode('viewer');
-        } else {
-          setActiveMapId(null);
-          setStudioMode('list');
-        }
+      // Ensure any inline mind_map blocks inside the topic are synced into storage without locking the user out of the studio list
+      const inlineBlockMap = initialTopic.sections
+        ?.flatMap((s) => s.contentBlocks || [])
+        .find((b) => b.type === 'mind_map' && b.mindMapData)?.mindMapData;
+      let currentLoaded = loaded;
+      if (inlineBlockMap && !loaded.some((m) => m.id === inlineBlockMap.id)) {
+        currentLoaded = upsertMindMap({
+          ...inlineBlockMap,
+          linkedTopicId: inlineBlockMap.linkedTopicId || initialTopic.id
+        });
+        setAllMaps(currentLoaded);
       }
+      const forTopic = currentLoaded.filter((m) => m.linkedTopicId === initialTopic.id);
+      setActiveMapId(forTopic[0]?.id || currentLoaded[0]?.id || null);
+      setStudioMode('list');
     } else {
       setActiveMapId(loaded[0]?.id || null);
       setStudioMode('list');
@@ -220,18 +215,33 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
 
   const handleCreateBlank = () => {
     const selectedTopic = topics.find((topic) => topic.id === creationTopicId) || null;
-    const created = createBlankMindMap({
-      topic: selectedTopic,
-      title: creationTitle.trim() || undefined,
-      style: creationStyle
-    });
+    const created: MindMapDocument = {
+      ...createBlankMindMap({
+        topic: selectedTopic,
+        title: creationTitle.trim() || undefined,
+        style: creationStyle
+      }),
+      colorMode: creationColorMode
+    };
     const updated = upsertMindMap(created);
     setAllMaps(updated);
     setActiveMapId(created.id);
-    setScopeTopicId('ALL');
+    setScopeTopicId(created.linkedTopicId || 'ALL');
     setStudioMode('canvas');
     setShowAddMenu(false);
     showToast('تم إنشاء خريطة ذهنية جديدة قابلة للتعديل');
+  };
+
+  const handleUnlinkActiveMapFromTopic = () => {
+    if (!activeMap) return;
+    const unlinked: MindMapDocument = {
+      ...activeMap,
+      linkedTopicId: undefined,
+      updatedAt: new Date().toISOString()
+    };
+    const updated = upsertMindMap(unlinked);
+    setAllMaps(updated);
+    showToast('تم فك ربط الخريطة من الموضوع مع الاحتفاظ بها في النظام');
   };
 
   const handleDeleteActiveMap = () => {
@@ -244,7 +254,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
         : updated.filter((m) => m.linkedTopicId === scopeTopicId);
     setActiveMapId(remaining[0]?.id || null);
     if (remaining.length === 0) setStudioMode('list');
-    showToast('تم حذف الخريطة الذهنية');
+    showToast('تم حذف الخريطة الذهنية نهائياً من النظام');
   };
 
   const handleConfirmImport = () => {
@@ -347,7 +357,13 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                استوديو الخرائط الذهنية التفاعلية
+                {studioMode === 'canvas'
+                  ? 'صفحة إنشاء وتعديل الخرائط الذهنية'
+                  : studioMode === 'create'
+                    ? 'إنشاء خريطة ذهنية تفاعلية جديدة'
+                    : studioMode === 'import'
+                      ? 'استيراد خريطة ذهنية تفاعلية'
+                      : 'استوديو الخرائط الذهنية التفاعلية'}
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {scopedTopic
@@ -358,12 +374,38 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
           </div>
 
           {studioMode === 'list' ? (
-            <div className="relative flex items-center gap-2">
+            <div className="relative flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreationTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId);
+                  setCreationTitle(scopedTopic?.titleEn || scopedTopic?.title || '');
+                  setStudioMode('create');
+                  setShowAddMenu(false);
+                }}
+                className="min-h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1 shadow-xs"
+              >
+                <Plus className="w-4 h-4" />
+                <span>إنشاء يدوي</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportLinkedTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId);
+                  setImportColorMode('branch');
+                  setStudioMode('import');
+                  setShowAddMenu(false);
+                }}
+                className="min-h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1"
+              >
+                <Upload className="w-3.5 h-3.5 text-emerald-500" />
+                <span>استيراد خريطة</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowAddMenu((open) => !open)}
                 aria-expanded={showAddMenu}
-                className="min-h-10 w-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm"
+                className="min-h-10 w-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm sm:hidden"
                 aria-label="إضافة خريطة"
                 title="إضافة خريطة"
               >
@@ -378,7 +420,47 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               <button type="button" onClick={requestClose} className="min-h-10 min-w-10 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center" aria-label={backLabel || "العودة"} title={backLabel || "العودة"}><X className="w-4 h-4" /></button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {studioMode === 'canvas' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreationTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
+                      setCreationTitle('');
+                      setStudioMode('create');
+                    }}
+                    className="min-h-9 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1"
+                    title="إنشاء خريطة تفاعلية جديدة مستقلة دون حذف الخريطة الحالية"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ خريطة جديدة</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportLinkedTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
+                      setImportColorMode('branch');
+                      setStudioMode('import');
+                    }}
+                    className="min-h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-xs font-extrabold flex items-center gap-1"
+                    title="استيراد خريطة تفاعلية جديدة مستقلة"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>استيراد جديدة</span>
+                  </button>
+                  {activeMap && (
+                    <button
+                      type="button"
+                      onClick={() => setStudioMode('viewer')}
+                      className="min-h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1"
+                      title="الانتقال إلى صفحة فتح الخريطة والتفاعل معها بملء الشاشة"
+                    >
+                      <span>فتح صفحة العرض والتفاعل</span>
+                    </button>
+                  )}
+                </>
+              )}
               <button type="button" onClick={() => setStudioMode('list')} className="min-h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">العودة إلى قائمة الخرائط</button>
               <button type="button" onClick={requestClose} className="min-h-10 min-w-10 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center" aria-label={backLabel || "العودة"}><X className="w-4 h-4" /></button>
             </div>
@@ -392,7 +474,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h3 className="text-base font-black">خرائطي التفاعلية</h3>
-                  <p className="mt-1 text-xs text-slate-500">{allMaps.length} خريطة محفوظة · اختر خريطة لعرضها</p>
+                  <p className="mt-1 text-xs text-slate-500">{allMaps.length} خريطة محفوظة · اختر فتح الخريطة للتفاعل معها أو افتح صفحة التعديل والإعداد بشكل منفصل</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <label className="text-[10px] font-bold text-slate-500">ترتيب حسب
@@ -422,20 +504,39 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                     const linkedTopic = topics.find((topic) => topic.id === map.linkedTopicId);
                     const mapTitleIsLatin = isLatinLeadText(map.title || '');
                     return (
-                      <button key={map.id} type="button" onClick={() => { setActiveMapId(map.id); setStudioMode('viewer'); }} className="group rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 text-right shadow-sm transition hover:border-emerald-500 hover:shadow-md">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <h4 dir="auto" style={{ unicodeBidi: 'isolate' }} className={`truncate text-sm font-black group-hover:text-emerald-600 ${mapTitleIsLatin ? 'text-left' : 'text-right'}`}>{map.title}</h4>
-                            <p dir="rtl" style={{ unicodeBidi: 'isolate' }} className="mt-1 text-[10px] text-slate-500">{formatMindMapCountsAr(map.nodes.length, map.edges.length)}</p>
+                      <div key={map.id} className="group flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 text-right shadow-sm transition hover:border-emerald-500 hover:shadow-md">
+                        <button type="button" onClick={() => { setActiveMapId(map.id); setStudioMode('viewer'); }} className="w-full text-right">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <h4 dir="auto" style={{ unicodeBidi: 'isolate' }} className={`truncate text-sm font-black group-hover:text-emerald-600 ${mapTitleIsLatin ? 'text-left' : 'text-right'}`}>{map.title}</h4>
+                              <p dir="rtl" style={{ unicodeBidi: 'isolate' }} className="mt-1 text-[10px] text-slate-500">{formatMindMapCountsAr(map.nodes.length, map.edges.length)}</p>
+                            </div>
+                            <Network className="h-5 w-5 shrink-0 text-emerald-500" />
                           </div>
-                          <Network className="h-5 w-5 shrink-0 text-emerald-500" />
+                          <div className="mt-4 space-y-1 text-[10px] text-slate-500">
+                            <p dir="auto" style={{ unicodeBidi: 'isolate' }}>{linkedTopic ? `الموضوع: ${linkedTopic.titleAr || linkedTopic.titleEn || linkedTopic.title}` : 'غير مرتبطة بموضوع'}</p>
+                            <p className="flex items-center gap-1"><CalendarClock className="h-3 w-3" /> أُنشئت: {new Date(map.createdAt).toLocaleString('ar')}</p>
+                            <p className="flex items-center gap-1"><Clock3 className="h-3 w-3" /> آخر تحديث: {new Date(map.updatedAt).toLocaleString('ar')}</p>
+                          </div>
+                        </button>
+                        {/* Strictly separated actions: Interactive Viewer Page vs Creation/Editing Setup Page */}
+                        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => { setActiveMapId(map.id); setStudioMode('viewer'); }}
+                            className="min-h-9 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold text-center"
+                          >
+                            فتح والتفاعل معها
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setActiveMapId(map.id); setStudioMode('canvas'); }}
+                            className="min-h-9 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-200 text-[11px] font-extrabold text-center"
+                          >
+                            صفحة التعديل والإعداد
+                          </button>
                         </div>
-                        <div className="mt-4 space-y-1 text-[10px] text-slate-500">
-                          <p dir="auto" style={{ unicodeBidi: 'isolate' }}>{linkedTopic ? `الموضوع: ${linkedTopic.titleAr || linkedTopic.titleEn || linkedTopic.title}` : 'غير مرتبطة بموضوع'}</p>
-                          <p className="flex items-center gap-1"><CalendarClock className="h-3 w-3" /> أُنشئت: {new Date(map.createdAt).toLocaleString('ar')}</p>
-                          <p className="flex items-center gap-1"><Clock3 className="h-3 w-3" /> آخر تحديث: {new Date(map.updatedAt).toLocaleString('ar')}</p>
-                        </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -456,6 +557,13 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               <label className="block text-xs font-extrabold">نمط التخطيط (اتجاه العرض)
                 <select value={creationStyle === 'radial' ? 'radial' : 'hierarchical'} onChange={(e) => setCreationStyle(e.target.value as MindMapStyle)} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold">
                   <option value="hierarchical">عرض أفقي (يسار ← يمين)</option><option value="radial">عرض عمودي (أعلى ↓ أسفل)</option>
+                </select>
+              </label>
+              <label className="block text-xs font-extrabold">طريقة تلوين الخريطة
+                <select value={creationColorMode} onChange={(e) => setCreationColorMode(e.target.value as MindMapColorMode)} className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold">
+                  {MIND_MAP_COLOR_MODES.map((cm) => (
+                    <option key={cm.id} value={cm.id}>{cm.labelAr}</option>
+                  ))}
                 </select>
               </label>
               <div className="flex justify-end gap-2"><button type="button" onClick={() => setStudioMode('list')} className="min-h-10 rounded-xl px-4 text-xs font-bold bg-slate-100 dark:bg-slate-800">إلغاء</button><button type="button" disabled={!creationTitle.trim()} onClick={handleCreateBlank} className="min-h-10 rounded-xl bg-emerald-600 px-5 text-xs font-extrabold text-white disabled:opacity-40">إنشاء وفتح المحرر</button></div>
@@ -637,9 +745,19 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900" role="group" aria-label="نمط تلوين الخريطة">
-                            <button type="button" onClick={() => setImportColorMode('branch')} className={`rounded-lg px-3 py-2 text-[11px] font-extrabold ${importColorMode === 'branch' ? 'bg-emerald-500 text-slate-950' : 'text-slate-500'}`}>حسب الفروع</button>
-                            <button type="button" onClick={() => setImportColorMode('role')} className={`rounded-lg px-3 py-2 text-[11px] font-extrabold ${importColorMode === 'role' ? 'bg-emerald-500 text-slate-950' : 'text-slate-500'}`}>حسب الدور الطبي</button>
+                          <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900" role="group" aria-label="نمط تلوين الخريطة">
+                            {MIND_MAP_COLOR_MODES.map((cm) => (
+                              <button
+                                key={cm.id}
+                                type="button"
+                                onClick={() => setImportColorMode(cm.id)}
+                                className={`rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold ${
+                                  importColorMode === cm.id ? 'bg-emerald-500 text-slate-950' : 'text-slate-500'
+                                }`}
+                              >
+                                {cm.shortLabelAr}
+                              </button>
+                            ))}
                           </div>
                           <button
                           type="button"
@@ -676,10 +794,10 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                 <div className="space-y-2.5">
                   {/* Compact Consolidated Top Bar for Mobile & Desktop */}
                   <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 px-2.5 py-2 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       {/* Map switcher / current map title */}
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        {visibleMaps.length > 1 ? (
+                        {allMaps.length > 1 ? (
                           <select
                             dir="auto"
                             style={{ unicodeBidi: 'isolate' }}
@@ -690,7 +808,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                               isLatinLeadText(activeMap.title || '') ? 'text-left' : 'text-right'
                             }`}
                           >
-                            {visibleMaps.map((m) => (
+                            {allMaps.map((m) => (
                               <option key={m.id} value={m.id}>
                                 {m.title}
                               </option>
@@ -711,7 +829,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                       </div>
 
                       {/* Primary compact actions */}
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => setShowMapPropsSheet((prev) => !prev)}
@@ -750,21 +868,32 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                           </button>
                         )}
 
+                        {activeMap.linkedTopicId && (
+                          <button
+                            type="button"
+                            onClick={handleUnlinkActiveMapFromTopic}
+                            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold"
+                            title="فك ربط الخريطة من هذا الموضوع مع الاحتفاظ بها في النظام"
+                          >
+                            فك الربط (دون حذفها)
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={handleDeleteActiveMap}
                           className="min-h-[34px] px-2.5 py-1 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1"
-                          title="حذف الخريطة الحالية"
+                          title="حذف الخريطة الحالية نهائياً من النظام"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
 
-                    {/* Collapsible Map Title & Topic Link Sheet */}
+                    {/* Collapsible Map Title, Topic Link & Coloring Mode Sheet */}
                     {showMapPropsSheet && (
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1.5 border-t border-slate-200/80 dark:border-slate-800">
-                        <div className="sm:col-span-7">
+                        <div className="sm:col-span-5">
                           <input
                             type="text"
                             dir="auto"
@@ -782,7 +911,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                             }`}
                           />
                         </div>
-                        <div className="sm:col-span-5">
+                        <div className="sm:col-span-4">
                           <select
                             dir="auto"
                             style={{ unicodeBidi: 'isolate' }}
@@ -803,6 +932,25 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                             ))}
                           </select>
                         </div>
+                        <div className="sm:col-span-3">
+                          <select
+                            value={activeMap.colorMode || 'branch'}
+                            onChange={(e) =>
+                              handleSaveMapUpdate({
+                                ...activeMap,
+                                colorMode: e.target.value as MindMapColorMode,
+                                nodes: activeMap.nodes.map((n) => ({ ...n, color: undefined }))
+                              })
+                            }
+                            className="w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+                          >
+                            {MIND_MAP_COLOR_MODES.map((cm) => (
+                              <option key={cm.id} value={cm.id}>
+                                تلوين: {cm.shortLabelAr}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -812,6 +960,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                     onChangeDocument={handleSaveMapUpdate}
                     editable={true}
                     heightClassName="h-[68dvh] min-h-[420px]"
+                    onRequestFullscreen={() => setStudioMode('viewer')}
                     showToast={showToast}
                   />
                 </div>
