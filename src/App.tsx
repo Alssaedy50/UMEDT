@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   Search,
   Star,
@@ -82,12 +82,15 @@ import {
   calculateActualDatabaseSizeKb
 } from './services/storageService';
 import { SearchHub } from './components/SearchHub';
-import { TopicsHub } from './components/TopicsHub';
-import { MindMapStudioModal } from './components/MindMapStudioModal';
 import { TermDetailSheet } from './components/TermDetailSheet';
-import { LibraryView, LibrarySubMode, StagedTermItem } from './components/LibraryView';
+import type { LibrarySubMode, StagedTermItem } from './components/LibraryView';
 import { SettingsView } from './components/SettingsView';
 import { registerImportGroup, ImportGroupDomain } from './services/importGroupService';
+
+const TopicsHub = lazy(() => import('./components/TopicsHub').then((module) => ({ default: module.TopicsHub })));
+const MindMapStudioModal = lazy(() => import('./components/MindMapStudioModal').then((module) => ({ default: module.MindMapStudioModal })));
+const LibraryView = lazy(() => import('./components/LibraryView').then((module) => ({ default: module.LibraryView })));
+
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { prepareAndDownloadFile, shareFileWithVerification } from './utils/downloadHelper';
 import {
@@ -3654,6 +3657,7 @@ export default function App() {
         )}
 
         {activeTab === 'topics' && (
+          <Suspense fallback={<div className="min-h-[45vh] flex items-center justify-center text-sm font-bold text-slate-500">جارٍ تحميل المواضيع…</div>}>
           <TopicsHub
             topics={topics}
             terms={terms}
@@ -3688,9 +3692,11 @@ export default function App() {
             }}
             showToast={showToast}
           />
+          </Suspense>
         )}
 
         {activeTab === 'mindmaps' && (
+          <Suspense fallback={<div className="min-h-[45vh] flex items-center justify-center text-sm font-bold text-slate-500">جارٍ تحميل الخرائط…</div>}>
           <MindMapStudioModal
             isOpen={true}
             onClose={() => {
@@ -3749,9 +3755,11 @@ export default function App() {
             }}
             showToast={showToast}
           />
+          </Suspense>
         )}
 
         {activeTab === 'library' && (
+          <Suspense fallback={<div className="min-h-[45vh] flex items-center justify-center text-sm font-bold text-slate-500">جارٍ تحميل المكتبة…</div>}>
           <LibraryView
             terms={terms}
             sentences={sentences}
@@ -3829,6 +3837,7 @@ export default function App() {
             }}
             showToast={showToast}
           />
+          </Suspense>
         )}
 
         {activeTab === 'settings' && (
