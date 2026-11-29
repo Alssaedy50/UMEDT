@@ -3442,7 +3442,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
               ))}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
-                <div><h3 className="text-sm font-extrabold">الاختبارات والأسئلة</h3><p className="text-[11px] text-slate-500">يدعم حقل questions ضمن حزمة المواضيع أو JSON الأسئلة عبر المحلل العام.</p></div>
+                <div><h3 className="text-sm font-extrabold">الاختبارات والأسئلة</h3><p className="text-[11px] text-slate-500">استيراد JSON أو TXT أو CSV عبر مستورد الأسئلة المخصص، مع التحقق والمعاينة قبل الحفظ.</p></div>
                 <button type="button" onClick={() => { setShowUnifiedImportPicker(false); setIsQuizBuilderOpen(true); }} className="w-full min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">فتح مستورد الأسئلة</button>
               </div>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
