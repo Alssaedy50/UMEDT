@@ -1114,206 +1114,63 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       `}</style>
       <header
         ref={headerRef}
-        className={`relative z-30 flex shrink-0 flex-col gap-2 border-b px-3 py-2 pt-[calc(env(safe-area-inset-top)+10px)] sm:px-5 ${
+        className={`relative z-30 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 pt-[calc(env(safe-area-inset-top)+10px)] sm:px-5 ${
           isDark
             ? 'border-slate-800 bg-[#08121e] text-white'
             : 'border-slate-200 bg-white text-slate-900'
         }`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div
-              dir="auto"
-              style={{ unicodeBidi: 'isolate' }}
-              className={`truncate text-sm font-black tracking-wide sm:text-base ${
-                titleIsLatin ? 'text-left' : 'text-right'
-              }`}
-            >
-              {mapDocument.title || 'الخريطة الذهنية'}
-            </div>
-            <div className="truncate text-[10px] font-semibold text-slate-400">
-              صفحة العرض والتفاعل · انقر على أي عقدة لإظهار فروعها وتفاصيلها
-            </div>
-          </div>
-          <div ref={toolsContainerRef} className="relative flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setShowNodesPanel((open) => {
-                  const next = !open;
-                  if (next) {
-                    setSheetSnap('minimized');
-                    setShowToolsMenu(false);
-                  }
-                  return next;
-                });
-              }}
-              className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold ${
-                showNodesPanel || hiddenNodeIds.size > 0
-                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
-                  : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
-              }`}
-              title="التحكم بالعقد والألوان"
-            >
-              <Layers className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">العقد والألوان</span>
-              {hiddenNodeIds.size > 0 && (
-                <span className="rounded-full bg-emerald-400 px-1.5 py-0.2 text-[10px] font-black text-slate-950">
-                  {hiddenNodeIds.size}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowToolsMenu((open) => {
-                  const next = !open;
-                  if (next) {
-                    setSheetSnap('minimized');
-                    setShowNodesPanel(false);
-                  }
-                  return next;
-                });
-              }}
-              aria-expanded={showToolsMenu}
-              aria-label="أدوات وخيارات عرض الخريطة"
-              className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold shadow-sm ${
-                showToolsMenu
-                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
-                  : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
-              }`}
-            >
-              <MoreVertical className="h-4 w-4 text-emerald-400" />
-              <span>الأدوات</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={requestClose}
-              aria-label="إغلاق الخريطة"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white hover:bg-rose-500/20"
-              title="إغلاق"
-            >
-              <X className="h-4 w-4" />
-            </button>
+        <div className="min-w-0 flex-1">
+          <div
+            dir="auto"
+            style={{ unicodeBidi: 'isolate' }}
+            className={`truncate text-sm font-black tracking-wide sm:text-base ${
+              titleIsLatin ? 'text-left' : 'text-right'
+            }`}
+          >
+            {mapDocument.title || 'الخريطة الذهنية'}
           </div>
         </div>
 
-        {/* Permanently Visible Quick Display & Coloring Options Strip (Never Disappears or Clips) */}
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
-        >
-          {/* Orientation quick toggle */}
-          <div className="inline-flex shrink-0 items-center rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5">
-            {STYLE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleStyleSwitch(opt.id)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
-                  activeStyle === opt.id
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {opt.labelAr}
-              </button>
-            ))}
-          </div>
-
-          {/* Coloring mode quick pills */}
-          <div className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5">
-            <span className="px-1.5 text-[10px] font-black text-slate-400">التلوين:</span>
-            {MIND_MAP_COLOR_MODES.map((cm) => (
-              <button
-                key={cm.id}
-                type="button"
-                onClick={() => handleColorModeSwitch(cm.id)}
-                className={`rounded-lg px-2 py-1 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
-                  activeColorMode === cm.id
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'text-slate-300 hover:bg-white/10'
-                }`}
-              >
-                {cm.shortLabelAr}
-              </button>
-            ))}
-          </div>
-
-          {/* Unified color quick swatches when 'single' color mode is selected */}
-          {activeColorMode === 'single' && (
-            <div className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-emerald-500/35 bg-slate-900/90 px-2 py-1">
-              {MIND_MAP_COLOR_SWATCHES.map((swatch) => (
-                <button
-                  key={swatch.name}
-                  type="button"
-                  onClick={() => applyUnifiedMapColor(swatch.base)}
-                  title={`لون موحد: ${swatch.name}`}
-                  className={`h-5 w-5 rounded-full border ${
-                    selectedSwatchColor === swatch.base
-                      ? 'border-white ring-2 ring-emerald-400'
-                      : 'border-white/30'
-                  }`}
-                  style={{ backgroundColor: swatch.base }}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Quick view controls */}
+        {/* Two buttons only in top header: Unified Side Drawer button + Close button */}
+        <div ref={toolsContainerRef} className="relative flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
-              const next = !isSequentialMode;
-              setIsSequentialMode(next);
-              if (next && sequenceNodes.length) {
-                setSequenceIndex(0);
-                setSelectedNodeId(sequenceNodes[0].id);
-                setSheetSnap('expanded');
-              } else {
-                setCollapsedIds(new Set());
-              }
+              setShowToolsMenu((open) => {
+                const next = !open;
+                if (next) {
+                  setSheetSnap('minimized');
+                }
+                return next;
+              });
             }}
-            className={`shrink-0 rounded-xl border px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap ${
-              isSequentialMode
-                ? 'border-emerald-400 bg-emerald-400 text-slate-950'
-                : 'border-slate-700/80 bg-slate-900/90 text-slate-200 hover:bg-slate-800'
+            aria-expanded={showToolsMenu}
+            aria-label="القائمة الجانبية الموحدة لخيارات الخريطة"
+            className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold shadow-sm ${
+              showToolsMenu || hiddenNodeIds.size > 0
+                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
             }`}
           >
-            {isSequentialMode ? 'إيقاف التسلسل' : 'عرض تسلسلي'}
+            <MoreVertical className="h-4 w-4 text-emerald-400" />
+            <span>الخيارات والأدوات</span>
+            {hiddenNodeIds.size > 0 && (
+              <span className="rounded-full bg-emerald-400 px-1.5 py-0.2 text-[10px] font-black text-slate-950">
+                {hiddenNodeIds.size}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
-            onClick={() => window.requestAnimationFrame(() => fitToView())}
-            className="shrink-0 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-[11px] font-extrabold text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+            onClick={requestClose}
+            aria-label="إغلاق الخريطة"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white hover:bg-rose-500/20"
+            title="إغلاق"
           >
-            ملاءمة
+            <X className="h-4 w-4" />
           </button>
-
-          {!isSequentialMode && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setHiddenNodeIds(new Set());
-                  setCollapsedIds(new Set());
-                }}
-                className="shrink-0 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-[11px] font-extrabold text-slate-200 hover:bg-slate-800 whitespace-nowrap"
-              >
-                توسيع الكل
-              </button>
-              <button
-                type="button"
-                onClick={() => setCollapsedIds(buildDefaultCollapsedSet())}
-                className="shrink-0 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-[11px] font-extrabold text-slate-200 hover:bg-slate-800 whitespace-nowrap"
-              >
-                طي الفروع
-              </button>
-            </>
-          )}
         </div>
       </header>
 
@@ -1378,7 +1235,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
           </button>
         </div>
 
-        {/* Bottom Dock: 3-State Collapsible Detail Sheet + Thumb-Friendly Sequential Step-by-Step Bar */}
+        {/* Bottom Dock: Collapsible Detail Sheet + Thumb-Friendly Sequential Step-by-Step Bar */}
         {(selectedNode || isSequentialMode) && (
           <div
             dir="rtl"
@@ -1401,7 +1258,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               >
                 <div className="h-1.5 shrink-0" aria-hidden="true" />
 
-                {/* Top Action Bar (Full width so action buttons never squeeze or crush the title) */}
+                {/* Top Action Bar */}
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pb-2">
                   <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                     {sheetSnap !== 'minimized' && selectedNodePath.length > 1 ? (
@@ -1461,7 +1318,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         </>
                       )}
                     </button>
-
                   </div>
                 </div>
 
@@ -1554,7 +1410,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       </div>
                     )}
 
-                    {/* Prominent Prev/Next Card Navigation inside the explanation sheet (when not in sequential bar mode) */}
+                    {/* Prominent Prev/Next Card Navigation inside the explanation sheet */}
                     {!isSequentialMode && sequenceNodes.length > 1 && (
                       <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/10 pt-2">
                         {(() => {
@@ -1616,7 +1472,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             {/* Sequential Step-by-Step Navigation Bar: Next (التالي) on the RIGHT, Previous (السابق) on the LEFT */}
             {isSequentialMode && (
               <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-2.5 rounded-2xl border border-emerald-400/35 bg-[#0b1623] p-2.5 text-white shadow-2xl">
-                {/* First child in dir="rtl" renders on the RIGHT side: التالي */}
                 <button
                   type="button"
                   disabled={sequenceIndex >= sequenceNodes.length - 1}
@@ -1641,7 +1496,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     {sequenceIndex + 1} / {sequenceNodes.length}
                   </div>
                 </div>
-                {/* Last child in dir="rtl" renders on the LEFT side: السابق */}
                 <button
                   type="button"
                   disabled={sequenceIndex <= 0}
@@ -1682,95 +1536,103 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             </div>
           );
         })()}
-        {!selectedNode && !isSequentialMode && (
-          <div
-            dir="rtl"
-            className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/10 bg-[#08121e] px-3 py-1 text-[10px] font-semibold text-slate-300 sm:bottom-5"
-          >
-            انقر على أي عقدة لإظهار فروعها وتفاصيلها · (+عدد) لفتح أو طي الفرع
-          </div>
-        )}
       </main>
 
-      {/* Top-Level Unclipped Display & Tools Modal Sheet (Rendered outside <header> and <main> so Android WebView never clips it) */}
+      {/* Unified Side Drawer Popup Page (صفحة جانبية منبثقة موحدة تضم جميع الخيارات بدون استثناء وبدون تكرار) */}
       {showToolsMenu && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-[190] flex items-start justify-end bg-black/55 p-3 pt-[calc(env(safe-area-inset-top)+56px)]"
+          className="fixed inset-0 z-[190] flex justify-end bg-black/60 backdrop-blur-xs"
           onClick={() => setShowToolsMenu(false)}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <div
+          <aside
             onClick={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
-            className="flex max-h-[min(82dvh,640px)] w-[min(340px,calc(100vw-24px))] flex-col gap-2 overflow-y-auto rounded-2xl border border-slate-700 bg-[#0c1726] p-3.5 text-white shadow-2xl"
+            className="flex h-full w-[min(380px,92vw)] flex-col overflow-hidden border-r border-slate-700 bg-[#0b1624] pt-[calc(env(safe-area-inset-top)+10px)] pb-[calc(env(safe-area-inset-bottom)+10px)] text-white shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <span className="text-xs font-black text-emerald-300">خيارات وأدوات عرض الخريطة</span>
+            {/* Drawer Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-emerald-400" />
+                <span className="text-sm font-black text-emerald-300">جميع خيارات العرض والتحكم</span>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowToolsMenu(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5"
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 hover:bg-white/10"
+                aria-label="إغلاق القائمة الجانبية"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="space-y-1">
-              <div className="px-1 text-[10px] font-black text-slate-400">الاتجاه</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {STYLE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      handleStyleSwitch(opt.id);
-                      setShowToolsMenu(false);
-                    }}
-                    className={`min-h-9 rounded-xl px-3 py-2 text-center text-xs font-extrabold ${
-                      activeStyle === opt.id
-                        ? 'bg-emerald-400 text-slate-950'
-                        : 'border border-white/10 bg-white/5 hover:bg-white/10'
-                    }`}
-                  >
-                    {activeStyle === opt.id ? '✓ ' : ''}
-                    {opt.labelAr}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {/* Scrollable All-in-One Options Body */}
+            <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
+              {/* 1. Orientation */}
+              <section className="space-y-1.5">
+                <div className="text-[11px] font-black text-slate-300">اتجاه عرض الخريطة</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {STYLE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleStyleSwitch(opt.id)}
+                      className={`min-h-9 rounded-xl px-3 py-2 text-center text-xs font-extrabold ${
+                        activeStyle === opt.id
+                          ? 'bg-emerald-400 text-slate-950'
+                          : 'border border-white/10 bg-white/5 hover:bg-white/10'
+                      }`}
+                    >
+                      {activeStyle === opt.id ? '✓ ' : ''}
+                      {opt.labelAr}
+                    </button>
+                  ))}
+                </div>
+              </section>
 
-            <div className="my-0.5 border-t border-slate-800" />
-            <div className="space-y-1.5">
-              <div className="px-1 text-[10px] font-black text-slate-400">طريقة تلوين الخريطة</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {MIND_MAP_COLOR_MODES.map((cm) => (
-                  <button
-                    key={cm.id}
-                    type="button"
-                    onClick={() => handleColorModeSwitch(cm.id)}
-                    className={`min-h-9 rounded-xl px-2.5 py-1.5 text-right text-[11px] font-extrabold leading-snug ${
-                      activeColorMode === cm.id
-                        ? 'bg-emerald-400 text-slate-950'
-                        : 'border border-white/10 bg-white/5 hover:bg-white/10'
-                    }`}
-                  >
-                    {activeColorMode === cm.id ? '✓ ' : ''}
-                    {cm.labelAr}
-                  </button>
-                ))}
-              </div>
-              {activeColorMode === 'single' && (
-                <div className="space-y-1 pt-1">
-                  <div className="px-1 text-[10px] font-bold text-slate-400">اختر اللون الموحد للخريطة:</div>
-                  <div className="flex flex-wrap gap-2 px-1">
+              {/* 2. Coloring System (5 Distinct Modes + Rich Non-Repeating Swatches) */}
+              <section className="space-y-2 border-t border-slate-800 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black text-slate-300">نظام تلوين الخريطة</span>
+                  <span className="text-[10px] font-bold text-emerald-400">
+                    {MIND_MAP_COLOR_MODES.find((m) => m.id === activeColorMode)?.labelAr}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MIND_MAP_COLOR_MODES.map((cm) => (
+                    <button
+                      key={cm.id}
+                      type="button"
+                      onClick={() => handleColorModeSwitch(cm.id)}
+                      className={`min-h-9 rounded-xl px-2.5 py-1.5 text-right text-[11px] font-extrabold leading-snug ${
+                        activeColorMode === cm.id
+                          ? 'bg-emerald-400 text-slate-950'
+                          : 'border border-white/10 bg-white/5 hover:bg-white/10'
+                      }`}
+                    >
+                      {activeColorMode === cm.id ? '✓ ' : ''}
+                      {cm.labelAr}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Color Palette Swatches */}
+                <div className="space-y-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                  <div className="text-[10px] font-bold text-slate-300">
+                    {activeColorMode === 'single'
+                      ? 'اختر اللون الموحد للخريطة:'
+                      : 'تخصيص لون البطاقة المحددة أو القسم:'}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
                     {MIND_MAP_COLOR_SWATCHES.map((swatch) => (
                       <button
                         key={swatch.name}
                         type="button"
-                        onClick={() => applyUnifiedMapColor(swatch.base)}
+                        onClick={() => applyColorToSelectedNode(swatch.base)}
                         title={swatch.name}
-                        className={`h-7 w-7 rounded-full border-2 ${
+                        aria-label={`لون ${swatch.name}`}
+                        className={`h-6 w-6 rounded-full border-2 ${
                           selectedSwatchColor === swatch.base
                             ? 'border-white ring-2 ring-emerald-400'
                             : 'border-white/25'
@@ -1779,381 +1641,258 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       />
                     ))}
                   </div>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      disabled={!selectedNodeId}
+                      onClick={applyColorToSelectedBranch}
+                      className="min-h-8 rounded-xl bg-emerald-400 px-2 py-1.5 text-[11px] font-black text-slate-950 disabled:opacity-40"
+                    >
+                      تلوين القسم بالكامل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyUnifiedMapColor(selectedSwatchColor)}
+                      className="min-h-8 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-black text-emerald-300"
+                    >
+                      توحيد لون الخريطة
+                    </button>
+                  </div>
                 </div>
-              )}
-            </div>
+              </section>
 
-            <div className="my-0.5 border-t border-slate-800" />
-            <div className="px-1 text-[10px] font-black text-slate-400">الكاميرا والعرض</div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                aria-pressed={smartFocusEnabled}
-                onClick={() => {
-                  const next = !smartFocusEnabled;
-                  setSmartFocusEnabled(next);
-                  if (next && selectedNodeId) {
-                    window.requestAnimationFrame(() =>
-                      focusNodeCluster(selectedNodeId, false, sheetSnap)
-                    );
-                  }
-                  setShowToolsMenu(false);
-                }}
-                className={`min-h-9 rounded-xl px-2.5 py-2 text-center text-xs font-extrabold ${
-                  smartFocusEnabled
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'border border-white/10 bg-white/5 hover:bg-white/10'
-                }`}
-              >
-                {smartFocusEnabled ? '✓ تركيز ذكي' : 'تركيز ذكي'}
-              </button>
+              {/* 3. Camera, Sequential Mode & Layout Actions */}
+              <section className="space-y-2 border-t border-slate-800 pt-3">
+                <div className="text-[11px] font-black text-slate-300">الكاميرا وطريقة التصفح</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={smartFocusEnabled}
+                    onClick={() => {
+                      const next = !smartFocusEnabled;
+                      setSmartFocusEnabled(next);
+                      if (next && selectedNodeId) {
+                        window.requestAnimationFrame(() =>
+                          focusNodeCluster(selectedNodeId, false, sheetSnap)
+                        );
+                      }
+                    }}
+                    className={`min-h-9 rounded-xl px-2.5 py-2 text-center text-xs font-extrabold ${
+                      smartFocusEnabled
+                        ? 'bg-emerald-400 text-slate-950'
+                        : 'border border-white/10 bg-white/5 hover:bg-white/10'
+                    }`}
+                  >
+                    {smartFocusEnabled ? '✓ تركيز ذكي' : 'تحكم يدوي حر'}
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !isSequentialMode;
-                  setIsSequentialMode(next);
-                  if (next && sequenceNodes.length) {
-                    setSequenceIndex(0);
-                    setSelectedNodeId(sequenceNodes[0].id);
-                    setSheetSnap('expanded');
-                  } else {
-                    setCollapsedIds(new Set());
-                  }
-                  setShowToolsMenu(false);
-                }}
-                className={`min-h-9 rounded-xl px-2.5 py-2 text-center text-xs font-extrabold ${
-                  isSequentialMode
-                    ? 'bg-emerald-400 text-slate-950'
-                    : 'border border-white/10 bg-white/5 hover:bg-white/10'
-                }`}
-              >
-                {isSequentialMode ? 'إيقاف التسلسل' : 'عرض تسلسلي'}
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !isSequentialMode;
+                      setIsSequentialMode(next);
+                      if (next && sequenceNodes.length) {
+                        setSequenceIndex(0);
+                        setSelectedNodeId(sequenceNodes[0].id);
+                        setSheetSnap('expanded');
+                      } else {
+                        setCollapsedIds(new Set());
+                      }
+                    }}
+                    className={`min-h-9 rounded-xl px-2.5 py-2 text-center text-xs font-extrabold ${
+                      isSequentialMode
+                        ? 'bg-emerald-400 text-slate-950'
+                        : 'border border-white/10 bg-white/5 hover:bg-white/10'
+                    }`}
+                  >
+                    {isSequentialMode ? '✓ عرض تسلسلي' : 'عرض تسلسلي'}
+                  </button>
+                </div>
 
-            {layout.edges.some((e) => e.isCrossLink) && (
-              <button
-                type="button"
-                aria-pressed={showRelationships}
-                onClick={() => {
-                  setShowRelationships((visible) => !visible);
-                  setShowToolsMenu(false);
-                }}
-                className={`min-h-9 rounded-xl px-3 py-2 text-right text-xs font-bold ${
-                  showRelationships
-                    ? 'bg-violet-500/20 text-violet-300 border border-violet-400/40'
-                    : 'border border-white/10 bg-white/5 hover:bg-white/10'
-                }`}
-              >
-                {showRelationships ? 'إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowNodesPanel((open) => {
-                  const next = !open;
-                  if (next) setSheetSnap('minimized');
-                  return next;
-                });
-                setShowToolsMenu(false);
-              }}
-              className="flex min-h-9 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-right text-xs font-bold hover:bg-white/10"
-            >
-              <span>التحكم بالعقد وتلوين البطاقات</span>
-              {hiddenNodeIds.size > 0 && (
-                <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950">
-                  {hiddenNodeIds.size}
-                </span>
-              )}
-            </button>
-
-            <div className="grid grid-cols-3 gap-1.5">
-              {!isSequentialMode && (
-                <>
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setHiddenNodeIds(new Set());
                       setCollapsedIds(new Set());
-                      setShowToolsMenu(false);
                     }}
-                    className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-xs font-bold hover:bg-white/10"
+                    className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-[11px] font-extrabold hover:bg-white/10"
                   >
                     توسيع الكل
                   </button>
                   <button
                     type="button"
                     onClick={() => {
+                      setHiddenNodeIds(new Set());
                       setCollapsedIds(buildDefaultCollapsedSet());
-                      setShowToolsMenu(false);
                     }}
-                    className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-xs font-bold hover:bg-white/10"
+                    className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-[11px] font-extrabold hover:bg-white/10"
                   >
-                    طي الكل
+                    طي الفروع
                   </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  window.requestAnimationFrame(() => fitToView());
-                  setShowToolsMenu(false);
-                }}
-                className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-xs font-bold hover:bg-white/10"
-              >
-                ملاءمة
-              </button>
-            </div>
-
-            <div className="my-0.5 border-t border-slate-800" />
-            <button
-              type="button"
-              onClick={() => {
-                setShowToolsMenu(false);
-                void handleSaveInteractiveFile();
-              }}
-              className="min-h-9 rounded-xl bg-emerald-400 px-3 py-2 text-center text-xs font-black text-slate-950"
-            >
-              حفظ ملف HTML التفاعلي
-            </button>
-
-            {onEdit && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowToolsMenu(false);
-                  editTransitionRef.current = true;
-                  if (historyEntryRef.current) {
-                    historyEntryRef.current = false;
-                    const nextHistoryState = { ...(window.history.state || {}) } as Record<string, unknown>;
-                    delete nextHistoryState.umedtMindMapViewer;
-                    window.history.replaceState(nextHistoryState, '', window.location.href);
-                  }
-                  onEdit();
-                }}
-                className="min-h-9 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-center text-xs font-extrabold text-emerald-300 hover:bg-emerald-500/25"
-              >
-                الانتقال إلى صفحة إعداد وتعديل الخريطة
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowToolsMenu(false);
-                void handleExitFullscreenViewer();
-              }}
-              className="min-h-9 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-center text-xs font-bold text-rose-300 hover:bg-rose-500/20"
-            >
-              إغلاق الخريطة
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Top-Level Unclipped Nodes & Coloring Control Drawer (Outside <main> to prevent Android WebView layer clipping) */}
-      {showNodesPanel && (
-        <div
-          dir="rtl"
-          className="fixed inset-0 z-[185] flex items-start justify-start bg-black/55 p-3 pt-[calc(env(safe-area-inset-top)+56px)]"
-          onClick={() => setShowNodesPanel(false)}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <aside
-            onClick={(e) => e.stopPropagation()}
-            onWheel={(e) => e.stopPropagation()}
-            className="flex max-h-[82dvh] w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-slate-700 bg-[#0c1726] text-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-2.5">
-              <div>
-                <div className="text-xs font-black text-emerald-300">التحكم بالعقد وتلوين الخريطة</div>
-                <div className="text-[10px] text-slate-400">
-                  تلوين الخريطة أو الأقسام أو البطاقات وإظهار/إخفاء الفروع
+                  <button
+                    type="button"
+                    onClick={() => window.requestAnimationFrame(() => fitToView())}
+                    className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-[11px] font-extrabold hover:bg-white/10"
+                  >
+                    ملاءمة الشاشة
+                  </button>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNodesPanel(false)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/5"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="space-y-2 border-b border-slate-800 px-3 py-2.5">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-black">
-                <span>طريقة تلوين الخريطة</span>
-                <span className="text-[10px] font-semibold text-emerald-400">
-                  {MIND_MAP_COLOR_MODES.find((m) => m.id === activeColorMode)?.labelAr || 'تلوين كل قسم / فرع'}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/25 p-1">
-                {MIND_MAP_COLOR_MODES.map((cm) => (
+
+                {layout.edges.some((e) => e.isCrossLink) && (
                   <button
-                    key={cm.id}
                     type="button"
-                    onClick={() => handleColorModeSwitch(cm.id)}
-                    className={`rounded-lg px-2 py-1.5 text-[11px] font-extrabold ${
-                      activeColorMode === cm.id ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:bg-white/10'
+                    aria-pressed={showRelationships}
+                    onClick={() => setShowRelationships((visible) => !visible)}
+                    className={`w-full min-h-9 rounded-xl px-3 py-2 text-center text-xs font-extrabold ${
+                      showRelationships
+                        ? 'bg-violet-500/20 text-violet-300 border border-violet-400/40'
+                        : 'border border-white/10 bg-white/5 hover:bg-white/10'
                     }`}
                   >
-                    {cm.labelAr}
+                    {showRelationships ? '✓ إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}
                   </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 border-b border-slate-800 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setHiddenNodeIds(new Set());
-                  setCollapsedIds(new Set());
-                }}
-                className="flex-1 rounded-lg bg-emerald-400 py-1.5 text-[11px] font-black text-slate-950"
-              >
-                إظهار وتوسيع الكل
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setHiddenNodeIds(new Set());
-                  setCollapsedIds(buildDefaultCollapsedSet());
-                }}
-                className="flex-1 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] font-bold"
-              >
-                العقد الرئيسية فقط
-              </button>
-            </div>
-            <div className="space-y-2 border-b border-slate-800 p-3">
-              <div className="text-[11px] font-black">
-                {activeColorMode === 'single'
-                  ? 'اختر اللون الموحد لجميع بطاقات الخريطة'
-                  : 'تلوين البطاقة المحددة أو القسم بالكامل'}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {MIND_MAP_COLOR_SWATCHES.map((swatch) => (
+                )}
+              </section>
+
+              {/* 4. Node & Branch Visibility List (Integrated directly inside the unified drawer) */}
+              <section className="space-y-2 border-t border-slate-800 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black text-slate-300">
+                    إظهار وإخفاء البطاقات ({treeRows.length})
+                  </span>
                   <button
-                    key={swatch.name}
                     type="button"
-                    title={swatch.name}
-                    aria-label={`تطبيق اللون ${swatch.name}`}
-                    onClick={() => applyColorToSelectedNode(swatch.base)}
-                    className={`h-7 w-7 rounded-full border-2 ${
-                      selectedSwatchColor === swatch.base
-                        ? 'border-white ring-2 ring-emerald-400'
-                        : 'border-white/25'
-                    }`}
-                    style={{ backgroundColor: swatch.base }}
-                  />
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  disabled={!selectedNodeId}
-                  onClick={applyColorToSelectedBranch}
-                  className="rounded-xl bg-emerald-400 px-2.5 py-2 text-[11px] font-black text-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  تلوين القسم / الفرع بالكامل
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyUnifiedMapColor(selectedSwatchColor)}
-                  className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-2 text-[11px] font-black text-emerald-300"
-                >
-                  توحيد لون الخريطة
-                </button>
-              </div>
-              <div className="text-[10px] leading-4 text-slate-400">
-                اختر بطاقة من القائمة أو الخريطة لتلوينها بمفردها أو تلوين قسمها بالكامل، أو اختر توحيد لون الخريطة.
-              </div>
-            </div>
-            <div className="flex-1 space-y-1 overflow-y-auto p-2.5">
-              {treeRows.map(({ node, depth, childCount }) => {
-                const isRoot = node.id === mapDocument.rootNodeId;
-                const isHidden = effectiveHiddenIds.has(node.id);
-                const isDirectHidden = hiddenNodeIds.has(node.id);
-                const isFolded = collapsedIds.has(node.id);
-                return (
-                  <div
-                    key={node.id}
-                    style={{ marginRight: `${Math.min(depth * 12, 48)}px` }}
-                    className={`flex items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs ${
-                      selectedNodeId === node.id
-                        ? 'border-emerald-400 bg-emerald-500/15'
-                        : 'border-white/10 bg-white/5'
-                    } ${isHidden ? 'opacity-50' : ''}`}
+                    onClick={() => setShowNodesPanel((v) => !v)}
+                    className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-extrabold text-emerald-300"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isHidden) {
-                          setHiddenNodeIds((prev) => {
-                            const next = new Set(prev);
-                            next.delete(node.id);
-                            return next;
-                          });
-                        }
-                        selectNodeAndRevealChildren(node.id);
-                      }}
-                      className="min-w-0 flex-1 text-right font-bold"
-                    >
-                      <div
-                        dir="auto"
-                        style={{ unicodeBidi: 'isolate' }}
-                        className="truncate"
-                      >
-                        {node.label}
-                      </div>
-                      {node.sublabel && (
+                    {showNodesPanel ? 'طي القائمة' : 'عرض قائمة البطاقات'}
+                  </button>
+                </div>
+
+                {showNodesPanel && (
+                  <div className="max-h-60 space-y-1 overflow-y-auto rounded-xl border border-white/10 bg-black/25 p-2">
+                    {treeRows.map(({ node, depth, childCount }) => {
+                      const isRoot = node.id === mapDocument.rootNodeId;
+                      const isHidden = effectiveHiddenIds.has(node.id);
+                      const isDirectHidden = hiddenNodeIds.has(node.id);
+                      const isFolded = collapsedIds.has(node.id);
+                      return (
                         <div
-                          dir="auto"
-                          style={{ unicodeBidi: 'isolate' }}
-                          className="truncate text-[10px] opacity-70"
+                          key={node.id}
+                          style={{ marginRight: `${Math.min(depth * 10, 40)}px` }}
+                          className={`flex items-center justify-between gap-1.5 rounded-xl border px-2 py-1.5 text-xs ${
+                            selectedNodeId === node.id
+                              ? 'border-emerald-400 bg-emerald-500/15'
+                              : 'border-white/10 bg-white/5'
+                          } ${isHidden ? 'opacity-50' : ''}`}
                         >
-                          {node.sublabel}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isHidden) {
+                                setHiddenNodeIds((prev) => {
+                                  const next = new Set(prev);
+                                  next.delete(node.id);
+                                  return next;
+                                });
+                              }
+                              selectNodeAndRevealChildren(node.id);
+                            }}
+                            className="min-w-0 flex-1 text-right font-bold"
+                          >
+                            <div
+                              dir="auto"
+                              style={{ unicodeBidi: 'isolate' }}
+                              className="truncate text-[11px]"
+                            >
+                              {node.label}
+                            </div>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {childCount > 0 && !isRoot && !isHidden && (
+                              <button
+                                type="button"
+                                onClick={() => toggleNodeBranchCollapse(node.id)}
+                                className={`rounded-lg border px-1.5 py-0.5 text-[10px] font-extrabold ${
+                                  isFolded
+                                    ? 'border-emerald-400 bg-emerald-400 text-slate-950'
+                                    : 'border-white/15 bg-white/5 text-emerald-300'
+                                }`}
+                              >
+                                {isFolded ? `+${childCount}` : 'طي'}
+                              </button>
+                            )}
+                            {!isRoot && (
+                              <button
+                                type="button"
+                                onClick={() => toggleHideNode(node.id)}
+                                className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
+                                  isDirectHidden
+                                    ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
+                                    : 'border-white/15 bg-white/5 text-slate-200'
+                                }`}
+                                title={isDirectHidden ? 'إظهار العقدة' : 'إخفاء العقدة وفروعها'}
+                              >
+                                {isDirectHidden ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      )}
-                    </button>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {childCount > 0 && !isRoot && !isHidden && (
-                        <button
-                          type="button"
-                          onClick={() => toggleNodeBranchCollapse(node.id)}
-                          className={`rounded-lg border px-1.5 py-0.5 text-[10px] font-extrabold ${
-                            isFolded
-                              ? 'border-emerald-400 bg-emerald-400 text-slate-950'
-                              : 'border-white/15 bg-white/5 text-emerald-300'
-                          }`}
-                          title={isFolded ? 'فتح الفروع الفرعية' : 'طي الكل'}
-                        >
-                          {isFolded ? `+${childCount}` : 'طي'}
-                        </button>
-                      )}
-                      {!isRoot && (
-                        <button
-                          type="button"
-                          onClick={() => toggleHideNode(node.id)}
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
-                            isDirectHidden
-                              ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
-                              : 'border-white/15 bg-white/5 text-slate-200'
-                          }`}
-                          title={isDirectHidden ? 'إظهار العقدة' : 'إخفاء العقدة وفروعها'}
-                        >
-                          {isDirectHidden ? (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          ) : (
-                            <Eye className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      )}
-                    </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                )}
+              </section>
+
+              {/* 5. Export & Page Navigation Actions */}
+              <section className="space-y-2 border-t border-slate-800 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowToolsMenu(false);
+                    void handleSaveInteractiveFile();
+                  }}
+                  className="w-full min-h-10 rounded-xl bg-emerald-400 px-3 py-2 text-center text-xs font-black text-slate-950"
+                >
+                  حفظ ومشاركة ملف HTML التفاعلي
+                </button>
+
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowToolsMenu(false);
+                      editTransitionRef.current = true;
+                      if (historyEntryRef.current) {
+                        historyEntryRef.current = false;
+                        const nextHistoryState = { ...(window.history.state || {}) } as Record<string, unknown>;
+                        delete nextHistoryState.umedtMindMapViewer;
+                        window.history.replaceState(nextHistoryState, '', window.location.href);
+                      }
+                      onEdit();
+                    }}
+                    className="w-full min-h-10 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-center text-xs font-extrabold text-emerald-300 hover:bg-emerald-500/25"
+                  >
+                    الانتقال إلى صفحة إعداد وتعديل الخريطة
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowToolsMenu(false);
+                    void handleExitFullscreenViewer();
+                  }}
+                  className="w-full min-h-9 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-center text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+                >
+                  إغلاق الخريطة
+                </button>
+              </section>
             </div>
           </aside>
         </div>

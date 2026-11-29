@@ -26,13 +26,23 @@ export const MIND_MAP_COLOR_MODES: Array<{
 
 export const MIND_MAP_COLOR_SWATCHES = [
   { name: 'Indigo', base: '#4338ca', shades: ['#4338ca', '#3730a3', '#312e81', '#1e1b4b'] },
-  { name: 'Blue', base: '#1d4ed8', shades: ['#1d4ed8', '#1e40af', '#1e3a8a', '#172554'] },
-  { name: 'Teal', base: '#0f766e', shades: ['#0f766e', '#115e59', '#134e4a', '#164e63'] },
+  { name: 'Royal Blue', base: '#1d4ed8', shades: ['#1d4ed8', '#1e40af', '#1e3a8a', '#172554'] },
+  { name: 'Sky', base: '#0369a1', shades: ['#0369a1', '#075985', '#0c4a6e', '#082f49'] },
+  { name: 'Cyan', base: '#0e7490', shades: ['#0e7490', '#155e75', '#164e63', '#083344'] },
+  { name: 'Teal', base: '#0f766e', shades: ['#0f766e', '#115e59', '#134e4a', '#042f2e'] },
   { name: 'Emerald', base: '#047857', shades: ['#047857', '#065f46', '#064e3b', '#022c22'] },
-  { name: 'Violet', base: '#6d28d9', shades: ['#6d28d9', '#5b21b6', '#4c1d95', '#2e1065'] },
-  { name: 'Rose', base: '#be123c', shades: ['#be123c', '#9f1239', '#881337', '#4c0519'] },
+  { name: 'Green', base: '#15803d', shades: ['#15803d', '#166534', '#14532d', '#052e16'] },
+  { name: 'Lime', base: '#4d7c0f', shades: ['#4d7c0f', '#3f6212', '#365314', '#1a2e05'] },
   { name: 'Amber', base: '#b45309', shades: ['#b45309', '#92400e', '#78350f', '#451a03'] },
-  { name: 'Cyan', base: '#0e7490', shades: ['#0e7490', '#155e75', '#164e63', '#083344'] }
+  { name: 'Orange', base: '#c2410c', shades: ['#c2410c', '#9a3412', '#7c2d12', '#431407'] },
+  { name: 'Coral', base: '#b91c1c', shades: ['#b91c1c', '#991b1b', '#7f1d1d', '#450a0a'] },
+  { name: 'Rose', base: '#be123c', shades: ['#be123c', '#9f1239', '#881337', '#4c0519'] },
+  { name: 'Pink', base: '#be185d', shades: ['#be185d', '#9d174d', '#831843', '#500724'] },
+  { name: 'Fuchsia', base: '#a21caf', shades: ['#a21caf', '#86198f', '#701a75', '#4a044e'] },
+  { name: 'Purple', base: '#7e22ce', shades: ['#7e22ce', '#6b21a8', '#581c87', '#3b0764'] },
+  { name: 'Violet', base: '#6d28d9', shades: ['#6d28d9', '#5b21b6', '#4c1d95', '#2e1065'] },
+  { name: 'Plum', base: '#5b21b6', shades: ['#5b21b6', '#4c1d95', '#3b0764', '#270545'] },
+  { name: 'Slate Blue', base: '#334155', shades: ['#334155', '#1e293b', '#0f172a', '#020617'] }
 ] as const;
 
 /**
@@ -96,35 +106,80 @@ export const HIERARCHY_LEVEL_COLORS: MindMapNodeColors[] = [
   }
 ];
 
-// Distinct hues are assigned per first-level branch. Descendants retain the branch hue
-// while progressively darkening, so sibling branches are easy to distinguish at a glance.
+// Distinct hues assigned per first-level branch. Descendants retain the branch hue
+// while progressively shifting shade, so sibling branches are easy to distinguish at a glance.
 const BRANCH_PALETTE = [
-  '#2563eb', // blue
-  '#9333ea', // violet
-  '#db2777', // pink
+  '#2563eb', // royal blue
+  '#9333ea', // purple
+  '#db2777', // rose pink
   '#ea580c', // orange
   '#0891b2', // cyan
   '#65a30d', // lime
   '#dc2626', // red
   '#0d9488', // teal
-  '#a16207', // amber
-  '#4f46e5'  // indigo
+  '#ca8a04', // gold amber
+  '#4f46e5', // indigo
+  '#059669', // emerald
+  '#c026d3', // fuchsia
+  '#0284c7', // sky blue
+  '#e11d48', // crimson
+  '#7c3aed', // violet
+  '#16a34a', // green
+  '#d97706', // warm amber
+  '#2dd4bf', // seafoam
+  '#9f1239', // burgundy
+  '#1d4ed8'  // deep blue
 ] as const;
 
-const CARD_PALETTE = [
-  '#2563eb', // royal blue
-  '#0d9488', // teal
-  '#7c3aed', // violet
-  '#db2777', // rose pink
-  '#ea580c', // warm orange
-  '#0284c7', // sky blue
-  '#059669', // emerald
-  '#9333ea', // purple
-  '#d97706', // amber
-  '#4f46e5', // indigo
-  '#be123c', // crimson
-  '#0891b2'  // cyan
-] as const;
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const light = Math.max(0, Math.min(100, l)) / 100;
+  const c = (1 - Math.abs(2 * light - 1)) * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = light - c / 2;
+  let rPrime = 0;
+  let gPrime = 0;
+  let bPrime = 0;
+  if (hue < 60) {
+    rPrime = c;
+    gPrime = x;
+  } else if (hue < 120) {
+    rPrime = x;
+    gPrime = c;
+  } else if (hue < 180) {
+    gPrime = c;
+    bPrime = x;
+  } else if (hue < 240) {
+    gPrime = x;
+    bPrime = c;
+  } else if (hue < 300) {
+    rPrime = x;
+    bPrime = c;
+  } else {
+    rPrime = c;
+    bPrime = x;
+  }
+  const r = Math.round((rPrime + m) * 255);
+  const g = Math.round((gPrime + m) * 255);
+  const b = Math.round((bPrime + m) * 255);
+  return '#' + [r, g, b].map((part) => part.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Generates a deterministic, non-repeating, high-contrast dark-card color for every card index
+ * using the Golden Angle (137.508 deg) and multi-tier saturation/lightness modulation.
+ * Even on maps with 100+ nodes, every card receives a unique hex color.
+ */
+export function generateUniqueCardHex(index: number): string {
+  const safeIndex = Math.max(0, index);
+  const goldenHue = (safeIndex * 137.50776405 + 212) % 360;
+  const satTiers = [74, 62, 82, 56, 70, 66, 78];
+  const lightTiers = [34, 41, 29, 38, 32, 43, 36];
+  const s = satTiers[safeIndex % satTiers.length];
+  const l = lightTiers[Math.floor(safeIndex / 3) % lightTiers.length];
+  return hslToHex(goldenHue, s, l);
+}
 
 function getTopLevelBranchIndex(
   doc: Pick<MindMapDocument, 'nodes' | 'rootNodeId'>,
@@ -196,7 +251,7 @@ export function getNodeHierarchyDepth(
 }
 
 function buildPaletteFromBaseHex(baseHex: string): MindMapNodeColors {
-  const stroke = lightenHex(baseHex, 0.34);
+  const stroke = lightenHex(baseHex, 0.36);
   const badgeFill = darkenHex(baseHex, 0.16);
   return {
     fill: baseHex,
@@ -249,20 +304,25 @@ export function getMindMapNodeColors(
   }
 
   if (mode === 'card') {
-    if (depth === 0) return HIERARCHY_LEVEL_COLORS[0];
     const nodeIdx = Math.max(0, doc.nodes.findIndex((item) => item.id === node.id));
-    const cardHex = CARD_PALETTE[nodeIdx % CARD_PALETTE.length] || CARD_PALETTE[0];
+    const cardHex = generateUniqueCardHex(nodeIdx);
     return buildPaletteFromBaseHex(cardHex);
   }
 
-  // Default: 'branch' (color each main section/branch with its own hue family)
+  // Default: 'branch' (color each main section/branch with its own distinct hue family)
   if (depth === 0) return HIERARCHY_LEVEL_COLORS[0];
 
   const branchIndex = getTopLevelBranchIndex(doc, node);
-  const branchColor = BRANCH_PALETTE[branchIndex % BRANCH_PALETTE.length] || BRANCH_PALETTE[0];
+  const branchColor =
+    branchIndex < BRANCH_PALETTE.length
+      ? BRANCH_PALETTE[branchIndex]
+      : generateUniqueCardHex(branchIndex + 7);
   const shadeDepth = Math.min(Math.max(0, depth - 1), 3);
-  const fill = shadeDepth === 0 ? branchColor : darkenHex(branchColor, 0.12 + (shadeDepth - 1) * 0.1);
-  const stroke = lightenHex(branchColor, 0.32);
+  const fill =
+    shadeDepth === 0
+      ? branchColor
+      : darkenHex(branchColor, 0.11 + (shadeDepth - 1) * 0.09);
+  const stroke = lightenHex(branchColor, 0.34);
   const badgeFill = darkenHex(fill, 0.18);
   return {
     fill,
@@ -292,4 +352,5 @@ function darkenHex(hex: string, amount: number): string {
   const b = Math.round((value & 255) * factor);
   return '#' + [r, g, b].map((part) => part.toString(16).padStart(2, '0')).join('');
 }
+
 

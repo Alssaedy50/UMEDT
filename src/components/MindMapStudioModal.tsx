@@ -4,19 +4,13 @@ import {
   Plus,
   Sparkles,
   Upload,
-  Trash2,
   Network,
   Copy,
   Check,
-  BookOpen,
   AlertCircle,
   ArrowRight,
   Clock3,
-  CalendarClock,
-  Save,
-  SlidersHorizontal,
-  ChevronDown,
-  ChevronUp
+  CalendarClock
 } from 'lucide-react';
 import { TopicArticle } from '../types/lexicon';
 import { MindMapColorMode, MindMapDocument, MindMapStyle } from '../types/mindMap';
@@ -65,7 +59,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [activeMapId, setActiveMapId] = useState<string | null>(initialMindMapId || null);
   const [studioMode, setStudioMode] = useState<'list' | 'create' | 'import' | 'canvas' | 'viewer'>('list');
   const [showAddMenu, setShowAddMenu] = useState(false);
-  const [showMapPropsSheet, setShowMapPropsSheet] = useState(false);
   const [sortMode, setSortMode] = useState<'updated' | 'created' | 'name'>('updated');
   const [creationTitle, setCreationTitle] = useState(initialTopic?.titleEn || initialTopic?.title || '');
   const [creationTopicId, setCreationTopicId] = useState(initialTopic?.id || '');
@@ -421,46 +414,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-1.5">
-              {studioMode === 'canvas' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCreationTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
-                      setCreationTitle('');
-                      setStudioMode('create');
-                    }}
-                    className="min-h-9 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1"
-                    title="إنشاء خريطة تفاعلية جديدة مستقلة دون حذف الخريطة الحالية"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>+ خريطة جديدة</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setImportLinkedTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
-                      setImportColorMode('branch');
-                      setStudioMode('import');
-                    }}
-                    className="min-h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-xs font-extrabold flex items-center gap-1"
-                    title="استيراد خريطة تفاعلية جديدة مستقلة"
-                  >
-                    <Upload className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>استيراد جديدة</span>
-                  </button>
-                  {activeMap && (
-                    <button
-                      type="button"
-                      onClick={() => setStudioMode('viewer')}
-                      className="min-h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1"
-                      title="الانتقال إلى صفحة فتح الخريطة والتفاعل معها بملء الشاشة"
-                    >
-                      <span>فتح صفحة العرض والتفاعل</span>
-                    </button>
-                  )}
-                </>
-              )}
               <button type="button" onClick={() => setStudioMode('list')} className="min-h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">العودة إلى قائمة الخرائط</button>
               <button type="button" onClick={requestClose} className="min-h-10 min-w-10 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center" aria-label={backLabel || "العودة"}><X className="w-4 h-4" /></button>
             </div>
@@ -473,8 +426,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             <section className="space-y-4">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h3 className="text-base font-black">خرائطي التفاعلية</h3>
-                  <p className="mt-1 text-xs text-slate-500">{allMaps.length} خريطة محفوظة · اختر فتح الخريطة للتفاعل معها أو افتح صفحة التعديل والإعداد بشكل منفصل</p>
+                  <h3 className="text-base font-black">خرائطي التفاعلية ({allMaps.length})</h3>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <label className="text-[10px] font-bold text-slate-500">ترتيب حسب
@@ -496,7 +448,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                 <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-8 text-center">
                   <Network className="mx-auto mb-3 h-10 w-10 text-emerald-500/60" />
                   <h4 className="text-sm font-black">{scopeTopicId === 'ALL' ? 'لا توجد خرائط محفوظة بعد' : 'لا توجد خرائط مرتبطة بهذا الموضوع'}</h4>
-                  <p className="mt-2 text-xs text-slate-500">استخدم زر الإضافة لإنشاء خريطة يدوياً أو استيراد خريطة موجودة.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -544,7 +495,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             </section>
           ) : studioMode === 'create' ? (
             <section className="mx-auto w-full max-w-2xl space-y-5">
-              <div><h3 className="text-base font-black">إنشاء خريطة يدوياً</h3><p className="mt-1 text-xs text-slate-500">حدد بيانات الخريطة الأولية ثم انتقل إلى المحرر لإضافة العقد والروابط وتعديلها.</p></div>
+              <div><h3 className="text-base font-black">إنشاء خريطة يدوياً</h3></div>
               <label className="block text-xs font-extrabold">اسم الخريطة
                 <input dir="auto" style={{ unicodeBidi: 'isolate' }} value={creationTitle} onChange={(e) => setCreationTitle(e.target.value)} placeholder="مثال: Atherosclerosis" className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm" />
               </label>
@@ -573,11 +524,8 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    استيراد خريطة ذهنية موحد (JSON / ملفات قديمة متوافقة)
+                    استيراد خريطة ذهنية
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    استخدم برمبت JSON الموحد للمخرجات الجديدة. يمكن استيراد الخرائط القديمة أيضاً عبر نفس مسار التحليل والمعاينة.
-                  </p>
                 </div>
                 <button
                   type="button"
@@ -608,7 +556,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  عدد العقد المستهدف (اختياري، بما فيها الجذر)
+                  عدد العقد المستهدف (اختياري)
                   <MobileSafeNumericInput
                     value={promptNodeCount}
                     onRawChange={setPromptNodeCount}
@@ -642,34 +590,29 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                 </label>
                 <label className="sm:col-span-2 flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-900">
                   <input type="checkbox" checked={promptIncludeArabic} onChange={(event) => setPromptIncludeArabic(event.target.checked)} />
-                  Include concise Arabic translations (optional; explanatory notes remain English)
+                  Include concise Arabic translations (optional)
                 </label>
-                <p className="sm:col-span-2 text-[10px] leading-5 text-slate-500 dark:text-slate-400">
-                  في الحالتين يبقى المحتوى JSON مطابقاً لمستورد UMEDT. يمكن لصق النص مباشرة أو رفع ملف .json من أداة الاستيراد، ويجب أن يحتوي الملف على JSON فقط.
-                </p>
               </div>
 
               {/* Copyable AI Prompt Templates */}
-              <div className="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/25 space-y-2">
+              <div className="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/25">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>قالب توليد موحد متوافق مع مستورد UMEDT:</span>
+                    <span>برمبت توليد الخريطة:</span>
                   </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyPrompt('json')}
-                      className="min-h-[32px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-[11px] font-bold flex items-center gap-1"
-                    >
-                      {copiedPromptKey === 'json' ? (
-                        <Check className="w-3 h-3 text-emerald-500" />
-                      ) : (
-                        <Copy className="w-3 h-3 text-emerald-500" />
-                      )}
-                      <span>{copiedPromptKey === 'json' ? 'تم نسخ البرمبت الموحد' : 'نسخ برمبت JSON الموحد'}</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyPrompt('json')}
+                    className="min-h-[32px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    {copiedPromptKey === 'json' ? (
+                      <Check className="w-3 h-3 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3 h-3 text-emerald-500" />
+                    )}
+                    <span>{copiedPromptKey === 'json' ? 'تم النسخ' : 'نسخ برمبت JSON'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -712,15 +655,9 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                 dir="auto"
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
-                placeholder={`مثال Markdown:\n# Iron Deficiency Anemia\n## Etiology\n- Chronic blood loss: نزف مزمن\n- Dietary insufficiency\n## Diagnosis\n- Low Ferritin: أدق مؤشر\n- Microcytic hypochromic RBCs\n\nأو مثال مسار تدفق:\nChest Pain -> [ECG] ST Elevation -> PCI within 90 min`}
+                placeholder="الصق JSON أو Markdown هنا..."
                 className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono leading-relaxed focus:outline-none focus:border-emerald-500"
               />
-
-              <div className="rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2 text-[11px] leading-5 text-violet-900 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-200">
-                <strong>كيف يتعرف UMEDT على الخريطة؟</strong>
-                <p>يقرأ JSON لاكتشاف nodes وedges أو children، ويحلل Markdown من العناوين والقوائم المتداخلة، وTXT من المسافات والتفرعات، وأسهم A -&gt; B لمسارات التدفق. يمكن استخراج النص من PDF وDOCX قبل التحليل. يعرض التطبيق الصيغة والعقد والعلاقات وعمق الشجرة قبل الحفظ.</p>
-                <p>الملفات المصورة أو PDF الممسوح ضوئياً تحتاج OCR خارجياً أولاً؛ لا يدّعي المستورد قراءة الصور تلقائياً.</p>
-              </div>
 
               {/* Live Parse Preview */}
               {importPreview && (
@@ -760,12 +697,12 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                             ))}
                           </div>
                           <button
-                          type="button"
-                          onClick={handleConfirmImport}
-                          className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
-                        >
-                          <Check className="w-4 h-4" />
-                          <span>اعتماد وحفظ الخريطة</span>
+                            type="button"
+                            onClick={handleConfirmImport}
+                            className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>اعتماد وحفظ الخريطة</span>
                           </button>
                         </div>
                       </div>
@@ -789,179 +726,33 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             </div>
           ) : (
             <>
-              {/* Active Canvas OR Empty State */}
+              {/* Active Canvas with Single Unified Control Popup Button */}
               {activeMap ? (
                 <div className="space-y-2.5">
-                  {/* Compact Consolidated Top Bar for Mobile & Desktop */}
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 px-2.5 py-2 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {/* Map switcher / current map title */}
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        {allMaps.length > 1 ? (
-                          <select
-                            dir="auto"
-                            style={{ unicodeBidi: 'isolate' }}
-                            value={activeMap.id}
-                            onChange={(e) => setActiveMapId(e.target.value)}
-                            aria-label="تبديل الخريطة النشطة"
-                            className={`min-h-[34px] min-w-0 flex-1 max-w-[260px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-extrabold truncate ${
-                              isLatinLeadText(activeMap.title || '') ? 'text-left' : 'text-right'
-                            }`}
-                          >
-                            {allMaps.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.title}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <div
-                            dir="auto"
-                            style={{ unicodeBidi: 'isolate' }}
-                            className={`min-w-0 flex-1 truncate text-xs sm:text-sm font-black text-slate-900 dark:text-white px-1 ${
-                              isLatinLeadText(activeMap.title || '') ? 'text-left' : 'text-right'
-                            }`}
-                            title={activeMap.title}
-                          >
-                            {activeMap.title}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Primary compact actions */}
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setShowMapPropsSheet((prev) => !prev)}
-                          aria-expanded={showMapPropsSheet}
-                          className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-colors ${
-                            showMapPropsSheet
-                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                          }`}
-                          title="خصائص وعنوان الخريطة"
-                        >
-                          <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500" />
-                          <span className="hidden sm:inline">خصائص الخريطة</span>
-                          {showMapPropsSheet ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleSaveActiveMap}
-                          className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5"
-                          title="حفظ الخريطة الذهنية"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          <span>حفظ الخريطة</span>
-                        </button>
-
-                        {scopedTopic && onEmbedMapInTopic && (
-                          <button
-                            type="button"
-                            onClick={() => onEmbedMapInTopic(scopedTopic, activeMap)}
-                            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-emerald-500/15 text-[11px] font-bold flex items-center gap-1"
-                            title="إدراج هذه الخريطة داخل نص الموضوع كعنصر محتوى"
-                          >
-                            <BookOpen className="w-3.5 h-3.5 text-emerald-500" />
-                            <span className="hidden md:inline">إدراج داخل الموضوع</span>
-                          </button>
-                        )}
-
-                        {activeMap.linkedTopicId && (
-                          <button
-                            type="button"
-                            onClick={handleUnlinkActiveMapFromTopic}
-                            className="min-h-[34px] px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold"
-                            title="فك ربط الخريطة من هذا الموضوع مع الاحتفاظ بها في النظام"
-                          >
-                            فك الربط (دون حذفها)
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={handleDeleteActiveMap}
-                          className="min-h-[34px] px-2.5 py-1 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1"
-                          title="حذف الخريطة الحالية نهائياً من النظام"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Collapsible Map Title, Topic Link & Coloring Mode Sheet */}
-                    {showMapPropsSheet && (
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1.5 border-t border-slate-200/80 dark:border-slate-800">
-                        <div className="sm:col-span-5">
-                          <input
-                            type="text"
-                            dir="auto"
-                            style={{ unicodeBidi: 'isolate' }}
-                            value={activeMap.title}
-                            onChange={(e) =>
-                              handleSaveMapUpdate({
-                                ...activeMap,
-                                title: e.target.value
-                              })
-                            }
-                            placeholder="عنوان الخريطة الذهنية..."
-                            className={`w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold ${
-                              isLatinLeadText(activeMap.title || '') ? 'text-left' : 'text-right'
-                            }`}
-                          />
-                        </div>
-                        <div className="sm:col-span-4">
-                          <select
-                            dir="auto"
-                            style={{ unicodeBidi: 'isolate' }}
-                            value={activeMap.linkedTopicId || ''}
-                            onChange={(e) =>
-                              handleSaveMapUpdate({
-                                ...activeMap,
-                                linkedTopicId: e.target.value || undefined
-                              })
-                            }
-                            className="w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-                          >
-                            <option value="">غير مرتبطة بموضوع محدد</option>
-                            {topics.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                مرتبطة بـ: {t.titleAr || t.titleEn || t.title}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="sm:col-span-3">
-                          <select
-                            value={activeMap.colorMode || 'branch'}
-                            onChange={(e) =>
-                              handleSaveMapUpdate({
-                                ...activeMap,
-                                colorMode: e.target.value as MindMapColorMode,
-                                nodes: activeMap.nodes.map((n) => ({ ...n, color: undefined }))
-                              })
-                            }
-                            className="w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-                          >
-                            {MIND_MAP_COLOR_MODES.map((cm) => (
-                              <option key={cm.id} value={cm.id}>
-                                تلوين: {cm.shortLabelAr}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
                   <InteractiveMindMapCanvas
                     document={activeMap}
                     onChangeDocument={handleSaveMapUpdate}
                     editable={true}
-                    heightClassName="h-[68dvh] min-h-[420px]"
+                    heightClassName="h-[72dvh] min-h-[440px]"
                     onRequestFullscreen={() => setStudioMode('viewer')}
                     showToast={showToast}
+                    topics={topics}
+                    allMaps={allMaps}
+                    onSelectMapId={setActiveMapId}
+                    onSaveMap={handleSaveActiveMap}
+                    onDeleteMap={handleDeleteActiveMap}
+                    onUnlinkTopic={activeMap.linkedTopicId ? handleUnlinkActiveMapFromTopic : undefined}
+                    onEmbedInTopic={scopedTopic && onEmbedMapInTopic ? () => onEmbedMapInTopic(scopedTopic, activeMap) : undefined}
+                    onCreateNewMap={() => {
+                      setCreationTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
+                      setCreationTitle('');
+                      setStudioMode('create');
+                    }}
+                    onImportNewMap={() => {
+                      setImportLinkedTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
+                      setImportColorMode('branch');
+                      setStudioMode('import');
+                    }}
                   />
                 </div>
               ) : (

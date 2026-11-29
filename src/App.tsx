@@ -3789,24 +3789,15 @@ export default function App() {
         )}
 
         {activeTab === 'settings' && (
-          <div className="mb-4 rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-slate-900/5 to-teal-500/5 dark:from-emerald-950/35 dark:via-slate-900/80 dark:to-teal-950/25 p-4 sm:p-5 space-y-4 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold mb-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>يعمل مع كيبورد هاتفك العادي (Gboard / Samsung) بدون تغيير لوحة المفاتيح</span>
-                </div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  الترجمة التلقائية العائمة للكلمات المنسوخة والمحددة (بدون كيبورد UMEDT)
-                </h3>
-                <p className="mt-1 text-xs leading-6 text-slate-600 dark:text-slate-300 max-w-3xl">
-                  يمكنك الآن تشغيل ميزة الترجمة التلقائية فور نسخ أو تحديد أي كلمة في ملفات PDF أو المتصفح أو تيليجرام <strong>باستخدام لوحة مفاتيح هاتفك المعتادة تمامًا</strong> وبدون استخدام كيبورد UMEDT أو فتح التطبيق.
-                </p>
-              </div>
-              <span className="px-3 py-1.5 rounded-xl bg-white/80 dark:bg-slate-800/90 border border-emerald-500/30 text-xs font-mono font-extrabold text-emerald-700 dark:text-emerald-300">
+          <div className="mb-4 rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-slate-900/5 to-teal-500/5 dark:from-emerald-950/35 dark:via-slate-900/80 dark:to-teal-950/25 p-4 sm:p-5 space-y-3.5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                الترجمة التلقائية العائمة
+              </h3>
+              <span className="px-2.5 py-1 rounded-xl bg-white/80 dark:bg-slate-800/90 border border-emerald-500/30 text-xs font-mono font-extrabold text-emerald-700 dark:text-emerald-300">
                 {nativeOverlayStatus.isAndroidBridgeAvailable
-                  ? `${nativeOverlayStatus.syncedCount || terms.length + customAbbreviations.length} مصطلح واختصار متزامن`
-                  : `${terms.length + customAbbreviations.length} مصطلح واختصار جاهز`}
+                  ? `${nativeOverlayStatus.syncedCount || terms.length + customAbbreviations.length} مصطلح متزامن`
+                  : `${terms.length + customAbbreviations.length} مصطلح جاهز`}
               </span>
             </div>
 
@@ -3815,14 +3806,14 @@ export default function App() {
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-emerald-500/30 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                    الترجمة التلقائية بدون كيبورد (Accessibility)
+                    خدمة التسهيل (Accessibility)
                   </span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                     {nativeOverlayStatus.isAndroidBridgeAvailable
                       ? nativeOverlayStatus.isAccessibilityEnabled
-                        ? 'مفعّلة · تعمل مع أي كيبورد ✓'
-                        : 'تحتاج التفعيل (خطوة واحدة)'
-                      : 'مفعّلة داخل المتصفح ✓'}
+                        ? 'مفعّلة ✓'
+                        : 'غير مفعّلة'
+                      : 'مفعّلة ✓'}
                   </span>
                 </div>
                 <span
@@ -3837,14 +3828,14 @@ export default function App() {
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                    صلاحية البطاقة العائمة (Overlay)
+                    البطاقة العائمة (Overlay)
                   </span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                     {nativeOverlayStatus.isAndroidBridgeAvailable
                       ? nativeOverlayStatus.canDrawOverlays
-                        ? 'مفعّلة فوق التطبيقات ✓'
-                        : 'تحتاج السماح بالظهور'
-                      : 'مفعّلة داخل المتصفح ✓'}
+                        ? 'مسموح ✓'
+                        : 'تحتاج السماح'
+                      : 'مسموح ✓'}
                   </span>
                 </div>
                 <span
@@ -3859,11 +3850,11 @@ export default function App() {
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                    ترجمة بمجرد تحديد النص (قبل النسخ)
+                    الترجمة عند التحديد
                   </span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                     {nativeOverlayStatus.autoTranslateOnSelectEnabled
-                      ? 'مفعّلة عند التحديد ✓'
+                      ? 'عند التحديد ✓'
                       : 'عند النسخ فقط'}
                   </span>
                 </div>
@@ -3881,11 +3872,11 @@ export default function App() {
                       refreshNativeOverlayStatus();
                       showToast(
                         next
-                          ? 'ستظهر البطاقة العائمة فور تحديد أي مصطلح طبي حتى قبل الضغط على نسخ'
-                          : 'ستظهر البطاقة العائمة عند نسخ المصطلح فقط'
+                          ? 'تم تفعيل الترجمة فور التحديد'
+                          : 'تم ضبط الترجمة عند النسخ فقط'
                       );
                     } else {
-                      showToast('متاحة في تطبيق الأندرويد بعد تفعيل خدمة التسهيل الفورية', 'info');
+                      showToast('متاحة في تطبيق الأندرويد بعد تفعيل خدمة التسهيل', 'info');
                     }
                   }}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors ${
@@ -3907,8 +3898,8 @@ export default function App() {
                     {(nativeOverlayStatus.isAndroidBridgeAvailable
                       ? nativeOverlayStatus.clipboardMonitorEnabled
                       : webCopyLookupEnabled)
-                      ? 'نشط فور النسخ ✓'
-                      : 'متوقف مؤقتًا'}
+                      ? 'نشط ✓'
+                      : 'متوقف'}
                   </span>
                 </div>
                 <button
@@ -3925,7 +3916,7 @@ export default function App() {
                       refreshNativeOverlayStatus();
                       showToast(
                         next
-                          ? 'تم تفعيل مراقب النسخ لعرض بطاقة الترجمة العائمة تلقائيًا'
+                          ? 'تم تفعيل مراقب النسخ التلقائي'
                           : 'تم إيقاف مراقب النسخ التلقائي'
                       );
                     } else {
@@ -3938,8 +3929,8 @@ export default function App() {
                       }
                       showToast(
                         next
-                          ? 'تم تفعيل بطاقة الترجمة الفورية عند نسخ المصطلحات'
-                          : 'تم إيقاف بطاقة الترجمة الفورية عند النسخ'
+                          ? 'تم تفعيل الترجمة الفورية عند النسخ'
+                          : 'تم إيقاف الترجمة الفورية عند النسخ'
                       );
                     }
                   }}
@@ -3960,7 +3951,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Action Buttons: Prioritizing Zero-Keyboard Auto Translation */}
+            {/* Action Buttons */}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -3971,12 +3962,12 @@ export default function App() {
                   if (bridge?.openUmedtAccessibilitySettings) {
                     bridge.openUmedtAccessibilitySettings();
                   } else {
-                    showToast('هذه الميزة تعمل داخل تطبيق الأندرويد (APK) وتتيح الترجمة التلقائية بدون كيبورد UMEDT', 'info');
+                    showToast('تعمل داخل تطبيق الأندرويد (APK)', 'info');
                   }
                 }}
-                className="min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 text-xs font-extrabold text-white transition-colors shadow-sm"
+                className="min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 text-xs font-extrabold text-white transition-colors shadow-sm"
               >
-                ⚡ 1. تفعيل الترجمة التلقائية بدون كيبورد (Accessibility)
+                1. تفعيل خدمة التسهيل
               </button>
 
               <button
@@ -3988,12 +3979,12 @@ export default function App() {
                   if (bridge?.openUmedtOverlaySettings) {
                     bridge.openUmedtOverlaySettings();
                   } else {
-                    showToast('صلاحية البطاقة العائمة مفعّلة تلقائيًا في هذه البيئة', 'info');
+                    showToast('مفعّلة تلقائيًا في هذه البيئة', 'info');
                   }
                 }}
-                className="min-h-[42px] rounded-xl bg-teal-700 hover:bg-teal-600 px-4 text-xs font-extrabold text-white transition-colors"
+                className="min-h-[40px] rounded-xl bg-teal-700 hover:bg-teal-600 px-3.5 text-xs font-extrabold text-white transition-colors"
               >
-                2. السماح بالبطاقة العائمة فوق التطبيقات
+                2. السماح بالبطاقة العائمة
               </button>
 
               <button
@@ -4005,7 +3996,7 @@ export default function App() {
                   if (bridge?.checkClipboardAndShowCardNow) {
                     const found = bridge.checkClipboardAndShowCardNow();
                     if (!found) {
-                      showToast('الكلمة المنسوخة حاليًا في الحافظة غير موجودة في القاموس المحلي', 'info');
+                      showToast('الكلمة المنسوخة غير موجودة في القاموس المحلي', 'info');
                     }
                     return;
                   }
@@ -4027,11 +4018,11 @@ export default function App() {
                   } catch {
                     // Fallback below
                   }
-                  showToast('انسخ أي مصطلح طبي لعرض بطاقته العائمة فورًا', 'info');
+                  showToast('انسخ أي مصطلح طبي لعرض بطاقته العائمة', 'info');
                 }}
-                className="min-h-[42px] rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 transition-colors"
+                className="min-h-[40px] rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 transition-colors"
               >
-                📋 ترجمة الكلمة المنسوخة الآن
+                ترجمة المنسوخ الآن
               </button>
 
               <button
@@ -4076,27 +4067,12 @@ export default function App() {
                   }
                   showFloatingCopiedTranslationCard(samplePayload);
                 }}
-                className="min-h-[42px] rounded-xl border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 px-3.5 text-xs font-extrabold text-teal-700 dark:text-teal-300 transition-colors"
+                className="min-h-[40px] rounded-xl border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 px-3.5 text-xs font-extrabold text-teal-700 dark:text-teal-300 transition-colors"
               >
-                ⚡ معاينة البطاقة العائمة
+                معاينة البطاقة
               </button>
             </div>
-
-            <div className="pt-2 border-t border-emerald-500/15 text-[11px] leading-5 text-slate-600 dark:text-slate-400 grid grid-cols-1 md:grid-cols-3 gap-2">
-              <div>
-                <strong className="text-slate-800 dark:text-slate-200">• تلقائي مع أي كيبورد:</strong>{' '}
-                عند تفعيل «الترجمة التلقائية بدون كيبورد» من الخطوة 1، يمكنك البقاء على Gboard أو لوحة Samsung وتظهر البطاقة تلقائيًا بمجرد نسخ أو تحديد أي كلمة طبية.
-              </div>
-              <div>
-                <strong className="text-slate-800 dark:text-slate-200">• من قائمة التحديد وشريط الإشعارات:</strong>{' '}
-                حدّد أي كلمة في PDF أو متصفح واضغط <strong>«ترجمة UMEDT الفورية»</strong> بجوار زر النسخ، أو أضف زر <strong>«ترجمة المنسوخ»</strong> في الإعدادات السريعة بأعلى الهاتف.
-              </div>
-              <div>
-                <strong className="text-slate-800 dark:text-slate-200">• نطق ونسخ فوري من البطاقة:</strong>{' '}
-                تحتوي البطاقة العائمة على زر نطق صوتي مباشر (🔊) ونسخ الترجمة العربية بدون مغادرة شاشتك أو فتح التطبيق.
-              </div>
-            </div>
-</div>
+          </div>
         )}
 
         {activeTab === 'settings' && (

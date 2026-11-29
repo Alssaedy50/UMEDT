@@ -125,6 +125,15 @@ interface InteractiveMindMapCanvasProps {
   heightClassName?: string;
   onRequestFullscreen?: () => void;
   showToast?: (msg: string, type?: string) => void;
+  topics?: Array<{ id: string; title?: string; titleAr?: string; titleEn?: string }>;
+  allMaps?: MindMapDocument[];
+  onSelectMapId?: (id: string) => void;
+  onSaveMap?: () => void;
+  onDeleteMap?: () => void;
+  onUnlinkTopic?: () => void;
+  onEmbedInTopic?: () => void;
+  onCreateNewMap?: () => void;
+  onImportNewMap?: () => void;
 }
 
 export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> = ({
@@ -134,7 +143,16 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   compact = false,
   heightClassName,
   onRequestFullscreen,
-  showToast
+  showToast,
+  topics,
+  allMaps,
+  onSelectMapId,
+  onSaveMap,
+  onDeleteMap,
+  onUnlinkTopic,
+  onEmbedInTopic,
+  onCreateNewMap,
+  onImportNewMap
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const toolsDropdownRef = useRef<HTMLDetailsElement | null>(null);
@@ -161,9 +179,10 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [showSearch, setShowSearch] = useState<boolean>(false);
   const [isFullScreenViewerOpen, setIsFullScreenViewerOpen] = useState<boolean>(false);
+  const [isControlPanelOpen, setIsControlPanelOpen] = useState<boolean>(false);
   const [pendingFocusNodeId, setPendingFocusNodeId] = useState<string | null>(null);
 
-  // Editing states inside Inspector
+  // Editing states inside Unified Control Panel
   const [isEditingNode, setIsEditingNode] = useState<boolean>(false);
   const [editLabel, setEditLabel] = useState<string>('');
   const [editSublabel, setEditSublabel] = useState<string>('');
@@ -172,14 +191,6 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   const [editShape, setEditShape] = useState<NonNullable<MindMapNode['shape']>>('rounded');
   const [editColor, setEditColor] = useState<string>('');
   const [selectedSwatchColor, setSelectedSwatchColor] = useState<string>(MIND_MAP_COLOR_SWATCHES[0].base);
-
-  useEffect(() => {
-    const closeOutside = (event: PointerEvent) => {
-      if (toolsDropdownRef.current && !toolsDropdownRef.current.contains(event.target as Node)) toolsDropdownRef.current.removeAttribute('open');
-    };
-    document.addEventListener('pointerdown', closeOutside, true);
-    return () => document.removeEventListener('pointerdown', closeOutside, true);
-  }, []);
 
   // Linking mode: click source -> click target to create edge
   const [linkSourceId, setLinkSourceId] = useState<string | null>(null);
@@ -871,256 +882,16 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
   return (
     <div className="flex flex-col gap-2.5 w-full min-w-0">
-      {/* Permanently Visible Quick Display & Coloring Options Strip */}
+      {/* Single Unified Button Bar: No duplicate horizontal option strips */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5">
-          {/* Compact dropdown keeps extra tools accessible */}
-          <details ref={toolsDropdownRef} className="group relative z-30 shrink-0">
-            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold text-slate-800 shadow-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100">
-              <span aria-hidden="true">☰</span><span>أدوات الخريطة وإعداداتها</span><span className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
-            </summary>
-            <div
-              onClick={(event) => {
-                if ((event.target as HTMLElement).closest('button'))
-                  event.currentTarget.closest('details')?.removeAttribute('open');
-              }}
-              className="absolute right-0 top-full mt-2 flex max-h-[min(72dvh,600px)] w-[min(320px,calc(100vw-32px))] max-w-[calc(100vw-32px)] flex-col gap-2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-            >
-              {/* Orientation Switcher: Horizontal vs Vertical */}
-              <div className="space-y-1">
-                <div className="text-[10px] font-black text-slate-400 px-1">اتجاه عرض الخريطة</div>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
-                  {STYLE_LABELS.map((st) => {
-                    const active = localStyle === st.id;
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => handleStyleChange(st.id)}
-                        className={`px-2 py-2 rounded-lg text-[11px] font-extrabold transition-colors ${
-                          active
-                            ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-slate-700'
-                        }`}
-                      >
-                        {st.labelAr}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Map Coloring Modes (5 distinct modes) */}
-              <div className="space-y-1">
-                <div className="text-[10px] font-black text-slate-400 px-1">طريقة تلوين الخريطة</div>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
-                  {MIND_MAP_COLOR_MODES.map((cm) => {
-                    const active = localColorMode === cm.id;
-                    return (
-                      <button
-                        key={cm.id}
-                        type="button"
-                        onClick={() => handleColorModeChange(cm.id)}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors ${
-                          active
-                            ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-slate-700'
-                        }`}
-                      >
-                        {cm.shortLabelAr}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Camera Control Mode: Free Manual vs Smart Focus */}
-              <div className="space-y-1">
-                <div className="text-[10px] font-black text-slate-400 px-1">نظام الكاميرا والتركيز</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !smartFocusEnabled;
-                    setSmartFocusEnabled(next);
-                    if (next && selectedNodeId) {
-                      setPendingFocusNodeId(selectedNodeId);
-                    }
-                  }}
-                  className={`w-full min-h-[34px] px-3 py-1.5 rounded-xl border text-[11px] font-extrabold text-right ${
-                    smartFocusEnabled
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-500'
-                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  {smartFocusEnabled
-                    ? '✓ العرض الذكي المدمج (مفعل)'
-                    : 'تحكم يدوي حر (تفعيل العرض الذكي)'}
-                </button>
-              </div>
-
-              {/* Fit, Expand/Collapse, Search & Export Controls */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={handleResetAutoLayout}
-                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-                  title={hasCustomPositions ? 'إعادة الترتيب التلقائي وملاءمة الخريطة' : 'ملاءمة الخريطة للشاشة'}
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>{hasCustomPositions ? 'ترتيب تلقائي' : 'ملاءمة الشاشة'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={collapsedIds.size > 0 ? handleExpandAllBranches : handleCollapseSubBranches}
-                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-                  title={collapsedIds.size > 0 ? 'توسيع جميع الفروع' : 'طي الفروع الفرعية'}
-                >
-                  <GitBranch className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>{collapsedIds.size > 0 ? 'توسيع الكل' : 'طي الفروع'}</span>
-                </button>
-
-                {layout.edges.some((e) => e.isCrossLink) && (
-                  <button
-                    type="button"
-                    onClick={() => setShowRelationships((v) => !v)}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 ${
-                      showRelationships
-                        ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <span>{showRelationships ? 'إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowSearch((v) => !v)}
-                  className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 ${
-                    showSearch || searchTerm
-                      ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                  }`}
-                  title="بحث داخل الخريطة"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                </button>
-
-                {!compact && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => void handleExportSvg()}
-                      className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-                      title="تصدير صورة متجهة SVG"
-                    >
-                      <Download className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>SVG</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleExportJson()}
-                      className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 hover:border-emerald-500/60"
-                      title="تصدير ملف JSON"
-                    >
-                      <FileCode className="w-3.5 h-3.5 text-emerald-500" />
-                      <span>JSON</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleExportHtml()}
-                      className="min-h-[34px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1"
-                      title="تصدير صفحة HTML مستقلة تعمل دون إنترنت"
-                    >
-                      <FileCode className="w-3.5 h-3.5 text-sky-500" />
-                      <span>حفظ HTML تفاعلي</span>
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onRequestFullscreen) onRequestFullscreen();
-                    else setIsFullScreenViewerOpen(true);
-                  }}
-                  className="min-h-[34px] px-2.5 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-[11px] font-extrabold flex items-center gap-1"
-                  title="فتح في الاستوديو الكامل"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span>عرض الخريطة كاملة</span>
-                </button>
-              </div>
-            </div>
-          </details>
-
-          {/* Direct Orientation Toggle Pill */}
-          <div className="inline-flex shrink-0 items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5">
-            <button
-              type="button"
-              onClick={() => handleStyleChange('hierarchical')}
-              className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-extrabold transition ${
-                localStyle === 'hierarchical'
-                  ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              أفقي
-            </button>
-            <button
-              type="button"
-              onClick={() => handleStyleChange('radial')}
-              className={`min-h-[30px] rounded-lg px-2.5 text-[11px] font-extrabold transition ${
-                localStyle === 'radial'
-                  ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              عمودي
-            </button>
-          </div>
-
-          {/* Direct Coloring Mode Pills */}
-          <div
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5"
-            role="group"
-            aria-label="طريقة تلوين الخريطة"
-          >
-            {MIND_MAP_COLOR_MODES.map((cm) => (
-              <button
-                key={cm.id}
-                type="button"
-                onClick={() => handleColorModeChange(cm.id)}
-                className={`min-h-[30px] rounded-lg px-2 text-[10.5px] font-extrabold transition ${
-                  localColorMode === cm.id
-                    ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {cm.shortLabelAr}
-              </button>
-            ))}
-          </div>
-
-          {localColorMode === 'single' && (
-            <div className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1">
-              {MIND_MAP_COLOR_SWATCHES.map((sw) => (
-                <button
-                  key={sw.name}
-                  type="button"
-                  onClick={() => applyUnifiedSwatchToMap(sw.base)}
-                  title={sw.name}
-                  aria-label={`توحيد لون الخريطة ${sw.name}`}
-                  className={`h-5 w-5 rounded-full border-2 ${
-                    selectedSwatchColor === sw.base ? 'border-white ring-1 ring-emerald-400' : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: sw.base }}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsControlPanelOpen(true)}
+          className="min-h-10 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 dark:text-emerald-300 border border-slate-700 text-xs font-extrabold flex items-center gap-2 shadow-sm hover:border-emerald-400"
+        >
+          <span aria-hidden="true">☰</span>
+          <span>لوحة الإعداد والتلوين والتعديل الشاملة</span>
+        </button>
 
         <button
           type="button"
@@ -1128,7 +899,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             if (onRequestFullscreen) onRequestFullscreen();
             else setIsFullScreenViewerOpen(true);
           }}
-          className="min-h-9 shrink-0 px-3 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+          className="min-h-10 shrink-0 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
           title="فتح الخريطة والتفاعل معها بملء الشاشة"
         >
           <Maximize2 className="w-3.5 h-3.5" />
@@ -1273,7 +1044,6 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   </g>
                 );
               })}
-
           </svg>
 
           {/* Interactive HTML Nodes Positioned in Exact Layout Coordinates */}
@@ -1357,7 +1127,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   />
                 )}
 
-                {/* Circular Expand/Collapse Toggle (Bottom center in Vertical mode, Right center in Horizontal mode) */}
+                {/* Circular Expand/Collapse Toggle */}
                 {pNode.hasChildren && (
                   <button
                     type="button"
@@ -1417,15 +1187,6 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             >
               {formatMindMapCountsAr(effectiveDoc.nodes.length, effectiveDoc.edges.length)}
             </span>
-            {hiddenNodeIds.size > 0 && (
-              <button
-                type="button"
-                onClick={() => setHiddenNodeIds(new Set())}
-                className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold"
-              >
-                إظهار العقد المخفية ({hiddenNodeIds.size})
-              </button>
-            )}
           </div>
           <div
             data-mm-interactive="true"
@@ -1460,378 +1221,575 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         </div>
       </div>
 
-      {/* Collapsible Bottom Sheet Selected Node Inspector & Inline Editor */}
+      {/* Selected Card Summary Strip (Opens Unified Popup Drawer for editing/coloring/deleting without duplicating controls inline) */}
       {selectedNode && (
         <div
           dir="rtl"
-          className={`rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg transition-all ${
-            inspectorSnap === 'minimized' && !isEditingNode
-              ? 'px-3 py-2'
-              : inspectorSnap === 'compact' && !isEditingNode
-                ? 'p-3 max-h-[34dvh] overflow-y-auto'
-                : 'p-3.5 max-h-[54dvh] overflow-y-auto'
-          }`}
+          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 shadow-sm flex flex-wrap items-center justify-between gap-2"
         >
-          {!isEditingNode ? (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-1.5">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  {(() => {
-                    const rm = MIND_MAP_ROLE_META[selectedNode.role] || MIND_MAP_ROLE_META.concept;
-                    const RIcon = rm.icon;
-                    return (
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${rm.badgeClass}`}
-                      >
-                        <RIcon className="w-3 h-3" />
-                        <span>{rm.labelAr}</span>
-                      </span>
-                    );
-                  })()}
-                  {inspectorSnap === 'minimized' && (
-                    <span
-                      dir={detectTextDirection(selectedNode.label)}
-                      style={{ unicodeBidi: 'isolate' }}
-                      className="text-xs font-extrabold text-slate-900 dark:text-white truncate max-w-[160px]"
-                    >
-                      {selectedNode.label}
-                    </span>
-                  )}
-                </div>
+          <div className="min-w-0 flex-1">
+            <div
+              dir={detectTextDirection(selectedNode.label)}
+              style={{ unicodeBidi: 'isolate' }}
+              className="text-sm font-extrabold text-slate-900 dark:text-white truncate"
+            >
+              {selectedNode.label}
+            </div>
+            {selectedNode.note && (
+              <p
+                dir="auto"
+                style={{ unicodeBidi: 'isolate' }}
+                className="mt-1 text-xs text-slate-600 dark:text-slate-300 line-clamp-2"
+              >
+                {selectedNode.note}
+              </p>
+            )}
+          </div>
+          {editable && onChangeDocument && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  handleAddChildNode(selectedNode.id);
+                  setIsControlPanelOpen(true);
+                }}
+                className="min-h-9 px-3 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>فرع جديد</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingNode(true);
+                  setIsControlPanelOpen(true);
+                }}
+                className="min-h-9 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-emerald-500" />
+                <span>تعديل وتلوين البطاقة</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
-                <div className="flex flex-wrap items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => focusNodeCluster(selectedNode.id)}
-                    className="min-h-[30px] px-2 py-1 rounded-xl bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[10px] font-extrabold flex items-center gap-1"
-                    title="توسيط البطاقة وفروعها في منتصف الشاشة"
-                  >
-                    <Maximize2 className="w-3 h-3" />
-                    <span>تركيز ذكي</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setInspectorSnap((prev) =>
-                        prev === 'minimized'
-                          ? 'compact'
-                          : prev === 'compact'
-                            ? 'expanded'
-                            : 'minimized'
-                      )
-                    }
-                    className="min-h-[30px] px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold flex items-center gap-1"
-                    title="تغيير حجم بطاقة تفاصيل العقدة"
-                  >
-                    {inspectorSnap === 'minimized' ? (
-                      <>
-                        <ChevronUp className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>عرض الشرح</span>
-                      </>
-                    ) : inspectorSnap === 'compact' ? (
-                      <>
-                        <ChevronUp className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>الشرح الكامل</span>
-                      </>
-                    ) : (
-                      <>
-                        <ChevronDown className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>تصغير</span>
-                      </>
+      {/* Unified Popup Drawer for All Setup, Coloring, Writing, Editing, Linking & Deletion Options */}
+      {isControlPanelOpen && (
+        <div
+          dir="rtl"
+          className="fixed inset-0 z-[190] flex justify-end bg-black/60 backdrop-blur-xs"
+          onClick={() => setIsControlPanelOpen(false)}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <aside
+            onClick={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className="flex h-full w-[min(420px,94vw)] flex-col overflow-hidden border-r border-slate-700 bg-white dark:bg-[#0b1624] pt-[calc(env(safe-area-inset-top)+10px)] pb-[calc(env(safe-area-inset-bottom)+10px)] text-slate-900 dark:text-white shadow-2xl"
+          >
+            {/* Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 py-3">
+              <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">
+                لوحة الإعداد والتلوين والكتابة والتعديل
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsControlPanelOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5"
+                aria-label="إغلاق اللوحة"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
+              {/* Section 0: Map Setup, Title, Topic Link, Save, Create & Delete */}
+              {editable && onChangeDocument && (
+                <section className="space-y-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-900 dark:text-white">
+                      إعداد الخريطة والحفظ والحذف
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {onSaveMap && (
+                        <button
+                          type="button"
+                          onClick={onSaveMap}
+                          className="min-h-8 px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold"
+                        >
+                          حفظ الخريطة
+                        </button>
+                      )}
+                      {onCreateNewMap && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsControlPanelOpen(false);
+                            onCreateNewMap();
+                          }}
+                          className="min-h-8 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold"
+                        >
+                          + خريطة جديدة
+                        </button>
+                      )}
+                      {onImportNewMap && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsControlPanelOpen(false);
+                            onImportNewMap();
+                          }}
+                          className="min-h-8 px-2.5 py-1 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-[11px] font-extrabold"
+                        >
+                          استيراد جديدة
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {allMaps && allMaps.length > 1 && onSelectMapId && (
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                        تبديل الخريطة النشطة ({allMaps.length})
+                      </label>
+                      <select
+                        dir="auto"
+                        value={doc.id}
+                        onChange={(e) => onSelectMapId(e.target.value)}
+                        className="w-full min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-extrabold"
+                      >
+                        {allMaps.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                      عنوان الخريطة
+                    </label>
+                    <input
+                      type="text"
+                      dir="auto"
+                      value={doc.title}
+                      onChange={(e) =>
+                        onChangeDocument({
+                          ...doc,
+                          title: e.target.value,
+                          updatedAt: new Date().toISOString()
+                        })
+                      }
+                      placeholder="عنوان الخريطة الذهنية..."
+                      className="w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold"
+                    />
+                  </div>
+
+                  {topics && (
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                        ربط الخريطة بموضوع
+                      </label>
+                      <select
+                        dir="auto"
+                        value={doc.linkedTopicId || ''}
+                        onChange={(e) =>
+                          onChangeDocument({
+                            ...doc,
+                            linkedTopicId: e.target.value || undefined,
+                            updatedAt: new Date().toISOString()
+                          })
+                        }
+                        className="w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+                      >
+                        <option value="">غير مرتبطة بموضوع محدد</option>
+                        {topics.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            مرتبطة بـ: {t.titleAr || t.titleEn || t.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {onEmbedInTopic && (
+                      <button
+                        type="button"
+                        onClick={onEmbedInTopic}
+                        className="min-h-8 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold"
+                      >
+                        إدراج داخل الموضوع
+                      </button>
                     )}
-                  </button>
-                  {editable && onChangeDocument && (
-                    <>
+                    {onUnlinkTopic && (
+                      <button
+                        type="button"
+                        onClick={onUnlinkTopic}
+                        className="min-h-8 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold"
+                      >
+                        فك الربط (دون حذفها)
+                      </button>
+                    )}
+                    {onDeleteMap && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsControlPanelOpen(false);
+                          onDeleteMap();
+                        }}
+                        className="min-h-8 px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>حذف الخريطة</span>
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {/* Section 1: Selected Node Writing, Editing, Branch Addition, Linking & Deletion */}
+              {selectedNode && editable && onChangeDocument && (
+                <section className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-black text-emerald-700 dark:text-emerald-300">
+                      كتابة وتعديل البطاقة المحددة
+                    </span>
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => handleAddChildNode(selectedNode.id)}
-                        className="min-h-[30px] px-2.5 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-[11px] font-extrabold flex items-center gap-1"
+                        className="min-h-8 px-2.5 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-[11px] font-extrabold flex items-center gap-1"
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>فرع</span>
+                        <Plus className="w-3 h-3" />
+                        <span>إضافة فرع</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => {
-                          setInspectorSnap('expanded');
-                          setIsEditingNode(true);
+                          setLinkSourceId(selectedNode.id);
+                          setIsControlPanelOpen(false);
                         }}
-                        className="min-h-[30px] px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1"
+                        className="min-h-8 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold flex items-center gap-1"
                       >
-                        <Edit3 className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>تعديل</span>
+                        <Link2 className="w-3 h-3 text-emerald-500" />
+                        <span>ربط</span>
                       </button>
-                      {!compact && (
-                        <button
-                          type="button"
-                          onClick={() => setLinkSourceId(selectedNode.id)}
-                          className="min-h-[30px] px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1"
-                          title="ربط هذه العقدة بعقدة أخرى"
-                        >
-                          <Link2 className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>ربط</span>
-                        </button>
-                      )}
                       {selectedNode.id !== doc.rootNodeId && (
                         <button
                           type="button"
                           onClick={() => handleDeleteNode(selectedNode.id)}
-                          className="min-h-[30px] px-2 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center gap-1"
-                          title="حذف العقدة وفروعها"
+                          className="min-h-8 px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center gap-1"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3 h-3" />
+                          <span>حذف</span>
                         </button>
                       )}
-                    </>
-                  )}
-                </div>
-              </div>
+                    </div>
+                  </div>
 
-              {inspectorSnap !== 'minimized' && (
-                <div className="space-y-1.5">
-                  <h4
-                    dir={detectTextDirection(selectedNode.label)}
-                    style={{ unicodeBidi: 'isolate' }}
-                    className="text-sm font-extrabold text-slate-900 dark:text-white break-words"
+                  <form
+                    onSubmit={(e) => {
+                      handleSaveSelectedNodeEdit(e);
+                    }}
+                    className="space-y-2.5"
                   >
-                    {selectedNode.label}
-                  </h4>
-                  {selectedNode.sublabel && (
-                    <div
-                      dir="auto"
-                      style={{ unicodeBidi: 'isolate' }}
-                      className="text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                        عنوان البطاقة *
+                      </label>
+                      <input
+                        type="text"
+                        dir="auto"
+                        required
+                        value={editLabel}
+                        onChange={(e) => setEditLabel(e.target.value)}
+                        className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                        الترجمة / العنوان الفرعي
+                      </label>
+                      <input
+                        type="text"
+                        dir="auto"
+                        value={editSublabel}
+                        onChange={(e) => setEditSublabel(e.target.value)}
+                        placeholder="اختياري..."
+                        className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                          التصنيف الطبي
+                        </label>
+                        <select
+                          disabled={selectedNode.id === doc.rootNodeId}
+                          value={editRole}
+                          onChange={(e) => setEditRole(e.target.value as MindMapNodeRole)}
+                          className="w-full min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-950"
+                        >
+                          {(['concept', 'mechanism', 'diagnosis', 'treatment', 'warning'] as MindMapNodeRole[]).map((rk) => (
+                            <option key={rk} value={rk}>
+                              {MIND_MAP_ROLE_META[rk].labelAr}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                          شكل البطاقة
+                        </label>
+                        <select
+                          value={editShape}
+                          onChange={(e) => setEditShape(e.target.value as NonNullable<MindMapNode['shape']>)}
+                          className="w-full min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-950"
+                        >
+                          <option value="rounded">مستطيل مستدير</option>
+                          <option value="pill">بيضاوي</option>
+                          <option value="diamond">مُعين</option>
+                          <option value="hexagon">سداسي</option>
+                          <option value="circle">دائري</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                        الشرح الطبي التفصيلي
+                      </label>
+                      <textarea
+                        rows={4}
+                        dir="auto"
+                        value={editNote}
+                        onChange={(e) => setEditNote(e.target.value)}
+                        placeholder="اكتب الشرح الطبي للبطاقة..."
+                        className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="w-full min-h-9 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5"
                     >
-                      {selectedNode.sublabel}
+                      <Check className="w-3.5 h-3.5" />
+                      <span>حفظ تعديلات البطاقة</span>
+                    </button>
+                  </form>
+
+                  {/* Connected custom edges */}
+                  {connectedEdgesForSelected.length > 0 && (
+                    <div className="space-y-1.5 border-t border-slate-200 dark:border-slate-800 pt-2">
+                      <div className="text-[11px] font-black text-sky-600 dark:text-sky-300">
+                        العلاقات المرتبطة ({connectedEdgesForSelected.length})
+                      </div>
+                      {connectedEdgesForSelected.map((ed) => (
+                        <div
+                          key={ed.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-950/60 px-2.5 py-1.5 text-[11px]"
+                        >
+                          <span className="truncate font-bold" dir="auto">
+                            {nodeTitleMap.get(ed.sourceId)} ⟶ {nodeTitleMap.get(ed.targetId)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEdge(ed.id)}
+                            className="text-rose-500 hover:bg-rose-500/10 rounded p-1"
+                            title="حذف العلاقة"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
-                  {selectedNode.note && (
-                    <p
-                      dir="auto"
-                      style={{ unicodeBidi: 'isolate' }}
-                      className={`text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line bg-slate-50 dark:bg-slate-950 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 ${
-                        inspectorSnap === 'compact' ? 'line-clamp-4' : ''
-                      }`}
-                    >
-                      {selectedNode.note}
-                    </p>
-                  )}
-                </div>
+                </section>
               )}
 
-              {inspectorSnap === 'expanded' && editable && onChangeDocument && (
-                <div className="space-y-2 rounded-xl border border-slate-200 p-2.5 dark:border-slate-700">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-black">
-                    <span>ألوان العقدة والفرع</span>
-                    <span className="text-[10px] text-slate-400">
-                      {selectedNode.color
-                        ? 'لون يدوي'
-                        : (doc.colorMode || 'branch') === 'branch'
-                          ? 'تلقائي حسب الفرع'
-                          : 'تلقائي حسب الدور'}
-                    </span>
+              {/* Section 2: Map Coloring Modes & Rich Non-Repeating Swatches */}
+              <section className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black">نظام تلوين الخريطة والبطاقات</span>
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                    {MIND_MAP_COLOR_MODES.find((m) => m.id === localColorMode)?.labelAr}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MIND_MAP_COLOR_MODES.map((cm) => (
+                    <button
+                      key={cm.id}
+                      type="button"
+                      onClick={() => handleColorModeChange(cm.id)}
+                      className={`min-h-9 rounded-xl px-2.5 py-1.5 text-right text-[11px] font-extrabold ${
+                        localColorMode === cm.id
+                          ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950'
+                          : 'border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5'
+                      }`}
+                    >
+                      {localColorMode === cm.id ? '✓ ' : ''}
+                      {cm.labelAr}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 18 Color Swatches for Selected Node, Selected Branch, or Unified Map */}
+                <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/25 p-2.5">
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-300">
+                    اختر لوناً لتطبيقه على البطاقة أو الفرع أو الخريطة:
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {MIND_MAP_COLOR_SWATCHES.map((swatch) => (
                       <button
                         key={swatch.name}
                         type="button"
                         title={swatch.name}
                         aria-label={`لون ${swatch.name}`}
-                        onClick={() => applySwatchToSelectedNode(swatch.base)}
+                        onClick={() => {
+                          setSelectedSwatchColor(swatch.base);
+                          setEditColor(swatch.base);
+                          if (localColorMode === 'single') {
+                            applyUnifiedSwatchToMap(swatch.base);
+                          } else {
+                            applySwatchToSelectedNode(swatch.base);
+                          }
+                        }}
                         className={`h-6 w-6 rounded-full border-2 ${
                           selectedSwatchColor === swatch.base
                             ? 'border-white ring-2 ring-emerald-400'
-                            : 'border-slate-400/40'
+                            : 'border-slate-400/35'
                         }`}
                         style={{ backgroundColor: swatch.base }}
                       />
                     ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
                     <button
                       type="button"
-                      onClick={() =>
-                        onChangeDocument({
-                          ...doc,
-                          nodes: doc.nodes.map((node) =>
-                            node.id === selectedNode.id ? { ...node, color: undefined } : node
-                          ),
-                          updatedAt: new Date().toISOString()
-                        })
-                      }
-                      className="rounded-lg border border-slate-300 px-2 text-[10px] font-bold dark:border-slate-600"
+                      onClick={applySwatchToSelectedBranch}
+                      className="min-h-8 rounded-xl bg-emerald-500 px-2 py-1.5 text-[11px] font-black text-slate-950"
                     >
-                      تلقائي
+                      تلوين القسم بالكامل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyUnifiedSwatchToMap(selectedSwatchColor)}
+                      className="min-h-8 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300"
+                    >
+                      توحيد لون الخريطة
                     </button>
                   </div>
+                </div>
+              </section>
+
+              {/* Section 3: Orientation, Camera, Search & Export */}
+              <section className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+                <div className="text-xs font-black">نمط التخطيط والعرض</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {STYLE_LABELS.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => handleStyleChange(st.id)}
+                      className={`min-h-9 rounded-xl px-2.5 py-1.5 text-center text-[11px] font-extrabold ${
+                        localStyle === st.id
+                          ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950'
+                          : 'border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5'
+                      }`}
+                    >
+                      {st.labelAr}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={applySwatchToSelectedBranch}
-                    className="w-full rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-black text-slate-950"
+                    onClick={() => {
+                      const next = !smartFocusEnabled;
+                      setSmartFocusEnabled(next);
+                      if (next && selectedNodeId) setPendingFocusNodeId(selectedNodeId);
+                    }}
+                    className={`min-h-9 rounded-xl px-2.5 py-1.5 text-center text-[11px] font-extrabold ${
+                      smartFocusEnabled
+                        ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950'
+                        : 'border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5'
+                    }`}
                   >
-                    تطبيق اللون على الفرع بالكامل
+                    {smartFocusEnabled ? '✓ تركيز ذكي' : 'تحكم يدوي حر'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSearch((v) => !v);
+                      setIsControlPanelOpen(false);
+                    }}
+                    className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2.5 py-1.5 text-center text-[11px] font-extrabold flex items-center justify-center gap-1"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>بحث في الخريطة</span>
                   </button>
                 </div>
-              )}
 
-              {/* Connected custom edges: readable relationship cards instead of crowded inline pills */}
-              {inspectorSnap !== 'minimized' && connectedEdgesForSelected.length > 0 && (
-                <section className="mt-2 space-y-2 rounded-xl border border-sky-500/20 bg-sky-500/[0.045] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black text-sky-600 dark:text-sky-300">العلاقات مع البطاقات الأخرى</span>
-                    <span className="rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-600 dark:text-sky-300">{connectedEdgesForSelected.length} علاقة</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2">
-                    {connectedEdgesForSelected.map((ed) => (
-                      <div key={ed.id} className="min-w-0 rounded-lg border border-slate-200 bg-white/80 p-2 dark:border-slate-700 dark:bg-slate-950/45">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 dark:text-slate-100" dir="auto">{nodeTitleMap.get(ed.sourceId)}</span>
-                          <span className="shrink-0 text-sky-500">⟶</span>
-                          <span className="min-w-0 flex-1 truncate text-[11px] font-extrabold text-slate-800 dark:text-slate-100" dir="auto">{nodeTitleMap.get(ed.targetId)}</span>
-                          {editable && onChangeDocument && (
-                            <button type="button" onClick={() => handleDeleteEdge(ed.id)} className="shrink-0 rounded-md p-1 text-rose-500 hover:bg-rose-500/10" title="حذف العلاقة" aria-label="حذف العلاقة">
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                        {ed.label && <p className="mt-1.5 rounded-md bg-sky-500/[0.06] px-2 py-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300" dir="auto">{ed.label}</p>}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Optional link edge settings when linkSourceId is active */}
-              {linkSourceId === selectedNode.id && (
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <input
-                    type="text"
-                    dir="auto"
-                    value={pendingEdgeLabel}
-                    onChange={(e) => setPendingEdgeLabel(e.target.value)}
-                    placeholder="تسمية العلاقة (مثلاً: يؤدي إلى / First-line)..."
-                    className="flex-1 min-w-[180px] min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-                  />
-                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={pendingEdgeDashed}
-                      onChange={(e) => setPendingEdgeDashed(e.target.checked)}
-                    />
-                    <span>خط متقطع</span>
-                  </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleExpandAllBranches}
+                    className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
+                  >
+                    توسيع الكل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCollapseSubBranches}
+                    className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
+                  >
+                    طي الفروع
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetAutoLayout}
+                    className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
+                  >
+                    ملاءمة
+                  </button>
                 </div>
-              )}
+
+                {!compact && (
+                  <div className="grid grid-cols-3 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleExportHtml()}
+                      className="min-h-9 rounded-xl bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950 px-2 py-1.5 text-center text-[11px] font-extrabold"
+                    >
+                      تصدير HTML
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExportJson()}
+                      className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
+                    >
+                      تصدير JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExportSvg()}
+                      className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
+                    >
+                      تصدير SVG
+                    </button>
+                  </div>
+                )}
+              </section>
             </div>
-          ) : (
-            <form onSubmit={handleSaveSelectedNodeEdit} className="space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    النص الرئيسي للعقدة *
-                  </label>
-                  <input
-                    type="text"
-                    dir="auto"
-                    required
-                    value={editLabel}
-                    onChange={(e) => setEditLabel(e.target.value)}
-                    className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    المؤشر الثانوي / الترجمة
-                  </label>
-                  <input
-                    type="text"
-                    dir="auto"
-                    value={editSublabel}
-                    onChange={(e) => setEditSublabel(e.target.value)}
-                    placeholder="اختياري..."
-                    className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-                  />
-                </div>
-              </div>
-
-              {selectedNode.id !== doc.rootNodeId && (
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    التصنيف الطبي للعقدة
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(
-                      ['concept', 'mechanism', 'diagnosis', 'treatment', 'warning'] as MindMapNodeRole[]
-                    ).map((roleKey) => {
-                      const rm = MIND_MAP_ROLE_META[roleKey];
-                      const RIcon = rm.icon;
-                      const active = editRole === roleKey;
-                      return (
-                        <button
-                          key={roleKey}
-                          type="button"
-                          onClick={() => setEditRole(roleKey)}
-                          className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-colors ${
-                            active
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : rm.badgeClass
-                          }`}
-                        >
-                          <RIcon className="w-3 h-3" />
-                          <span>{rm.labelAr}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">شكل العقدة</label>
-                  <select value={editShape} onChange={(e) => setEditShape(e.target.value as NonNullable<MindMapNode['shape']>)} className="w-full min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs dark:border-slate-800 dark:bg-slate-950">
-                    <option value="rounded">مستطيل مستدير</option><option value="pill">بيضاوي</option><option value="diamond">مُعين</option><option value="hexagon">سداسي</option><option value="circle">دائري</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">لون مخصص</label>
-                  <div className="flex flex-wrap items-center gap-2">{MIND_MAP_COLOR_SWATCHES.map((swatch) => <button key={swatch.name} type="button" title={swatch.name} aria-label={`لون ${swatch.name}`} onClick={() => setEditColor(swatch.base)} className={`h-7 w-7 rounded-full border-2 ${editColor === swatch.base ? 'border-white ring-2 ring-emerald-400' : 'border-slate-400/40'}`} style={{ backgroundColor: swatch.base }} />)}<button type="button" onClick={() => setEditColor('')} className="min-h-8 rounded-lg bg-slate-100 px-3 text-[10px] font-bold dark:bg-slate-800">تلقائي</button></div>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                  ملاحظة سريرية تفصيلية (تظهر عند النقر)
-                </label>
-                <textarea
-                  rows={6}
-                  dir="auto"
-                  value={editNote}
-                  onChange={(e) => setEditNote(e.target.value)}
-                  placeholder="تفاصيل سريرية، آلية، أو تنبيه امتحاني..."
-                  className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsEditingNode(false)}
-                  className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[36px] px-4 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>حفظ العقدة</span>
-                </button>
-              </div>
-            </form>
-          )}
+          </aside>
         </div>
       )}
+
       {isFullScreenViewerOpen && (
         <MindMapFullScreenViewer
           mapDocument={effectiveDoc}
