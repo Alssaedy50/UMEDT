@@ -168,7 +168,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   useEffect(() => {
     sheetSnapRef.current = sheetSnap;
   }, [sheetSnap]);
-  const sheetDragStartYRef = useRef<number | null>(null);
 
   const [isSequentialMode, setIsSequentialMode] = useState(false);
   const [sequenceIndex, setSequenceIndex] = useState(0);
@@ -1041,31 +1040,6 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     setSheetSnap((prev) => prev === 'minimized' ? 'expanded' : 'minimized');
   };
 
-  const handleSheetHandlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    sheetDragStartYRef.current = e.clientY;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-
-  const handleSheetHandlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    const startY = sheetDragStartYRef.current;
-    sheetDragStartYRef.current = null;
-    if (startY === null) return;
-    const dy = e.clientY - startY;
-    if (Math.abs(dy) < 12) {
-      cycleSheetSnap();
-      return;
-    }
-    if (dy > 20) {
-      // Dragged down
-      setSheetSnap((prev) => (prev === 'expanded' ? 'compact' : 'minimized'));
-    } else if (dy < -20) {
-      // Dragged up
-      setSheetSnap((prev) => (prev === 'minimized' ? 'compact' : 'expanded'));
-    }
-  };
-
   const titleIsLatin = isLatinLeadText(mapDocument.title || '');
 
   return (
@@ -1646,7 +1620,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             onWheel={(e) => e.stopPropagation()}
             className="pointer-events-none absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-2 right-2 z-10 mx-auto flex max-w-3xl flex-col gap-1.5 sm:bottom-4"
           >
-            {/* 3-State Collapsible / Draggable Bottom Detail Sheet ('minimized' | 'compact' | 'expanded') */}
+            {/* Selected-node explanation sheet: one clear show/hide control and scrollable content. */}
             {selectedNode && (
               <div
                 className={`pointer-events-auto flex w-full flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl transition-all duration-200 ${
