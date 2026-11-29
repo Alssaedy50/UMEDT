@@ -2,10 +2,8 @@ import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react'
 import {
   X,
   Plus,
-  Sparkles,
   Upload,
   Network,
-  Copy,
   Check,
   AlertCircle,
   ArrowRight,
@@ -23,7 +21,6 @@ import {
 } from '../services/mindMapStorageService';
 import {
   parseMindMapInput,
-  buildMindMapGenerationPrompt
 } from '../services/mindMapImportService';
 import { MIND_MAP_COLOR_MODES } from '../services/mindMapColorEngine';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
@@ -73,12 +70,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [importFileName, setImportFileName] = useState<string>('');
   const [preferredStyle, setPreferredStyle] = useState<MindMapStyle | 'auto'>('auto');
   const [importColorMode, setImportColorMode] = useState<MindMapColorMode>('branch');
-  const [copiedPromptKey, setCopiedPromptKey] = useState<string | null>(null);
-  const [promptTopic, setPromptTopic] = useState(initialTopic?.titleEn || initialTopic?.title || '');
-  const [promptNodeCount, setPromptNodeCount] = useState('');
-  const [promptStyle, setPromptStyle] = useState<MindMapStyle>('hierarchical');
-  const [promptOutputFormat, setPromptOutputFormat] = useState<'text' | 'file'>('text');
-  const [promptIncludeArabic, setPromptIncludeArabic] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const onCloseRef = useRef(onClose);
   const historyEntryRef = useRef(false);
@@ -298,26 +289,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     }
   };
 
-  const buildConfiguredPrompt = () => buildMindMapGenerationPrompt({
-    topic: promptTopic.trim() || scopedTopic?.titleEn || scopedTopic?.title || initialTopic?.titleEn || initialTopic?.title || '',
-    ...(promptNodeCount.trim() && Number.isFinite(Number(promptNodeCount))
-      ? { nodeCount: Number(promptNodeCount) }
-      : {}),
-    style: promptStyle,
-    outputFormat: promptOutputFormat,
-    includeArabicTranslation: promptIncludeArabic
-  });
-
-  const handleCopyPrompt = async (key: 'json') => {
-    try {
-      await navigator.clipboard.writeText(buildConfiguredPrompt());
-      setCopiedPromptKey(key);
-      window.setTimeout(() => setCopiedPromptKey(null), 1800);
-      showToast('تم نسخ قالب الذكاء الاصطناعي');
-    } catch {
-      showToast('تعذر النسخ إلى الحافظة', 'info');
-    }
-  };
 
   if (studioMode === 'viewer' && activeMap) {
     return (
@@ -549,77 +520,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                 </select>
               </label>
 
-              <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  Map topic (English)
-                  <input
-                    type="text"
-                    value={promptTopic}
-                    onChange={(e) => setPromptTopic(e.target.value)}
-                    placeholder={scopedTopic?.titleEn || scopedTopic?.title || 'e.g. Atherosclerosis'}
-                    className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  عدد العقد المستهدف (اختياري)
-                  <MobileSafeNumericInput
-                    value={promptNodeCount}
-                    onRawChange={setPromptNodeCount}
-                    min={3}
-                    max={80}
-                    aria-label="العدد المستهدف للعقد"
-                    className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  اتجاه عرض الخريطة
-                  <select
-                    value={promptStyle === 'radial' ? 'radial' : 'hierarchical'}
-                    onChange={(e) => setPromptStyle(e.target.value as MindMapStyle)}
-                    className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  >
-                    <option value="hierarchical">عرض أفقي (يسار ← يمين)</option>
-                    <option value="radial">عرض عمودي (أعلى ↓ أسفل)</option>
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  صيغة النتيجة
-                  <select
-                    value={promptOutputFormat}
-                    onChange={(e) => setPromptOutputFormat(e.target.value as 'text' | 'file')}
-                    className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  >
-                    <option value="text">نص JSON قابل للنسخ واللصق</option>
-                    <option value="file">ملف JSON قابل للتنزيل</option>
-                  </select>
-                </label>
-                <label className="sm:col-span-2 flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-900">
-                  <input type="checkbox" checked={promptIncludeArabic} onChange={(event) => setPromptIncludeArabic(event.target.checked)} />
-                  Include concise Arabic translations (optional)
-                </label>
-              </div>
-
-              {/* Copyable AI Prompt Templates */}
-              <div className="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/25">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>برمبت توليد الخريطة:</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyPrompt('json')}
-                    className="min-h-[32px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-[11px] font-bold flex items-center gap-1"
-                  >
-                    {copiedPromptKey === 'json' ? (
-                      <Check className="w-3 h-3 text-emerald-500" />
-                    ) : (
-                      <Copy className="w-3 h-3 text-emerald-500" />
-                    )}
-                    <span>{copiedPromptKey === 'json' ? 'تم النسخ' : 'نسخ برمبت JSON'}</span>
-                  </button>
-                </div>
-              </div>
+              <p className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">لإنشاء برمبت خريطة أو ضبط صيغة مخرجاته، استخدم استوديو البرمبتات الموحد من مركز المحتوى. هذه الصفحة مخصصة لاستيراد الخريطة والتحقق منها وحفظها.</p>
 
               {/* Input Controls */}
               <div className="flex flex-wrap items-center justify-between gap-2">
