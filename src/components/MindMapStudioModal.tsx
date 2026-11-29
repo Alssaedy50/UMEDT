@@ -26,7 +26,6 @@ import { MIND_MAP_COLOR_MODES } from '../services/mindMapColorEngine';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
 import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
 import { parseUploadedFile } from '../services/fileParserService';
-import { MobileSafeNumericInput } from './MobileSafeInput';
 import { isLatinLeadText, formatMindMapCountsAr } from '../utils/bidiHelper';
 
 interface MindMapStudioModalProps {
