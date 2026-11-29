@@ -85,7 +85,15 @@ assert(studio.includes('إنشاء يدوي') && studio.includes('استيراد
 assert(studio.includes('creationTopicId') && studio.includes('importLinkedTopicId'), 'Manual creation and import must independently support topic linking.');
 assert(studio.includes('InteractiveMindMapCanvas') && studio.includes('نمط التخطيط'), 'Manual maps must open in the interactive editor with layout settings.');
 assert(studio.includes('حفظ الخريطة') && studio.includes('handleSaveActiveMap'), 'The active mind-map editor must expose an explicit save action.');
-assert(studio.includes("useState('')") && !studio.includes('fallbackOnBlur={24}'), 'The AI node-count field must be optional and stay empty when cleared.');
+const promptStudioPath = path.join(process.cwd(), 'src/components/AiContentGuideModal.tsx');
+const promptStudio = fs.readFileSync(promptStudioPath, 'utf8');
+assert(
+  promptStudio.includes("const [mindMapNodeCount, setMindMapNodeCount] = useState('')") &&
+    promptStudio.includes('value={mindMapNodeCount}') &&
+    promptStudio.includes('placeholder="Automatic"') &&
+    promptStudio.includes('...(parsedNodeCount && Number.isSafeInteger(Number(parsedNodeCount)) ? { nodeCount: Number(parsedNodeCount) } : {})'),
+  'The centralized AI prompt studio must keep mind-map node count optional and omit it when cleared.'
+);
 assert(studio.includes('parseMindMapInput') && studio.includes('رفع ملف'), 'The dedicated import page must parse pasted content and uploaded files.');
 const viewerPath = path.join(process.cwd(), 'src/components/MindMapFullScreenViewer.tsx');
 const viewer = fs.readFileSync(viewerPath, 'utf8');
