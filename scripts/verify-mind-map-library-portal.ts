@@ -116,7 +116,7 @@ assert(viewer.includes("type SheetSnapState = 'minimized' | 'expanded'"), 'Expla
 const libraryPath = path.join(process.cwd(), 'src/components/LibraryView.tsx');
 const library = fs.readFileSync(libraryPath, 'utf8');
 assert(!library.includes('LibraryMindMapsPortal') && !library.includes('setIsMindMapsPortalOpen'), 'Library must not expose a separate mind-map manager.');
-assert(library.includes('مركز استيراد البيانات') && library.includes('فتح مستورد الأسئلة') && library.includes('فتح مستورد الخرائط'), 'The unified import center must route all content types to their official import workflows.');
+assert(library.includes('مركز استيراد البيانات') && library.includes("setQuizInitialInputMode('paste_text')") && library.includes("setQuizInitialInputMode('file_import')") && library.includes('استيراد خريطة'), 'The unified import center must route all content types to their official import workflows.');
 assert(library.includes('onOpenImportCenter'), 'The prompt studio must return to the unified import center rather than opening a parallel importer.');
 assert(library.includes('onOpenMindMapCreate') && library.includes('onOpenTopicCreator') && library.includes('initialInputMode'), 'The unified center must provide manual creation and the selected question import mode.');
 assert(library.includes('showBuilderTab={isQuizBuilderOpen}'), 'The quiz runner must not expose question creation outside the central content workflow.');
