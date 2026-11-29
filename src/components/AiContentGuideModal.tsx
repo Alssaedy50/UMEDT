@@ -23,6 +23,7 @@ interface AiContentGuideModalProps {
 type GeneratorMode = 'topic' | 'terms' | 'mindmap' | 'questions';
 type TermsOutputFormat = 'text' | 'json' | 'zip';
 type PackageOutputFormat = 'json' | 'zip';
+type QuestionOutputFormat = 'json' | 'text';
 
 const slugify = (value: string): string =>
   value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'topic';
@@ -40,7 +41,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const [selectedBlockId, setSelectedBlockId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [topicOutputFormat, setTopicOutputFormat] = useState<PackageOutputFormat>('json');
-  const [questionOutputFormat, setQuestionOutputFormat] = useState<PackageOutputFormat>('json');
+  const [questionOutputFormat, setQuestionOutputFormat] = useState<QuestionOutputFormat>('json');
   const [topicTitleEn, setTopicTitleEn] = useState('');
   const [topicTitleAr, setTopicTitleAr] = useState('');
   const [topicLevel, setTopicLevel] = useState('Intermediate medical student');
@@ -333,22 +334,34 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Topic focus: ' + topicTitleEn.trim() + '.',
       '- Include a balanced mix of foundational knowledge, mechanisms, clinical interpretation, and exam-level application.',
       '- Each question must have four plausible options (A-D), exactly one correct option, and a detailed English explanation addressing every distractor.',
-      includeArabicTranslation
-        ? '- Add concise Arabic translations only in optional questionAr, option textAr, and explanationAr fields. English fields remain complete.'
-        : '- English only. Omit questionAr, option textAr, and explanationAr fields.',
+      questionOutputFormat === 'text'
+        ? '- Plain-text output is English only; do not include Arabic translation fields.'
+        : includeArabicTranslation
+          ? '- Add concise Arabic translations only in optional questionAr, option textAr, and explanationAr fields. English fields remain complete.'
+          : '- English only. Omit questionAr, option textAr, and explanationAr fields.',
       '',
       'STRICT UMEDT QUESTION IMPORT CONTRACT:',
-      questionOutputFormat === 'zip'
-        ? '- Create one ZIP archive named umedt-questions.zip containing one UTF-8 file named questions.json with the exact JSON object described below. If ZIP file creation is unavailable, return the exact valid JSON content only.'
+      questionOutputFormat === 'text'
+        ? '- Return plain UTF-8 text only, with one question per block separated by a blank line. No Markdown fences, preface, commentary, or trailing text.'
         : '- Return exactly one valid JSON object with a single "questions" array. No Markdown fences, preface, commentary, or trailing text.',
       '- Use the exact blockId, subjectId, and existing topicId above. Never create or modify blocks, subjects, or topics.',
-      '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; Arabic fields are optional only when requested.',
-      '- Use type "single_choice" and difficulty "easy", "medium", or "hard".',
-      '- Every option must have a unique key and non-empty textEn. correctOptionKeys must contain exactly one existing option key.',
-      '- Do not include dictionary terms or any unrelated record type.',
-      '',
-      'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
-      JSON.stringify({ questions: [question] }, null, 2)
+      ...(questionOutputFormat === 'text'
+        ? [
+            '- Follow the app-supported bulk text grammar exactly: Q1: question, then A) option, B) option, C) option, D) option, Answer: B, Explanation: detailed rationale.',
+            '- Use exactly four options A-D and one correct answer. Separate questions with one blank line. Do not add blockId, subjectId, topicId, JSON, or Markdown syntax; the app assigns the selected hierarchy defaults.',
+            '',
+            'EXPECTED TXT SHAPE (illustrative; replace placeholders with complete questions):',
+            'Q1: Clinical vignette and question?\\nA) Option A\\nB) Option B\\nC) Option C\\nD) Option D\\nAnswer: A\\nExplanation: Explain why A is correct and why each distractor is incorrect.'
+          ]
+        : [
+            '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; Arabic fields are optional only when requested.',
+            '- Use type "single_choice" and difficulty "easy", "medium", or "hard".',
+            '- Every option must have a unique key and non-empty textEn. correctOptionKeys must contain exactly one existing option key.',
+            '- Do not include dictionary terms or any unrelated record type.',
+            '',
+            'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
+            JSON.stringify({ questions: [question] }, null, 2)
+          ])
     ].join('\n');
   }, [selectedBlock, selectedSubject, questionTopicId, topicTitleEn, effectiveQuestionCount, includeArabicTranslation, questionOutputFormat]);
 
@@ -720,7 +733,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   <input type="checkbox" checked={includeArabicTranslation} onChange={(event) => setIncludeArabicTranslation(event.target.checked)} />
                   Arabic translations (optional)
                 </label>
-                <label className="space-y-1 block col-span-2"><span className="text-xs font-bold">صيغة الإخراج</span><select value={questionOutputFormat} onChange={(event) => setQuestionOutputFormat(event.target.value as PackageOutputFormat)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option value="json">JSON مباشر</option><option value="zip">ملف ZIP يحتوي questions.json</option></select></label>
+                <label className="space-y-1 block col-span-2"><span className="text-xs font-bold">صيغة الإخراج</span><select value={questionOutputFormat} onChange={(event) => setQuestionOutputFormat(event.target.value as PackageOutputFormat)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option value="json">JSON مباشر</option><option value="text">TXT نصي متوافق مع مستورد الأسئلة</option></select></label>
               </div>
               {selectedBlock && selectedSubject ? <p className="text-[11px] text-emerald-700 dark:text-emerald-300">سيتم استخدام المعرّفين: {selectedBlock.id} / {selectedSubject.id}</p> : null}
             </div>
@@ -736,7 +749,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   ? termsOutputFormat === 'text' ? 'TERMS TEXT' : termsOutputFormat === 'zip' ? 'TERMS ZIP' : 'GLOBAL TERMS JSON'
                   : mode === 'mindmap'
                   ? 'OFFICIAL MIND MAP JSON'
-                  : questionOutputFormat === 'zip' ? 'QUESTIONS ZIP' : 'QUESTIONS JSON'}
+                  : questionOutputFormat === 'text' ? 'QUESTIONS TXT' : 'QUESTIONS JSON'}
               </span>
             </div>
             <pre dir={promptReady ? 'ltr' : 'rtl'} className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-900 p-3 text-[11px] leading-relaxed text-emerald-100">{promptReady ? generatedPrompt : mode === 'topic' ? 'أكمل اختيار البلوك والمادة وعنوان الموضوع لعرض البرومبت النهائي.' : mode === 'terms' ? 'أدخل مجال المصطلحات وعدد المصطلحات المطلوب لعرض البرومبت النهائي.' : mode === 'mindmap' ? 'أدخل عنوان الخريطة لعرض البرومبت الرسمي.' : 'اختر البلوك والمادة، ثم أدخل topicId الموجود وعنوان الموضوع وعدد الأسئلة.'}</pre>
