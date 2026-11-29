@@ -255,7 +255,7 @@ export default function App() {
     subjectId?: string;
     topicId?: string;
   }>({});
-  const [mindMapInitialMode, setMindMapInitialMode] = useState<'list' | 'import'>('list');
+  const [mindMapInitialMode, setMindMapInitialMode] = useState<'list' | 'create' | 'import'>('list');
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [terms, setTerms] = useState<DictionaryTerm[]>(initialPersisted.terms);
   const [sentences, setSentences] = useState<LinkedSentence[]>(initialPersisted.sentences);
@@ -599,6 +599,8 @@ export default function App() {
   );
   const [libraryDraftTerm, setLibraryDraftTerm] = useState<string>('');
   const [topicsInitialTopicId, setTopicsInitialTopicId] = useState<string | null>(null);
+  const [topicsInitialCreateRequest, setTopicsInitialCreateRequest] = useState(false);
+  const [quizImportContext, setQuizImportContext] = useState<{ blockId?: string; subjectId?: string; topicId?: string } | null>(null);
 
   // Conflict Policy State
   const [conflictPolicy, setConflictPolicy] = useState<'ignore' | 'overwrite' | 'merge'>(
@@ -3658,6 +3660,14 @@ export default function App() {
             sentences={sentences}
             initialTopicId={topicsInitialTopicId}
             onInitialTopicConsumed={() => setTopicsInitialTopicId(null)}
+            initialCreateTopic={topicsInitialCreateRequest}
+            onInitialCreateTopicConsumed={() => setTopicsInitialCreateRequest(false)}
+            onOpenContentCenter={(context) => {
+              setMindMapInitialMode('list');
+              setLibraryInitialMode('add_offline');
+              setQuizImportContext(context || null);
+              setActiveTab('library');
+            }}
             onSaveTopic={handleSaveTopic}
             onDeleteTopic={handleDeleteTopic}
             onToggleFavoriteTopic={toggleFavoriteTopic}
@@ -3672,6 +3682,7 @@ export default function App() {
             onOpenFullScreenMindMapStudio={(ctx) => {
               mindMapReturnTabRef.current = 'topics';
               setMindMapContext(ctx || {});
+              setMindMapInitialMode('list');
               if (ctx?.topicId) setTopicsInitialTopicId(ctx.topicId);
               setActiveTab('mindmaps');
             }}
@@ -3687,6 +3698,12 @@ export default function App() {
               setMindMapInitialMode('list');
             }}
             initialMode={mindMapInitialMode}
+            onOpenContentCenter={() => {
+              setMindMapInitialMode('list');
+              setLibraryInitialMode('add_offline');
+              setQuizImportContext(null);
+              setActiveTab('library');
+            }}
             topics={topics}
             initialTopic={
               mindMapContext.topicId
@@ -3790,10 +3807,25 @@ export default function App() {
             onUniversalImportComplete={handleUniversalImportComplete}
             onBackupNowTriggered={(reason) => triggerTelegramAutoSync(reason)}
             onOpenMindMapImport={() => {
+              setQuizImportContext(null);
               mindMapReturnTabRef.current = 'library';
               setMindMapContext({});
               setMindMapInitialMode('import');
               setActiveTab('mindmaps');
+            }}
+            onOpenMindMapCreate={() => {
+              setQuizImportContext(null);
+              mindMapReturnTabRef.current = 'library';
+              setMindMapContext({});
+              setMindMapInitialMode('create');
+              setActiveTab('mindmaps');
+            }}
+            initialQuizImportContext={quizImportContext}
+            onInitialQuizImportConsumed={() => setQuizImportContext(null)}
+            onOpenTopicCreator={() => {
+              setQuizImportContext(null);
+              setTopicsInitialCreateRequest(true);
+              setActiveTab('topics');
             }}
             showToast={showToast}
           />

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import {
   Bookmark,
   Layers,
@@ -93,7 +93,7 @@ import {
   importUniversalAiOrLocalContent,
   UniversalImportReport
 } from '../services/aiUniversalImportService';
-import { AiContentGuideModal } from './AiContentGuideModal';
+const AiContentGuideModal = lazy(() => import('./AiContentGuideModal').then((module) => ({ default: module.AiContentGuideModal })));
 import { QuizCenterModal } from './QuizCenterModal';
 import { loadMindMaps, MIND_MAPS_UPDATED_EVENT } from '../services/mindMapStorageService';
 
@@ -179,6 +179,10 @@ interface LibraryViewProps {
   onBackupNowTriggered?: (reason: string) => void;
   showToast?: (message: string, type?: string) => void;
   onOpenMindMapImport?: () => void;
+  onOpenMindMapCreate?: () => void;
+  onOpenTopicCreator?: () => void;
+  initialQuizImportContext?: { blockId?: string; subjectId?: string; topicId?: string } | null;
+  onInitialQuizImportConsumed?: () => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
@@ -207,7 +211,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onUniversalImportComplete,
   onBackupNowTriggered,
   showToast,
-  onOpenMindMapImport
+  onOpenMindMapImport,
+  onOpenMindMapCreate,
+  onOpenTopicCreator,
+  initialQuizImportContext,
+  onInitialQuizImportConsumed
 }) => {
   const [libraryMode, setLibraryMode] = useState<LibrarySubMode>(initialMode || 'hub');
   const [favoritesTab, setFavoritesTab] = useState<'terms' | 'sentences' | 'topics' | 'custom'>('terms');
@@ -225,8 +233,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [busyTargetKey, setBusyTargetKey] = useState<string | null>(null);
   const [syncRevision, setSyncRevision] = useState(0);
   const [isAiGuideOpen, setIsAiGuideOpen] = useState(false);
+  const [hasLoadedAiGuide, setHasLoadedAiGuide] = useState(false);
   const [showUnifiedImportPicker, setShowUnifiedImportPicker] = useState(false);
   const [isQuizBuilderOpen, setIsQuizBuilderOpen] = useState(false);
+  const [quizInitialInputMode, setQuizInitialInputMode] = useState<'manual' | 'paste_text' | 'file_import' | null>(null);
   const [mindMapCount, setMindMapCount] = useState(() => loadMindMaps().length);
   const [activeExamModal, setActiveExamModal] = useState<AcademicExamPackage | null>(null);
   const [bookPdfPreview, setBookPdfPreview] = useState<{
@@ -1295,7 +1305,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             <div className="space-y-0.5 min-w-0">
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                استيراد وإضافة
+                مركز المحتوى
               </h3>
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
                 <span>{customAddedTerms.length > 0 ? `${customAddedTerms.length.toLocaleString()} مضاف` : 'ملفات · يدوي'}</span>
@@ -2464,10 +2474,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </button>
                 <div>
                   <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    إدخال ورفع وإدارة البيانات
+                    مركز المحتوى
                   </h2>
                   <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    اختر العملية المطلوبة لفتح نافذتها المخصصة
+                    اختر نوع المحتوى ثم افتح مسار الإنشاء أو الاستيراد المعتمد له
                   </p>
                 </div>
               </div>
@@ -2523,7 +2533,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {/* Popup Option 1: AI Prompt Configurator & Generator */}
               <button
                 type="button"
-                onClick={() => setIsAiGuideOpen(true)}
+                onClick={() => { setHasLoadedAiGuide(true); setIsAiGuideOpen(true); }}
                 className="group p-4 rounded-2xl border-2 border-emerald-500/30 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-right transition-all flex items-start justify-between gap-3"
               >
                 <div className="space-y-1 min-w-0">
@@ -2857,43 +2867,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3">
-              <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                نوع البيانات المطلوب استيرادها
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('terms');
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'terms'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <FileText className="w-4 h-4 shrink-0" />
-                  <span>مصطلحات (القاموس)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('topics');
-                    setStagedItems([]);
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'topics'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <Layers className="w-4 h-4 shrink-0" />
-                  <span>مواضيع (المحتوى)</span>
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs">
+              <span className="text-slate-500 dark:text-slate-400">نوع المحتوى المحدد</span>
+              <strong className="text-slate-800 dark:text-slate-100">{importDataType === 'terms' ? 'المصطلحات' : 'المواضيع'}</strong>
             </div>
 
             {offlineFeedback && (
@@ -2997,43 +2973,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3">
-              <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                نوع البيانات المطلوب استيرادها
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('terms');
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'terms'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <FileText className="w-4 h-4 shrink-0" />
-                  <span>مصطلحات (القاموس)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('topics');
-                    setStagedItems([]);
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'topics'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <Layers className="w-4 h-4 shrink-0" />
-                  <span>مواضيع (المحتوى)</span>
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs">
+              <span className="text-slate-500 dark:text-slate-400">نوع المحتوى المحدد</span>
+              <strong className="text-slate-800 dark:text-slate-100">{importDataType === 'terms' ? 'المصطلحات' : 'المواضيع'}</strong>
             </div>
 
             {offlineFeedback && (
@@ -3442,12 +3384,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
               ))}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
-                <div><h3 className="text-sm font-extrabold">الاختبارات والأسئلة</h3><p className="text-[11px] text-slate-500">استيراد JSON أو TXT أو CSV عبر مستورد الأسئلة المخصص، مع التحقق والمعاينة قبل الحفظ.</p></div>
-                <button type="button" onClick={() => { setShowUnifiedImportPicker(false); setIsQuizBuilderOpen(true); }} className="w-full min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">فتح مستورد الأسئلة</button>
+                <div><h3 className="text-sm font-extrabold">الاختبارات والأسئلة</h3><p className="text-[11px] text-slate-500">إضافة سؤال يدوياً أو استيراد JSON أو نص قياسي عبر مدقق بنك الأسئلة.</p></div>
+                <div className="grid grid-cols-3 gap-2">
+                  <button type="button" onClick={() => { setShowUnifiedImportPicker(false); setQuizInitialInputMode('manual'); setIsQuizBuilderOpen(true); }} className="min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">يدوي</button>
+                  <button type="button" onClick={() => { setShowUnifiedImportPicker(false); setQuizInitialInputMode('paste_text'); setIsQuizBuilderOpen(true); }} className="min-h-10 rounded-xl bg-slate-700 text-white text-xs font-bold">لصق</button>
+                  <button type="button" onClick={() => { setShowUnifiedImportPicker(false); setQuizInitialInputMode('file_import'); setIsQuizBuilderOpen(true); }} className="min-h-10 rounded-xl bg-slate-800 text-white text-xs font-bold">ملف</button>
+                </div>
               </div>
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
-                <div><h3 className="text-sm font-extrabold">الخرائط الذهنية</h3><p className="text-[11px] text-slate-500">يفتح مستورد الخرائط الرسمي، مع الاحتفاظ بمعاينة العقد والعلاقات والتحقق قبل الحفظ.</p></div>
-                <button type="button" onClick={() => { setShowUnifiedImportPicker(false); onOpenMindMapImport?.(); }} className="w-full min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">فتح مستورد الخرائط</button>
+              <div className="rounded-2xl border border-violet-200 dark:border-violet-900 p-3 space-y-2">
+                <div><h3 className="text-sm font-extrabold">الخرائط الذهنية</h3><p className="text-[11px] text-slate-500">إنشاء يدوي أو استيراد عبر محرر الخرائط ومحلل JSON الرسمي.</p></div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => { setShowUnifiedImportPicker(false); onOpenMindMapCreate?.(); }} disabled={!onOpenMindMapCreate} className="min-h-10 rounded-xl bg-violet-600 text-white text-xs font-bold disabled:opacity-40">إنشاء يدوي</button>
+                  <button type="button" onClick={() => { setShowUnifiedImportPicker(false); onOpenMindMapImport?.(); }} disabled={!onOpenMindMapImport} className="min-h-10 rounded-xl bg-slate-800 text-white text-xs font-bold disabled:opacity-40">استيراد خريطة</button>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-sky-200 dark:border-sky-900 p-3 space-y-2">
+                <div><h3 className="text-sm font-extrabold">إنشاء موضوع</h3><p className="text-[11px] text-slate-500">افتح محرر الموضوع اليدوي من نقطة الدخول المركزية.</p></div>
+                <button type="button" onClick={() => { setShowUnifiedImportPicker(false); onOpenTopicCreator?.(); }} disabled={!onOpenTopicCreator} className="w-full min-h-10 rounded-xl bg-sky-600 text-white text-xs font-bold disabled:opacity-40">إنشاء موضوع يدوياً</button>
               </div>
             </div>
             <p className="text-[10px] leading-relaxed text-slate-500">تظل كل أنواع البيانات مرتبطة بمحللاتها وخدمات الحفظ الأصلية؛ لا يتم تحويل الخرائط إلى مواضيع أو الأسئلة إلى مصطلحات.</p>
@@ -3455,27 +3408,33 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       )}
 
-      <AiContentGuideModal
-        isOpen={isAiGuideOpen}
-        onClose={() => setIsAiGuideOpen(false)}
-        onOpenImportCenter={() => setShowUnifiedImportPicker(true)}
-        showToast={showToast}
-      />
+      {hasLoadedAiGuide && (
+        <Suspense fallback={isAiGuideOpen ? <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 text-white text-sm font-bold">جارٍ تحميل استوديو البرمبتات…</div> : null}>
+          <AiContentGuideModal
+            isOpen={isAiGuideOpen}
+            onClose={() => setIsAiGuideOpen(false)}
+            onOpenImportCenter={() => { setIsAiGuideOpen(false); setShowUnifiedImportPicker(true); }}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
 
       {(activeExamModal || isQuizBuilderOpen) && (
         <QuizCenterModal
           isOpen={true}
-          onClose={() => { setActiveExamModal(null); setIsQuizBuilderOpen(false); }}
+          onClose={() => { setActiveExamModal(null); setIsQuizBuilderOpen(false); setQuizInitialInputMode(null); onInitialQuizImportConsumed?.(); }}
           initialTab={isQuizBuilderOpen ? 'builder' : 'runner'}
+          showBuilderTab={isQuizBuilderOpen}
+          initialInputMode={isQuizBuilderOpen ? quizInitialInputMode || undefined : undefined}
           blocks={loadMedicalBlocks()}
           subjects={loadMedicalSubjects()}
           topics={topics}
           terms={terms}
           questions={loadQuizQuestions(topics, terms)}
           attempts={loadQuizAttempts()}
-          initialBlockId={activeExamModal?.blockId || null}
-          initialSubjectId={activeExamModal?.subjectId || null}
-          initialTopicId={activeExamModal?.topicIds?.[0] || null}
+          initialBlockId={activeExamModal?.blockId || (isQuizBuilderOpen ? initialQuizImportContext?.blockId : null) || null}
+          initialSubjectId={activeExamModal?.subjectId || (isQuizBuilderOpen ? initialQuizImportContext?.subjectId : null) || null}
+          initialTopicId={activeExamModal?.topicIds?.[0] || (isQuizBuilderOpen ? initialQuizImportContext?.topicId : null) || null}
           initialExam={activeExamModal}
           onSaveQuestions={(incomingQ) => {
             const current = loadQuizQuestions(topics, terms);
@@ -3515,6 +3474,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           onSaveAttempt={(attempt) => saveQuizAttempt(attempt)}
           onOpenTermDetail={(termId) => {
             setActiveExamModal(null);
+            setIsQuizBuilderOpen(false);
+            setQuizInitialInputMode(null);
+            onInitialQuizImportConsumed?.();
             onOpenTermDetail(termId);
           }}
           showToast={(msg, tp) => showToast?.(msg, tp)}

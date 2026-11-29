@@ -34,7 +34,8 @@ interface MindMapStudioModalProps {
   topics: TopicArticle[];
   initialTopic?: TopicArticle | null;
   initialMindMapId?: string | null;
-  initialMode?: 'list' | 'import';
+  initialMode?: 'list' | 'create' | 'import';
+  onOpenContentCenter?: () => void;
   onEmbedMapInTopic?: (topic: TopicArticle, mindMap: MindMapDocument) => void;
   onOpenLinkedTopic?: (topicId: string) => void;
   backLabel?: string;
@@ -48,6 +49,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   initialTopic = null,
   initialMindMapId = null,
   initialMode = 'list',
+  onOpenContentCenter,
   onEmbedMapInTopic,
   backLabel,
   showToast
@@ -121,6 +123,9 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     if (initialMindMapId && loaded.some((m) => m.id === initialMindMapId)) {
       setActiveMapId(initialMindMapId);
       setStudioMode('viewer');
+    } else if (initialMode === 'create') {
+      setActiveMapId(null);
+      setStudioMode('create');
     } else if (initialMode === 'import') {
       setActiveMapId(null);
       setStudioMode('import');
@@ -346,10 +351,11 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setShowAddMenu(false);
+                  if (onOpenContentCenter) { onOpenContentCenter(); return; }
                   setCreationTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId);
                   setCreationTitle(scopedTopic?.titleEn || scopedTopic?.title || '');
                   setStudioMode('create');
-                  setShowAddMenu(false);
                 }}
                 className="min-h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1 shadow-xs"
               >
@@ -359,10 +365,11 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setShowAddMenu(false);
+                  if (onOpenContentCenter) { onOpenContentCenter(); return; }
                   setImportLinkedTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId);
                   setImportColorMode('branch');
                   setStudioMode('import');
-                  setShowAddMenu(false);
                 }}
                 className="min-h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1"
               >
@@ -381,8 +388,8 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               </button>
               {showAddMenu && (
                 <div className="absolute left-0 top-full z-30 mt-2 w-52 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 shadow-2xl">
-                  <button type="button" onClick={() => { setCreationTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId); setCreationTitle(scopedTopic?.titleEn || scopedTopic?.title || ''); setStudioMode('create'); setShowAddMenu(false); }} className="w-full rounded-xl px-3 py-3 text-right text-xs font-extrabold hover:bg-emerald-500/10">إنشاء يدوي</button>
-                  <button type="button" onClick={() => { setImportLinkedTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId); setImportColorMode('branch'); setStudioMode('import'); setShowAddMenu(false); }} className="w-full rounded-xl px-3 py-3 text-right text-xs font-extrabold hover:bg-emerald-500/10">استيراد خريطة</button>
+                  <button type="button" onClick={() => { setShowAddMenu(false); if (onOpenContentCenter) { onOpenContentCenter(); return; } setCreationTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId); setCreationTitle(scopedTopic?.titleEn || scopedTopic?.title || ''); setStudioMode('create'); }} className="w-full rounded-xl px-3 py-3 text-right text-xs font-extrabold hover:bg-emerald-500/10">إنشاء يدوي</button>
+                  <button type="button" onClick={() => { setShowAddMenu(false); if (onOpenContentCenter) { onOpenContentCenter(); return; } setImportLinkedTopicId(scopeTopicId === 'ALL' ? '' : scopeTopicId); setImportColorMode('branch'); setStudioMode('import'); }} className="w-full rounded-xl px-3 py-3 text-right text-xs font-extrabold hover:bg-emerald-500/10">استيراد خريطة</button>
                 </div>
               )}
               <button type="button" onClick={requestClose} className="min-h-10 min-w-10 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center" aria-label={backLabel || "العودة"} title={backLabel || "العودة"}><X className="w-4 h-4" /></button>
@@ -649,11 +656,13 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                     onUnlinkTopic={activeMap.linkedTopicId ? handleUnlinkActiveMapFromTopic : undefined}
                     onEmbedInTopic={scopedTopic && onEmbedMapInTopic ? () => onEmbedMapInTopic(scopedTopic, activeMap) : undefined}
                     onCreateNewMap={() => {
+                      if (onOpenContentCenter) { onOpenContentCenter(); return; }
                       setCreationTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
                       setCreationTitle('');
                       setStudioMode('create');
                     }}
                     onImportNewMap={() => {
+                      if (onOpenContentCenter) { onOpenContentCenter(); return; }
                       setImportLinkedTopicId(scopeTopicId === 'ALL' ? (activeMap?.linkedTopicId || '') : scopeTopicId);
                       setImportColorMode('branch');
                       setStudioMode('import');
