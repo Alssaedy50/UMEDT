@@ -277,7 +277,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
   const mindMapPrompt = useMemo(() => {
     if (!mindMapTopic.trim()) return '';
-    const parsedNodeCount = normalizeNumericDigits(mindMapNodeCount).replace(/[^\\d]/g, '');
+    const parsedNodeCount = normalizeNumericDigits(mindMapNodeCount).replace(/[^\d]/g, '');
     return buildMindMapGenerationPrompt({
       topic: mindMapTopic.trim(),
       ...(parsedNodeCount && Number.isSafeInteger(Number(parsedNodeCount)) ? { nodeCount: Number(parsedNodeCount) } : {}),
@@ -338,7 +338,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '',
       'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
       JSON.stringify({ questions: [question] }, null, 2)
-    ].join('\\n');
+    ].join('\n');
   }, [selectedBlock, selectedSubject, questionTopicId, topicTitleEn, effectiveQuestionCount, includeArabicTranslation]);
 
   const generatedPrompt = mode === 'topic'
