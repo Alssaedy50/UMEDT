@@ -14,10 +14,7 @@ interface AiContentGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
   showToast?: (msg: string, type?: string) => void;
-  onOpenPasteModal?: (targetType?: 'terms' | 'topics') => void;
-  onOpenUploadModal?: (targetType?: 'terms' | 'topics') => void;
-  onOpenMindMapImport?: () => void;
-  onOpenQuestionImport?: () => void;
+  onOpenImportCenter?: () => void;
 }
 
 type GeneratorMode = 'topic' | 'terms' | 'mindmap' | 'questions';
@@ -32,10 +29,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   isOpen,
   onClose,
   showToast,
-  onOpenPasteModal,
-  onOpenUploadModal,
-  onOpenMindMapImport,
-  onOpenQuestionImport
+  onOpenImportCenter
 }) => {
   const [mode, setMode] = useState<GeneratorMode>('topic');
   const [selectedBlockId, setSelectedBlockId] = useState('');
@@ -764,16 +758,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               {mode === 'terms' && termsOutputFormat === 'text'
                 ? 'بعد توليد الأسطر النصية من الذكاء الاصطناعي، انسخها والصقها مباشرة داخل التطبيق.'
                 : mode === 'mindmap'
-                ? 'استخدم مسار استيراد الخرائط الرسمي من صفحة الخرائط الذهنية؛ لم يتم تغيير أي منطق للاستيراد أو العرض.'
+                ? 'مركز الاستيراد يفتح مستورد الخرائط الرسمي مع معاينة العقد والعلاقات قبل الحفظ.'
                 : mode === 'questions'
-                ? 'افتح مستورد الأسئلة المخصص للتحقق من صيغة الأسئلة وربطها بالموضوع قبل الحفظ.'
+                ? 'مركز الاستيراد يفتح مستورد الأسئلة المخصص للتحقق والمعاينة قبل الحفظ.'
                 : 'بعد أن ينتج الذكاء الاصطناعي النصوص أو ملف JSON / ZIP، استورده محلياً من التطبيق.'}
             </p>
             <div className="flex gap-2">
-              {mode === 'mindmap' && onOpenMindMapImport ? <button type="button" onClick={() => { onClose(); onOpenMindMapImport(); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />فتح مستورد الخرائط</button> : null}
-              {mode === 'questions' && onOpenQuestionImport ? <button type="button" onClick={() => { onClose(); onOpenQuestionImport(); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />فتح مستورد الأسئلة</button> : null}
-              {mode !== 'mindmap' && mode !== 'questions' && onOpenPasteModal ? <button type="button" onClick={() => { onClose(); onOpenPasteModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold">لصق النص</button> : null}
-              {mode !== 'mindmap' && mode !== 'questions' && onOpenUploadModal ? <button type="button" onClick={() => { onClose(); onOpenUploadModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />رفع ملف (.json / .zip)</button> : null}
+              {onOpenImportCenter ? <button type="button" onClick={() => { onClose(); onOpenImportCenter(); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />فتح مركز الاستيراد</button> : null}
             </div>
           </div>
         </div>
