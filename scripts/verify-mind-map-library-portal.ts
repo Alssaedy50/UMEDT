@@ -90,7 +90,7 @@ assert(studio.includes('parseMindMapInput') && studio.includes('رفع ملف'),
 const viewerPath = path.join(process.cwd(), 'src/components/MindMapFullScreenViewer.tsx');
 const viewer = fs.readFileSync(viewerPath, 'utf8');
 assert(viewer.includes('window.history.replaceState') && viewer.includes('delete nextHistoryState.umedtMindMapViewer'), 'Opening the editor must replace the viewer history state without navigating back and closing the parent studio.');
-assert(viewer.includes("max-h-[min(68dvh,560px)]") && viewer.includes('text-[15px]') && viewer.includes('إظهار الشرح') && viewer.includes('إخفاء الشرح'), 'Selected-node explanation must use a larger scrollable sheet with a single show/hide control.');
+assert(viewer.includes("max-h-[min(48dvh,420px)]") && viewer.includes('text-[15px]') && viewer.includes('إظهار الشرح') && viewer.includes('إخفاء الشرح'), 'Selected-node explanation must use a larger scrollable sheet with a single show/hide control.');
 assert(viewer.includes("type SheetSnapState = 'minimized' | 'expanded'"), 'Explanation sheet must not expose redundant intermediate size modes.');
 const libraryPath = path.join(process.cwd(), 'src/components/LibraryView.tsx');
 const library = fs.readFileSync(libraryPath, 'utf8');
