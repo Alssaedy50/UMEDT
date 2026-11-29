@@ -727,7 +727,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   <input type="checkbox" checked={includeArabicTranslation} onChange={(event) => setIncludeArabicTranslation(event.target.checked)} />
                   Arabic translations (optional)
                 </label>
-                <label className="space-y-1 block col-span-2"><span className="text-xs font-bold">صيغة الإخراج</span><select value={questionOutputFormat} onChange={(event) => setQuestionOutputFormat(event.target.value as PackageOutputFormat)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option value="json">JSON مباشر</option><option value="text">TXT نصي متوافق مع مستورد الأسئلة</option></select></label>
+                <label className="space-y-1 block col-span-2"><span className="text-xs font-bold">صيغة الإخراج</span><select value={questionOutputFormat} onChange={(event) => setQuestionOutputFormat(event.target.value as QuestionOutputFormat)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option value="json">JSON مباشر</option><option value="text">TXT نصي متوافق مع مستورد الأسئلة</option></select></label>
               </div>
               {selectedBlock && selectedSubject ? <p className="text-[11px] text-emerald-700 dark:text-emerald-300">سيتم استخدام المعرّفين: {selectedBlock.id} / {selectedSubject.id}</p> : null}
             </div>
