@@ -113,17 +113,31 @@ function buildSmartDistractors(
   const targetLen =
     direction === 'en-ar' ? target.translation.length : target.term.length;
 
-  const candidates = allTerms.filter((t) => {
-    if (t.id === target.id) return false;
-    if (!t.term?.trim() || !t.translation?.trim()) return false;
-    if (normalizeMedicalTermKey(t.term) === targetKey) return false;
-    if (t.translation.trim().toLowerCase() === targetTrans) return false;
-    return true;
-  });
+  const total = allTerms.length;
+  if (total <= 1) return [target];
 
-  // Prefer same category & comparable length for realistic medical challenge
-  const sameCategory = candidates.filter((t) => t.category === target.category);
-  const poolPrimary = sameCategory.length >= 6 ? sameCategory : candidates;
+  // Sample up to 64 candidates in O(K) instead of scanning and sorting the entire lexicon on every card
+  const sameCatSample: DictionaryTerm[] = [];
+  const generalSample: DictionaryTerm[] = [];
+  const maxProbes = Math.min(total, 160);
+  const startOffset = Math.floor(Math.random() * total);
+  const step = total > maxProbes ? Math.max(1, Math.floor(total / maxProbes)) : 1;
+
+  for (let probe = 0; probe < maxProbes; probe += 1) {
+    const t = allTerms[(startOffset + probe * step) % total];
+    if (!t || t.id === target.id) continue;
+    if (!t.term?.trim() || !t.translation?.trim()) continue;
+    if (t.translation.trim().toLowerCase() === targetTrans) continue;
+    if (normalizeMedicalTermKey(t.term) === targetKey) continue;
+    if (t.category === target.category && sameCatSample.length < 32) {
+      sameCatSample.push(t);
+    } else if (generalSample.length < 40) {
+      generalSample.push(t);
+    }
+    if (sameCatSample.length >= 24 && generalSample.length >= 24) break;
+  }
+
+  const poolPrimary = sameCatSample.length >= 6 ? sameCatSample : [...sameCatSample, ...generalSample];
 
   const scored = poolPrimary
     .map((t) => {
@@ -140,7 +154,7 @@ function buildSmartDistractors(
     direction === 'en-ar' ? targetTrans : targetKey
   ]);
 
-  for (const cand of shuffleCopy(scored.length >= 3 ? scored : candidates)) {
+  for (const cand of shuffleCopy(scored.length >= 3 ? scored : poolPrimary)) {
     const dispKey =
       direction === 'en-ar'
         ? cand.translation.trim().toLowerCase()
@@ -178,7 +192,7 @@ function buildSpellingHint(term: string, level: number): string {
     .join('  ');
 }
 
-export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = ({
+export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React.memo(({
   terms,
   onBack,
   onTriggerTTS,
@@ -1186,4 +1200,4 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = ({
       )}
     </div>
   );
-};
+});

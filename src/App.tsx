@@ -12,6 +12,7 @@ import {
   Globe,
   X,
   CheckCircle2,
+  Info,
   BookOpen,
   Menu,
   Settings,
@@ -171,6 +172,18 @@ const PAGE_LABELS: Record<MainTab, string> = {
   settings: 'الإعدادات'
 };
 
+const LAST_ACTIVE_TAB_KEY = 'umed_last_active_tab_v1';
+
+function isValidMainTab(val: string | null): val is MainTab {
+  return (
+    val === 'home' ||
+    val === 'topics' ||
+    val === 'mindmaps' ||
+    val === 'library' ||
+    val === 'settings'
+  );
+}
+
 function resolveInitialTabFromLocation(): MainTab {
   if (typeof window === 'undefined') return 'home';
   const hashClean = window.location.hash.replace(/^#\/?/, '').toLowerCase();
@@ -183,17 +196,19 @@ function resolveInitialTabFromLocation(): MainTab {
   ) {
     return 'library';
   }
-  if (
-    hashClean === 'home' ||
-    hashClean === 'topics' ||
-    hashClean === 'mindmaps' ||
-    hashClean === 'library' ||
-    hashClean === 'settings'
-  ) {
-    return hashClean as MainTab;
+  if (isValidMainTab(hashClean)) {
+    return hashClean;
   }
   const pathClean = window.location.pathname.replace(/\/+$/, '') || '/';
-  return ROUTE_TO_TAB[pathClean.toLowerCase()] || 'home';
+  const fromRoute = ROUTE_TO_TAB[pathClean.toLowerCase()];
+  if (fromRoute && pathClean !== '/') return fromRoute;
+  try {
+    const savedTab = window.localStorage.getItem(LAST_ACTIVE_TAB_KEY);
+    if (isValidMainTab(savedTab)) return savedTab;
+  } catch {
+    // ignore storage read error
+  }
+  return fromRoute || 'home';
 }
 
 const CATEGORY_META: Record<
@@ -336,60 +351,81 @@ export default function App() {
     }
   }, [terms.length, customAbbreviations.length]);
 
-  // Mirror the active local dictionary + clinical abbreviations into Android's native engine for instant offline popup cards without opening the app.
+  // Mirror the active local dictionary + clinical abbreviations into Android's native engine.
+  // Debounced and keyed by structural signature (excluding SM-2 srsData) so flashcard reviews never trigger JNI serialization.
+  const androidDictSyncSigRef = useRef<string>('');
+  const androidDictSyncInitializedRef = useRef<boolean>(false);
+
   useEffect(() => {
-    try {
-      const bridge = (window as unknown as {
-        UMEDAndroidBridge?: {
-          updateDictionaryTerms?: (json: string) => boolean;
-        };
-      }).UMEDAndroidBridge;
-      if (!bridge?.updateDictionaryTerms) return;
+    const bridge = (window as unknown as {
+      UMEDAndroidBridge?: {
+        updateDictionaryTerms?: (json: string) => boolean;
+      };
+    }).UMEDAndroidBridge;
+    if (!bridge?.updateDictionaryTerms) return;
 
-      const termRecords = terms.map((term) => ({
-        term: term.term,
-        translation: term.translation,
-        phonetic: term.phonetic || '',
-        pos: term.pos || '',
-        category: term.category || 'Medical',
-        umdCode: term.umdCode || '',
-        definitionAr: term.definitionAr || '',
-        definitionEn: term.definitionEn || '',
-        exampleEn: term.examples?.[0]?.en || '',
-        exampleAr: term.examples?.[0]?.ar || '',
-        relations: term.relations,
-        aliases: term.relations?.synonyms || []
-      }));
+    // Fast structural signature excluding srsData/lastStudiedAt so SM-2 reviews are skipped in O(N) without JSON.stringify
+    let sigHash = `${terms.length}|${customAbbreviations.length}`;
+    for (let i = 0; i < terms.length; i += 1) {
+      const t = terms[i];
+      sigHash += `;${t.id}:${t.term.length}:${t.translation.length}:${(t.definitionAr || '').length}`;
+    }
+    if (androidDictSyncSigRef.current === sigHash) {
+      return;
+    }
 
-      const existingTermKeys = new Set(
-        terms.map((t) => (t.term || '').trim().toLowerCase()).filter(Boolean)
-      );
-      const abbrRecords = customAbbreviations
-        .filter((a) => a && a.abbr && !existingTermKeys.has(a.abbr.trim().toLowerCase()))
-        .map((a) => ({
-          term: a.abbr,
-          translation: a.defaultTranslationAr || a.candidates?.[0]?.translationAr || a.abbr,
-          phonetic: a.defaultExpansionEn || a.candidates?.[0]?.expansionEn || '',
-          pos: 'Abbr',
-          category: a.category || 'Medical',
-          umdCode: '',
-          definitionAr: `${a.defaultTranslationAr || ''} (${a.defaultExpansionEn || ''})`.trim(),
-          definitionEn: a.defaultExpansionEn || a.candidates?.[0]?.expansionEn || '',
-          exampleEn: '',
-          exampleAr: '',
-          aliases: [
-            ...(a.defaultExpansionEn ? [a.defaultExpansionEn] : []),
-            ...(a.candidates || []).flatMap((c) =>
-              [c.expansionEn, c.translationAr].filter(Boolean)
-            )
-          ]
+    const delayMs = androidDictSyncInitializedRef.current ? 1500 : 2500;
+    const timer = window.setTimeout(() => {
+      try {
+        androidDictSyncSigRef.current = sigHash;
+        androidDictSyncInitializedRef.current = true;
+        const termRecords = terms.map((term) => ({
+          term: term.term,
+          translation: term.translation,
+          phonetic: term.phonetic || '',
+          pos: term.pos || '',
+          category: term.category || 'Medical',
+          umdCode: term.umdCode || '',
+          definitionAr: term.definitionAr || '',
+          definitionEn: term.definitionEn || '',
+          exampleEn: term.examples?.[0]?.en || '',
+          exampleAr: term.examples?.[0]?.ar || '',
+          relations: term.relations,
+          aliases: term.relations?.synonyms || []
         }));
 
-      bridge.updateDictionaryTerms(JSON.stringify([...termRecords, ...abbrRecords]));
-      refreshNativeOverlayStatus();
-    } catch {
-      // Native dictionary sync must never interrupt the main app.
-    }
+        const existingTermKeys = new Set(
+          terms.map((t) => (t.term || '').trim().toLowerCase()).filter(Boolean)
+        );
+        const abbrRecords = customAbbreviations
+          .filter((a) => a && a.abbr && !existingTermKeys.has(a.abbr.trim().toLowerCase()))
+          .map((a) => ({
+            term: a.abbr,
+            translation: a.defaultTranslationAr || a.candidates?.[0]?.translationAr || a.abbr,
+            phonetic: a.defaultExpansionEn || a.candidates?.[0]?.expansionEn || '',
+            pos: 'Abbr',
+            category: a.category || 'Medical',
+            umdCode: '',
+            definitionAr: `${a.defaultTranslationAr || ''} (${a.defaultExpansionEn || ''})`.trim(),
+            definitionEn: a.defaultExpansionEn || a.candidates?.[0]?.expansionEn || '',
+            exampleEn: '',
+            exampleAr: '',
+            aliases: [
+              ...(a.defaultExpansionEn ? [a.defaultExpansionEn] : []),
+              ...(a.candidates || []).flatMap((c) =>
+                [c.expansionEn, c.translationAr].filter(Boolean)
+              )
+            ]
+          }));
+
+        bridge.updateDictionaryTerms?.(JSON.stringify([...termRecords, ...abbrRecords]));
+        refreshNativeOverlayStatus();
+      } catch {
+        // Native dictionary sync must never interrupt the main app.
+      }
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
   }, [terms, customAbbreviations, refreshNativeOverlayStatus]);
 
   useEffect(() => {
@@ -723,9 +759,14 @@ export default function App() {
     });
   }, [isDark, conflictPolicy, sharedStoragePath, lastBackupTime, fontFamily, fontSizeScale, colorTheme]);
 
-  // Synchronize URL hash & history state for SPA route refresh and Android hardware Back navigation
+  // Synchronize URL hash, localStorage last-tab, & history state for SPA route refresh and Android hardware Back navigation
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(LAST_ACTIVE_TAB_KEY, activeTab);
+    } catch {
+      // ignore storage write error
+    }
     const targetHash = TAB_TO_HASH[activeTab] || '#home';
     if (window.location.hash !== targetHash) {
       window.history.pushState({ tab: activeTab, detailTermId }, '', targetHash);
@@ -777,11 +818,12 @@ export default function App() {
         }
         return;
       }
-      const nextTab = resolveInitialTabFromLocation();
-      if (nextTab !== activeTab) {
-        setActiveTab(nextTab);
-      } else if (activeTab !== 'home') {
-        setActiveTab('home');
+      const hashClean = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+      if (hashClean) {
+        const nextTab = resolveInitialTabFromLocation();
+        if (nextTab !== activeTab) {
+          setActiveTab(nextTab);
+        }
       }
     };
 
@@ -1058,13 +1100,16 @@ export default function App() {
     });
   };
 
-  // Safe IndexedDB Migration on startup
+  // Deferred Safe IndexedDB Migration after initial paint to keep startup instantaneous
   useEffect(() => {
-    void runSafeIndexedDbMigration().then((report) => {
-      if (report.migrated) {
-        console.log('[IndexedDB] Safe migration completed:', report.counts);
-      }
-    });
+    const timer = window.setTimeout(() => {
+      void runSafeIndexedDbMigration().then((report) => {
+        if (report.migrated) {
+          console.log('[IndexedDB] Safe migration completed:', report.counts);
+        }
+      });
+    }, 2000);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Sync terms and sentences into IndexedDB stores in background (skip initial mount + debounced)
@@ -1123,46 +1168,6 @@ export default function App() {
     };
   }, [simulatedOffline]);
 
-  // Periodic Telegram Auto-Backup Check (Runs on startup and every minute)
-  useEffect(() => {
-    const checkScheduledBackup = async () => {
-      const cfg = loadTelegramBackupConfig();
-      if (!simulatedOffline && isTelegramScheduledBackupDue(cfg)) {
-        const res = await sendBackupToTelegram(
-          cfg,
-          terms,
-          sentences,
-          topics,
-          `نسخ دوري تلقائي (${cfg.schedule})`,
-          studyStats,
-          versionMetadata
-        );
-        if (res.ok && res.summary) {
-          const fresh = loadTelegramBackupConfig();
-          setTelegramConfig((prev) => ({
-            ...prev,
-            ...fresh,
-            botToken: fresh.botToken || prev.botToken || cfg.botToken,
-            chatId: fresh.chatId || prev.chatId || cfg.chatId
-          }));
-          setLastImportedOrCopiedSummary(res.summary);
-          setLastBackupTime('تلقائي إلى تليجرام');
-        }
-      }
-    };
-    const initTimer = setTimeout(() => {
-      void checkScheduledBackup();
-    }, 4000);
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      void checkScheduledBackup();
-    }, 60 * 1000);
-    return () => {
-      clearTimeout(initTimer);
-      clearInterval(interval);
-    };
-  }, [simulatedOffline, terms, sentences, topics, studyStats, versionMetadata]);
-
   const latestDataRef = useRef({
     terms,
     sentences,
@@ -1182,6 +1187,47 @@ export default function App() {
       simulatedOffline
     };
   }, [terms, sentences, topics, studyStats, versionMetadata, simulatedOffline]);
+
+  // Periodic Telegram Auto-Backup Check (Runs on startup and every minute without resetting on every card review)
+  useEffect(() => {
+    const checkScheduledBackup = async () => {
+      const cfg = loadTelegramBackupConfig();
+      const snapshot = latestDataRef.current;
+      if (!snapshot.simulatedOffline && isTelegramScheduledBackupDue(cfg)) {
+        const res = await sendBackupToTelegram(
+          cfg,
+          snapshot.terms,
+          snapshot.sentences,
+          snapshot.topics,
+          `نسخ دوري تلقائي (${cfg.schedule})`,
+          snapshot.studyStats,
+          snapshot.versionMetadata
+        );
+        if (res.ok && res.summary) {
+          const fresh = loadTelegramBackupConfig();
+          setTelegramConfig((prev) => ({
+            ...prev,
+            ...fresh,
+            botToken: fresh.botToken || prev.botToken || cfg.botToken,
+            chatId: fresh.chatId || prev.chatId || cfg.chatId
+          }));
+          setLastImportedOrCopiedSummary(res.summary);
+          setLastBackupTime('تلقائي إلى تليجرام');
+        }
+      }
+    };
+    const initTimer = setTimeout(() => {
+      void checkScheduledBackup();
+    }, 5000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void checkScheduledBackup();
+    }, 60 * 1000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(interval);
+    };
+  }, [simulatedOffline]);
 
   const inferTelegramChangeAction = (reason: string): TelegramChangeAction => {
     if (reason.includes('حذف')) return 'delete';
@@ -3210,18 +3256,34 @@ export default function App() {
     };
   }, [activeTab, terms, sentences, customAbbreviations, topics]);
 
-  const currentDataSummary = useMemo(
-    () =>
-      buildConciseDataSummary({
-        terms,
-        sentences,
-        topics,
+  const currentDataSummary = useMemo(() => {
+    if (activeTab !== 'settings') {
+      return {
+        termsCount: terms.length,
+        topicsCount: topics.length,
+        blocksCount: 0,
+        subjectsCount: 0,
+        sentencesCount: sentences.length,
+        questionsCount: 0,
+        booksCount: 0,
+        examsCount: 0,
+        mindMapsCount: 0,
+        favoritesCount: 0,
+        sizeKB: dbMetrics.actualSizeKb,
+        timestamp: '',
         sourceLabel: 'بيانات التطبيق الحالية',
-        rawSizeBytes: dbMetrics.actualSizeKb * 1024
-      }),
+        shortText: `${terms.length} مصطلح · ${topics.length} موضوع · ${sentences.length} جملة`
+      };
+    }
+    return buildConciseDataSummary({
+      terms,
+      sentences,
+      topics,
+      sourceLabel: 'بيانات التطبيق الحالية',
+      rawSizeBytes: dbMetrics.actualSizeKb * 1024
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [terms, sentences, topics, dbMetrics.actualSizeKb, dataRevision]
-  );
+  }, [activeTab, terms, sentences, topics, dbMetrics.actualSizeKb, dataRevision]);
 
   const handleUpdateTelegramConfig = (nextConfig: TelegramBackupConfig) => {
     const saved = saveTelegramBackupConfig(nextConfig);
@@ -3233,7 +3295,10 @@ export default function App() {
     }));
   };
 
-  const handleTriggerTelegramBackupNow = async (overrideConfig?: TelegramBackupConfig) => {
+  const handleTriggerTelegramBackupNow = async (
+    overrideConfig?: TelegramBackupConfig,
+    onProgress?: (progress: { percent: number; stage: string }) => void
+  ) => {
     const activeCfg = overrideConfig
       ? saveTelegramBackupConfig(overrideConfig)
       : saveTelegramBackupConfig(telegramConfig);
@@ -3247,9 +3312,10 @@ export default function App() {
       'نسخة احتياطية فورية',
       studyStats,
       versionMetadata,
-      { simulatedOffline }
+      { simulatedOffline, onProgress }
     );
     if (res.ok && res.summary) {
+      onProgress?.({ percent: 100, stage: 'اكتمل النسخ الاحتياطي بنجاح' });
       const fresh = loadTelegramBackupConfig();
       setTelegramConfig((prev) => ({
         ...prev,
@@ -3265,7 +3331,8 @@ export default function App() {
   };
 
   const handleRestoreFromTelegramNow = async (
-    overrideConfig?: TelegramBackupConfig
+    overrideConfig?: TelegramBackupConfig,
+    onProgress?: (progress: { percent: number; stage: string }) => void
   ): Promise<{ ok: boolean; message: string }> => {
     const activeCfg = overrideConfig
       ? saveTelegramBackupConfig(overrideConfig)
@@ -3273,12 +3340,15 @@ export default function App() {
     setTelegramConfig(activeCfg);
 
     const fetchRes = await fetchLatestBackupPayloadFromTelegram(activeCfg, {
-      simulatedOffline
+      simulatedOffline,
+      onProgress
     });
     if (!fetchRes.ok || !fetchRes.bytes) {
       showToast(fetchRes.message, 'info');
       return { ok: false, message: fetchRes.message };
     }
+
+    onProgress?.({ percent: 88, stage: 'جاري استيراد ودمج البيانات محلياً...' });
 
     const mode =
       conflictPolicy === 'overwrite'
@@ -3297,6 +3367,8 @@ export default function App() {
       showToast(errMsg, 'info');
       return { ok: false, message: errMsg };
     }
+
+    onProgress?.({ percent: 100, stage: 'اكتملت الاستعادة بنجاح' });
 
     setTerms(state.terms);
     setSentences(state.sentences);
@@ -3450,11 +3522,21 @@ export default function App() {
         onExportJsonBackup={handleExportFullBackup}
       />
 
-      {/* Toast Notification */}
+      {/* Toast Notification — positioned cleanly above bottom nav so it never covers search bars */}
       {toast && (
-        <div className="fixed top-[calc(env(safe-area-inset-top,0px)+4rem)] inset-x-4 max-w-md mx-auto z-50 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border border-emerald-500/40 text-white shadow-xl">
+        <div
+          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 inset-x-4 max-w-md mx-auto z-[60] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border text-white shadow-xl ${
+            toast.type === 'success'
+              ? 'border-emerald-500/45'
+              : 'border-amber-500/45'
+          }`}
+        >
           <div className="flex items-center gap-2.5 text-xs font-medium min-w-0">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            ) : (
+              <Info className="w-4 h-4 text-amber-400 shrink-0" />
+            )}
             <span className="break-words">{toast.message}</span>
           </div>
           <button
@@ -3470,7 +3552,7 @@ export default function App() {
       {/* ====================================================================
           TOP HEADER BAR (Clean: Side Menu Trigger + Desktop Tabs + Brand)
          ==================================================================== */}
-      <header className={`sticky top-0 z-30 min-h-14 pt-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5 items-center justify-between gap-3 w-full box-border ${activeTab === 'mindmaps' ? 'hidden' : activeTab === 'library' ? 'hidden md:flex' : 'flex'}`}>
+      <header className={`sticky top-0 z-30 min-h-14 pt-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5 items-center justify-between gap-3 w-full box-border ${activeTab === 'library' ? 'hidden md:flex' : 'flex'}`}>
         <div className="flex items-center gap-2 min-w-0">
           {/* Top-level duplicate dictionary/search menu removed; bottom navigation remains available. */}
 
@@ -3681,6 +3763,7 @@ export default function App() {
         {activeTab === 'mindmaps' && (
           <MindMapStudioModal
             isOpen={true}
+            isStandalonePage={true}
             onClose={() => setActiveTab(mindMapReturnTabRef.current || 'home')}
             topics={topics}
             initialTopic={
@@ -4264,7 +4347,7 @@ export default function App() {
       {/* ====================================================================
           MOBILE BOTTOM NAVIGATION BAR (5 CLEAR PAGES)
          ==================================================================== */}
-      <nav className={`md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1.5 pb-[env(safe-area-inset-bottom,4px)] pt-1.5 grid-cols-5 gap-1 ${isKeyboardVisible || activeTab === 'mindmaps' ? 'hidden' : 'grid'}`}>
+      <nav className={`md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1.5 pb-[env(safe-area-inset-bottom,4px)] pt-1.5 grid-cols-5 gap-1 ${isKeyboardVisible ? 'hidden' : 'grid'}`}>
         {[
           { id: 'home' as MainTab, label: 'القاموس', icon: Search },
           { id: 'topics' as MainTab, label: 'المواضيع', icon: BookOpen },

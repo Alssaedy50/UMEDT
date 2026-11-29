@@ -13,6 +13,8 @@ import { detectTextDirection } from '../utils/bidiHelper';
 export const MIND_MAPS_STORAGE_KEY = 'dictengine_umd_mind_maps_v1';
 export const MIND_MAPS_UPDATED_EVENT = 'umed:mindmaps-updated';
 
+let memoryMindMapsFallback: MindMapDocument[] = [];
+
 function getSafeStorage(): Storage | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -113,7 +115,11 @@ export function normalizeMindMapDocument(raw: unknown): MindMapDocument | null {
     titleEn: typeof obj.titleEn === 'string' && obj.titleEn.trim() ? obj.titleEn.trim() : undefined,
     subtitle: typeof obj.subtitle === 'string' && obj.subtitle.trim() ? obj.subtitle.trim() : undefined,
     style,
-    colorMode: obj.colorMode === 'role' ? 'role' : 'branch',
+    colorMode: (
+      ['branch', 'uniform', 'card', 'level', 'role'].includes(String(obj.colorMode || ''))
+        ? String(obj.colorMode)
+        : 'branch'
+    ) as MindMapDocument['colorMode'],
     rootNodeId,
     nodes,
     edges,
@@ -130,7 +136,7 @@ export function normalizeMindMapDocument(raw: unknown): MindMapDocument | null {
 
 export function loadMindMaps(): MindMapDocument[] {
   const storage = getSafeStorage();
-  if (!storage) return [];
+  if (!storage) return memoryMindMapsFallback.map((m) => ({ ...m }));
   try {
     const raw = storage.getItem(MIND_MAPS_STORAGE_KEY);
     if (!raw) return [];
@@ -145,12 +151,13 @@ export function loadMindMaps(): MindMapDocument[] {
 }
 
 export function saveMindMaps(maps: MindMapDocument[]): void {
+  const normalized = maps
+    .map((m) => normalizeMindMapDocument(m))
+    .filter((m): m is MindMapDocument => Boolean(m));
+  memoryMindMapsFallback = normalized;
   const storage = getSafeStorage();
   if (!storage) return;
   try {
-    const normalized = maps
-      .map((m) => normalizeMindMapDocument(m))
-      .filter((m): m is MindMapDocument => Boolean(m));
     storage.setItem(MIND_MAPS_STORAGE_KEY, JSON.stringify(normalized));
     notifyMindMapsUpdated();
   } catch {

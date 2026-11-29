@@ -57,6 +57,12 @@ import {
   LocalMediaRecord,
   PublicContentDeletion
 } from '../types/lexicon';
+import type { MindMapDocument } from '../types/mindMap';
+import {
+  MIND_MAPS_STORAGE_KEY,
+  loadMindMaps,
+  saveMindMaps
+} from './mindMapStorageService';
 import {
   LEARNING_STORAGE_KEYS,
   loadMedicalBlocks,
@@ -419,6 +425,7 @@ function captureStorageSnapshot(): Map<string, string | null> {
     LEARNING_STORAGE_KEYS.USER_NOTES,
     LEARNING_STORAGE_KEYS.RECENT_LEARNING,
     LEARNING_STORAGE_KEYS.STUDIED_TERMS_LOG,
+    MIND_MAPS_STORAGE_KEY,
     'umed_unified_cloud_mirror_v1'
   ];
   for (const key of allKeys) {
@@ -2530,6 +2537,25 @@ export async function executeAtomicPackageImport(
       }
       const nextAttempts = Array.from(nextAttemptsMap.values()).slice(0, 100);
 
+      // Preserve/merge personal Mind Maps across imports and restore them on full backups
+      const existingMindMaps = loadMindMaps();
+      const nextMindMapsMap = new Map<string, MindMapDocument>(
+        mode === 'replace' && (effectivePayload.mindMaps || []).length > 0
+          ? []
+          : existingMindMaps.map((m) => [m.id, m])
+      );
+      for (const mm of effectivePayload.mindMaps || []) {
+        if (mode === 'ignore' && nextMindMapsMap.has(mm.id)) {
+          ignoredCount += 1;
+          continue;
+        }
+        const prevMap = nextMindMapsMap.get(mm.id);
+        if (!prevMap || mode === 'replace' || (mm.updatedAt || '') >= (prevMap.updatedAt || '')) {
+          nextMindMapsMap.set(mm.id, mm);
+        }
+      }
+      const nextMindMaps = Array.from(nextMindMapsMap.values());
+
       // Stage 5: Pre-serialize all target collections and verify storage quota BEFORE mutating live keys
       const serializedBatch: Record<string, string> = {
         [STORAGE_KEYS.TERMS]: JSON.stringify(merged.terms),
@@ -2558,6 +2584,9 @@ export async function executeAtomicPackageImport(
           : {}),
         ...((effectivePayload.mediaAssets || []).length > 0 || hasPublicDeletionFor('mediaAssets')
           ? { [LEARNING_STORAGE_KEYS.MEDIA_ASSETS]: JSON.stringify(nextMediaAssets) }
+          : {}),
+        ...((effectivePayload.mindMaps || []).length > 0
+          ? { [MIND_MAPS_STORAGE_KEY]: JSON.stringify(nextMindMaps) }
           : {})
       };
 
@@ -2650,6 +2679,9 @@ export async function executeAtomicPackageImport(
       if ((effectivePayload.mediaAssets || []).length > 0 || hasPublicDeletionFor('mediaAssets')) saveMediaAssetsIndex(nextMediaAssets);
       if ((effectivePayload.userNotes || []).length > 0 || existingNotes.length > 0) {
         saveUserStudyNotes(nextNotes);
+      }
+      if ((effectivePayload.mindMaps || []).length > 0) {
+        saveMindMaps(nextMindMaps);
       }
 
       // Keep Unified Cloud Mirror synchronized with imported package metadata & extended collections
@@ -2932,6 +2964,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
   const topics = stripBinaryMediaFromTopicsForBackup(rawTopics);
   const customAffixes = state?.customAffixes ?? current.customAffixes;
   const customAbbreviations = state?.customAbbreviations ?? current.customAbbreviations;
+  const mindMaps = loadMindMaps();
   const versionMeta: VersionMetadata = {
     ...(state?.versionMetadata ?? current.versionMetadata),
     appVersion: APP_VERSION,
@@ -2941,6 +2974,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
   const payload: PersistedAppState & {
     manifest: DataPackagePayload['manifest'];
     exportedAt: string;
+    mindMaps: MindMapDocument[];
     totalBuiltInAffixes: number;
     totalBuiltInAbbreviations: number;
   } = {
@@ -2959,7 +2993,8 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
         topics: topics.length,
         affixes: customAffixes.length,
         abbreviations: customAbbreviations.length
-      }
+      },
+      ...(mindMaps.length > 0 ? { extendedCounts: { mindMaps: mindMaps.length } } : {})
     },
     exportedAt: new Date().toISOString(),
     terms,
@@ -2967,6 +3002,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
     topics,
     customAffixes,
     customAbbreviations,
+    mindMaps,
     studyStats: state?.studyStats ?? current.studyStats,
     settings: state?.settings ?? current.settings,
     totalBuiltInAffixes: MORPHOLOGICAL_AFFIXES.length,
@@ -2977,7 +3013,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
 
 /**
  * Exports the complete UMED-2 database as a modular `.zip` package containing
- * `manifest.json`, `terms.json`, `sentences.json`, `topics.json`, `affixes.json`, and `abbreviations.json`.
+ * `manifest.json`, `terms.json`, `sentences.json`, `topics.json`, `affixes.json`, `abbreviations.json`, and `mindmaps.json`.
  * Binary media files are separated (only URLs, mediaIdbKey references, and metadata are kept).
  */
 export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): Uint8Array {
@@ -3014,6 +3050,7 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
   const exams = loadAcademicExams();
   const mediaAssets = loadMediaAssetsIndex();
   const userNotes = loadUserStudyNotes();
+  const mindMaps = loadMindMaps();
 
   const payload: DataPackagePayload = {
     manifest: {
@@ -3041,7 +3078,8 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
         exams: exams.length,
         mediaAssets: mediaAssets.length,
         userNotes: userNotes.length,
-        quizAttempts: quizAttempts.length
+        quizAttempts: quizAttempts.length,
+        mindMaps: mindMaps.length
       }
     },
     terms,
@@ -3057,6 +3095,7 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
     exams,
     mediaAssets,
     userNotes,
+    mindMaps,
     studyStats: state?.studyStats ?? current.studyStats,
     settings: state?.settings ?? current.settings
   };
@@ -3934,6 +3973,7 @@ export async function createDataBackupSnapshot(options?: {
   const clonedAbbreviations: ClinicalAbbreviation[] = JSON.parse(
     JSON.stringify(state.customAbbreviations)
   );
+  const clonedMindMaps: MindMapDocument[] = JSON.parse(JSON.stringify(loadMindMaps()));
   const clonedVersionMeta: VersionMetadata = JSON.parse(JSON.stringify(state.versionMetadata));
 
   const manifest: DataPackageManifest = {
@@ -3949,7 +3989,8 @@ export async function createDataBackupSnapshot(options?: {
       topics: clonedTopics.length,
       affixes: clonedAffixes.length,
       abbreviations: clonedAbbreviations.length
-    }
+    },
+    ...(clonedMindMaps.length > 0 ? { extendedCounts: { mindMaps: clonedMindMaps.length } } : {})
   };
 
   const payload: DataPackagePayload = {
@@ -3958,7 +3999,8 @@ export async function createDataBackupSnapshot(options?: {
     sentences: clonedSentences,
     topics: clonedTopics,
     customAffixes: clonedAffixes,
-    customAbbreviations: clonedAbbreviations
+    customAbbreviations: clonedAbbreviations,
+    ...(clonedMindMaps.length > 0 ? { mindMaps: clonedMindMaps } : {})
   };
 
   const { sha256Hex, sizeKb } = await computeBackupPayloadSha256(payload);
@@ -4301,6 +4343,17 @@ export async function restoreDataBackupById(
       saveStudyStats(currentState.studyStats) &&
       saveSettings(nextSettings) &&
       saveVersionMetadata(restoredVersionMeta);
+
+    if (writesOk && Array.isArray(record.payload.mindMaps) && record.payload.mindMaps.length > 0) {
+      const existingMaps = loadMindMaps();
+      const mapById = new Map<string, MindMapDocument>(
+        preservePersonal ? existingMaps.map((m) => [m.id, m]) : []
+      );
+      for (const mm of record.payload.mindMaps) {
+        mapById.set(mm.id, mm);
+      }
+      saveMindMaps(Array.from(mapById.values()));
+    }
 
     if (!writesOk) {
       restoreStorageSnapshot(snapshot);

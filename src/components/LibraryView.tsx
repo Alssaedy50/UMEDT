@@ -53,6 +53,7 @@ import {
 } from '../utils/termIdentity';
 import { FlashcardsStudyStudio } from './FlashcardsStudyStudio';
 import { MobileSafeInput, MobileSafeTextarea } from './MobileSafeInput';
+import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
 import {
   ConciseDataSummary,
   buildConciseDataSummary
@@ -297,14 +298,53 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   }, [libraryMode]);
 
   const cloudSummary: CloudLibraryStateSummary = useMemo(
-    () =>
-      buildCloudLibraryCatalogView({
+    () => {
+      if (libraryMode === 'flashcards') {
+        return {
+          status: 'idle',
+          blocks: [],
+          subjects: [],
+          topics: [],
+          books: [],
+          exams: [],
+          terms: [],
+          sentences: [],
+          totals: {
+            blocks: 0,
+            subjects: 0,
+            topics: 0,
+            books: 0,
+            exams: 0,
+            downloadedCount: 0,
+            availableCount: 0,
+            updatesCount: 0
+          },
+          lastSyncedAt: null
+        } as unknown as CloudLibraryStateSummary;
+      }
+      return buildCloudLibraryCatalogView({
         localTopics: topics,
         localTerms: terms,
         localSentences: sentences
-      }),
+      });
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [topics, terms, sentences, syncRevision]
+    [libraryMode, topics, terms, sentences, syncRevision]
+  );
+
+  const initialManualDraft = useMemo(
+    () =>
+      loadDraft('library_manual_term', {
+        term: '',
+        translation: '',
+        phonetic: '',
+        collection: '',
+        defAr: '',
+        defEn: '',
+        sentenceEn: '',
+        sentenceAr: ''
+      }),
+    []
   );
 
   // Offline Add & Import state (Popup / Secondary Modals)
@@ -318,14 +358,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     titleLabel: string;
     isDownloaded: boolean;
   } | null>(null);
-  const [manualTerm, setManualTerm] = useState('');
-  const [manualTranslation, setManualTranslation] = useState('');
-  const [manualPhonetic, setManualPhonetic] = useState('');
-  const [manualCollection, setManualCollection] = useState('');
-  const [manualDefAr, setManualDefAr] = useState('');
-  const [manualDefEn, setManualDefEn] = useState('');
-  const [manualSentenceEn, setManualSentenceEn] = useState('');
-  const [manualSentenceAr, setManualSentenceAr] = useState('');
+  const [manualTerm, setManualTerm] = useState(initialManualDraft.term);
+  const [manualTranslation, setManualTranslation] = useState(initialManualDraft.translation);
+  const [manualPhonetic, setManualPhonetic] = useState(initialManualDraft.phonetic);
+  const [manualCollection, setManualCollection] = useState(initialManualDraft.collection);
+  const [manualDefAr, setManualDefAr] = useState(initialManualDraft.defAr);
+  const [manualDefEn, setManualDefEn] = useState(initialManualDraft.defEn);
+  const [manualSentenceEn, setManualSentenceEn] = useState(initialManualDraft.sentenceEn);
+  const [manualSentenceAr, setManualSentenceAr] = useState(initialManualDraft.sentenceAr);
   const [addAlsoToFavorites, setAddAlsoToFavorites] = useState(true);
   const [showOptionalManualFields, setShowOptionalManualFields] = useState(false);
   const manualTermInputRef = useRef<HTMLInputElement | null>(null);
@@ -338,10 +378,54 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   // File & Batch Import state
   const [importDataType, setImportDataType] = useState<'terms' | 'topics'>('terms');
-  const [rawBatchInput, setRawBatchInput] = useState('');
+  const [rawBatchInput, setRawBatchInput] = useState(() => loadDraft<string>('library_batch_paste', ''));
   const [stagedItems, setStagedItems] = useState<StagedTermItem[]>([]);
   const [isParsingFile, setIsParsingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const hasDraft = Boolean(
+      manualTerm.trim() ||
+        manualTranslation.trim() ||
+        manualPhonetic.trim() ||
+        manualCollection.trim() ||
+        manualDefAr.trim() ||
+        manualDefEn.trim() ||
+        manualSentenceEn.trim() ||
+        manualSentenceAr.trim()
+    );
+    if (!hasDraft) {
+      clearDraft('library_manual_term');
+      return;
+    }
+    saveDraft('library_manual_term', {
+      term: manualTerm,
+      translation: manualTranslation,
+      phonetic: manualPhonetic,
+      collection: manualCollection,
+      defAr: manualDefAr,
+      defEn: manualDefEn,
+      sentenceEn: manualSentenceEn,
+      sentenceAr: manualSentenceAr
+    });
+  }, [
+    manualTerm,
+    manualTranslation,
+    manualPhonetic,
+    manualCollection,
+    manualDefAr,
+    manualDefEn,
+    manualSentenceEn,
+    manualSentenceAr
+  ]);
+
+  useEffect(() => {
+    if (!rawBatchInput.trim()) {
+      clearDraft('library_batch_paste');
+    } else {
+      saveDraft('library_batch_paste', rawBatchInput);
+    }
+  }, [rawBatchInput]);
 
   useEffect(() => {
     if (initialMode) {
@@ -354,12 +438,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   }, [initialMode, initialDraftTerm, onInitialModeConsumed]);
 
-  const existingTermSet = useMemo(
-    () => new Set(terms.map((t) => getCanonicalTermKey(t)).filter(Boolean)),
-    [terms]
-  );
+  const existingTermSet = useMemo(() => {
+    if (libraryMode === 'flashcards') return new Set<string>();
+    return new Set(terms.map((t) => getCanonicalTermKey(t)).filter(Boolean));
+  }, [libraryMode, terms]);
 
   const favoriteTerms = useMemo(() => {
+    if (libraryMode === 'flashcards') return [];
     let base = terms.filter((t) => t.favorite);
     if (activeCollection && activeCollection !== 'الكل') {
       base = base.filter((t) => (t.collections || []).includes(activeCollection));
@@ -374,9 +459,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       );
     }
     return base;
-  }, [terms, activeCollection, favSearchQuery]);
+  }, [libraryMode, terms, activeCollection, favSearchQuery]);
 
   const favoriteSentences = useMemo(() => {
+    if (libraryMode === 'flashcards') return [];
     let base = sentences.filter((s) => s.favorite);
     if (favSearchQuery.trim()) {
       const q = favSearchQuery.toLowerCase().trim();
@@ -387,9 +473,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       );
     }
     return base;
-  }, [sentences, favSearchQuery]);
+  }, [libraryMode, sentences, favSearchQuery]);
 
   const favoriteTopics = useMemo(() => {
+    if (libraryMode === 'flashcards') return [];
     let base = topics.filter((t) => t.favorite);
     if (favSearchQuery.trim()) {
       const q = favSearchQuery.toLowerCase().trim();
@@ -402,32 +489,36 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       );
     }
     return base;
-  }, [topics, favSearchQuery]);
+  }, [libraryMode, topics, favSearchQuery]);
 
-  const customAddedTerms = useMemo(
-    () =>
-      terms.filter(
-        (t) =>
-          t.id.startsWith('u-') ||
-          t.id.startsWith('custom-') ||
-          t.id.startsWith('topic-term-')
-      ),
-    [terms]
-  );
+  const customAddedTerms = useMemo(() => {
+    if (libraryMode === 'flashcards') return [];
+    return terms.filter(
+      (t) =>
+        t.id.startsWith('u-') ||
+        t.id.startsWith('custom-') ||
+        t.id.startsWith('topic-term-')
+    );
+  }, [libraryMode, terms]);
 
-  const totalFavoritesCount =
-    terms.filter((t) => t.favorite).length +
-    sentences.filter((s) => s.favorite).length +
-    topics.filter((t) => t.favorite).length;
+  const totalFavoritesCount = useMemo(() => {
+    if (libraryMode === 'flashcards') return 0;
+    return (
+      terms.filter((t) => t.favorite).length +
+      sentences.filter((s) => s.favorite).length +
+      topics.filter((t) => t.favorite).length
+    );
+  }, [libraryMode, terms, sentences, topics]);
 
   // Study due count for Hub Card 4 badge
   const dueFlashcardsCount = useMemo(() => {
+    if (libraryMode === 'flashcards') return 0;
     const now = Date.now();
     const dueCount = terms.filter(
       (t) => t.term?.trim() && t.translation?.trim() && (!t.srsData || t.srsData.nextReviewAt <= now)
     ).length;
     return dueCount > 0 ? dueCount : terms.length;
-  }, [terms]);
+  }, [libraryMode, terms]);
 
   // Offline auto-assist using local morphology + GC-NMT engine + common vocabulary fallback
   const handleAutoAssistOffline = () => {
@@ -2656,7 +2747,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {/* 1. Popup Modal: Manual Term Entry */}
       {activeIngestModal === 'manual_term' && (
         <div
-          onClick={() => setActiveIngestModal(null)}
+          onClick={() => {
+            if (!manualTerm.trim() && !manualTranslation.trim() && !manualDefAr.trim()) {
+              setActiveIngestModal(null);
+            }
+          }}
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
           <div
@@ -2989,7 +3084,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {/* 3. Popup Modal: Paste AI Text / Code / High-Density Stream */}
       {activeIngestModal === 'paste_text' && (
         <div
-          onClick={() => setActiveIngestModal(null)}
+          onClick={() => {
+            if (!rawBatchInput.trim() && stagedItems.length === 0) {
+              setActiveIngestModal(null);
+            }
+          }}
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
         >
           <div

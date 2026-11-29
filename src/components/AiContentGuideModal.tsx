@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { X, Copy, Check, Sparkles, BookOpen, Languages, Download, Layers, Upload, FileText, FileJson, FileArchive, Network } from 'lucide-react';
 import { loadMedicalBlocks, loadMedicalSubjects } from '../services/learningHierarchyService';
 import { buildMindMapGenerationPrompt } from '../services/mindMapImportService';
@@ -9,6 +9,7 @@ import {
   MobileSafeTextarea,
   normalizeNumericDigits
 } from './MobileSafeInput';
+import { loadDraft, saveDraft } from '../utils/draftStorage';
 
 interface AiContentGuideModalProps {
   isOpen: boolean;
@@ -31,29 +32,108 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   onOpenPasteModal,
   onOpenUploadModal
 }) => {
-  const [mode, setMode] = useState<GeneratorMode>('topic');
-  const [selectedBlockId, setSelectedBlockId] = useState('');
-  const [selectedSubjectId, setSelectedSubjectId] = useState('');
-  const [topicTitleEn, setTopicTitleEn] = useState('');
-  const [topicTitleAr, setTopicTitleAr] = useState('');
-  const [topicLevel, setTopicLevel] = useState('Intermediate medical student');
-  const [topicDepth, setTopicDepth] = useState('Comprehensive');
-  const [includeTables, setIncludeTables] = useState(true);
-  const [includeDiagrams, setIncludeDiagrams] = useState(true);
-  const [includeClinicalNotes, setIncludeClinicalNotes] = useState(true);
-  const [includeQuestions, setIncludeQuestions] = useState(true);
-  const [questionCountText, setQuestionCountText] = useState('10');
-  const [extraInstructions, setExtraInstructions] = useState('');
-  const [termDomain, setTermDomain] = useState('General medical and academic English');
-  const [termCount, setTermCount] = useState('');
-  const [termsOutputFormat, setTermsOutputFormat] = useState<TermsOutputFormat>('text');
-  const [includeArabicTranslation, setIncludeArabicTranslation] = useState(false);
-  const [mindMapTopic, setMindMapTopic] = useState('');
-  const [mindMapNodeCount, setMindMapNodeCount] = useState('');
-  const [mindMapStyle, setMindMapStyle] = useState<MindMapStyle>('hierarchical');
-  const [mindMapOutputFormat, setMindMapOutputFormat] = useState<'text' | 'file'>('text');
-  const [questionTopicId, setQuestionTopicId] = useState('');
+  const initialGuideDraft = useMemo(
+    () =>
+      loadDraft('ai_content_guide_v1', {
+        mode: 'topic' as GeneratorMode,
+        selectedBlockId: '',
+        selectedSubjectId: '',
+        topicTitleEn: '',
+        topicTitleAr: '',
+        topicLevel: 'Intermediate medical student',
+        topicDepth: 'Comprehensive',
+        includeTables: true,
+        includeDiagrams: true,
+        includeClinicalNotes: true,
+        includeQuestions: true,
+        questionCountText: '10',
+        extraInstructions: '',
+        termDomain: 'General medical and academic English',
+        termCount: '',
+        termsOutputFormat: 'text' as TermsOutputFormat,
+        includeArabicTranslation: false,
+        mindMapTopic: '',
+        mindMapNodeCount: '',
+        mindMapStyle: 'hierarchical' as MindMapStyle,
+        mindMapOutputFormat: 'text' as 'text' | 'file',
+        questionTopicId: ''
+      }),
+    []
+  );
+
+  const [mode, setMode] = useState<GeneratorMode>(initialGuideDraft.mode);
+  const [selectedBlockId, setSelectedBlockId] = useState(initialGuideDraft.selectedBlockId);
+  const [selectedSubjectId, setSelectedSubjectId] = useState(initialGuideDraft.selectedSubjectId);
+  const [topicTitleEn, setTopicTitleEn] = useState(initialGuideDraft.topicTitleEn);
+  const [topicTitleAr, setTopicTitleAr] = useState(initialGuideDraft.topicTitleAr);
+  const [topicLevel, setTopicLevel] = useState(initialGuideDraft.topicLevel);
+  const [topicDepth, setTopicDepth] = useState(initialGuideDraft.topicDepth);
+  const [includeTables, setIncludeTables] = useState(initialGuideDraft.includeTables);
+  const [includeDiagrams, setIncludeDiagrams] = useState(initialGuideDraft.includeDiagrams);
+  const [includeClinicalNotes, setIncludeClinicalNotes] = useState(initialGuideDraft.includeClinicalNotes);
+  const [includeQuestions, setIncludeQuestions] = useState(initialGuideDraft.includeQuestions);
+  const [questionCountText, setQuestionCountText] = useState(initialGuideDraft.questionCountText);
+  const [extraInstructions, setExtraInstructions] = useState(initialGuideDraft.extraInstructions);
+  const [termDomain, setTermDomain] = useState(initialGuideDraft.termDomain);
+  const [termCount, setTermCount] = useState(initialGuideDraft.termCount);
+  const [termsOutputFormat, setTermsOutputFormat] = useState<TermsOutputFormat>(initialGuideDraft.termsOutputFormat);
+  const [includeArabicTranslation, setIncludeArabicTranslation] = useState(initialGuideDraft.includeArabicTranslation);
+  const [mindMapTopic, setMindMapTopic] = useState(initialGuideDraft.mindMapTopic);
+  const [mindMapNodeCount, setMindMapNodeCount] = useState(initialGuideDraft.mindMapNodeCount);
+  const [mindMapStyle, setMindMapStyle] = useState<MindMapStyle>(initialGuideDraft.mindMapStyle);
+  const [mindMapOutputFormat, setMindMapOutputFormat] = useState<'text' | 'file'>(initialGuideDraft.mindMapOutputFormat);
+  const [questionTopicId, setQuestionTopicId] = useState(initialGuideDraft.questionTopicId);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    saveDraft('ai_content_guide_v1', {
+      mode,
+      selectedBlockId,
+      selectedSubjectId,
+      topicTitleEn,
+      topicTitleAr,
+      topicLevel,
+      topicDepth,
+      includeTables,
+      includeDiagrams,
+      includeClinicalNotes,
+      includeQuestions,
+      questionCountText,
+      extraInstructions,
+      termDomain,
+      termCount,
+      termsOutputFormat,
+      includeArabicTranslation,
+      mindMapTopic,
+      mindMapNodeCount,
+      mindMapStyle,
+      mindMapOutputFormat,
+      questionTopicId
+    });
+  }, [
+    mode,
+    selectedBlockId,
+    selectedSubjectId,
+    topicTitleEn,
+    topicTitleAr,
+    topicLevel,
+    topicDepth,
+    includeTables,
+    includeDiagrams,
+    includeClinicalNotes,
+    includeQuestions,
+    questionCountText,
+    extraInstructions,
+    termDomain,
+    termCount,
+    termsOutputFormat,
+    includeArabicTranslation,
+    mindMapTopic,
+    mindMapNodeCount,
+    mindMapStyle,
+    mindMapOutputFormat,
+    questionTopicId
+  ]);
 
   const parsedQuestionCount = useMemo(() => {
     const cleaned = normalizeNumericDigits(questionCountText).replace(/[^\d]/g, '');
@@ -395,10 +475,22 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     showToast?.('تم تنزيل ملف البرومبت', 'success');
   };
 
+  const hasTypedContent = Boolean(
+    topicTitleEn.trim() ||
+      topicTitleAr.trim() ||
+      extraInstructions.trim() ||
+      mindMapTopic.trim()
+  );
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      onClick={() => {
+        if (!hasTypedContent) onClose();
+      }}
+    >
       <section className="w-full max-w-3xl max-h-[92dvh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden" onClick={(event) => event.stopPropagation()}>
         <header className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

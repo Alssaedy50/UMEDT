@@ -34,6 +34,7 @@ import {
   Check,
   Network
 } from 'lucide-react';
+import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
 import {
   DictionaryTerm,
   LinkedSentence,
@@ -1603,44 +1604,63 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     blockId?: string;
     subjectId?: string;
   }) => {
+    const savedTopicDraft = loadDraft<{
+      titleEn: string;
+      titleAr: string;
+      subtitle: string;
+      category: TopicCategory;
+      blockId: string;
+      subjectId: string;
+      author: string;
+      sections: TopicSection[];
+    } | null>('topic_composer_v1', null);
+
     setActivePopup(null);
     setActionMenuTopicId(null);
     setEditingTopicId(null);
-    setDraftTitleEn('');
-    setDraftTitleAr('');
-    setDraftSubtitle('');
-    setDraftCategory(selectedCategory === 'All' ? 'Medical' : selectedCategory);
     const defaultBlock =
       opts?.blockId ||
+      savedTopicDraft?.blockId ||
       (activeBlockFilter !== 'ALL' ? activeBlockFilter : blocks[0]?.id || '');
     const defaultSubj =
       opts?.subjectId ||
+      savedTopicDraft?.subjectId ||
       (activeSubjectFilter !== 'ALL'
         ? activeSubjectFilter
         : subjects.find((s) => s.blockId === defaultBlock)?.id ||
           subjects[0]?.id ||
           '');
+    setDraftTitleEn(savedTopicDraft?.titleEn || '');
+    setDraftTitleAr(savedTopicDraft?.titleAr || '');
+    setDraftSubtitle(savedTopicDraft?.subtitle || '');
+    setDraftCategory(
+      savedTopicDraft?.category || (selectedCategory === 'All' ? 'Medical' : selectedCategory)
+    );
     setDraftBlockId(defaultBlock);
     setDraftSubjectId(defaultSubj);
     setDraftRelatedTopicIds([]);
-    setDraftAuthor('محرر المنظومة المعرفية');
-    setDraftSections([
-      {
-        id: `sec-${Date.now()}-1`,
-        headingEn: 'Introduction & Clinical Overview',
-        headingAr: 'مقدمة الموضوع والإطار العام',
-        heading: 'Introduction & Clinical Overview — مقدمة الموضوع والإطار العام',
-        paragraphs: [''],
-        contentBlocks: [
-          {
-            id: `cb-${Date.now()}-1`,
-            type: 'paragraph',
-            order: 1,
-            text: ''
-          }
-        ]
-      }
-    ]);
+    setDraftAuthor(savedTopicDraft?.author || 'محرر المنظومة المعرفية');
+    setDraftSections(
+      savedTopicDraft?.sections && savedTopicDraft.sections.length > 0
+        ? savedTopicDraft.sections
+        : [
+            {
+              id: `sec-${Date.now()}-1`,
+              headingEn: 'Introduction & Clinical Overview',
+              headingAr: 'مقدمة الموضوع والإطار العام',
+              heading: 'Introduction & Clinical Overview — مقدمة الموضوع والإطار العام',
+              paragraphs: [''],
+              contentBlocks: [
+                {
+                  id: `cb-${Date.now()}-1`,
+                  type: 'paragraph',
+                  order: 1,
+                  text: ''
+                }
+              ]
+            }
+          ]
+    );
     setDraftImages([]);
     setDraftLinks([]);
     setDraftAttachments([]);
@@ -1927,11 +1947,51 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       attachments: syncedFields.attachments
     };
 
+    if (!editingTopicId) {
+      clearDraft('topic_composer_v1');
+    }
     onSaveTopic(finalTopic, Boolean(editingTopicId));
     setSelectedTopicId(finalTopic.id);
     setSelectionState(null);
     setViewMode('reader');
   };
+
+  useEffect(() => {
+    if (viewMode !== 'editor' || editingTopicId) return;
+    const hasContent = Boolean(
+      draftTitleEn.trim() ||
+        draftTitleAr.trim() ||
+        draftSubtitle.trim() ||
+        draftSections.some((sec) =>
+          (sec.contentBlocks || []).some((cb) => Boolean(cb.text?.trim()))
+        )
+    );
+    if (!hasContent) {
+      clearDraft('topic_composer_v1');
+      return;
+    }
+    saveDraft('topic_composer_v1', {
+      titleEn: draftTitleEn,
+      titleAr: draftTitleAr,
+      subtitle: draftSubtitle,
+      category: draftCategory,
+      blockId: draftBlockId,
+      subjectId: draftSubjectId,
+      author: draftAuthor,
+      sections: draftSections
+    });
+  }, [
+    viewMode,
+    editingTopicId,
+    draftTitleEn,
+    draftTitleAr,
+    draftSubtitle,
+    draftCategory,
+    draftBlockId,
+    draftSubjectId,
+    draftAuthor,
+    draftSections
+  ]);
 
   const handleDownloadAttachment = async (att: TopicAttachmentItem) => {
     try {

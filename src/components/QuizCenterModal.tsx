@@ -97,7 +97,7 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
-export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
+export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   isOpen,
   onClose,
   blocks,
@@ -758,6 +758,20 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
     setActiveTab('runner');
   };
 
+  const termByIdMap = useMemo(
+    () => new Map<string, DictionaryTerm>(terms.map((t) => [t.id, t])),
+    [terms]
+  );
+
+  const hasProtectedQuizState =
+    sessionState === 'active' ||
+    Boolean(
+      manualQuestionEn.trim() ||
+        manualQuestionAr.trim() ||
+        manualExplanationEn.trim() ||
+        stagedPreviewQuestions.length > 0
+    );
+
   if (!isOpen) return null;
 
   const currentQuestion = sessionQuestions[currentIdx] || null;
@@ -779,11 +793,13 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
       ? evaluateQuizQuestionAnswer(currentQuestion, currentUserResp)
       : false;
 
-  const termByIdMap = new Map<string, DictionaryTerm>(terms.map((t) => [t.id, t]));
-
   return (
     <div
-      onClick={onClose}
+      onClick={() => {
+        if (!hasProtectedQuizState) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
     >
       <div
@@ -2351,4 +2367,4 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
       </div>
     </div>
   );
-};
+});

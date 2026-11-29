@@ -11,6 +11,8 @@ import type {
   DataCatalogDocument
 } from './learningPlatform';
 
+import type { MindMapDocument } from './mindMap';
+
 export interface TermExample {
   en: string;
   ar: string;
@@ -374,6 +376,7 @@ export interface DataPackagePayload {
   exams?: AcademicExamPackage[];
   mediaAssets?: MediaAssetRecord[];
   userNotes?: UserStudyNoteRecord[];
+  mindMaps?: MindMapDocument[];
   catalog?: DataCatalogDocument;
   publicDeletions?: PublicContentDeletion[];
   studyStats?: StudyStats;
@@ -418,6 +421,7 @@ export interface AtomicImportResult {
     booksImported?: number;
     questionsImported?: number;
     examsImported?: number;
+    mindMapsImported?: number;
     mediaAssetsImported?: number;
     userNotesImported?: number;
     quizAttemptsImported?: number;

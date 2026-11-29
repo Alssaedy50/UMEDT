@@ -35,13 +35,21 @@ import {
   loadQuizAttempts
 } from './quizEngineService';
 import { getAllLocalMediaRecordsMap } from './mediaStorageService';
-import { base64ToUint8Array } from '../utils/downloadHelper';
+import {
+  base64ToUint8Array,
+  uint8ArrayToBase64,
+  stringToBase64Utf8
+} from '../utils/downloadHelper';
+import type { MindMapDocument } from '../types/mindMap';
+import { loadMindMaps } from './mindMapStorageService';
 import {
   APP_VERSION,
   DB_SCHEMA_VERSION,
   buildDataPackageZipBytes,
   createDefaultVersionMetadata
 } from './dataPlatformService';
+
+export type TelegramProgressCallback = (progress: { percent: number; stage: string }) => void;
 
 export type TelegramBackupSchedule =
   | 'off'
@@ -71,6 +79,7 @@ export interface ConciseDataSummary {
   questionsCount: number;
   booksCount?: number;
   examsCount?: number;
+  mindMapsCount?: number;
   favoritesCount: number;
   sizeKB: number;
   timestamp: string;
@@ -738,6 +747,7 @@ export interface FullUnifiedBackupPayload {
     userNotes?: UserStudyNoteRecord[];
     customAffixes?: MorphologicalAffix[];
     customAbbreviations?: ClinicalAbbreviation[];
+    mindMaps?: MindMapDocument[];
     studyStats?: StudyStats;
     versionMetadata: VersionMetadata;
   };
@@ -772,6 +782,7 @@ export function buildConciseDataSummary(params: {
   questions?: UnifiedQuizQuestion[];
   books?: AcademicBookResource[];
   exams?: AcademicExamPackage[];
+  mindMaps?: MindMapDocument[];
   sourceLabel?: string;
   rawSizeBytes?: number;
 }): ConciseDataSummary {
@@ -783,6 +794,7 @@ export function buildConciseDataSummary(params: {
   const questions = params.questions ?? loadQuizQuestions(topics, terms);
   const books = params.books ?? loadAcademicBooks();
   const exams = params.exams ?? loadAcademicExams();
+  const mindMaps = params.mindMaps ?? loadMindMaps();
 
   const favoritesCount =
     terms.filter((t) => t.favorite).length +
@@ -797,7 +809,8 @@ export function buildConciseDataSummary(params: {
         s: sentences.length,
         tp: topics.length,
         bk: books.length,
-        ex: exams.length
+        ex: exams.length,
+        mm: mindMaps.length
       })
     ]).size;
 
@@ -814,6 +827,7 @@ export function buildConciseDataSummary(params: {
   if (questions.length > 0) parts.push(`${questions.length} سؤال`);
   if (books.length > 0) parts.push(`${books.length} كتاب`);
   if (exams.length > 0) parts.push(`${exams.length} اختبار`);
+  if (mindMaps.length > 0) parts.push(`${mindMaps.length} خريطة ذهنية`);
 
   const shortText =
     parts.length > 0 ? parts.join(' · ') : 'لا توجد سجلات مضافة';
@@ -827,6 +841,7 @@ export function buildConciseDataSummary(params: {
     questionsCount: questions.length,
     booksCount: books.length,
     examsCount: exams.length,
+    mindMapsCount: mindMaps.length,
     favoritesCount,
     sizeKB,
     timestamp,
@@ -875,6 +890,7 @@ export function createUnifiedBackupPackage(
   const userNotes = loadUserStudyNotes();
   const quizQuestions = loadQuizQuestions(sanitizedTopics, terms);
   const quizAttempts = loadQuizAttempts();
+  const mindMaps = loadMindMaps();
   const { customAffixes, customAbbreviations } = readPersistedAffixesAndAbbreviations();
   const resolvedMetadata = versionMetadata || createDefaultVersionMetadata();
 
@@ -892,6 +908,7 @@ export function createUnifiedBackupPackage(
     userNotes,
     customAffixes,
     customAbbreviations,
+    mindMaps,
     studyStats,
     versionMetadata: resolvedMetadata
   };
@@ -906,6 +923,7 @@ export function createUnifiedBackupPackage(
     questions: quizQuestions,
     books: sanitizedBooks,
     exams,
+    mindMaps,
     sourceLabel,
     rawSizeBytes: new Blob([rawJson]).size
   });
@@ -943,6 +961,7 @@ export function createUnifiedZipBackupBytes(
   );
 
   const meta = payload.data.versionMetadata;
+  const mindMaps = payload.data.mindMaps || [];
   const dataPkg: DataPackagePayload = {
     manifest: {
       packageId: meta.packageId || `umedt-tg-zip-${Date.now()}`,
@@ -970,7 +989,8 @@ export function createUnifiedZipBackupBytes(
         quizAttempts: payload.data.quizAttempts.length,
         exams: (payload.data.exams || []).length,
         mediaAssets: (payload.data.mediaAssets || []).length,
-        userNotes: (payload.data.userNotes || []).length
+        userNotes: (payload.data.userNotes || []).length,
+        mindMaps: mindMaps.length
       }
     },
     terms: payload.data.terms,
@@ -986,6 +1006,7 @@ export function createUnifiedZipBackupBytes(
     exams: payload.data.exams || [],
     mediaAssets: payload.data.mediaAssets || [],
     userNotes: payload.data.userNotes || [],
+    mindMaps,
     studyStats: payload.data.studyStats
   };
 
@@ -1271,7 +1292,11 @@ export async function sendBackupToTelegram(
   reasonLabel = 'نسخة احتياطية يدوية',
   studyStats?: StudyStats,
   versionMetadata?: VersionMetadata,
-  options?: { customFetch?: typeof fetch; simulatedOffline?: boolean }
+  options?: {
+    customFetch?: typeof fetch;
+    simulatedOffline?: boolean;
+    onProgress?: TelegramProgressCallback;
+  }
 ): Promise<{
   ok: boolean;
   message: string;
@@ -1284,6 +1309,14 @@ export async function sendBackupToTelegram(
     failedCount: number;
   };
 }> {
+  const reportProgress = (percent: number, stage: string) => {
+    try {
+      options?.onProgress?.({ percent: Math.max(0, Math.min(100, Math.round(percent))), stage });
+    } catch {
+      // ignore progress callback errors
+    }
+  };
+
   const latestSaved = loadTelegramBackupConfig();
   const cleanToken = decryptBotTokenFromStorage(
     config.botToken || config.encryptedBotToken || latestSaved.botToken || latestSaved.encryptedBotToken || ''
@@ -1302,6 +1335,8 @@ export async function sendBackupToTelegram(
       message: 'الوضع الأوفلاين مفعل؛ تعذر إرسال النسخة الاحتياطية إلى تليجرام حالياً.'
     };
   }
+
+  reportProgress(5, 'جاري تجهيز النسخة الاحتياطية...');
 
   const mergedConfig = saveTelegramBackupConfig({
     ...latestSaved,
@@ -1322,6 +1357,8 @@ export async function sendBackupToTelegram(
     const filename = useZipFormat
       ? `UMEDT-Backup-${dateStr}.zip`
       : `UMEDT-Backup-${dateStr}.json`;
+
+    reportProgress(15, useZipFormat ? 'جاري ضغط الحزمة الشاملة (ZIP)...' : 'جاري تجميع ملف النسخة الشاملة...');
 
     let summary: ConciseDataSummary;
     let jsonString = '';
@@ -1364,18 +1401,142 @@ export async function sendBackupToTelegram(
       `🕒 التاريخ: ${new Date(summary.timestamp).toLocaleString('ar-SA')}`,
       `♻️ قابلة للاستيراد والدمج مباشرة من داخل التطبيق أو عبر رفع الملف.`
     ];
-    const caption = captionLines.join('\n');
+    const rawCaption = captionLines.join('\n');
+    const caption = rawCaption.length > 1000 ? `${rawCaption.slice(0, 997)}...` : rawCaption;
 
     let sentSuccessfully = false;
     let uploadedMessageId: number | undefined;
     let uploadedFileId: string | undefined;
     let lastErrorDescription = '';
 
+    const endpointUrl = `https://api.telegram.org/bot${cleanToken}/sendDocument`;
+    const mimeType = useZipFormat ? 'application/zip' : 'application/json';
+
+    const uploadViaXhrOrFetch = async (
+      formData: FormData,
+      progressStart: number,
+      progressEnd: number,
+      stageLabel: string
+    ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null; error?: string }> => {
+      if (!options?.customFetch && typeof XMLHttpRequest !== 'undefined') {
+        return new Promise((resolve) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', endpointUrl, true);
+          xhr.timeout = 45000;
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              const ratio = Math.min(1, ev.loaded / ev.total);
+              const pct = progressStart + ratio * (progressEnd - progressStart);
+              reportProgress(pct, stageLabel);
+            }
+          };
+          xhr.onload = () => {
+            try {
+              const parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
+              resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data: parsed });
+            } catch {
+              resolve({
+                ok: false,
+                status: xhr.status,
+                data: null,
+                error: `HTTP ${xhr.status}`
+              });
+            }
+          };
+          xhr.onerror = () => {
+            resolve({ ok: false, status: 0, data: null, error: 'Network error during upload' });
+          };
+          xhr.ontimeout = () => {
+            resolve({ ok: false, status: 0, data: null, error: 'Upload timed out (45s)' });
+          };
+          xhr.send(formData);
+        });
+      }
+
+      const res = await fetchFn(endpointUrl, {
+        method: 'POST',
+        body: formData
+      });
+      const parsed = (await res.json()) as Record<string, unknown>;
+      return { ok: res.ok, status: res.status, data: parsed };
+    };
+
+    const tryNativeAndroidMultipartUpload = (
+      targetFilename: string,
+      targetMime: string,
+      rawPayload: Uint8Array | string
+    ): { ok: boolean; messageId?: number; fileId?: string; error?: string } => {
+      if (typeof window === 'undefined' || options?.customFetch) {
+        return { ok: false };
+      }
+      const nativeBridge = (window as unknown as {
+        UMEDNativeDownloader?: {
+          uploadMultipartDocument?: (
+            urlString: string,
+            chatId: string,
+            caption: string,
+            filename: string,
+            mimeType: string,
+            base64Payload: string
+          ) => string;
+        };
+      }).UMEDNativeDownloader;
+      if (typeof nativeBridge?.uploadMultipartDocument !== 'function') {
+        return { ok: false };
+      }
+      try {
+        reportProgress(55, 'جاري الرفع عبر محرك أندرويد المباشر...');
+        const b64 =
+          rawPayload instanceof Uint8Array
+            ? uint8ArrayToBase64(rawPayload)
+            : stringToBase64Utf8(rawPayload);
+        const rawResp = nativeBridge.uploadMultipartDocument(
+          endpointUrl,
+          cleanChatId,
+          caption,
+          targetFilename,
+          targetMime,
+          b64
+        );
+        const wrapper = JSON.parse(rawResp || '{}') as {
+          ok?: boolean;
+          status?: number;
+          body?: string;
+          error?: string;
+        };
+        if (wrapper.body) {
+          const tgJson = JSON.parse(wrapper.body) as {
+            ok?: boolean;
+            description?: string;
+            result?: { message_id?: number; document?: { file_id?: string } };
+          };
+          if (wrapper.ok && tgJson?.ok === true && typeof tgJson?.result?.message_id === 'number') {
+            reportProgress(90, 'تم استلام النسخة في تليجرام...');
+            return {
+              ok: true,
+              messageId: tgJson.result.message_id,
+              fileId: tgJson.result?.document?.file_id
+            };
+          }
+          return {
+            ok: false,
+            error: tgJson?.description || wrapper.error || `HTTP ${wrapper.status || 0}`
+          };
+        }
+        return { ok: false, error: wrapper.error || `HTTP ${wrapper.status || 0}` };
+      } catch (nativeErr) {
+        return {
+          ok: false,
+          error: nativeErr instanceof Error ? nativeErr.message : String(nativeErr)
+        };
+      }
+    };
+
     // 1. Direct Telegram Bot API sendDocument upload (Token stays strictly inside client app)
     try {
+      reportProgress(22, 'جاري رفع ملف النسخة إلى تليجرام...');
       const formData = new FormData();
       formData.append('chat_id', cleanChatId);
-      const mimeType = useZipFormat ? 'application/zip' : 'application/json';
       const payloadData = zipBytes
         ? zipBytes.buffer.slice(zipBytes.byteOffset, zipBytes.byteOffset + zipBytes.byteLength) as ArrayBuffer
         : jsonString;
@@ -1388,23 +1549,25 @@ export async function sendBackupToTelegram(
       }
       formData.append('caption', caption);
 
-      const res = await fetchFn(
-        `https://api.telegram.org/bot${cleanToken}/sendDocument`,
-        {
-          method: 'POST',
-          body: formData
-        }
+      const uploadRes = await uploadViaXhrOrFetch(
+        formData,
+        22,
+        88,
+        'جاري رفع ملف النسخة إلى تليجرام...'
       );
-
-      const data = await res.json();
+      const data = uploadRes.data as {
+        ok?: boolean;
+        description?: string;
+        result?: { message_id?: number; document?: { file_id?: string } };
+      } | null;
       // Verify upload succeeded and returned a valid message_id
-      if (res.ok && data?.ok === true && typeof data?.result?.message_id === 'number') {
+      if (uploadRes.ok && data?.ok === true && typeof data?.result?.message_id === 'number') {
         sentSuccessfully = true;
         uploadedMessageId = data.result.message_id;
         uploadedFileId = data.result?.document?.file_id;
       } else {
         lastErrorDescription =
-          data?.description || lastErrorDescription || `HTTP ${res.status}`;
+          data?.description || uploadRes.error || lastErrorDescription || `HTTP ${uploadRes.status}`;
       }
     } catch (directErr) {
       if (!lastErrorDescription && directErr instanceof Error) {
@@ -1412,12 +1575,33 @@ export async function sendBackupToTelegram(
       }
     }
 
-    // 2. Smart fallback for slow mobile connections:
+    // 1b. Native Android HttpURLConnection multipart upload fallback (bypasses WebView FormData quirks)
     const isAuthOrChatError =
       /unauthorized|chat not found|not enough rights|bot was kicked|bot is not a member/i.test(
         lastErrorDescription
       );
-    if (!sentSuccessfully && !isAuthOrChatError && !useZipFormat) {
+    if (!sentSuccessfully && !isAuthOrChatError) {
+      const nativeRes = tryNativeAndroidMultipartUpload(
+        filename,
+        mimeType,
+        zipBytes ? zipBytes : jsonString
+      );
+      if (nativeRes.ok && typeof nativeRes.messageId === 'number') {
+        sentSuccessfully = true;
+        uploadedMessageId = nativeRes.messageId;
+        uploadedFileId = nativeRes.fileId;
+      } else if (nativeRes.error) {
+        lastErrorDescription = nativeRes.error;
+      }
+    }
+
+    // 2. Smart fallback for slow mobile connections:
+    const isAuthOrChatErrorAfterNative =
+      /unauthorized|chat not found|not enough rights|bot was kicked|bot is not a member/i.test(
+        lastErrorDescription
+      );
+    if (!sentSuccessfully && !isAuthOrChatErrorAfterNative && !useZipFormat) {
+      reportProgress(60, 'جاري المحاولة بنسخة مضغوطة للشبكات البطيئة...');
       const compactTerms = filteredTerms.filter(
         (t) =>
           t.favorite ||
@@ -1445,14 +1629,17 @@ export async function sendBackupToTelegram(
         const compactBlob = new Blob([compactPkg.jsonString], { type: 'application/json' });
         compactForm.append('document', compactBlob, filename);
         compactForm.append('caption', caption);
-        const compactRes = await fetchFn(
-          `https://api.telegram.org/bot${cleanToken}/sendDocument`,
-          {
-            method: 'POST',
-            body: compactForm
-          }
+        const compactRes = await uploadViaXhrOrFetch(
+          compactForm,
+          62,
+          88,
+          'جاري رفع النسخة المضغوطة...'
         );
-        const compactData = await compactRes.json();
+        const compactData = compactRes.data as {
+          ok?: boolean;
+          description?: string;
+          result?: { message_id?: number; document?: { file_id?: string } };
+        } | null;
         if (
           compactRes.ok &&
           compactData?.ok === true &&
@@ -1476,6 +1663,8 @@ export async function sendBackupToTelegram(
         message: formatTelegramErrorAr(lastErrorDescription, undefined, cleanToken)
       };
     }
+
+    reportProgress(94, 'جاري تأكيد الحفظ وتنظيف النسخة السابقة...');
 
     // Requirement #2: Only AFTER the new backup is uploaded and verified, delete previous app-created backup(s)
     // while NEVER deleting media messages, change notes, shared interactive files, or other messages in the channel.
@@ -1845,7 +2034,11 @@ function isUmedtBackupDocument(doc?: { file_name?: string; file_id?: string }): 
  */
 export async function fetchLatestBackupPayloadFromTelegram(
   config?: Partial<TelegramBackupConfig>,
-  options?: { customFetch?: typeof fetch; simulatedOffline?: boolean }
+  options?: {
+    customFetch?: typeof fetch;
+    simulatedOffline?: boolean;
+    onProgress?: TelegramProgressCallback;
+  }
 ): Promise<{
   ok: boolean;
   bytes?: Uint8Array;
@@ -1854,6 +2047,14 @@ export async function fetchLatestBackupPayloadFromTelegram(
   message: string;
   discoveredMessageId?: number;
 }> {
+  const reportProgress = (percent: number, stage: string) => {
+    try {
+      options?.onProgress?.({ percent: Math.max(0, Math.min(100, Math.round(percent))), stage });
+    } catch {
+      // ignore
+    }
+  };
+
   if (options?.simulatedOffline) {
     return {
       ok: false,
@@ -1875,6 +2076,8 @@ export async function fetchLatestBackupPayloadFromTelegram(
       message: 'يرجى إدخال رمز البوت (Bot Token) ومعرف المحادثة/القناة (Chat ID) أولاً.'
     };
   }
+
+  reportProgress(15, 'جاري البحث عن أحدث نسخة في تليجرام...');
 
   const fetchFn = options?.customFetch || fetch;
   let candidateFileId = config?.lastBackupFileId || latestSaved.lastBackupFileId || '';
@@ -1948,6 +2151,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
   }
 
   try {
+    reportProgress(45, 'جاري تجهيز رابط تنزيل الملف...');
     const fileMetaRes = await fetchFn(
       `https://api.telegram.org/bot${cleanToken}/getFile?file_id=${encodeURIComponent(
         candidateFileId
@@ -1962,6 +2166,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
       };
     }
 
+    reportProgress(65, 'جاري تنزيل ملف النسخة من تليجرام...');
     const downloadUrl = `https://api.telegram.org/file/bot${cleanToken}/${filePath}`;
     const bytes = await fetchTelegramBinaryViaNativeOrFetch(downloadUrl, fetchFn);
     if (!bytes || bytes.byteLength < 2) {
@@ -1975,6 +2180,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
       candidateFileName.toLowerCase().endsWith('.zip') ||
       (bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b);
 
+    reportProgress(82, 'تم التنزيل؛ جاري فحص البيانات...');
     return {
       ok: true,
       bytes,

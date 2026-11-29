@@ -453,12 +453,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
 
   const handlePasteFromClipboard = async () => {
     searchInputRef.current?.focus();
-    try {
-      if (!navigator.clipboard?.readText) {
-        showToast('اضغط مطولاً داخل حقل البحث واختر «لصق» من لوحة الهاتف', 'info');
-        return;
-      }
-      const clipText = await navigator.clipboard.readText();
+    const applyClipText = (clipText: string) => {
       const normalizedClip = clipText ? clipText.replace(/[\r\n]+/g, ' ').trim() : '';
       if (normalizedClip) {
         isComposingRef.current = false;
@@ -468,7 +463,30 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         setIsSearchFocused(true);
         setActiveSuggestionIndex(-1);
         showToast('تم لصق الكلمة وعرض النتائج');
-      } else {
+        return true;
+      }
+      return false;
+    };
+
+    try {
+      const nativeBridge = (
+        window as Window & {
+          UMEDAndroidBridge?: { readClipboardText?: () => string };
+        }
+      ).UMEDAndroidBridge;
+      if (typeof nativeBridge?.readClipboardText === 'function') {
+        const nativeClip = nativeBridge.readClipboardText();
+        if (applyClipText(nativeClip)) return;
+        showToast('الحافظة فارغة حالياً', 'info');
+        return;
+      }
+
+      if (!navigator.clipboard?.readText) {
+        showToast('اضغط مطولاً داخل حقل البحث واختر «لصق» من لوحة الهاتف', 'info');
+        return;
+      }
+      const clipText = await navigator.clipboard.readText();
+      if (!applyClipText(clipText)) {
         showToast('الحافظة فارغة حالياً', 'info');
       }
     } catch {

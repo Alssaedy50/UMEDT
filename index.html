@@ -17,9 +17,48 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700;800&family=Changa:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Kufi+Arabic:wght@400;500;600;700;800&family=Readex+Pro:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('dictengine_umd_settings_v2');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var isDark = parsed && typeof parsed.isDark === 'boolean' ? parsed.isDark : true;
+          var themeColor = (parsed && typeof parsed.themeColor === 'string' && parsed.themeColor) ? parsed.themeColor : 'emerald';
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.setAttribute('data-theme', themeColor);
+          root.style.backgroundColor = isDark ? '#020617' : '#f8fafc';
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+          document.documentElement.style.backgroundColor = '#020617';
+        }
+      })();
+    </script>
+    <style>
+      html, body { background-color: #020617; color: #f1f5f9; }
+      html:not(.dark), html:not(.dark) body { background-color: #f8fafc; color: #0f172a; }
+    </style>
+    <script>
+      window.addEventListener('DOMContentLoaded', function () {
+        if (navigator.onLine === false) return;
+        var loadFonts = function () {
+          if (navigator.onLine === false || document.getElementById('umedt-google-fonts')) return;
+          var link = document.createElement('link');
+          link.id = 'umedt-google-fonts';
+          link.rel = 'stylesheet';
+          link.media = 'print';
+          link.href = 'https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700;800&family=Changa:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Kufi+Arabic:wght@400;500;600;700;800&family=Readex+Pro:wght@400;500;600;700&family=Tajawal:wght@400;700;800&display=swap';
+          link.onload = function () { link.media = 'all'; };
+          document.head.appendChild(link);
+        };
+        if ('requestIdleCallback' in window) {
+          window.requestIdleCallback(loadFonts, { timeout: 2500 });
+        } else {
+          setTimeout(loadFonts, 800);
+        }
+      });
+    </script>
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200 w-full max-w-full">
     <div id="root" class="w-full max-w-full"></div>

@@ -3,6 +3,8 @@ package org.umed2.dictengine;
 import android.Manifest;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -16,6 +18,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -62,6 +66,8 @@ import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -91,6 +97,7 @@ public class MainActivity extends BridgeActivity {
     private SpeechRecognizer nativeSpeechRecognizer;
     private volatile String pendingVoiceLang = null;
     private volatile boolean voiceRecognizerActive = false;
+    private final ExecutorService dictionarySyncExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void load() {
@@ -133,11 +140,15 @@ public class MainActivity extends BridgeActivity {
         );
         applySafeSystemBarInsets();
         attachNativeDownloadBridge();
-        initNativeTts(false);
 
-        // Restore the clipboard foreground monitor whenever UMEDT is launched.
-        // This keeps copy-to-translate independent from the WebView lifecycle.
-        UMEDTClipboardMonitorService.startMonitorIfEnabled(getApplicationContext());
+        // Defer TTS engine binding and clipboard foreground monitor so WebView first paint is never delayed.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            initNativeTts(false);
+            UMEDTClipboardMonitorService.startMonitorIfEnabled(getApplicationContext());
+        }, 650);
     }
 
     @Override
@@ -148,6 +159,10 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        try {
+            dictionarySyncExecutor.shutdownNow();
+        } catch (Exception ignored) {
+        }
         try {
             destroyNativeSpeechRecognizer();
         } catch (Exception ignored) {
@@ -1168,6 +1183,108 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String uploadMultipartDocument(
+                String urlString,
+                String chatId,
+                String caption,
+                String filename,
+                String mimeType,
+                String base64Payload
+        ) {
+            JSONObject res = new JSONObject();
+            HttpURLConnection conn = null;
+            try {
+                if (urlString == null || (!urlString.startsWith("https://") && !urlString.startsWith("http://"))) {
+                    res.put("ok", false);
+                    res.put("status", 400);
+                    res.put("error", "رابط الرفع غير صالح");
+                    return res.toString();
+                }
+
+                byte[] fileBytes = Base64.decode(base64Payload == null ? "" : base64Payload, Base64.DEFAULT);
+                String safeName = sanitizeFileName(filename != null && !filename.trim().isEmpty() ? filename : "backup.json");
+                String safeMime = (mimeType != null && !mimeType.trim().isEmpty()) ? mimeType.trim() : "application/octet-stream";
+                String boundary = "----UMEDTBoundary" + System.currentTimeMillis();
+                String crlf = "\r\n";
+
+                ByteArrayOutputStream bodyOut = new ByteArrayOutputStream();
+                if (chatId != null && !chatId.trim().isEmpty()) {
+                    bodyOut.write(("--" + boundary + crlf).getBytes(StandardCharsets.UTF_8));
+                    bodyOut.write(("Content-Disposition: form-data; name=\"chat_id\"" + crlf + crlf).getBytes(StandardCharsets.UTF_8));
+                    bodyOut.write(chatId.trim().getBytes(StandardCharsets.UTF_8));
+                    bodyOut.write(crlf.getBytes(StandardCharsets.UTF_8));
+                }
+                if (caption != null && !caption.isEmpty()) {
+                    String trimmedCaption = caption.length() > 1000 ? caption.substring(0, 1000) : caption;
+                    bodyOut.write(("--" + boundary + crlf).getBytes(StandardCharsets.UTF_8));
+                    bodyOut.write(("Content-Disposition: form-data; name=\"caption\"" + crlf + crlf).getBytes(StandardCharsets.UTF_8));
+                    bodyOut.write(trimmedCaption.getBytes(StandardCharsets.UTF_8));
+                    bodyOut.write(crlf.getBytes(StandardCharsets.UTF_8));
+                }
+                bodyOut.write(("--" + boundary + crlf).getBytes(StandardCharsets.UTF_8));
+                bodyOut.write(("Content-Disposition: form-data; name=\"document\"; filename=\"" + safeName.replace("\"", "_") + "\"" + crlf).getBytes(StandardCharsets.UTF_8));
+                bodyOut.write(("Content-Type: " + safeMime + crlf + crlf).getBytes(StandardCharsets.UTF_8));
+                bodyOut.write(fileBytes);
+                bodyOut.write(crlf.getBytes(StandardCharsets.UTF_8));
+                bodyOut.write(("--" + boundary + "--" + crlf).getBytes(StandardCharsets.UTF_8));
+
+                byte[] bodyBytes = bodyOut.toByteArray();
+
+                URL url = new URL(urlString.trim());
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                conn.setDoInput(true);
+                conn.setUseCaches(false);
+                conn.setConnectTimeout(30000);
+                conn.setReadTimeout(60000);
+                conn.setFixedLengthStreamingMode(bodyBytes.length);
+                conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+                conn.setRequestProperty("User-Agent", "UMEDT-Android/2.6.9");
+
+                OutputStream os = conn.getOutputStream();
+                int offset = 0;
+                int chunkSize = 16384;
+                while (offset < bodyBytes.length) {
+                    int len = Math.min(chunkSize, bodyBytes.length - offset);
+                    os.write(bodyBytes, offset, len);
+                    offset += len;
+                }
+                os.flush();
+                os.close();
+
+                int statusCode = conn.getResponseCode();
+                InputStream is = statusCode >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                ByteArrayOutputStream respBuf = new ByteArrayOutputStream();
+                if (is != null) {
+                    byte[] chunk = new byte[8192];
+                    int read;
+                    while ((read = is.read(chunk)) != -1) {
+                        respBuf.write(chunk, 0, read);
+                    }
+                    is.close();
+                }
+                String bodyStr = respBuf.toString("UTF-8");
+                res.put("ok", statusCode >= 200 && statusCode < 300);
+                res.put("status", statusCode);
+                res.put("body", bodyStr);
+                return res.toString();
+            } catch (Exception e) {
+                try {
+                    res.put("ok", false);
+                    res.put("status", 0);
+                    res.put("error", e.getMessage() != null ? e.getMessage() : "تعذر رفع الملف عبر الشبكة الأصلية");
+                } catch (Exception ignored) {
+                }
+                return res.toString();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }
+
+        @JavascriptInterface
         public String listDownloadedFiles() {
             JSONArray arr = new JSONArray();
             try {
@@ -1354,50 +1471,73 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
-        public boolean updateDictionaryTerms(String json) {
+        public boolean updateDictionaryTerms(final String json) {
             try {
-                JSONArray input = new JSONArray(json == null ? "[]" : json);
-                JSONArray compact = new JSONArray();
-                for (int i = 0; i < input.length(); i++) {
-                    JSONObject source = input.optJSONObject(i);
-                    if (source == null) continue;
-                    String term = source.optString("term", "").trim();
-                    if (term.isEmpty()) continue;
-                    JSONObject item = new JSONObject();
-                    item.put("term", term);
-                    item.put("translation", source.optString("translation", ""));
-                    item.put("phonetic", source.optString("phonetic", ""));
-                    item.put("pos", source.optString("pos", ""));
-                    item.put("category", source.optString("category", "Medical"));
-                    item.put("umdCode", source.optString("umdCode", ""));
-                    item.put("definitionAr", source.optString("definitionAr", ""));
-                    item.put("definitionEn", source.optString("definitionEn", ""));
-                    item.put("exampleEn", source.optString("exampleEn", ""));
-                    item.put("exampleAr", source.optString("exampleAr", ""));
+                final String payload = json == null ? "[]" : json;
+                dictionarySyncExecutor.execute(() -> {
+                    try {
+                        JSONArray input = new JSONArray(payload);
+                        JSONArray compact = new JSONArray();
+                        for (int i = 0; i < input.length(); i++) {
+                            JSONObject source = input.optJSONObject(i);
+                            if (source == null) continue;
+                            String term = source.optString("term", "").trim();
+                            if (term.isEmpty()) continue;
+                            JSONObject item = new JSONObject();
+                            item.put("term", term);
+                            item.put("translation", source.optString("translation", ""));
+                            item.put("phonetic", source.optString("phonetic", ""));
+                            item.put("pos", source.optString("pos", ""));
+                            item.put("category", source.optString("category", "Medical"));
+                            item.put("umdCode", source.optString("umdCode", ""));
+                            item.put("definitionAr", source.optString("definitionAr", ""));
+                            item.put("definitionEn", source.optString("definitionEn", ""));
+                            item.put("exampleEn", source.optString("exampleEn", ""));
+                            item.put("exampleAr", source.optString("exampleAr", ""));
 
-                    JSONArray aliases = new JSONArray();
-                    JSONArray directAliases = source.optJSONArray("aliases");
-                    if (directAliases != null) {
-                        for (int j = 0; j < directAliases.length(); j++) {
-                            String alias = directAliases.optString(j, "").trim();
-                            if (!alias.isEmpty()) aliases.put(alias);
+                            JSONArray aliases = new JSONArray();
+                            JSONArray directAliases = source.optJSONArray("aliases");
+                            if (directAliases != null) {
+                                for (int j = 0; j < directAliases.length(); j++) {
+                                    String alias = directAliases.optString(j, "").trim();
+                                    if (!alias.isEmpty()) aliases.put(alias);
+                                }
+                            }
+                            JSONObject relations = source.optJSONObject("relations");
+                            JSONArray synonyms = relations == null ? null : relations.optJSONArray("synonyms");
+                            if (synonyms != null) {
+                                for (int j = 0; j < synonyms.length(); j++) {
+                                    String alias = synonyms.optString(j, "").trim();
+                                    if (!alias.isEmpty()) aliases.put(alias);
+                                }
+                            }
+                            item.put("aliases", aliases);
+                            compact.put(item);
                         }
+                        UMEDTDictionaryPopupEngine.saveDictionaryTermsJson(MainActivity.this, compact.toString());
+                    } catch (Exception ignored) {
                     }
-                    JSONObject relations = source.optJSONObject("relations");
-                    JSONArray synonyms = relations == null ? null : relations.optJSONArray("synonyms");
-                    if (synonyms != null) {
-                        for (int j = 0; j < synonyms.length(); j++) {
-                            String alias = synonyms.optString(j, "").trim();
-                            if (!alias.isEmpty()) aliases.put(alias);
-                        }
-                    }
-                    item.put("aliases", aliases);
-                    compact.put(item);
-                }
-                UMEDTDictionaryPopupEngine.saveDictionaryTermsJson(MainActivity.this, compact.toString());
-                UMEDTClipboardMonitorService.startMonitorIfEnabled(MainActivity.this);
+                });
                 return true;
             } catch (Exception ignored) { return false; }
+        }
+
+        @JavascriptInterface
+        public String readClipboardText() {
+            try {
+                ClipboardManager cm = (ClipboardManager) MainActivity.this.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip()) {
+                    return "";
+                }
+                ClipData clip = cm.getPrimaryClip();
+                if (clip == null || clip.getItemCount() == 0) {
+                    return "";
+                }
+                CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
+                return text != null ? text.toString() : "";
+            } catch (Exception ignored) {
+                return "";
+            }
         }
 
         @JavascriptInterface

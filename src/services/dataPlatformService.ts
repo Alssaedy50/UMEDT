@@ -44,6 +44,8 @@ import {
   ExtractedZipMediaFile,
   PublicContentDeletion
 } from '../types/lexicon';
+import type { MindMapDocument } from '../types/mindMap';
+import { normalizeMindMapDocument } from './mindMapStorageService';
 import {
   normalizeAcademicBookResource,
   normalizeAcademicExamPackage,
@@ -836,6 +838,11 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   const rawQuizAttempts = Array.isArray(obj.quizAttempts) ? obj.quizAttempts : [];
   const rawExams = Array.isArray(obj.exams) ? obj.exams : [];
   const rawUserNotes = Array.isArray(obj.userNotes) ? obj.userNotes : [];
+  const rawMindMaps = Array.isArray(obj.mindMaps)
+    ? obj.mindMaps
+    : Array.isArray(obj.mind_maps)
+    ? obj.mind_maps
+    : [];
   const rawMediaAssets = Array.isArray(obj.mediaAssets)
     ? obj.mediaAssets
     : Array.isArray(obj.mediaIndex)
@@ -858,6 +865,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     rawQuizAttempts.length +
     rawExams.length +
     rawUserNotes.length +
+    rawMindMaps.length +
     rawMediaAssets.length +
     rawPublicDeletions.length;
 
@@ -1090,6 +1098,20 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   const validatedUserNotes = rawUserNotes.filter(
     (n): n is UserStudyNoteRecord => Boolean(n && typeof n === 'object' && !Array.isArray(n) && isNonEmptyString((n as Record<string, unknown>).id))
   );
+  const validatedMindMaps: MindMapDocument[] = rawMindMaps
+    .map((m) => normalizeMindMapDocument(m))
+    .filter((m): m is MindMapDocument => Boolean(m));
+
+  if (validatedMindMaps.length > 0 && manifest.extendedCounts) {
+    manifest.extendedCounts.mindMaps = validatedMindMaps.length;
+  } else if (validatedMindMaps.length > 0) {
+    manifest.extendedCounts = {
+      terms: validatedTerms.length,
+      sentences: validatedSentences.length,
+      topics: validatedTopics.length,
+      mindMaps: validatedMindMaps.length
+    };
+  }
 
   const payload: DataPackagePayload = {
     manifest,
@@ -1107,6 +1129,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     ...(validatedMediaAssets.length > 0 ? { mediaAssets: validatedMediaAssets } : {}),
     ...(validatedPublicDeletions.length > 0 ? { publicDeletions: validatedPublicDeletions } : {}),
     ...(validatedUserNotes.length > 0 ? { userNotes: validatedUserNotes } : {}),
+    ...(validatedMindMaps.length > 0 ? { mindMaps: validatedMindMaps } : {}),
     ...(obj.catalog && typeof obj.catalog === 'object' && !Array.isArray(obj.catalog)
       ? { catalog: obj.catalog as DataCatalogDocument }
       : {}),
@@ -2028,6 +2051,9 @@ export function assemblePackageFromZipJsonMap(
     } else if (name === 'user-notes.json') {
       const arr = extractZipJsonArray(content, 'userNotes');
       if (arr) mergeZipCollectionArray(combined, 'userNotes', arr);
+    } else if (name === 'mindmaps.json' || name === 'mind-maps.json') {
+      const arr = extractZipJsonArray(content, 'mindMaps');
+      if (arr) mergeZipCollectionArray(combined, 'mindMaps', arr);
     } else if (
       name === 'media-index.json' ||
       name === 'mediaassets.json' ||
@@ -2062,6 +2088,7 @@ export function assemblePackageFromZipJsonMap(
     !combined.books &&
     !combined.questions &&
     !combined.exams &&
+    !combined.mindMaps &&
     !combined.mediaAssets
   ) {
     for (const [, content] of sourceEntries) {
@@ -2289,6 +2316,9 @@ export function buildDataPackageZipBytes(
       : {}),
     ...(payload.userNotes && payload.userNotes.length > 0
       ? { 'user-notes.json': payload.userNotes }
+      : {}),
+    ...(payload.mindMaps && payload.mindMaps.length > 0
+      ? { 'mindmaps.json': payload.mindMaps }
       : {}),
     ...(payload.mediaAssets && payload.mediaAssets.length > 0
       ? { 'media-index.json': payload.mediaAssets }

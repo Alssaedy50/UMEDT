@@ -98,12 +98,18 @@ interface SettingsViewProps {
   lastBackupTime: string;
   telegramConfig?: TelegramBackupConfig;
   onUpdateTelegramConfig?: (nextConfig: TelegramBackupConfig) => void;
-  onTriggerTelegramBackupNow?: (overrideConfig?: TelegramBackupConfig) => Promise<{
+  onTriggerTelegramBackupNow?: (
+    overrideConfig?: TelegramBackupConfig,
+    onProgress?: (progress: { percent: number; stage: string }) => void
+  ) => Promise<{
     ok: boolean;
     message: string;
     summary?: ConciseDataSummary;
   }>;
-  onRestoreFromTelegramNow?: (overrideConfig?: TelegramBackupConfig) => Promise<{
+  onRestoreFromTelegramNow?: (
+    overrideConfig?: TelegramBackupConfig,
+    onProgress?: (progress: { percent: number; stage: string }) => void
+  ) => Promise<{
     ok: boolean;
     message: string;
   }>;
@@ -294,6 +300,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isTestingTelegram, setIsTestingTelegram] = useState<boolean>(false);
   const [isSyncingTelegramMedia, setIsSyncingTelegramMedia] = useState<boolean>(false);
   const [isRestoringTelegram, setIsRestoringTelegram] = useState<boolean>(false);
+  const [telegramProgress, setTelegramProgress] = useState<{
+    percent: number;
+    stage: string;
+    mode: 'upload' | 'restore';
+  } | null>(null);
   const [telegramFeedback, setTelegramFeedback] = useState<{
     ok: boolean;
     message: string;
@@ -491,13 +502,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     setIsSendingTelegram(true);
     setTelegramFeedback(null);
-    const res = await onTriggerTelegramBackupNow(savedCfg);
-    syncAndPersistTelegramDraft({
-      botToken: currentToken,
-      chatId: currentChatId
-    });
-    setTelegramFeedback({ ok: res.ok, message: res.message });
-    setIsSendingTelegram(false);
+    setTelegramProgress({ percent: 5, stage: 'جاري تجهيز النسخة الاحتياطية...', mode: 'upload' });
+    try {
+      const res = await onTriggerTelegramBackupNow(savedCfg, (prog) => {
+        setTelegramProgress({ ...prog, mode: 'upload' });
+      });
+      syncAndPersistTelegramDraft({
+        botToken: currentToken,
+        chatId: currentChatId
+      });
+      setTelegramFeedback({ ok: res.ok, message: res.message });
+    } finally {
+      setIsSendingTelegram(false);
+      setTelegramProgress(null);
+    }
   };
 
   const handleSyncTelegramMediaNow = async () => {
@@ -556,11 +574,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     setIsRestoringTelegram(true);
     setTelegramFeedback(null);
+    setTelegramProgress({ percent: 10, stage: 'جاري الاتصال بتليجرام...', mode: 'restore' });
     try {
-      const res = await onRestoreFromTelegramNow(savedCfg);
+      const res = await onRestoreFromTelegramNow(savedCfg, (prog) => {
+        setTelegramProgress({ ...prog, mode: 'restore' });
+      });
       setTelegramFeedback({ ok: res.ok, message: res.message });
     } finally {
       setIsRestoringTelegram(false);
+      setTelegramProgress(null);
     }
   };
 
@@ -837,7 +859,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
          ==================================================================== */}
       {activeModal && (
         <div
-          onClick={() => setActiveModal(null)}
+          onClick={() => {
+            if (isSendingTelegram || isRestoringTelegram) return;
+            setActiveModal(null);
+          }}
           className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
         >
           <div
@@ -1034,8 +1059,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <button
                     type="button"
+                    disabled={isSendingTelegram || isRestoringTelegram}
                     onClick={() => setActiveModal(null)}
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-40"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1250,6 +1276,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {telegramProgress && (isSendingTelegram || isRestoringTelegram) && (
+                    <div className="p-3 rounded-xl border border-sky-500/35 bg-sky-500/10 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-sky-700 dark:text-sky-300">
+                        <span className="truncate">{telegramProgress.stage}</span>
+                        <span className="font-mono shrink-0">{telegramProgress.percent}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            telegramProgress.mode === 'restore' ? 'bg-emerald-500' : 'bg-sky-500'
+                          }`}
+                          style={{ width: `${Math.max(4, Math.min(100, telegramProgress.percent))}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   {telegramFeedback && (
                     <div
