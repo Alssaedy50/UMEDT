@@ -70,6 +70,8 @@ interface QuizCenterModalProps {
   initialTopicId?: string | null;
   initialExam?: AcademicExamPackage | null;
   initialTab?: 'runner' | 'builder' | 'history';
+  initialInputMode?: 'manual' | 'paste_text' | 'file_import';
+  showBuilderTab?: boolean;
   onSaveQuestions: (newQuestions: UnifiedQuizQuestion[]) => void;
   onReplaceAllQuestions?: (allQuestions: UnifiedQuizQuestion[]) => void;
   onDeleteQuestion: (questionId: string) => void;
@@ -112,6 +114,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
   initialTopicId,
   initialExam,
   initialTab = 'runner',
+  initialInputMode,
+  showBuilderTab = true,
   onSaveQuestions,
   onReplaceAllQuestions,
   onDeleteQuestion,
@@ -580,7 +584,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
   // 2. QUESTION BUILDER & IMPORTER STATE (Manual / Bulk Text / JSON File)
   // ============================================================================
   const [inputMode, setInputMode] = useState<'manual' | 'paste_text' | 'file_import'>(
-    'manual'
+    initialInputMode || 'manual'
   );
   const [targetBlockId, setTargetBlockId] = useState<string>(
     initialBlockId || blocks[0]?.id || ''
@@ -812,7 +816,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
         </div>
 
         {/* Segmented Control Tabs - Concise labels that never clip on mobile */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+        <div className={`grid ${showBuilderTab ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800`}>
           <button
             type="button"
             onClick={() => setActiveTab('runner')}
@@ -824,17 +828,19 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = ({
           >
             بدء اختبار
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('builder')}
-            className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-extrabold transition-all text-center ${
-              activeTab === 'builder'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            إضافة أسئلة
-          </button>
+          {showBuilderTab && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('builder')}
+              className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-extrabold transition-all text-center ${
+                activeTab === 'builder'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              إضافة أسئلة
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('history')}

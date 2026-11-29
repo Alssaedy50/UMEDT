@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parseMindMapInput, MIND_MAP_AI_PROMPTS, buildMindMapGenerationPrompt } from '../src/services/mindMapImportService';
 import { computeMindMapLayout } from '../src/services/mindMapLayoutEngine';
 import { buildStandaloneMindMapSvg } from '../src/services/mindMapStorageService';
+import { parseAndValidateBulkQuestionsText } from '../src/services/quizEngineService';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error('MIND MAP LIBRARY TEST FAILED: ' + message);
@@ -85,7 +86,27 @@ assert(studio.includes('إنشاء يدوي') && studio.includes('استيراد
 assert(studio.includes('creationTopicId') && studio.includes('importLinkedTopicId'), 'Manual creation and import must independently support topic linking.');
 assert(studio.includes('InteractiveMindMapCanvas') && studio.includes('نمط التخطيط'), 'Manual maps must open in the interactive editor with layout settings.');
 assert(studio.includes('حفظ الخريطة') && studio.includes('handleSaveActiveMap'), 'The active mind-map editor must expose an explicit save action.');
-assert(studio.includes("useState('')") && !studio.includes('fallbackOnBlur={24}'), 'The AI node-count field must be optional and stay empty when cleared.');
+const promptStudioPath = path.join(process.cwd(), 'src/components/AiContentGuideModal.tsx');
+const promptStudio = fs.readFileSync(promptStudioPath, 'utf8');
+assert(
+  !studio.includes('buildMindMapGenerationPrompt') &&
+    promptStudio.includes('buildMindMapGenerationPrompt'),
+  'Mind-map prompt generation must exist only in the centralized prompt studio.'
+);
+assert(
+  promptStudio.includes("const [mindMapNodeCount, setMindMapNodeCount] = useState('')") &&
+    promptStudio.includes('value={mindMapNodeCount}') &&
+    promptStudio.includes('placeholder="Automatic"') &&
+    promptStudio.includes('...(parsedNodeCount && Number.isSafeInteger(Number(parsedNodeCount)) ? { nodeCount: Number(parsedNodeCount) } : {})'),
+  'The centralized AI prompt studio must keep mind-map node count optional and omit it when cleared.'
+);
+assert(
+  promptStudio.includes("questionOutputFormat === 'text'") &&
+    promptStudio.includes('EXPECTED TXT SHAPE') &&
+    promptStudio.includes('Answer: A') &&
+    promptStudio.includes('Explanation:'),
+  'Question TXT prompts must follow the parser-supported bulk question grammar.'
+);
 assert(studio.includes('parseMindMapInput') && studio.includes('رفع ملف'), 'The dedicated import page must parse pasted content and uploaded files.');
 const viewerPath = path.join(process.cwd(), 'src/components/MindMapFullScreenViewer.tsx');
 const viewer = fs.readFileSync(viewerPath, 'utf8');
@@ -95,6 +116,33 @@ assert(viewer.includes("type SheetSnapState = 'minimized' | 'expanded'"), 'Expla
 const libraryPath = path.join(process.cwd(), 'src/components/LibraryView.tsx');
 const library = fs.readFileSync(libraryPath, 'utf8');
 assert(!library.includes('LibraryMindMapsPortal') && !library.includes('setIsMindMapsPortalOpen'), 'Library must not expose a separate mind-map manager.');
+assert(library.includes('مركز استيراد البيانات') && library.includes("setQuizInitialInputMode('paste_text')") && library.includes("setQuizInitialInputMode('file_import')") && library.includes('استيراد خريطة'), 'The unified import center must route all content types to their official import workflows.');
+assert(library.includes('onOpenImportCenter'), 'The prompt studio must return to the unified import center rather than opening a parallel importer.');
+assert(library.includes('onOpenMindMapCreate') && library.includes('onOpenTopicCreator') && library.includes('initialInputMode'), 'The unified center must provide manual creation and the selected question import mode.');
+assert(library.includes('showBuilderTab={isQuizBuilderOpen}'), 'The quiz runner must not expose question creation outside the central content workflow.');
+assert(library.includes('{hasLoadedAiGuide &&') && library.includes('lazy(() => import(\'./AiContentGuideModal\')'), 'The AI prompt studio must be code-split and loaded only after the user opens it.');
+assert(studio.includes("initialMode?: 'list' | 'create' | 'import'") && studio.includes('onOpenContentCenter'), 'Map creation and import controls must route through the central content workflow.');
+assert((studio.match(/if \(onOpenContentCenter\) \{ onOpenContentCenter\(\); return; \}/g) || []).length >= 4, 'Desktop, mobile, and canvas map creation/import actions must use the central entry point.');
+const quizModal = fs.readFileSync(path.join(process.cwd(), 'src/components/QuizCenterModal.tsx'), 'utf8');
+const topicsHub = fs.readFileSync(path.join(process.cwd(), 'src/components/TopicsHub.tsx'), 'utf8');
+assert(quizModal.includes('initialInputMode || \'manual\'') && quizModal.includes('showBuilderTab'), 'The quiz importer must open in the selected manual, paste, or file mode.');
+assert(topicsHub.includes("opts?.tab === 'builder' && onOpenContentCenter") && topicsHub.includes('showBuilderTab={false}') && topicsHub.includes('initialCreateTopic'), 'Topic display actions must route question creation and topic creation through the central content workflow.');
+const textQuestionSample = [
+  'Q1: Which mechanism best explains the clinical finding?',
+  'A) Mechanism A',
+  'B) Mechanism B',
+  'C) Mechanism C',
+  'D) Mechanism D',
+  'Answer: B',
+  'Explanation: Mechanism B explains the finding; the other options do not match the pathophysiology.'
+].join('\n');
+const parsedTextQuestion = parseAndValidateBulkQuestionsText(textQuestionSample, {
+  blockId: 'test-block',
+  subjectId: 'test-subject',
+  topicId: 'test-topic',
+  terms: []
+});
+assert(parsedTextQuestion.valid && parsedTextQuestion.questions.length === 1, 'The selected TXT question output must pass the official UMEDT bulk-question importer.');
 assert(library.includes('mindMapCount') && library.includes('إجمالي الخرائط المحفوظة'), 'Library may show only the mind-map count summary.');
 assert(!fs.existsSync(path.join(process.cwd(), 'src/components/LibraryMindMapsPortal.tsx')), 'Legacy duplicate Library mind-map portal must be removed.');
 const clipboardPath = path.join(process.cwd(), 'android/app/src/main/java/org/umed2/dictengine/UMEDTClipboardMonitorService.java');

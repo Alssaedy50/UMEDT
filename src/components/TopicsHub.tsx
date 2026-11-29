@@ -133,6 +133,9 @@ interface TopicsHubProps {
   sentences: LinkedSentence[];
   initialTopicId?: string | null;
   onInitialTopicConsumed?: () => void;
+  initialCreateTopic?: boolean;
+  onInitialCreateTopicConsumed?: () => void;
+  onOpenContentCenter?: (context?: { blockId?: string; subjectId?: string; topicId?: string }) => void;
   onSaveTopic: (topic: TopicArticle, isEdit: boolean) => void;
   onDeleteTopic: (topicId: string) => void;
   onToggleFavoriteTopic: (topicId: string, e?: React.MouseEvent) => void;
@@ -232,6 +235,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   sentences,
   initialTopicId,
   onInitialTopicConsumed,
+  initialCreateTopic,
+  onInitialCreateTopicConsumed,
+  onOpenContentCenter,
   onSaveTopic,
   onDeleteTopic,
   onToggleFavoriteTopic,
@@ -853,6 +859,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     setActivePopup('new_topic_setup');
   };
 
+  useEffect(() => {
+    if (!initialCreateTopic) return;
+    openNewTopicSetupModal();
+    onInitialCreateTopicConsumed?.();
+  }, [initialCreateTopic, onInitialCreateTopicConsumed]);
+
   // Open a Topic in Reader and Record in Recent Learning
   const handleOpenTopicInReader = (topic: TopicArticle) => {
     setSelectedTopicId(topic.id);
@@ -896,6 +908,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     exam?: AcademicExamPackage | null;
     tab?: 'runner' | 'builder' | 'history';
   }) => {
+    if (opts?.tab === 'builder' && onOpenContentCenter) {
+      onOpenContentCenter({
+        blockId: opts.blockId,
+        subjectId: opts.subjectId,
+        topicId: opts.topicId
+      });
+      return;
+    }
     setActivePopup(null);
     setActionMenuTopicId(null);
     setIsReaderOptionsPopupOpen(false);
@@ -1977,6 +1997,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     <>
       <QuizCenterModal
         isOpen={isQuizModalOpen}
+        showBuilderTab={false}
         onClose={() => setIsQuizModalOpen(false)}
         questions={quizQuestions}
         onSaveQuestions={(incomingNew) => {
@@ -2069,6 +2090,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
       <MindMapStudioModal
         isOpen={isMindMapStudioOpen}
+        onOpenContentCenter={onOpenContentCenter ? () => { setIsMindMapStudioOpen(false); onOpenContentCenter(); } : undefined}
         onClose={() => setIsMindMapStudioOpen(false)}
         topics={topics}
         initialTopic={mindMapInitialTopic}
@@ -5432,7 +5454,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       {/* Floating Action Button (+) Safely Above Mobile Bottom Nav Bar */}
       <button
         type="button"
-        onClick={openNewTopicSetupModal}
+        onClick={() => onOpenContentCenter ? onOpenContentCenter() : openNewTopicSetupModal()}
         aria-label="إضافة موضوع جديد"
         title="إضافة موضوع جديد"
         className="fixed bottom-24 md:bottom-8 left-4 z-40 w-12 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xl shadow-emerald-600/30 flex items-center justify-center transition-transform active:scale-95"

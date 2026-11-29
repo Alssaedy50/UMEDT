@@ -14,12 +14,13 @@ interface AiContentGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
   showToast?: (msg: string, type?: string) => void;
-  onOpenPasteModal?: (targetType?: 'terms' | 'topics') => void;
-  onOpenUploadModal?: (targetType?: 'terms' | 'topics') => void;
+  onOpenImportCenter?: () => void;
 }
 
 type GeneratorMode = 'topic' | 'terms' | 'mindmap' | 'questions';
 type TermsOutputFormat = 'text' | 'json' | 'zip';
+type PackageOutputFormat = 'json' | 'zip';
+type QuestionOutputFormat = 'json' | 'text';
 
 const slugify = (value: string): string =>
   value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'topic';
@@ -28,12 +29,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   isOpen,
   onClose,
   showToast,
-  onOpenPasteModal,
-  onOpenUploadModal
+  onOpenImportCenter
 }) => {
   const [mode, setMode] = useState<GeneratorMode>('topic');
   const [selectedBlockId, setSelectedBlockId] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [topicOutputFormat, setTopicOutputFormat] = useState<PackageOutputFormat>('json');
+  const [questionOutputFormat, setQuestionOutputFormat] = useState<QuestionOutputFormat>('json');
   const [topicTitleEn, setTopicTitleEn] = useState('');
   const [topicTitleAr, setTopicTitleAr] = useState('');
   const [topicLevel, setTopicLevel] = useState('Intermediate medical student');
@@ -169,7 +171,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       deferredExtraInstructions.trim() ? '- Additional instructions: ' + deferredExtraInstructions.trim() : '',
       '',
       'STRICT UMEDT IMPORT CONTRACT:',
-      '- Return exactly one valid JSON object. No Markdown fences, preface, commentary, or trailing text.',
+      topicOutputFormat === 'zip'
+        ? '- Create one ZIP archive named umedt-topic-package.zip containing one UTF-8 file named topic-package.json with the exact JSON object described below. If ZIP file creation is unavailable, return the exact valid JSON content only.'
+        : '- Return exactly one valid JSON object. No Markdown fences, preface, commentary, or trailing text.',
       '- The JSON root must contain "topics" and may contain "questions". Do not include "blocks" or "subjects" arrays.',
       '- Use the exact existing blockId and subjectId above. Never create, rename, infer, or modify a Block or Subject.',
       '- Every topic must include id, blockId, subjectId, titleEn, category, and sections[]. titleAr is optional.',
@@ -187,7 +191,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       'EXPECTED JSON SHAPE (illustrative fields; replace placeholders with complete content):',
       JSON.stringify({ topics: [topic], ...(includeQuestions ? { questions } : {}) }, null, 2)
     ].filter(Boolean).join('\n');
-  }, [selectedBlock, selectedSubject, deferredTopicTitleEn, deferredTopicTitleAr, topicLevel, topicDepth, includeTables, includeDiagrams, includeClinicalNotes, includeQuestions, effectiveQuestionCount, deferredExtraInstructions, topicId, includeArabicTranslation]);
+  }, [selectedBlock, selectedSubject, deferredTopicTitleEn, deferredTopicTitleAr, topicLevel, topicDepth, includeTables, includeDiagrams, includeClinicalNotes, includeQuestions, effectiveQuestionCount, deferredExtraInstructions, topicId, includeArabicTranslation, topicOutputFormat]);
 
   const termsPrompt = useMemo(() => {
     if (parsedTermCount <= 0 || !deferredTermDomain.trim()) return '';
@@ -324,22 +328,36 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Topic focus: ' + topicTitleEn.trim() + '.',
       '- Include a balanced mix of foundational knowledge, mechanisms, clinical interpretation, and exam-level application.',
       '- Each question must have four plausible options (A-D), exactly one correct option, and a detailed English explanation addressing every distractor.',
-      includeArabicTranslation
-        ? '- Add concise Arabic translations only in optional questionAr, option textAr, and explanationAr fields. English fields remain complete.'
-        : '- English only. Omit questionAr, option textAr, and explanationAr fields.',
+      questionOutputFormat === 'text'
+        ? '- Plain-text output is English only; do not include Arabic translation fields.'
+        : includeArabicTranslation
+          ? '- Add concise Arabic translations only in optional questionAr, option textAr, and explanationAr fields. English fields remain complete.'
+          : '- English only. Omit questionAr, option textAr, and explanationAr fields.',
       '',
       'STRICT UMEDT QUESTION IMPORT CONTRACT:',
-      '- Return exactly one valid JSON object with a single "questions" array. No Markdown fences, preface, commentary, or trailing text.',
+      questionOutputFormat === 'text'
+        ? '- Return plain UTF-8 text only, with one question per block separated by a blank line. No Markdown fences, preface, commentary, or trailing text.'
+        : '- Return exactly one valid JSON object with a single "questions" array. No Markdown fences, preface, commentary, or trailing text.',
       '- Use the exact blockId, subjectId, and existing topicId above. Never create or modify blocks, subjects, or topics.',
-      '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; Arabic fields are optional only when requested.',
-      '- Use type "single_choice" and difficulty "easy", "medium", or "hard".',
-      '- Every option must have a unique key and non-empty textEn. correctOptionKeys must contain exactly one existing option key.',
-      '- Do not include dictionary terms or any unrelated record type.',
-      '',
-      'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
-      JSON.stringify({ questions: [question] }, null, 2)
+      ...(questionOutputFormat === 'text'
+        ? [
+            '- Follow the app-supported bulk text grammar exactly: Q1: question, then A) option, B) option, C) option, D) option, Answer: B, Explanation: detailed rationale.',
+            '- Use exactly four options A-D and one correct answer. Separate questions with one blank line. Do not add blockId, subjectId, topicId, JSON, or Markdown syntax; the app assigns the selected hierarchy defaults.',
+            '',
+            'EXPECTED TXT SHAPE (illustrative; replace placeholders with complete questions):',
+            'Q1: Clinical vignette and question?\nA) Option A\nB) Option B\nC) Option C\nD) Option D\nAnswer: A\nExplanation: Explain why A is correct and why each distractor is incorrect.'
+          ]
+        : [
+            '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; Arabic fields are optional only when requested.',
+            '- Use type "single_choice" and difficulty "easy", "medium", or "hard".',
+            '- Every option must have a unique key and non-empty textEn. correctOptionKeys must contain exactly one existing option key.',
+            '- Do not include dictionary terms or any unrelated record type.',
+            '',
+            'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
+            JSON.stringify({ questions: [question] }, null, 2)
+          ])
     ].join('\n');
-  }, [selectedBlock, selectedSubject, questionTopicId, topicTitleEn, effectiveQuestionCount, includeArabicTranslation]);
+  }, [selectedBlock, selectedSubject, questionTopicId, topicTitleEn, effectiveQuestionCount, includeArabicTranslation, questionOutputFormat]);
 
   const generatedPrompt = mode === 'topic'
     ? topicPrompt
@@ -382,12 +400,12 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = mode === 'topic'
-      ? 'UMEDT_Topic_Prompt_' + slugify(topicTitleEn) + '.txt'
+      ? 'UMEDT_Topic_Prompt_' + slugify(topicTitleEn) + '_' + topicOutputFormat.toUpperCase() + '.txt'
       : mode === 'terms'
       ? 'UMEDT_Global_Terms_Prompt_' + termsOutputFormat.toUpperCase() + '.txt'
       : mode === 'mindmap'
       ? 'UMEDT_Mind_Map_Prompt_' + slugify(mindMapTopic) + '.txt'
-      : 'UMEDT_Questions_Prompt_' + slugify(questionTopicId) + '.txt';
+      : 'UMEDT_Questions_Prompt_' + slugify(questionTopicId) + '_' + questionOutputFormat.toUpperCase() + '.txt';
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
@@ -492,6 +510,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   </label> : null}
                   <label className="space-y-1 block"><span className="text-xs font-bold">المستوى العلمي</span><select value={topicLevel} onChange={(event) => setTopicLevel(event.target.value)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option>Basic medical student</option><option>Intermediate medical student</option><option>Advanced medical student</option><option>Clinical / Internship level</option></select></label>
                   <label className="space-y-1 block"><span className="text-xs font-bold">عمق الشرح</span><select value={topicDepth} onChange={(event) => setTopicDepth(event.target.value)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option>Concise</option><option>Comprehensive</option><option>Detailed</option></select></label>
+                  <label className="space-y-1 block"><span className="text-xs font-bold">صيغة الإخراج</span><select value={topicOutputFormat} onChange={(event) => setTopicOutputFormat(event.target.value as PackageOutputFormat)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option value="json">JSON مباشر</option><option value="zip">ملف ZIP يحتوي JSON</option></select></label>
                 </div>
                 <label className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-950">
                   <input type="checkbox" checked={includeArabicTranslation} onChange={(event) => setIncludeArabicTranslation(event.target.checked)} />
@@ -641,7 +660,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
           ) : mode === 'mindmap' ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
               <h3 className="text-sm font-extrabold">إعداد الخريطة الذهنية</h3>
-              <p className="text-xs text-slate-500">يستخدم هذا المسار مولّد البرومبت الرسمي نفسه المستخدم في صفحة إنشاء الخرائط، دون نسخ مخطط أو إنشاء مسار استيراد جديد.</p>
+              <p className="text-xs text-slate-500">يستخدم هذا المسار مولّد الخرائط الرسمي الموحد، ثم يوجّه استيراد الناتج إلى مركز الاستيراد دون إنشاء محرك معالجة موازٍ.</p>
               <label className="space-y-1 block">
                 <span className="text-xs font-bold">عنوان / موضوع الخريطة *</span>
                 <MobileSafeInput value={mindMapTopic} onValueChange={setMindMapTopic} placeholder="e.g. Cardiovascular Pathology" className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left" dir="ltr" />
@@ -708,6 +727,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   <input type="checkbox" checked={includeArabicTranslation} onChange={(event) => setIncludeArabicTranslation(event.target.checked)} />
                   Arabic translations (optional)
                 </label>
+                <label className="space-y-1 block col-span-2"><span className="text-xs font-bold">صيغة الإخراج</span><select value={questionOutputFormat} onChange={(event) => setQuestionOutputFormat(event.target.value as QuestionOutputFormat)} className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"><option value="json">JSON مباشر</option><option value="text">TXT نصي متوافق مع مستورد الأسئلة</option></select></label>
               </div>
               {selectedBlock && selectedSubject ? <p className="text-[11px] text-emerald-700 dark:text-emerald-300">سيتم استخدام المعرّفين: {selectedBlock.id} / {selectedSubject.id}</p> : null}
             </div>
@@ -718,12 +738,12 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               <div><div className="text-sm font-extrabold">{mode === 'topic' ? 'البرومبت النهائي للموضوع' : mode === 'terms' ? 'البرومبت النهائي للمصطلحات' : mode === 'mindmap' ? 'البرومبت الرسمي للخريطة الذهنية' : 'البرومبت النهائي للأسئلة'}</div><p className="text-[11px] text-slate-400">جاهز للنسخ إلى ChatGPT أو Gemini أو أي نموذج آخر</p></div>
               <span className="text-[10px] rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1">
                 {mode === 'topic'
-                  ? 'TOPIC JSON'
+                  ? topicOutputFormat === 'zip' ? 'TOPIC ZIP' : 'TOPIC JSON'
                   : mode === 'terms'
                   ? termsOutputFormat === 'text' ? 'TERMS TEXT' : termsOutputFormat === 'zip' ? 'TERMS ZIP' : 'GLOBAL TERMS JSON'
                   : mode === 'mindmap'
                   ? 'OFFICIAL MIND MAP JSON'
-                  : 'QUESTIONS JSON'}
+                  : questionOutputFormat === 'text' ? 'QUESTIONS TXT' : 'QUESTIONS JSON'}
               </span>
             </div>
             <pre dir={promptReady ? 'ltr' : 'rtl'} className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-900 p-3 text-[11px] leading-relaxed text-emerald-100">{promptReady ? generatedPrompt : mode === 'topic' ? 'أكمل اختيار البلوك والمادة وعنوان الموضوع لعرض البرومبت النهائي.' : mode === 'terms' ? 'أدخل مجال المصطلحات وعدد المصطلحات المطلوب لعرض البرومبت النهائي.' : mode === 'mindmap' ? 'أدخل عنوان الخريطة لعرض البرومبت الرسمي.' : 'اختر البلوك والمادة، ثم أدخل topicId الموجود وعنوان الموضوع وعدد الأسئلة.'}</pre>
@@ -738,14 +758,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               {mode === 'terms' && termsOutputFormat === 'text'
                 ? 'بعد توليد الأسطر النصية من الذكاء الاصطناعي، انسخها والصقها مباشرة داخل التطبيق.'
                 : mode === 'mindmap'
-                ? 'استخدم مسار استيراد الخرائط الرسمي من صفحة الخرائط الذهنية؛ لم يتم تغيير أي منطق للاستيراد أو العرض.'
+                ? 'مركز الاستيراد يفتح مستورد الخرائط الرسمي مع معاينة العقد والعلاقات قبل الحفظ.'
                 : mode === 'questions'
-                ? 'استورد ملف أو نص الأسئلة عبر مسار استيراد الموضوعات الحالي، مع التأكد من أن topicId يشير إلى موضوع موجود.'
+                ? 'مركز الاستيراد يفتح مستورد الأسئلة المخصص للتحقق والمعاينة قبل الحفظ.'
                 : 'بعد أن ينتج الذكاء الاصطناعي النصوص أو ملف JSON / ZIP، استورده محلياً من التطبيق.'}
             </p>
             <div className="flex gap-2">
-              {onOpenPasteModal && mode !== 'mindmap' ? <button type="button" onClick={() => { onClose(); onOpenPasteModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold">لصق النص</button> : null}
-              {onOpenUploadModal && mode !== 'mindmap' ? <button type="button" onClick={() => { onClose(); onOpenUploadModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />رفع ملف (.json / .zip)</button> : null}
+              {onOpenImportCenter ? <button type="button" onClick={() => { onClose(); onOpenImportCenter(); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />فتح مركز الاستيراد</button> : null}
             </div>
           </div>
         </div>
