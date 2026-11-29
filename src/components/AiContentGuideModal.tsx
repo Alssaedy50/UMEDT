@@ -16,6 +16,7 @@ interface AiContentGuideModalProps {
   showToast?: (msg: string, type?: string) => void;
   onOpenPasteModal?: (targetType?: 'terms' | 'topics') => void;
   onOpenUploadModal?: (targetType?: 'terms' | 'topics') => void;
+  onOpenMindMapImport?: () => void;
 }
 
 type GeneratorMode = 'topic' | 'terms' | 'mindmap' | 'questions';
@@ -29,7 +30,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   onClose,
   showToast,
   onOpenPasteModal,
-  onOpenUploadModal
+  onOpenUploadModal,
+  onOpenMindMapImport
 }) => {
   const [mode, setMode] = useState<GeneratorMode>('topic');
   const [selectedBlockId, setSelectedBlockId] = useState('');
@@ -744,6 +746,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 : 'بعد أن ينتج الذكاء الاصطناعي النصوص أو ملف JSON / ZIP، استورده محلياً من التطبيق.'}
             </p>
             <div className="flex gap-2">
+              {mode === 'mindmap' && onOpenMindMapImport ? <button type="button" onClick={() => { onClose(); onOpenMindMapImport(); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />فتح مستورد الخرائط</button> : null}
               {onOpenPasteModal && mode !== 'mindmap' ? <button type="button" onClick={() => { onClose(); onOpenPasteModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold">لصق النص</button> : null}
               {onOpenUploadModal && mode !== 'mindmap' ? <button type="button" onClick={() => { onClose(); onOpenUploadModal(mode === 'terms' ? 'terms' : 'topics'); }} className="min-h-9 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold flex items-center gap-1"><Upload className="w-3.5 h-3.5" />رفع ملف (.json / .zip)</button> : null}
             </div>
