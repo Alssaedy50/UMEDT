@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { X, Copy, Check, Sparkles, BookOpen, Languages, Download, Layers, Upload, FileText, FileJson, FileArchive } from 'lucide-react';
+import { X, Copy, Check, Sparkles, BookOpen, Languages, Download, Layers, Upload, FileText, FileJson, FileArchive, Network } from 'lucide-react';
 import { loadMedicalBlocks, loadMedicalSubjects } from '../services/learningHierarchyService';
 import { buildMindMapGenerationPrompt } from '../services/mindMapImportService';
 import type { MindMapStyle } from '../types/mindMap';
