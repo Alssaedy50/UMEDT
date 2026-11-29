@@ -351,7 +351,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             '- Use exactly four options A-D and one correct answer. Separate questions with one blank line. Do not add blockId, subjectId, topicId, JSON, or Markdown syntax; the app assigns the selected hierarchy defaults.',
             '',
             'EXPECTED TXT SHAPE (illustrative; replace placeholders with complete questions):',
-            'Q1: Clinical vignette and question?\\nA) Option A\\nB) Option B\\nC) Option C\\nD) Option D\\nAnswer: A\\nExplanation: Explain why A is correct and why each distractor is incorrect.'
+            'Q1: Clinical vignette and question?\nA) Option A\nB) Option B\nC) Option C\nD) Option D\nAnswer: A\nExplanation: Explain why A is correct and why each distractor is incorrect.'
           ]
         : [
             '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; Arabic fields are optional only when requested.',
