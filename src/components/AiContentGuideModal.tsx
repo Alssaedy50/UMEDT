@@ -660,7 +660,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
           ) : mode === 'mindmap' ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
               <h3 className="text-sm font-extrabold">إعداد الخريطة الذهنية</h3>
-              <p className="text-xs text-slate-500">يستخدم هذا المسار مولّد البرومبت الرسمي نفسه المستخدم في صفحة إنشاء الخرائط، دون نسخ مخطط أو إنشاء مسار استيراد جديد.</p>
+              <p className="text-xs text-slate-500">يستخدم هذا المسار مولّد الخرائط الرسمي الموحد، ثم يوجّه استيراد الناتج إلى مركز الاستيراد دون إنشاء محرك معالجة موازٍ.</p>
               <label className="space-y-1 block">
                 <span className="text-xs font-bold">عنوان / موضوع الخريطة *</span>
                 <MobileSafeInput value={mindMapTopic} onValueChange={setMindMapTopic} placeholder="e.g. Cardiovascular Pathology" className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left" dir="ltr" />
