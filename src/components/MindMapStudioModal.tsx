@@ -38,6 +38,7 @@ interface MindMapStudioModalProps {
   topics: TopicArticle[];
   initialTopic?: TopicArticle | null;
   initialMindMapId?: string | null;
+  initialMode?: 'list' | 'import';
   onEmbedMapInTopic?: (topic: TopicArticle, mindMap: MindMapDocument) => void;
   onOpenLinkedTopic?: (topicId: string) => void;
   backLabel?: string;
@@ -50,6 +51,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   topics,
   initialTopic = null,
   initialMindMapId = null,
+  initialMode = 'list',
   onEmbedMapInTopic,
   backLabel,
   showToast
@@ -129,6 +131,9 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     if (initialMindMapId && loaded.some((m) => m.id === initialMindMapId)) {
       setActiveMapId(initialMindMapId);
       setStudioMode('viewer');
+    } else if (initialMode === 'import') {
+      setActiveMapId(null);
+      setStudioMode('import');
     } else if (initialTopic) {
       // Ensure any inline mind_map blocks inside the topic are synced into storage without locking the user out of the studio list
       const inlineBlockMap = initialTopic.sections
@@ -149,7 +154,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       setActiveMapId(loaded[0]?.id || null);
       setStudioMode('list');
     }
-  }, [isOpen, initialTopic, initialMindMapId]);
+  }, [isOpen, initialTopic, initialMindMapId, initialMode]);
 
   useEffect(() => {
     const onUpdated = () => setAllMaps(loadMindMaps());
