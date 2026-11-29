@@ -226,6 +226,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [syncRevision, setSyncRevision] = useState(0);
   const [isAiGuideOpen, setIsAiGuideOpen] = useState(false);
   const [showUnifiedImportPicker, setShowUnifiedImportPicker] = useState(false);
+  const [isQuizBuilderOpen, setIsQuizBuilderOpen] = useState(false);
   const [mindMapCount, setMindMapCount] = useState(() => loadMindMaps().length);
   const [activeExamModal, setActiveExamModal] = useState<AcademicExamPackage | null>(null);
   const [bookPdfPreview, setBookPdfPreview] = useState<{
@@ -3442,10 +3443,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               ))}
               <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
                 <div><h3 className="text-sm font-extrabold">الاختبارات والأسئلة</h3><p className="text-[11px] text-slate-500">يدعم حقل questions ضمن حزمة المواضيع أو JSON الأسئلة عبر المحلل العام.</p></div>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => { setImportDataType('topics'); setOfflineFeedback(null); setStagedItems([]); setShowUnifiedImportPicker(false); setActiveIngestModal('paste_text'); }} className="flex-1 min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">لصق JSON</button>
-                  <button type="button" onClick={() => { setImportDataType('topics'); setOfflineFeedback(null); setStagedItems([]); setShowUnifiedImportPicker(false); setActiveIngestModal('file_upload'); }} className="flex-1 min-h-10 rounded-xl bg-slate-800 text-white text-xs font-bold">رفع JSON</button>
-                </div>
+                <button type="button" onClick={() => { setShowUnifiedImportPicker(false); setIsQuizBuilderOpen(true); }} className="w-full min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">فتح مستورد الأسئلة</button>
               </div>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
                 <div><h3 className="text-sm font-extrabold">الخرائط الذهنية</h3><p className="text-[11px] text-slate-500">يفتح مستورد الخرائط الرسمي، مع الاحتفاظ بمعاينة العقد والعلاقات والتحقق قبل الحفظ.</p></div>
@@ -3461,6 +3459,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         isOpen={isAiGuideOpen}
         onClose={() => setIsAiGuideOpen(false)}
         onOpenMindMapImport={() => onOpenMindMapImport?.()}
+        onOpenQuestionImport={() => setIsQuizBuilderOpen(true)}
         onOpenPasteModal={(targetType) => {
           if (targetType) setImportDataType(targetType);
           setOfflineFeedback(null);
@@ -3474,10 +3473,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         showToast={showToast}
       />
 
-      {activeExamModal && (
+      {(activeExamModal || isQuizBuilderOpen) && (
         <QuizCenterModal
           isOpen={true}
-          onClose={() => setActiveExamModal(null)}
+          onClose={() => { setActiveExamModal(null); setIsQuizBuilderOpen(false); }}
+          initialTab={isQuizBuilderOpen ? 'builder' : 'runner'}
           blocks={loadMedicalBlocks()}
           subjects={loadMedicalSubjects()}
           topics={topics}
