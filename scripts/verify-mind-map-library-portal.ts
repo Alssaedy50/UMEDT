@@ -88,6 +88,11 @@ assert(studio.includes('حفظ الخريطة') && studio.includes('handleSaveAc
 const promptStudioPath = path.join(process.cwd(), 'src/components/AiContentGuideModal.tsx');
 const promptStudio = fs.readFileSync(promptStudioPath, 'utf8');
 assert(
+  !studio.includes('buildMindMapGenerationPrompt') &&
+    promptStudio.includes('buildMindMapGenerationPrompt'),
+  'Mind-map prompt generation must exist only in the centralized prompt studio.'
+);
+assert(
   promptStudio.includes("const [mindMapNodeCount, setMindMapNodeCount] = useState('')") &&
     promptStudio.includes('value={mindMapNodeCount}') &&
     promptStudio.includes('placeholder="Automatic"') &&
@@ -103,6 +108,8 @@ assert(viewer.includes("type SheetSnapState = 'minimized' | 'expanded'"), 'Expla
 const libraryPath = path.join(process.cwd(), 'src/components/LibraryView.tsx');
 const library = fs.readFileSync(libraryPath, 'utf8');
 assert(!library.includes('LibraryMindMapsPortal') && !library.includes('setIsMindMapsPortalOpen'), 'Library must not expose a separate mind-map manager.');
+assert(library.includes('مركز استيراد البيانات') && library.includes('فتح مستورد الأسئلة') && library.includes('فتح مستورد الخرائط'), 'The unified import center must route all content types to their official import workflows.');
+assert(library.includes('onOpenImportCenter'), 'The prompt studio must return to the unified import center rather than opening a parallel importer.');
 assert(library.includes('mindMapCount') && library.includes('إجمالي الخرائط المحفوظة'), 'Library may show only the mind-map count summary.');
 assert(!fs.existsSync(path.join(process.cwd(), 'src/components/LibraryMindMapsPortal.tsx')), 'Legacy duplicate Library mind-map portal must be removed.');
 const clipboardPath = path.join(process.cwd(), 'android/app/src/main/java/org/umed2/dictengine/UMEDTClipboardMonitorService.java');
