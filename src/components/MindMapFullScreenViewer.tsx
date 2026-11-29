@@ -29,7 +29,7 @@ interface MindMapFullScreenViewerProps {
 }
 
 type PointerPoint = { x: number; y: number };
-type SheetSnapState = 'minimized' | 'compact' | 'expanded';
+type SheetSnapState = 'minimized' | 'expanded';
 type Gesture =
   | {
       type: 'pan';
@@ -163,12 +163,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
     selectedNodeIdRef.current = selectedNodeId;
   }, [selectedNodeId]);
 
-  const [sheetSnap, setSheetSnap] = useState<SheetSnapState>('compact');
-  const sheetSnapRef = useRef<SheetSnapState>('compact');
+  const [sheetSnap, setSheetSnap] = useState<SheetSnapState>('expanded');
+  const sheetSnapRef = useRef<SheetSnapState>('expanded');
   useEffect(() => {
     sheetSnapRef.current = sheetSnap;
   }, [sheetSnap]);
-  const sheetDragStartYRef = useRef<number | null>(null);
 
   const [isSequentialMode, setIsSequentialMode] = useState(false);
   const [sequenceIndex, setSequenceIndex] = useState(0);
@@ -386,8 +385,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       const seqHeight = isSeq ? 62 : 0;
       if (!hasSelected) return 18 + seqHeight;
       if (snap === 'minimized') return 66 + seqHeight;
-      if (snap === 'expanded') return Math.min(420, Math.round(vh * 0.56)) + 16 + seqHeight;
-      return Math.min(280, Math.round(vh * 0.34)) + 14 + seqHeight;
+      if (snap === 'expanded') return Math.min(420, Math.round(vh * 0.48)) + 18 + seqHeight;
+      return 14 + seqHeight;
     },
     []
   );
@@ -586,7 +585,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       }
       setSelectedEdgeId(null);
       setSelectedNodeId(targetId);
-      setSheetSnap((prev) => (prev === 'minimized' ? 'compact' : prev));
+      setSheetSnap('expanded');
       if (isSequentialMode) {
         const index = sequenceNodes.findIndex((node) => node.id === targetId);
         if (index >= 0) setSequenceIndex(index);
@@ -1038,36 +1037,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   }, [mapDocument.nodes, mapDocument.rootNodeId]);
 
   const cycleSheetSnap = () => {
-    setSheetSnap((prev) => {
-      if (prev === 'minimized') return 'compact';
-      if (prev === 'compact') return 'expanded';
-      return 'minimized';
-    });
-  };
-
-  const handleSheetHandlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    sheetDragStartYRef.current = e.clientY;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-
-  const handleSheetHandlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    const startY = sheetDragStartYRef.current;
-    sheetDragStartYRef.current = null;
-    if (startY === null) return;
-    const dy = e.clientY - startY;
-    if (Math.abs(dy) < 12) {
-      cycleSheetSnap();
-      return;
-    }
-    if (dy > 20) {
-      // Dragged down
-      setSheetSnap((prev) => (prev === 'expanded' ? 'compact' : 'minimized'));
-    } else if (dy < -20) {
-      // Dragged up
-      setSheetSnap((prev) => (prev === 'minimized' ? 'compact' : 'expanded'));
-    }
+    setSheetSnap((prev) => prev === 'minimized' ? 'expanded' : 'minimized');
   };
 
   const titleIsLatin = isLatinLeadText(mapDocument.title || '');
@@ -1116,7 +1086,16 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         </div>
         <div ref={toolsContainerRef} className="relative flex shrink-0 items-center gap-1.5">
           {onEdit && (
-            <button type="button" onClick={() => { editTransitionRef.current = true; if (historyEntryRef.current) { historyEntryRef.current = false; window.history.back(); } onEdit(); }} className="flex h-10 items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-extrabold text-emerald-300">
+            <button type="button" onClick={() => {
+                editTransitionRef.current = true;
+                if (historyEntryRef.current) {
+                  historyEntryRef.current = false;
+                  const nextHistoryState = { ...(window.history.state || {}) } as Record<string, unknown>;
+                  delete nextHistoryState.umedtMindMapViewer;
+                  window.history.replaceState(nextHistoryState, '', window.location.href);
+                }
+                onEdit();
+              }} className="flex h-10 items-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 text-xs font-extrabold text-emerald-300">
               تحرير
             </button>
           )}
@@ -1219,7 +1198,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   if (next && sequenceNodes.length) {
                     setSequenceIndex(0);
                     setSelectedNodeId(sequenceNodes[0].id);
-                    setSheetSnap('compact');
+                    setSheetSnap('expanded');
                   } else {
                     setCollapsedIds(new Set());
                   }
@@ -1641,30 +1620,20 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             onWheel={(e) => e.stopPropagation()}
             className="pointer-events-none absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-2 right-2 z-10 mx-auto flex max-w-3xl flex-col gap-1.5 sm:bottom-4"
           >
-            {/* 3-State Collapsible / Draggable Bottom Detail Sheet ('minimized' | 'compact' | 'expanded') */}
+            {/* Selected-node explanation sheet: one clear show/hide control and scrollable content. */}
             {selectedNode && (
               <div
                 className={`pointer-events-auto flex w-full flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl transition-all duration-200 ${
                   sheetSnap === 'minimized'
                     ? 'max-h-[60px]'
-                    : sheetSnap === 'expanded'
-                      ? 'max-h-[58dvh]'
-                      : 'max-h-[min(36dvh,285px)]'
+                    : 'max-h-[min(48dvh,420px)]'
                 } ${
                   isDark
                     ? 'border-emerald-400/30 bg-slate-900/95 text-white'
                     : 'border-slate-300 bg-white/95 text-slate-900'
                 }`}
               >
-                {/* Draggable / Tappable Top Pill Handle */}
-                <div
-                  onPointerDown={handleSheetHandlePointerDown}
-                  onPointerUp={handleSheetHandlePointerUp}
-                  className="flex cursor-grab touch-none items-center justify-center pt-1.5 pb-1 active:cursor-grabbing"
-                  title="اسحب للأعلى أو الأسفل لتغيير حجم البطاقة"
-                >
-                  <div className="h-1 w-10 rounded-full bg-slate-400/45" />
-                </div>
+                <div className="h-1.5 shrink-0" aria-hidden="true" />
 
                 {/* Top Action Bar (Full width so action buttons never squeeze or crush the title) */}
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pb-2">
@@ -1717,32 +1686,16 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       {sheetSnap === 'minimized' ? (
                         <>
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>شرح</span>
-                        </>
-                      ) : sheetSnap === 'compact' ? (
-                        <>
-                          <ChevronUp className="h-3.5 w-3.5" />
-                          <span>تكبير</span>
+                          <span>إظهار الشرح</span>
                         </>
                       ) : (
                         <>
                           <ChevronDown className="h-3.5 w-3.5" />
-                          <span>تصغير</span>
+                          <span>إخفاء الشرح</span>
                         </>
                       )}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedNodeId(null)}
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border text-xs font-bold ${
-                        isDark
-                          ? 'border-white/15 bg-white/5 text-slate-300 hover:text-white'
-                          : 'border-slate-300 bg-slate-100 text-slate-600 hover:text-slate-900'
-                      }`}
-                      title="إغلاق بطاقة التفاصيل"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+
                   </div>
                 </div>
 
@@ -1752,7 +1705,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     <div
                       dir={detectTextDirection(selectedNode.label)}
                       style={{ unicodeBidi: 'isolate' }}
-                      className={`text-sm font-black leading-snug sm:text-base ${
+                      className={`text-lg font-black leading-snug sm:text-xl ${
                         isDark ? 'text-emerald-300' : 'text-emerald-700'
                       }`}
                     >
@@ -1762,7 +1715,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       <p
                         dir="auto"
                         style={{ unicodeBidi: 'isolate' }}
-                        className={`mt-0.5 text-xs font-bold leading-snug ${
+                        className={`mt-1 text-sm font-bold leading-snug ${
                           isDark ? 'text-emerald-200' : 'text-emerald-700'
                         }`}
                       >
@@ -1774,11 +1727,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       <p
                         dir="auto"
                         style={{ unicodeBidi: 'isolate' }}
-                        className={`mt-2 whitespace-pre-wrap break-words text-xs sm:text-[13px] leading-6 ${
-                          sheetSnap === 'expanded'
-                            ? ''
-                            : '[display:-webkit-box] [-webkit-line-clamp:4] [-webkit-box-orient:vertical] overflow-hidden'
-                        } ${isDark ? 'text-slate-100' : 'text-slate-700'}`}
+                        className={`mt-3 whitespace-pre-wrap break-words text-[15px] sm:text-base leading-7 ${isDark ? 'text-slate-100' : 'text-slate-700'}`}
                       >
                         {selectedNode.note}
                       </p>

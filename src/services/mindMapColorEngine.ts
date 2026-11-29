@@ -84,6 +84,45 @@ export const HIERARCHY_LEVEL_COLORS: MindMapNodeColors[] = [
   }
 ];
 
+// Distinct hues are assigned per first-level branch. Descendants retain the branch hue
+// while progressively darkening, so sibling branches are easy to distinguish at a glance.
+const BRANCH_PALETTE = [
+  '#2563eb', // blue
+  '#9333ea', // violet
+  '#db2777', // pink
+  '#ea580c', // orange
+  '#0891b2', // cyan
+  '#65a30d', // lime
+  '#dc2626', // red
+  '#0d9488', // teal
+  '#a16207', // amber
+  '#4f46e5'  // indigo
+] as const;
+
+function getTopLevelBranchIndex(
+  doc: Pick<MindMapDocument, 'nodes' | 'rootNodeId'>,
+  node: MindMapNode
+): number {
+  const byId = new Map(doc.nodes.map((item) => [item.id, item]));
+  const rootId = doc.rootNodeId || doc.nodes.find((item) => !item.parentId)?.id;
+  if (!rootId || node.id === rootId) return -1;
+  let current = node;
+  const seen = new Set<string>();
+  while (current.parentId && current.parentId !== rootId && !seen.has(current.id)) {
+    seen.add(current.id);
+    const parent = byId.get(current.parentId);
+    if (!parent) break;
+    current = parent;
+  }
+  if (current.parentId === rootId) {
+    const branches = doc.nodes
+      .filter((item) => item.parentId === rootId)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    return Math.max(0, branches.findIndex((item) => item.id === current.id));
+  }
+  return Math.max(0, doc.nodes.findIndex((item) => item.id === current.id));
+}
+
 const ROLE_COLORS: Record<MindMapNodeRole, MindMapNodeColors> = {
   root: HIERARCHY_LEVEL_COLORS[0],
   concept: HIERARCHY_LEVEL_COLORS[1],
@@ -157,8 +196,23 @@ export function getMindMapNodeColors(
       ? explicitDepth
       : getNodeHierarchyDepth(doc, node);
 
-  const safeIndex = Math.max(0, Math.min(depth, HIERARCHY_LEVEL_COLORS.length - 1));
-  return HIERARCHY_LEVEL_COLORS[safeIndex];
+  if (depth === 0) return HIERARCHY_LEVEL_COLORS[0];
+
+  const branchIndex = getTopLevelBranchIndex(doc, node);
+  const branchColor = BRANCH_PALETTE[branchIndex % BRANCH_PALETTE.length] || BRANCH_PALETTE[0];
+  const shadeDepth = Math.min(Math.max(0, depth - 1), 3);
+  const fill = shadeDepth === 0 ? branchColor : darkenHex(branchColor, 0.12 + (shadeDepth - 1) * 0.1);
+  const stroke = lightenHex(branchColor, 0.32);
+  const badgeFill = darkenHex(fill, 0.18);
+  return {
+    fill,
+    stroke,
+    text: '#f8fafc',
+    badgeFill,
+    badgeStroke: stroke,
+    badgeText: '#f8fafc',
+    connectorStroke: stroke
+  };
 }
 
 function lightenHex(hex: string, amount: number): string {
