@@ -178,6 +178,7 @@ interface LibraryViewProps {
   onUniversalImportComplete?: (report: UniversalImportReport) => void;
   onBackupNowTriggered?: (reason: string) => void;
   showToast?: (message: string, type?: string) => void;
+  onOpenMindMapImport?: () => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
@@ -205,7 +206,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onSyncStateUpdated,
   onUniversalImportComplete,
   onBackupNowTriggered,
-  showToast
+  showToast,
+  onOpenMindMapImport
 }) => {
   const [libraryMode, setLibraryMode] = useState<LibrarySubMode>(initialMode || 'hub');
   const [favoritesTab, setFavoritesTab] = useState<'terms' | 'sentences' | 'topics' | 'custom'>('terms');
@@ -223,6 +225,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [busyTargetKey, setBusyTargetKey] = useState<string | null>(null);
   const [syncRevision, setSyncRevision] = useState(0);
   const [isAiGuideOpen, setIsAiGuideOpen] = useState(false);
+  const [showUnifiedImportPicker, setShowUnifiedImportPicker] = useState(false);
   const [mindMapCount, setMindMapCount] = useState(() => loadMindMaps().length);
   const [activeExamModal, setActiveExamModal] = useState<AcademicExamPackage | null>(null);
   const [bookPdfPreview, setBookPdfPreview] = useState<{
@@ -1398,14 +1401,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <span>تحديث</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setIsAiGuideOpen(true)}
-                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>برومبت AI</span>
-                </button>
               </div>
             </div>
 
@@ -2546,47 +2541,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
               </button>
 
-              {/* Popup Option 2: Upload Local File / ZIP / Backup */}
+              {/* One entry point for every supported content import workflow. */}
               <button
                 type="button"
-                onClick={() => setActiveIngestModal('file_upload')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-start justify-between gap-3"
+                onClick={() => setShowUnifiedImportPicker(true)}
+                className="group p-4 rounded-2xl border border-sky-500/30 hover:border-sky-500 bg-sky-500/5 hover:bg-sky-500/10 text-right transition-all flex items-start justify-between gap-3"
               >
                 <div className="space-y-1 min-w-0">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-extrabold font-mono">
-                    JSON · ZIP فقط
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    رفع واستيراد ملف محلي أو نسخة سابقة
-                  </h3>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-600 text-white text-[10px] font-extrabold">IMPORT CENTER</span>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">استيراد جميع أنواع البيانات</h3>
                   <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                    يدعم صيغتي الملفات فقط: JSON و ZIP مع تحديد نوع البيانات (مصطلحات أو مواضيع)
+                    اختر نوع المحتوى أولاً، ثم افتح مسار الاستيراد المعتمد له دون تكرار محركات المعالجة.
                   </p>
                 </div>
-                <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-sky-600 text-white flex items-center justify-center shrink-0">
                   <Upload className="w-5 h-5" />
-                </div>
-              </button>
-
-              {/* Popup Option 3: Paste AI Text / Code / High-Density Stream */}
-              <button
-                type="button"
-                onClick={() => setActiveIngestModal('paste_text')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-start justify-between gap-3"
-              >
-                <div className="space-y-1 min-w-0">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold">
-                    نصوص وأكواد AI
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    لصق وتحليل نصوص أو أكواد الذكاء الاصطناعي
-                  </h3>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                    لصق أكواد JSON أو نصوص عالية الكثافة (||) أو جداول Markdown لآلاف المصطلحات والمواضيع
-                  </p>
-                </div>
-                <div className="w-10 h-10 rounded-2xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                  <Wand2 className="w-5 h-5" />
                 </div>
               </button>
 
@@ -3454,9 +3423,56 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       )}
 
 
+      {showUnifiedImportPicker && (
+        <div
+          className="fixed inset-0 z-[75] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setShowUnifiedImportPicker(false)}
+        >
+          <section
+            className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xl space-y-4"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">مركز استيراد البيانات</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">اختر نوع البيانات ثم طريقة إدخالها</p>
+              </div>
+              <button type="button" onClick={() => setShowUnifiedImportPicker(false)} className="min-h-10 min-w-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center" aria-label="إغلاق"><X className="w-4 h-4" /></button>
+            </header>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {([
+                { key: 'terms', title: 'المصطلحات', description: 'قاموس UMEDT — نصوص TERM أو JSON أو ZIP' },
+                { key: 'topics', title: 'المواضيع', description: 'المحتوى التعليمي — JSON أو النصوص المدعومة' }
+              ] as const).map((item) => (
+                <div key={item.key} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                  <div><h3 className="text-sm font-extrabold">{item.title}</h3><p className="text-[11px] text-slate-500">{item.description}</p></div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => { setImportDataType(item.key); setOfflineFeedback(null); setStagedItems([]); setShowUnifiedImportPicker(false); setActiveIngestModal('paste_text'); }} className="flex-1 min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">لصق نص</button>
+                    <button type="button" onClick={() => { setImportDataType(item.key); setOfflineFeedback(null); setStagedItems([]); setShowUnifiedImportPicker(false); setActiveIngestModal('file_upload'); }} className="flex-1 min-h-10 rounded-xl bg-slate-800 text-white text-xs font-bold">رفع ملف</button>
+                  </div>
+                </div>
+              ))}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <div><h3 className="text-sm font-extrabold">الاختبارات والأسئلة</h3><p className="text-[11px] text-slate-500">يدعم حقل questions ضمن حزمة المواضيع أو JSON الأسئلة عبر المحلل العام.</p></div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => { setImportDataType('topics'); setOfflineFeedback(null); setStagedItems([]); setShowUnifiedImportPicker(false); setActiveIngestModal('paste_text'); }} className="flex-1 min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">لصق JSON</button>
+                  <button type="button" onClick={() => { setImportDataType('topics'); setOfflineFeedback(null); setStagedItems([]); setShowUnifiedImportPicker(false); setActiveIngestModal('file_upload'); }} className="flex-1 min-h-10 rounded-xl bg-slate-800 text-white text-xs font-bold">رفع JSON</button>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <div><h3 className="text-sm font-extrabold">الخرائط الذهنية</h3><p className="text-[11px] text-slate-500">يفتح مستورد الخرائط الرسمي، مع الاحتفاظ بمعاينة العقد والعلاقات والتحقق قبل الحفظ.</p></div>
+                <button type="button" onClick={() => { setShowUnifiedImportPicker(false); onOpenMindMapImport?.(); }} className="w-full min-h-10 rounded-xl bg-emerald-600 text-white text-xs font-bold">فتح مستورد الخرائط</button>
+              </div>
+            </div>
+            <p className="text-[10px] leading-relaxed text-slate-500">تظل كل أنواع البيانات مرتبطة بمحللاتها وخدمات الحفظ الأصلية؛ لا يتم تحويل الخرائط إلى مواضيع أو الأسئلة إلى مصطلحات.</p>
+          </section>
+        </div>
+      )}
+
       <AiContentGuideModal
         isOpen={isAiGuideOpen}
         onClose={() => setIsAiGuideOpen(false)}
+        onOpenMindMapImport={() => onOpenMindMapImport?.()}
         onOpenPasteModal={(targetType) => {
           if (targetType) setImportDataType(targetType);
           setOfflineFeedback(null);
