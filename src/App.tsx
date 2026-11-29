@@ -255,6 +255,7 @@ export default function App() {
     subjectId?: string;
     topicId?: string;
   }>({});
+  const [mindMapInitialMode, setMindMapInitialMode] = useState<'list' | 'import'>('list');
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [terms, setTerms] = useState<DictionaryTerm[]>(initialPersisted.terms);
   const [sentences, setSentences] = useState<LinkedSentence[]>(initialPersisted.sentences);
@@ -3681,7 +3682,11 @@ export default function App() {
         {activeTab === 'mindmaps' && (
           <MindMapStudioModal
             isOpen={true}
-            onClose={() => setActiveTab(mindMapReturnTabRef.current || 'home')}
+            onClose={() => {
+              setActiveTab(mindMapReturnTabRef.current || 'home');
+              setMindMapInitialMode('list');
+            }}
+            initialMode={mindMapInitialMode}
             topics={topics}
             initialTopic={
               mindMapContext.topicId
@@ -3784,6 +3789,12 @@ export default function App() {
             }}
             onUniversalImportComplete={handleUniversalImportComplete}
             onBackupNowTriggered={(reason) => triggerTelegramAutoSync(reason)}
+            onOpenMindMapImport={() => {
+              mindMapReturnTabRef.current = 'library';
+              setMindMapContext({});
+              setMindMapInitialMode('import');
+              setActiveTab('mindmaps');
+            }}
             showToast={showToast}
           />
         )}
