@@ -385,7 +385,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       const seqHeight = isSeq ? 62 : 0;
       if (!hasSelected) return 18 + seqHeight;
       if (snap === 'minimized') return 66 + seqHeight;
-      if (snap === 'expanded') return Math.min(560, Math.round(vh * 0.66)) + 18 + seqHeight;
+      if (snap === 'expanded') return Math.min(420, Math.round(vh * 0.48)) + 18 + seqHeight;
       return 14 + seqHeight;
     },
     []
@@ -1626,7 +1626,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 className={`pointer-events-auto flex w-full flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl transition-all duration-200 ${
                   sheetSnap === 'minimized'
                     ? 'max-h-[60px]'
-                    : 'max-h-[min(68dvh,560px)]'
+                    : 'max-h-[min(48dvh,420px)]'
                 } ${
                   isDark
                     ? 'border-emerald-400/30 bg-slate-900/95 text-white'
