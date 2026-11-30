@@ -1,11 +1,14 @@
 import { TopicArticle } from '../types/lexicon';
 import {
+  MIND_MAP_VALID_SHAPES,
   MindMapDocument,
   MindMapEdge,
   MindMapLayoutResult,
   MindMapNode,
   MindMapNodeRole,
-  MindMapStyle
+  MindMapNodeShape,
+  MindMapStyle,
+  buildMindMapShapePathD
 } from '../types/mindMap';
 import { getMindMapNodeColors } from './mindMapColorEngine';
 import { detectTextDirection } from '../utils/bidiHelper';
@@ -56,13 +59,24 @@ export function normalizeMindMapDocument(raw: unknown): MindMapDocument | null {
             : 'concept'
       ) as MindMapNodeRole,
       order: typeof n.order === 'number' ? n.order : idx,
-      shape: ['rounded', 'pill', 'diamond', 'hexagon', 'circle'].includes(String(n.shape || ''))
+      shape: (MIND_MAP_VALID_SHAPES as readonly string[]).includes(String(n.shape || ''))
         ? (String(n.shape) as MindMapNode['shape'])
         : undefined,
       color:
         typeof n.color === 'string' && /^#[0-9a-f]{6}$/i.test(n.color.trim())
           ? n.color.trim()
           : undefined,
+      borderColor:
+        typeof n.borderColor === 'string' && /^#[0-9a-f]{6}$/i.test(n.borderColor.trim())
+          ? n.borderColor.trim()
+          : undefined,
+      borderWidth:
+        typeof n.borderWidth === 'number' && Number.isFinite(n.borderWidth)
+          ? Math.max(0.5, Math.min(6, Number(n.borderWidth)))
+          : undefined,
+      borderStyle: ['solid', 'dashed', 'dotted'].includes(String(n.borderStyle || ''))
+        ? (String(n.borderStyle) as MindMapNode['borderStyle'])
+        : undefined,
       position:
         n.position &&
         typeof n.position === 'object' &&
@@ -108,6 +122,14 @@ export function normalizeMindMapDocument(raw: unknown): MindMapDocument | null {
       ? obj.style
       : 'radial';
 
+  const rawColorMode = String(obj.colorMode || '');
+  const normalizedColorMode =
+    rawColorMode === 'uniform'
+      ? 'single'
+      : ['branch', 'single', 'card', 'level', 'role'].includes(rawColorMode)
+        ? rawColorMode
+        : 'branch';
+
   const now = new Date().toISOString();
   return {
     id,
@@ -115,11 +137,19 @@ export function normalizeMindMapDocument(raw: unknown): MindMapDocument | null {
     titleEn: typeof obj.titleEn === 'string' && obj.titleEn.trim() ? obj.titleEn.trim() : undefined,
     subtitle: typeof obj.subtitle === 'string' && obj.subtitle.trim() ? obj.subtitle.trim() : undefined,
     style,
-    colorMode: (
-      ['branch', 'uniform', 'card', 'level', 'role'].includes(String(obj.colorMode || ''))
-        ? String(obj.colorMode)
-        : 'branch'
-    ) as MindMapDocument['colorMode'],
+    colorMode: normalizedColorMode as MindMapDocument['colorMode'],
+    arrowSize:
+      typeof obj.arrowSize === 'number' && Number.isFinite(obj.arrowSize)
+        ? Math.max(0.8, Math.min(5, Number(obj.arrowSize)))
+        : undefined,
+    showTreeArrows: typeof obj.showTreeArrows === 'boolean' ? obj.showTreeArrows : undefined,
+    defaultBorderWidth:
+      typeof obj.defaultBorderWidth === 'number' && Number.isFinite(obj.defaultBorderWidth)
+        ? Math.max(0.5, Math.min(6, Number(obj.defaultBorderWidth)))
+        : undefined,
+    defaultBorderStyle: ['solid', 'dashed', 'dotted'].includes(String(obj.defaultBorderStyle || ''))
+      ? (String(obj.defaultBorderStyle) as MindMapDocument['defaultBorderStyle'])
+      : undefined,
     rootNodeId,
     nodes,
     edges,
@@ -563,6 +593,11 @@ export function buildStandaloneMindMapSvg(
   const edgeStroke = isDark ? '#818cf8' : '#6366f1';
   const nodeById = new Map(doc.nodes.map((node) => [node.id, node]));
   const positionedById = new Map(layout.nodes.map((pn) => [pn.node.id, pn]));
+  const arrowSize =
+    typeof doc.arrowSize === 'number' && Number.isFinite(doc.arrowSize)
+      ? Math.max(0.8, Math.min(5, doc.arrowSize))
+      : 2;
+  const arrowScale = arrowSize / 2;
 
   const edgeElements = layout.edges
     .map((edge) => {
@@ -575,14 +610,22 @@ export function buildStandaloneMindMapSvg(
       const markerId = `mm-arrow-${String(edge.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
       const dash =
         edge.lineStyle === 'dashed' || edge.isCrossLink ? ' stroke-dasharray="5 4"' : '';
-      const marker = edge.isCrossLink && edge.directed ? ` marker-end="url(#${markerId})"` : '';
-      const strokeW = edge.isCrossLink ? 1.65 : 1.95;
-      const opacity = edge.isCrossLink ? 0.52 : 0.92;
+      const shouldDrawArrow =
+        (edge.isCrossLink && edge.directed) ||
+        (!edge.isCrossLink && (doc.showTreeArrows || doc.style === 'medical_flow'));
+      const marker = shouldDrawArrow ? ` marker-end="url(#${markerId})"` : '';
+      const strokeW = Number(
+        ((edge.isCrossLink ? 1.65 : 1.95) * arrowScale).toFixed(2)
+      );
+      const markerDim = Number(Math.max(5.5, 7 * arrowScale).toFixed(2));
+      const opacity = edge.isCrossLink ? 0.62 : 0.92;
       const originDot = edge.isCrossLink
-        ? `<circle class="mm-edge-origin" cx="${edge.sourceX ?? 0}" cy="${edge.sourceY ?? 0}" r="3" fill="${stroke}" />`
+        ? `<circle class="mm-edge-origin" cx="${edge.sourceX ?? 0}" cy="${edge.sourceY ?? 0}" r="${Number(
+            Math.max(2.5, 3 * arrowScale).toFixed(2)
+          )}" fill="${stroke}" />`
         : '';
       return `<g class="mm-edge" data-edge-id="${escapeXml(edge.id)}" data-kind="${edge.isCrossLink ? 'cross-link' : 'tree-link'}" data-cross-link="${edge.isCrossLink ? 'true' : 'false'}" data-from="${escapeXml(edge.sourceId)}" data-to="${escapeXml(edge.targetId)}">
-        <defs><marker id="${markerId}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 1 L 9 5 L 0 9 z" fill="${stroke}" /></marker></defs>
+        <defs><marker id="${markerId}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${markerDim}" markerHeight="${markerDim}" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 1 L 9 5 L 0 9 z" fill="${stroke}" /></marker></defs>
         <path class="mm-edge-path" d="${escapeXml(edge.path)}" fill="none" stroke="${stroke}" stroke-width="${strokeW}" opacity="${opacity}" stroke-linecap="round" stroke-linejoin="round" pointer-events="stroke"${dash}${marker} />
         ${originDot}
       </g>`;
@@ -611,21 +654,34 @@ export function buildStandaloneMindMapSvg(
     .map((pn) => {
       const colors = getMindMapNodeColors(doc, pn.node, pn.depth);
       const fill = colors.fill;
-      const stroke = colors.stroke;
+      const stroke = pn.node.borderColor || colors.stroke;
       const textColor = colors.text;
       const x = pn.x - pn.width / 2;
       const y = pn.y - pn.height / 2;
-      const shape = pn.node.shape || 'rounded';
+      const shape: MindMapNodeShape = pn.node.shape || 'rounded';
       const rx = shape === 'pill' ? pn.height / 2 : 9;
-      const strokeW = pn.node.role === 'root' ? 1.75 : 1.4;
+      const strokeW =
+        typeof pn.node.borderWidth === 'number'
+          ? pn.node.borderWidth
+          : typeof doc.defaultBorderWidth === 'number'
+            ? doc.defaultBorderWidth
+            : pn.node.role === 'root'
+              ? 1.9
+              : 1.5;
+      const borderStyle = pn.node.borderStyle || doc.defaultBorderStyle || 'solid';
+      const strokeDashAttr =
+        borderStyle === 'dashed'
+          ? ' stroke-dasharray="6 4"'
+          : borderStyle === 'dotted'
+            ? ' stroke-dasharray="2.2 3.2" stroke-linecap="round"'
+            : '';
+      const customPathD = buildMindMapShapePathD(shape, x, y, pn.width, pn.height);
       const shapeMarkup =
         shape === 'circle'
-          ? `<ellipse cx="${pn.x}" cy="${pn.y}" rx="${Math.max(pn.width, pn.height) / 2}" ry="${Math.max(pn.width, pn.height) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`
-          : shape === 'diamond'
-            ? `<polygon points="${pn.x},${y} ${x + pn.width},${pn.y} ${pn.x},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`
-            : shape === 'hexagon'
-              ? `<polygon points="${x + pn.width * 0.18},${y} ${x + pn.width * 0.82},${y} ${x + pn.width},${pn.y} ${x + pn.width * 0.82},${y + pn.height} ${x + pn.width * 0.18},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`
-              : `<rect x="${x}" y="${y}" width="${pn.width}" height="${pn.height}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>`;
+          ? `<ellipse cx="${pn.x}" cy="${pn.y}" rx="${pn.width / 2}" ry="${pn.height / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"${strokeDashAttr}/>`
+          : customPathD
+            ? `<path d="${customPathD}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round"${strokeDashAttr}/>`
+            : `<rect x="${x}" y="${y}" width="${pn.width}" height="${pn.height}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"${strokeDashAttr}/>`;
 
       const parentNode = pn.node.parentId ? nodeById.get(pn.node.parentId) : undefined;
       const parentLabel = parentNode?.label || '';

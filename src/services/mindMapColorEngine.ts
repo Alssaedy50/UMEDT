@@ -205,7 +205,7 @@ function getTopLevelBranchIndex(
   return Math.max(0, doc.nodes.findIndex((item) => item.id === current.id));
 }
 
-const ROLE_COLORS: Record<MindMapNodeRole, MindMapNodeColors> = {
+export const ROLE_COLORS: Record<MindMapNodeRole, MindMapNodeColors> = {
   root: HIERARCHY_LEVEL_COLORS[0],
   concept: HIERARCHY_LEVEL_COLORS[1],
   mechanism: HIERARCHY_LEVEL_COLORS[2],
@@ -264,6 +264,20 @@ function buildPaletteFromBaseHex(baseHex: string): MindMapNodeColors {
   };
 }
 
+function applyNodeBorderOverride(
+  palette: MindMapNodeColors,
+  node: MindMapNode
+): MindMapNodeColors {
+  if (node.borderColor && /^#[0-9a-f]{6}$/i.test(node.borderColor)) {
+    return {
+      ...palette,
+      stroke: node.borderColor,
+      badgeStroke: node.borderColor
+    };
+  }
+  return palette;
+}
+
 export function getMindMapNodeColors(
   doc: Pick<MindMapDocument, 'nodes' | 'rootNodeId' | 'colorMode'>,
   node: MindMapNode,
@@ -280,16 +294,16 @@ export function getMindMapNodeColors(
       rootNode?.color && /^#[0-9a-f]{6}$/i.test(rootNode.color)
         ? rootNode.color
         : '#1e3a8a';
-    return buildPaletteFromBaseHex(unifiedHex);
+    return applyNodeBorderOverride(buildPaletteFromBaseHex(unifiedHex), node);
   }
 
   // Per-node manual color override takes precedence in non-single modes
   if (node.color && /^#[0-9a-f]{6}$/i.test(node.color)) {
-    return buildPaletteFromBaseHex(node.color);
+    return applyNodeBorderOverride(buildPaletteFromBaseHex(node.color), node);
   }
 
   if (mode === 'role') {
-    return ROLE_COLORS[node.role] || ROLE_COLORS.concept;
+    return applyNodeBorderOverride(ROLE_COLORS[node.role] || ROLE_COLORS.concept, node);
   }
 
   const depth =
@@ -298,19 +312,22 @@ export function getMindMapNodeColors(
       : getNodeHierarchyDepth(doc, node);
 
   if (mode === 'level') {
-    return HIERARCHY_LEVEL_COLORS[
-      Math.min(Math.max(0, depth), HIERARCHY_LEVEL_COLORS.length - 1)
-    ];
+    return applyNodeBorderOverride(
+      HIERARCHY_LEVEL_COLORS[
+        Math.min(Math.max(0, depth), HIERARCHY_LEVEL_COLORS.length - 1)
+      ],
+      node
+    );
   }
 
   if (mode === 'card') {
     const nodeIdx = Math.max(0, doc.nodes.findIndex((item) => item.id === node.id));
     const cardHex = generateUniqueCardHex(nodeIdx);
-    return buildPaletteFromBaseHex(cardHex);
+    return applyNodeBorderOverride(buildPaletteFromBaseHex(cardHex), node);
   }
 
   // Default: 'branch' (color each main section/branch with its own distinct hue family)
-  if (depth === 0) return HIERARCHY_LEVEL_COLORS[0];
+  if (depth === 0) return applyNodeBorderOverride(HIERARCHY_LEVEL_COLORS[0], node);
 
   const branchIndex = getTopLevelBranchIndex(doc, node);
   const branchColor =
@@ -324,15 +341,18 @@ export function getMindMapNodeColors(
       : darkenHex(branchColor, 0.11 + (shadeDepth - 1) * 0.09);
   const stroke = lightenHex(branchColor, 0.34);
   const badgeFill = darkenHex(fill, 0.18);
-  return {
-    fill,
-    stroke,
-    text: '#f8fafc',
-    badgeFill,
-    badgeStroke: stroke,
-    badgeText: '#f8fafc',
-    connectorStroke: stroke
-  };
+  return applyNodeBorderOverride(
+    {
+      fill,
+      stroke,
+      text: '#f8fafc',
+      badgeFill,
+      badgeStroke: stroke,
+      badgeText: '#f8fafc',
+      connectorStroke: stroke
+    },
+    node
+  );
 }
 
 function lightenHex(hex: string, amount: number): string {

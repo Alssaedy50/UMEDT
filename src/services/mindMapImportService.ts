@@ -1,4 +1,5 @@
 import {
+  MIND_MAP_VALID_SHAPES,
   MindMapColorMode,
   MindMapDocument,
   MindMapEdge,
@@ -577,7 +578,7 @@ function parseJsonMindMap(
         parentId,
         role: normalizeRole(rn.role ?? rn.type ?? rn.category, condensed.label, parentId ? 1 : 0),
         order: typeof rn.order === 'number' ? rn.order : idx,
-        shape: ['rounded', 'pill', 'diamond', 'hexagon', 'circle'].includes(String(rn.shape))
+        shape: (MIND_MAP_VALID_SHAPES as readonly string[]).includes(String(rn.shape))
           ? (String(rn.shape) as MindMapNode['shape'])
           : undefined,
         color: typeof rn.color === 'string' && /^#[0-9a-f]{6}$/i.test(rn.color) ? rn.color : undefined,
@@ -716,7 +717,7 @@ function parseJsonMindMap(
       parentId,
       role: normalizeRole(rec.role ?? rec.type, condensed.label, depth),
       order,
-      shape: ['rounded', 'pill', 'diamond', 'hexagon', 'circle'].includes(String(rec.shape))
+      shape: (MIND_MAP_VALID_SHAPES as readonly string[]).includes(String(rec.shape))
         ? (String(rec.shape) as MindMapNode['shape'])
         : undefined,
       color:

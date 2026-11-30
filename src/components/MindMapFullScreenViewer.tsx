@@ -12,7 +12,14 @@ import {
   MoreVertical,
   X
 } from 'lucide-react';
-import { MindMapColorMode, MindMapDocument, MindMapNode, MindMapStyle } from '../types/mindMap';
+import {
+  MIND_MAP_CARD_SHAPES,
+  MindMapColorMode,
+  MindMapDocument,
+  MindMapNode,
+  MindMapStyle,
+  buildMindMapShapePathD
+} from '../types/mindMap';
 import { MIND_MAP_COLOR_MODES, MIND_MAP_COLOR_SWATCHES } from '../services/mindMapColorEngine';
 import { computeMindMapLayout } from '../services/mindMapLayoutEngine';
 import { buildStandaloneMindMapSvg, upsertMindMap } from '../services/mindMapStorageService';
@@ -109,10 +116,29 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [activeColorMode, setActiveColorMode] = useState<MindMapColorMode>(mapDocument.colorMode || 'branch');
   const [selectedSwatchColor, setSelectedSwatchColor] = useState<string>(MIND_MAP_COLOR_SWATCHES[0].base);
+  const [activeArrowSize, setActiveArrowSize] = useState<number>(mapDocument.arrowSize ?? 2);
+  const [activeShowTreeArrows, setActiveShowTreeArrows] = useState<boolean>(Boolean(mapDocument.showTreeArrows));
+  const [activeDefaultBorderWidth, setActiveDefaultBorderWidth] = useState<number | undefined>(
+    mapDocument.defaultBorderWidth
+  );
+  const [activeDefaultBorderStyle, setActiveDefaultBorderStyle] = useState<
+    MindMapDocument['defaultBorderStyle']
+  >(mapDocument.defaultBorderStyle);
 
   useEffect(() => {
     setActiveColorMode(mapDocument.colorMode || 'branch');
-  }, [mapDocument.id, mapDocument.colorMode]);
+    setActiveArrowSize(mapDocument.arrowSize ?? 2);
+    setActiveShowTreeArrows(Boolean(mapDocument.showTreeArrows));
+    setActiveDefaultBorderWidth(mapDocument.defaultBorderWidth);
+    setActiveDefaultBorderStyle(mapDocument.defaultBorderStyle);
+  }, [
+    mapDocument.id,
+    mapDocument.colorMode,
+    mapDocument.arrowSize,
+    mapDocument.showTreeArrows,
+    mapDocument.defaultBorderWidth,
+    mapDocument.defaultBorderStyle
+  ]);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -219,12 +245,26 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       ...mapDocument,
       style: activeStyle,
       colorMode: activeColorMode,
+      arrowSize: activeArrowSize,
+      showTreeArrows: activeShowTreeArrows,
+      defaultBorderWidth: activeDefaultBorderWidth,
+      defaultBorderStyle: activeDefaultBorderStyle,
       nodes: filteredNodes,
       edges: mapDocument.edges.filter(
         (e) => validIds.has(e.sourceId) && validIds.has(e.targetId)
       )
     };
-  }, [mapDocument, activeStyle, activeColorMode, localNodes, effectiveHiddenIds]);
+  }, [
+    mapDocument,
+    activeStyle,
+    activeColorMode,
+    activeArrowSize,
+    activeShowTreeArrows,
+    activeDefaultBorderWidth,
+    activeDefaultBorderStyle,
+    localNodes,
+    effectiveHiddenIds
+  ]);
 
   const childCountMap = useMemo(() => {
     const counts = new Map<string, number>();
@@ -721,13 +761,166 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         ...mapDocument,
         style: nextStyle,
         colorMode: activeColorMode,
+        arrowSize: activeArrowSize,
+        showTreeArrows: activeShowTreeArrows,
+        defaultBorderWidth: activeDefaultBorderWidth,
+        defaultBorderStyle: activeDefaultBorderStyle,
         nodes: localNodes.map((n) => ({ ...n, position: undefined })),
         updatedAt: new Date().toISOString()
       };
       persistDocumentUpdate(updatedDoc);
     },
-    [mapDocument, activeColorMode, localNodes, persistDocumentUpdate]
+    [
+      mapDocument,
+      activeColorMode,
+      activeArrowSize,
+      activeShowTreeArrows,
+      activeDefaultBorderWidth,
+      activeDefaultBorderStyle,
+      localNodes,
+      persistDocumentUpdate
+    ]
   );
+
+  const handleShapeChangeInViewer = useCallback(
+    (nextShape: NonNullable<MindMapNode['shape']>, applyAll = false) => {
+      const targetId = selectedNodeId || mapDocument.rootNodeId;
+      const nextNodes = localNodes.map((n) =>
+        applyAll || n.id === targetId ? { ...n, shape: nextShape } : n
+      );
+      persistDocumentUpdate({
+        ...mapDocument,
+        style: activeStyle,
+        colorMode: activeColorMode,
+        arrowSize: activeArrowSize,
+        showTreeArrows: activeShowTreeArrows,
+        defaultBorderWidth: activeDefaultBorderWidth,
+        defaultBorderStyle: activeDefaultBorderStyle,
+        nodes: nextNodes,
+        updatedAt: new Date().toISOString()
+      });
+    },
+    [
+      selectedNodeId,
+      mapDocument,
+      localNodes,
+      activeStyle,
+      activeColorMode,
+      activeArrowSize,
+      activeShowTreeArrows,
+      activeDefaultBorderWidth,
+      activeDefaultBorderStyle,
+      persistDocumentUpdate
+    ]
+  );
+
+  const handleBorderChangeInViewer = useCallback(
+    (
+      updates: {
+        borderWidth?: number;
+        borderStyle?: NonNullable<MindMapNode['borderStyle']>;
+        borderColor?: string;
+      },
+      applyAll = false
+    ) => {
+      const targetId = selectedNodeId || mapDocument.rootNodeId;
+      if (applyAll) {
+        if (typeof updates.borderWidth === 'number') setActiveDefaultBorderWidth(updates.borderWidth);
+        if (updates.borderStyle) setActiveDefaultBorderStyle(updates.borderStyle);
+      }
+      const nextNodes = localNodes.map((n) => {
+        if (!applyAll && n.id !== targetId) return n;
+        return {
+          ...n,
+          ...(typeof updates.borderWidth === 'number' ? { borderWidth: updates.borderWidth } : {}),
+          ...(updates.borderStyle ? { borderStyle: updates.borderStyle } : {}),
+          ...('borderColor' in updates
+            ? { borderColor: updates.borderColor || undefined }
+            : {})
+        };
+      });
+      persistDocumentUpdate({
+        ...mapDocument,
+        style: activeStyle,
+        colorMode: activeColorMode,
+        arrowSize: activeArrowSize,
+        showTreeArrows: activeShowTreeArrows,
+        defaultBorderWidth:
+          applyAll && typeof updates.borderWidth === 'number'
+            ? updates.borderWidth
+            : activeDefaultBorderWidth,
+        defaultBorderStyle:
+          applyAll && updates.borderStyle ? updates.borderStyle : activeDefaultBorderStyle,
+        nodes: nextNodes,
+        updatedAt: new Date().toISOString()
+      });
+    },
+    [
+      selectedNodeId,
+      mapDocument,
+      localNodes,
+      activeStyle,
+      activeColorMode,
+      activeArrowSize,
+      activeShowTreeArrows,
+      activeDefaultBorderWidth,
+      activeDefaultBorderStyle,
+      persistDocumentUpdate
+    ]
+  );
+
+  const handleArrowSizeInViewer = useCallback(
+    (nextSize: number) => {
+      setActiveArrowSize(nextSize);
+      persistDocumentUpdate({
+        ...mapDocument,
+        style: activeStyle,
+        colorMode: activeColorMode,
+        arrowSize: nextSize,
+        showTreeArrows: activeShowTreeArrows,
+        defaultBorderWidth: activeDefaultBorderWidth,
+        defaultBorderStyle: activeDefaultBorderStyle,
+        nodes: localNodes,
+        updatedAt: new Date().toISOString()
+      });
+    },
+    [
+      mapDocument,
+      activeStyle,
+      activeColorMode,
+      activeShowTreeArrows,
+      activeDefaultBorderWidth,
+      activeDefaultBorderStyle,
+      localNodes,
+      persistDocumentUpdate
+    ]
+  );
+
+  const handleToggleTreeArrowsInViewer = useCallback(() => {
+    const nextVal = !activeShowTreeArrows;
+    setActiveShowTreeArrows(nextVal);
+    persistDocumentUpdate({
+      ...mapDocument,
+      style: activeStyle,
+      colorMode: activeColorMode,
+      arrowSize: activeArrowSize,
+      showTreeArrows: nextVal,
+      defaultBorderWidth: activeDefaultBorderWidth,
+      defaultBorderStyle: activeDefaultBorderStyle,
+      nodes: localNodes,
+      updatedAt: new Date().toISOString()
+    });
+  }, [
+    activeShowTreeArrows,
+    mapDocument,
+    activeStyle,
+    activeColorMode,
+    activeArrowSize,
+    activeDefaultBorderWidth,
+    activeDefaultBorderStyle,
+    localNodes,
+    persistDocumentUpdate
+  ]);
 
   useEffect(() => {
     if (!stageRef.current) return;
@@ -1657,6 +1850,268 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     >
                       توحيد لون الخريطة
                     </button>
+                  </div>
+                </div>
+
+                {/* Dynamic Card Shape, Border & Arrow Size Controls */}
+                <div className="space-y-2.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black text-emerald-300">
+                      شكل وإطار البطاقات وحجم الأسهم
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleShapeChangeInViewer(
+                          selectedNode?.shape || 'rounded',
+                          true
+                        )
+                      }
+                      className="text-[10px] font-extrabold text-emerald-400 hover:underline"
+                    >
+                      تعميم الشكل للكل
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1">
+                    {MIND_MAP_CARD_SHAPES.map((sh) => {
+                      const activeShape = selectedNode?.shape || 'rounded';
+                      const isActive = activeShape === sh.id;
+                      const previewPath = buildMindMapShapePathD(sh.id, 3, 3, 44, 24);
+                      return (
+                        <button
+                          key={sh.id}
+                          type="button"
+                          onClick={() => handleShapeChangeInViewer(sh.id, !selectedNodeId)}
+                          title={sh.labelAr}
+                          className={`flex flex-col items-center justify-center gap-1 rounded-lg border p-1.5 text-[10px] font-extrabold transition-all ${
+                            isActive
+                              ? 'border-emerald-400 bg-emerald-400/20 text-emerald-300 ring-1 ring-emerald-400/40'
+                              : 'border-white/10 bg-white/5 hover:bg-white/10 text-slate-200'
+                          }`}
+                        >
+                          <svg
+                            viewBox="0 0 50 30"
+                            className="w-8 h-4.5 overflow-visible"
+                            aria-hidden="true"
+                          >
+                            {sh.id === 'circle' ? (
+                              <ellipse
+                                cx={25}
+                                cy={15}
+                                rx={20}
+                                ry={11}
+                                fill={isActive ? '#10b981' : '#1e293b'}
+                                fillOpacity={isActive ? 0.45 : 0.7}
+                                stroke={isActive ? '#34d399' : '#64748b'}
+                                strokeWidth={1.8}
+                              />
+                            ) : previewPath ? (
+                              <path
+                                d={previewPath}
+                                fill={
+                                  sh.id === 'heart'
+                                    ? '#e11d48'
+                                    : isActive
+                                      ? '#10b981'
+                                      : '#1e293b'
+                                }
+                                fillOpacity={
+                                  sh.id === 'heart'
+                                    ? isActive
+                                      ? 0.65
+                                      : 0.4
+                                    : isActive
+                                      ? 0.45
+                                      : 0.7
+                                }
+                                stroke={
+                                  sh.id === 'heart'
+                                    ? '#fb7185'
+                                    : isActive
+                                      ? '#34d399'
+                                      : '#64748b'
+                                }
+                                strokeWidth={1.8}
+                                strokeLinejoin="round"
+                              />
+                            ) : (
+                              <rect
+                                x={3}
+                                y={3}
+                                width={44}
+                                height={24}
+                                rx={sh.id === 'pill' ? 12 : 5}
+                                fill={isActive ? '#10b981' : '#1e293b'}
+                                fillOpacity={isActive ? 0.45 : 0.7}
+                                stroke={isActive ? '#34d399' : '#64748b'}
+                                strokeWidth={1.8}
+                              />
+                            )}
+                          </svg>
+                          <span className="truncate max-w-full leading-none text-[9.5px]">
+                            {sh.shortLabelAr}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-300 block mb-1">
+                        سمك الإطار
+                      </label>
+                      <select
+                        value={String(
+                          selectedNode?.borderWidth ?? activeDefaultBorderWidth ?? 1.5
+                        )}
+                        onChange={(e) =>
+                          handleBorderChangeInViewer(
+                            { borderWidth: Number(e.target.value) },
+                            !selectedNodeId
+                          )
+                        }
+                        className="w-full min-h-[32px] rounded-lg border border-white/15 bg-slate-900 px-2 text-[11px] font-bold text-white"
+                      >
+                        <option value="1">رفيع (1px)</option>
+                        <option value="1.5">قياسي (1.5px)</option>
+                        <option value="2.2">متوسط (2.2px)</option>
+                        <option value="3.2">عريض (3.2px)</option>
+                        <option value="4.5">بارز (4.5px)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-300 block mb-1">
+                        نمط الإطار
+                      </label>
+                      <select
+                        value={
+                          selectedNode?.borderStyle ?? activeDefaultBorderStyle ?? 'solid'
+                        }
+                        onChange={(e) =>
+                          handleBorderChangeInViewer(
+                            {
+                              borderStyle: e.target.value as NonNullable<
+                                MindMapNode['borderStyle']
+                              >
+                            },
+                            !selectedNodeId
+                          )
+                        }
+                        className="w-full min-h-[32px] rounded-lg border border-white/15 bg-slate-900 px-2 text-[11px] font-bold text-white"
+                      >
+                        <option value="solid">متصل</option>
+                        <option value="dashed">متقطع</option>
+                        <option value="dotted">منقط</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Border Color Quick Swatches */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[10px] font-bold text-slate-300">لون الإطار:</span>
+                      {(
+                        [
+                          '#ffffff',
+                          '#34d399',
+                          '#60a5fa',
+                          '#f472b6',
+                          '#fbbf24',
+                          '#a78bfa'
+                        ] as const
+                      ).map((bHex) => (
+                        <button
+                          key={bHex}
+                          type="button"
+                          onClick={() =>
+                            handleBorderChangeInViewer({ borderColor: bHex }, !selectedNodeId)
+                          }
+                          className={`h-4.5 w-4.5 rounded-full border ${
+                            selectedNode?.borderColor === bHex
+                              ? 'ring-2 ring-emerald-400 border-white'
+                              : 'border-white/30'
+                          }`}
+                          style={{ backgroundColor: bHex }}
+                        />
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleBorderChangeInViewer({ borderColor: '' }, true)
+                        }
+                        className="text-[10px] font-bold text-amber-300 hover:underline px-1"
+                      >
+                        تلقائي
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleBorderChangeInViewer(
+                          {
+                            borderWidth:
+                              selectedNode?.borderWidth ?? activeDefaultBorderWidth ?? 2.2,
+                            borderStyle:
+                              selectedNode?.borderStyle ?? activeDefaultBorderStyle ?? 'solid',
+                            ...(selectedNode?.borderColor
+                              ? { borderColor: selectedNode.borderColor }
+                              : {})
+                          },
+                          true
+                        )
+                      }
+                      className="text-[10px] font-extrabold text-emerald-400 hover:underline"
+                    >
+                      تعميم الإطار
+                    </button>
+                  </div>
+
+                  {/* Arrow Size Selector */}
+                  <div className="space-y-1.5 border-t border-white/10 pt-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-slate-200">
+                        حجم الأسهم والروابط
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleToggleTreeArrowsInViewer}
+                        className={`rounded-lg px-2 py-0.5 text-[10px] font-extrabold border ${
+                          activeShowTreeArrows
+                            ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                            : 'bg-white/5 border-white/15 text-slate-200'
+                        }`}
+                      >
+                        {activeShowTreeArrows ? '✓ رؤوس أسهم الفروع' : 'إظهار رؤوس الأسهم'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(
+                        [
+                          { val: 1.2, label: 'صغير' },
+                          { val: 2, label: 'متوسط' },
+                          { val: 3, label: 'كبير' },
+                          { val: 4, label: 'عريض' }
+                        ] as const
+                      ).map((item) => {
+                        const isCurrent = Math.abs(activeArrowSize - item.val) < 0.35;
+                        return (
+                          <button
+                            key={item.val}
+                            type="button"
+                            onClick={() => handleArrowSizeInViewer(item.val)}
+                            className={`min-h-7 rounded-lg px-1.5 py-1 text-[11px] font-extrabold ${
+                              isCurrent
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'border border-white/10 bg-white/5 hover:bg-white/10'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </section>

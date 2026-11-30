@@ -25,13 +25,16 @@ import {
   FileCode
 } from 'lucide-react';
 import {
+  MIND_MAP_CARD_SHAPES,
   MindMapColorMode,
   MindMapDocument,
   MindMapEdge,
   MindMapNode,
   MindMapNodeRole,
+  MindMapNodeShape,
   MindMapStyle,
-  PositionedMindMapNode
+  PositionedMindMapNode,
+  buildMindMapShapePathD
 } from '../types/mindMap';
 import { computeMindMapLayout } from '../services/mindMapLayoutEngine';
 import {
@@ -190,6 +193,9 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   const [editRole, setEditRole] = useState<MindMapNodeRole>('concept');
   const [editShape, setEditShape] = useState<NonNullable<MindMapNode['shape']>>('rounded');
   const [editColor, setEditColor] = useState<string>('');
+  const [editBorderColor, setEditBorderColor] = useState<string>('');
+  const [editBorderWidth, setEditBorderWidth] = useState<number>(1.8);
+  const [editBorderStyle, setEditBorderStyle] = useState<NonNullable<MindMapNode['borderStyle']>>('solid');
   const [selectedSwatchColor, setSelectedSwatchColor] = useState<string>(MIND_MAP_COLOR_SWATCHES[0].base);
 
   // Linking mode: click source -> click target to create edge
@@ -443,8 +449,144 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       setEditRole(selectedNode.role);
       setEditShape(selectedNode.shape || 'rounded');
       setEditColor(selectedNode.color || '');
+      setEditBorderColor(selectedNode.borderColor || '');
+      setEditBorderWidth(
+        typeof selectedNode.borderWidth === 'number'
+          ? selectedNode.borderWidth
+          : typeof doc.defaultBorderWidth === 'number'
+            ? doc.defaultBorderWidth
+            : selectedNode.role === 'root'
+              ? 2
+              : 1.5
+      );
+      setEditBorderStyle(selectedNode.borderStyle || doc.defaultBorderStyle || 'solid');
     }
-  }, [selectedNode]);
+  }, [selectedNode, doc.defaultBorderWidth, doc.defaultBorderStyle]);
+
+  const handleImmediateNodeRoleChange = (nextRole: MindMapNodeRole) => {
+    setEditRole(nextRole);
+    if (!selectedNode || !onChangeDocument) return;
+    onChangeDocument({
+      ...doc,
+      nodes: doc.nodes.map((n) =>
+        n.id === selectedNode.id ? { ...n, role: nextRole } : n
+      ),
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleImmediateNodeShapeChange = (nextShape: NonNullable<MindMapNode['shape']>) => {
+    setEditShape(nextShape);
+    if (!selectedNode || !onChangeDocument) return;
+    onChangeDocument({
+      ...doc,
+      nodes: doc.nodes.map((n) =>
+        n.id === selectedNode.id ? { ...n, shape: nextShape } : n
+      ),
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleApplyShapeToAllCards = (targetShape: NonNullable<MindMapNode['shape']>) => {
+    setEditShape(targetShape);
+    if (!onChangeDocument) return;
+    onChangeDocument({
+      ...doc,
+      nodes: doc.nodes.map((n) => ({ ...n, shape: targetShape })),
+      updatedAt: new Date().toISOString()
+    });
+    showToast?.('تم تعميم شكل البطاقة على جميع بطائق الخريطة');
+  };
+
+  const handleImmediateBorderWidthChange = (nextWidth: number, applyAll = false) => {
+    setEditBorderWidth(nextWidth);
+    if (!onChangeDocument) return;
+    if (applyAll) {
+      onChangeDocument({
+        ...doc,
+        defaultBorderWidth: nextWidth,
+        nodes: doc.nodes.map((n) => ({ ...n, borderWidth: nextWidth })),
+        updatedAt: new Date().toISOString()
+      });
+      showToast?.('تم تعميم سمك الإطار على جميع البطائق');
+      return;
+    }
+    if (!selectedNode) return;
+    onChangeDocument({
+      ...doc,
+      nodes: doc.nodes.map((n) =>
+        n.id === selectedNode.id ? { ...n, borderWidth: nextWidth } : n
+      ),
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleImmediateBorderStyleChange = (
+    nextStyle: NonNullable<MindMapNode['borderStyle']>,
+    applyAll = false
+  ) => {
+    setEditBorderStyle(nextStyle);
+    if (!onChangeDocument) return;
+    if (applyAll) {
+      onChangeDocument({
+        ...doc,
+        defaultBorderStyle: nextStyle,
+        nodes: doc.nodes.map((n) => ({ ...n, borderStyle: nextStyle })),
+        updatedAt: new Date().toISOString()
+      });
+      showToast?.('تم تعميم نمط الإطار على جميع البطائق');
+      return;
+    }
+    if (!selectedNode) return;
+    onChangeDocument({
+      ...doc,
+      nodes: doc.nodes.map((n) =>
+        n.id === selectedNode.id ? { ...n, borderStyle: nextStyle } : n
+      ),
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleImmediateBorderColorChange = (nextBorderColor: string, applyAll = false) => {
+    setEditBorderColor(nextBorderColor);
+    if (!onChangeDocument) return;
+    const normalizedColor = nextBorderColor || undefined;
+    if (applyAll) {
+      onChangeDocument({
+        ...doc,
+        nodes: doc.nodes.map((n) => ({ ...n, borderColor: normalizedColor })),
+        updatedAt: new Date().toISOString()
+      });
+      showToast?.(normalizedColor ? 'تم تعميم لون الإطار على جميع البطائق' : 'تمت استعادة لون الإطار التلقائي');
+      return;
+    }
+    if (!selectedNode) return;
+    onChangeDocument({
+      ...doc,
+      nodes: doc.nodes.map((n) =>
+        n.id === selectedNode.id ? { ...n, borderColor: normalizedColor } : n
+      ),
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleArrowSizeChange = (nextArrowSize: number) => {
+    if (!onChangeDocument) return;
+    onChangeDocument({
+      ...doc,
+      arrowSize: nextArrowSize,
+      updatedAt: new Date().toISOString()
+    });
+  };
+
+  const handleToggleTreeArrows = () => {
+    if (!onChangeDocument) return;
+    onChangeDocument({
+      ...doc,
+      showTreeArrows: !doc.showTreeArrows,
+      updatedAt: new Date().toISOString()
+    });
+  };
 
   const searchMatches = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -598,16 +740,19 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               label: cleanLabel,
               sublabel: editSublabel.trim() || undefined,
               note: editNote.trim() || undefined,
-              role: selectedNode.id === doc.rootNodeId ? 'root' : editRole,
+              role: editRole,
               shape: editShape,
-              color: editColor || undefined
+              color: editColor || undefined,
+              borderColor: editBorderColor || undefined,
+              borderWidth: editBorderWidth,
+              borderStyle: editBorderStyle
             }
           : n
       ),
       updatedAt: new Date().toISOString()
     });
     setIsEditingNode(false);
-    showToast?.('تم تحديث العقدة بنجاح');
+    showToast?.('تم تحديث البطاقة بنجاح');
   };
 
   const handleDeleteNode = (targetId: string) => {
@@ -985,68 +1130,96 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             width={1}
             height={1}
           >
-            <defs>
-              <marker
-                id={`mm-arrow-${doc.id}`}
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="currentColor" />
-              </marker>
-            </defs>
+            {(() => {
+              const currentArrowSize =
+                typeof effectiveDoc.arrowSize === 'number' && Number.isFinite(effectiveDoc.arrowSize)
+                  ? Math.max(0.8, Math.min(5, effectiveDoc.arrowSize))
+                  : 2;
+              const arrowScale = currentArrowSize / 2;
+              const markerDim = Number(Math.max(5, 6.5 * arrowScale).toFixed(2));
+              return (
+                <>
+                  <defs>
+                    <marker
+                      id={`mm-arrow-${doc.id}`}
+                      viewBox="0 0 10 10"
+                      refX="8.5"
+                      refY="5"
+                      markerWidth={markerDim}
+                      markerHeight={markerDim}
+                      orient="auto-start-reverse"
+                      markerUnits="userSpaceOnUse"
+                    >
+                      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="currentColor" />
+                    </marker>
+                  </defs>
 
-            {layout.edges
-              .filter((edge) => !edge.isCrossLink || showRelationships || selectedCrossLinks.some((active) => active.id === edge.id))
-              .map((edge) => {
-                const isHighlighted =
-                  selectedNodeId &&
-                  (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId);
-                const srcPositioned = layout.nodes.find((n) => n.node.id === edge.sourceId);
-                const srcColors = srcPositioned
-                  ? getMindMapNodeColors(effectiveDoc, srcPositioned.node, srcPositioned.depth)
-                  : undefined;
-                const edgeColor =
-                  srcColors?.connectorStroke ||
-                  srcColors?.stroke ||
-                  MIND_MAP_ROLE_META[edge.role]?.svgStroke ||
-                  '#818cf8';
-                return (
-                  <g key={edge.id} style={{ color: edgeColor }}>
-                    <path
-                      d={edge.path}
-                      fill="none"
-                      stroke={edgeColor}
-                      strokeWidth={isHighlighted ? 2.5 : edge.isCrossLink ? 1.65 : 1.95}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeDasharray={
-                        edge.lineStyle === 'dashed' || edge.isCrossLink ? '5 4' : undefined
-                      }
-                      markerEnd={
-                        edge.isCrossLink && edge.directed ? `url(#mm-arrow-${doc.id})` : undefined
-                      }
-                      opacity={
-                        searchMatches.size > 0 &&
-                        !searchMatches.has(edge.sourceId) &&
-                        !searchMatches.has(edge.targetId)
-                          ? 0.22
-                          : isHighlighted
-                            ? 1
-                            : edge.isCrossLink
-                              ? (showRelationships ? 0.42 : 0.12)
-                              : 0.92
-                      }
-                    />
-                  </g>
-                );
-              })}
+                  {layout.edges
+                    .filter(
+                      (edge) =>
+                        !edge.isCrossLink ||
+                        showRelationships ||
+                        selectedCrossLinks.some((active) => active.id === edge.id)
+                    )
+                    .map((edge) => {
+                      const isHighlighted =
+                        selectedNodeId &&
+                        (edge.sourceId === selectedNodeId || edge.targetId === selectedNodeId);
+                      const srcPositioned = layout.nodes.find((n) => n.node.id === edge.sourceId);
+                      const srcColors = srcPositioned
+                        ? getMindMapNodeColors(effectiveDoc, srcPositioned.node, srcPositioned.depth)
+                        : undefined;
+                      const edgeColor =
+                        srcColors?.connectorStroke ||
+                        srcColors?.stroke ||
+                        MIND_MAP_ROLE_META[edge.role]?.svgStroke ||
+                        '#818cf8';
+                      const baseStrokeWidth = isHighlighted
+                        ? 2.5
+                        : edge.isCrossLink
+                          ? 1.65
+                          : 1.95;
+                      const scaledStrokeWidth = Number((baseStrokeWidth * arrowScale).toFixed(2));
+                      const shouldShowMarker =
+                        (edge.isCrossLink && edge.directed) ||
+                        (!edge.isCrossLink &&
+                          (effectiveDoc.showTreeArrows || effectiveDoc.style === 'medical_flow'));
+                      return (
+                        <g key={edge.id} style={{ color: edgeColor }}>
+                          <path
+                            d={edge.path}
+                            fill="none"
+                            stroke={edgeColor}
+                            strokeWidth={scaledStrokeWidth}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeDasharray={
+                              edge.lineStyle === 'dashed' || edge.isCrossLink ? '5 4' : undefined
+                            }
+                            markerEnd={shouldShowMarker ? `url(#mm-arrow-${doc.id})` : undefined}
+                            opacity={
+                              searchMatches.size > 0 &&
+                              !searchMatches.has(edge.sourceId) &&
+                              !searchMatches.has(edge.targetId)
+                                ? 0.22
+                                : isHighlighted
+                                  ? 1
+                                  : edge.isCrossLink
+                                    ? showRelationships
+                                      ? 0.56
+                                      : 0.14
+                                    : 0.92
+                            }
+                          />
+                        </g>
+                      );
+                    })}
+                </>
+              );
+            })()}
           </svg>
 
-          {/* Interactive HTML Nodes Positioned in Exact Layout Coordinates */}
+          {/* Interactive HTML Nodes Positioned in Exact Layout Coordinates with True Geometric SVG Shapes */}
           {layout.nodes.map((pNode) => {
             const isSelected = selectedNodeId === pNode.node.id;
             const isLinkSource = linkSourceId === pNode.node.id;
@@ -1056,17 +1229,34 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               (crossLinkFocusNodeIds.size > 0 && !crossLinkFocusNodeIds.has(pNode.node.id));
             const nodeColors = getMindMapNodeColors(effectiveDoc, pNode.node, pNode.depth);
             const shape = pNode.node.shape || 'rounded';
-            const radiusClass =
-              shape === 'pill' || shape === 'circle'
-                ? 'rounded-full'
-                : shape === 'diamond'
-                  ? 'rounded-md'
-                  : shape === 'hexagon'
-                    ? 'rounded-lg'
-                    : 'rounded-[9px]';
+            const cardStroke = pNode.node.borderColor || nodeColors.stroke;
+            const cardStrokeWidth =
+              typeof pNode.node.borderWidth === 'number'
+                ? pNode.node.borderWidth
+                : typeof effectiveDoc.defaultBorderWidth === 'number'
+                  ? effectiveDoc.defaultBorderWidth
+                  : pNode.node.role === 'root'
+                    ? 1.9
+                    : 1.5;
+            const cardBorderStyle =
+              pNode.node.borderStyle || effectiveDoc.defaultBorderStyle || 'solid';
+            const strokeDasharray =
+              cardBorderStyle === 'dashed'
+                ? '6 4'
+                : cardBorderStyle === 'dotted'
+                  ? '2.2 3.2'
+                  : undefined;
             const titleText = pNode.lines.join(' ');
             const titleDir = detectTextDirection(titleText);
             const isVertical = localStyle === 'radial';
+            const w = pNode.width;
+            const h = pNode.height;
+            const inset = Math.max(1, cardStrokeWidth / 2);
+            const roleMeta = MIND_MAP_ROLE_META[pNode.node.role];
+            const showRoleBadge =
+              pNode.node.role &&
+              pNode.node.role !== 'concept' &&
+              (pNode.node.role !== 'root' || pNode.node.id !== effectiveDoc.rootNodeId);
 
             return (
               <div
@@ -1079,28 +1269,89 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   handleNodeTap(pNode);
                 }}
                 style={{
-                  width: `${pNode.width}px`,
-                  minHeight: `${pNode.height}px`,
-                  left: `${pNode.x - pNode.width / 2}px`,
-                  top: `${pNode.y - pNode.height / 2}px`,
-                  backgroundColor: nodeColors.fill,
-                  borderColor: nodeColors.stroke,
+                  width: `${w}px`,
+                  minHeight: `${h}px`,
+                  left: `${pNode.x - w / 2}px`,
+                  top: `${pNode.y - h / 2}px`,
                   color: nodeColors.text,
                   fontFamily: "'IBM Plex Sans Arabic', Inter, Cairo, sans-serif",
-                  boxShadow: isSelected
-                    ? '0 0 0 2.5px rgba(52,211,153,.45), 0 8px 20px rgba(0,0,0,.35)'
-                    : '0 2px 8px rgba(0,0,0,.22)'
+                  filter: isSelected
+                    ? 'drop-shadow(0 0 6px rgba(52,211,153,0.55)) drop-shadow(0 6px 14px rgba(0,0,0,0.38))'
+                    : 'drop-shadow(0 2px 6px rgba(0,0,0,0.25))'
                 }}
-                className={`absolute ${radiusClass} border-[1.5px] px-2.5 py-1.5 flex flex-col items-center justify-center text-center transition-shadow cursor-pointer select-none ${
-                  isSelected ? 'z-20' : 'hover:brightness-110 z-10'
+                className={`absolute px-3 py-1.5 flex flex-col items-center justify-center text-center transition-all cursor-pointer select-none ${
+                  isSelected ? 'z-20 scale-[1.02]' : 'hover:brightness-110 z-10'
                 } ${
-                  isLinkSource ? 'ring-3 ring-amber-400 animate-pulse' : ''
+                  isLinkSource ? 'ring-3 ring-amber-400 rounded-xl animate-pulse' : ''
                 } ${
-                  isSearchMatch ? 'ring-3 ring-amber-500' : ''
+                  isSearchMatch ? 'ring-3 ring-amber-500 rounded-xl' : ''
                 } ${isDimmed ? 'opacity-30' : 'opacity-100'}`}
               >
+                {/* Geometric & Medical SVG Shape Background & Custom Border Layer */}
+                <svg
+                  className="absolute inset-0 w-full h-full overflow-visible pointer-events-none"
+                  viewBox={`0 0 ${w} ${h}`}
+                  preserveAspectRatio="none"
+                >
+                  {shape === 'circle' ? (
+                    <ellipse
+                      cx={w / 2}
+                      cy={h / 2}
+                      rx={Math.max(4, w / 2 - inset)}
+                      ry={Math.max(4, h / 2 - inset)}
+                      fill={nodeColors.fill}
+                      stroke={cardStroke}
+                      strokeWidth={cardStrokeWidth}
+                      strokeDasharray={strokeDasharray}
+                    />
+                  ) : (() => {
+                    const pathD = buildMindMapShapePathD(
+                      shape as MindMapNodeShape,
+                      inset,
+                      inset,
+                      Math.max(12, w - inset * 2),
+                      Math.max(12, h - inset * 2)
+                    );
+                    if (pathD) {
+                      return (
+                        <path
+                          d={pathD}
+                          fill={nodeColors.fill}
+                          stroke={cardStroke}
+                          strokeWidth={cardStrokeWidth}
+                          strokeDasharray={strokeDasharray}
+                          strokeLinejoin="round"
+                        />
+                      );
+                    }
+                    return (
+                      <rect
+                        x={inset}
+                        y={inset}
+                        width={Math.max(8, w - inset * 2)}
+                        height={Math.max(8, h - inset * 2)}
+                        rx={shape === 'pill' ? h / 2 : 9}
+                        fill={nodeColors.fill}
+                        stroke={cardStroke}
+                        strokeWidth={cardStrokeWidth}
+                        strokeDasharray={strokeDasharray}
+                      />
+                    );
+                  })()}
+                </svg>
+
+                {/* Role Classification Pill Indicator when non-default medical role is assigned */}
+                {showRoleBadge && roleMeta && (
+                  <span
+                    className="relative z-10 mb-0.5 px-1.5 py-0.2 rounded-full text-[8.5px] font-black tracking-tight border border-white/25 bg-black/25"
+                    style={{ color: nodeColors.text }}
+                  >
+                    {roleMeta.labelAr}
+                  </span>
+                )}
+
                 {/* BiDi-isolated Node Title */}
-                <div className="flex items-center justify-center max-w-full">
+                <div className="relative z-10 flex items-center justify-center max-w-full">
                   <span
                     dir={titleDir}
                     style={{ unicodeBidi: 'isolate' }}
@@ -1114,7 +1365,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   <div
                     dir={detectTextDirection(pNode.sublabelLine)}
                     style={{ unicodeBidi: 'isolate' }}
-                    className="text-[10px] font-semibold opacity-85 leading-tight mt-0.5 break-words"
+                    className="relative z-10 text-[10px] font-semibold opacity-85 leading-tight mt-0.5 break-words"
                   >
                     {pNode.sublabelLine}
                   </div>
@@ -1122,7 +1373,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
                 {pNode.node.note && (
                   <span
-                    className="absolute -top-1.5 -left-1 w-2 h-2 rounded-full bg-amber-400 shadow-xs"
+                    className="absolute -top-1 -left-1 z-20 w-2.5 h-2.5 rounded-full bg-amber-400 border border-slate-950 shadow-xs"
                     title="يحتوي على ملاحظة سريرية"
                   />
                 )}
@@ -1529,12 +1780,22 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           التصنيف الطبي
                         </label>
                         <select
-                          disabled={selectedNode.id === doc.rootNodeId}
                           value={editRole}
-                          onChange={(e) => setEditRole(e.target.value as MindMapNodeRole)}
+                          onChange={(e) =>
+                            handleImmediateNodeRoleChange(e.target.value as MindMapNodeRole)
+                          }
                           className="w-full min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-950"
                         >
-                          {(['concept', 'mechanism', 'diagnosis', 'treatment', 'warning'] as MindMapNodeRole[]).map((rk) => (
+                          {(
+                            [
+                              'root',
+                              'concept',
+                              'mechanism',
+                              'diagnosis',
+                              'treatment',
+                              'warning'
+                            ] as MindMapNodeRole[]
+                          ).map((rk) => (
                             <option key={rk} value={rk}>
                               {MIND_MAP_ROLE_META[rk].labelAr}
                             </option>
@@ -1542,20 +1803,247 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         </select>
                       </div>
                       <div>
-                        <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                          شكل البطاقة
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-bold text-slate-500">
+                            شكل البطاقة
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyShapeToAllCards(editShape)}
+                            className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
+                            title="تطبيق هذا الشكل على جميع بطائق الخريطة"
+                          >
+                            تعميم الشكل
+                          </button>
+                        </div>
                         <select
                           value={editShape}
-                          onChange={(e) => setEditShape(e.target.value as NonNullable<MindMapNode['shape']>)}
+                          onChange={(e) =>
+                            handleImmediateNodeShapeChange(
+                              e.target.value as NonNullable<MindMapNode['shape']>
+                            )
+                          }
                           className="w-full min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-950"
                         >
-                          <option value="rounded">مستطيل مستدير</option>
-                          <option value="pill">بيضاوي</option>
-                          <option value="diamond">مُعين</option>
-                          <option value="hexagon">سداسي</option>
-                          <option value="circle">دائري</option>
+                          <optgroup label="أشكال طبية تخصصية">
+                            {MIND_MAP_CARD_SHAPES.filter((s) => s.category === 'medical').map(
+                              (s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.icon} {s.labelAr}
+                                </option>
+                              )
+                            )}
+                          </optgroup>
+                          <optgroup label="أشكال هندسية وأكاديمية">
+                            {MIND_MAP_CARD_SHAPES.filter((s) => s.category === 'geometric').map(
+                              (s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.icon} {s.labelAr}
+                                </option>
+                              )
+                            )}
+                          </optgroup>
                         </select>
+                      </div>
+                    </div>
+
+                    {/* Visual Medical & Geometric Shape Gallery */}
+                    <div className="space-y-1.5 rounded-xl border border-emerald-500/25 bg-white/90 dark:bg-slate-950/80 p-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          معرض أشكال البطائق الطبية والهندسية
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400">
+                          نقرة للتطبيق الفوري
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {MIND_MAP_CARD_SHAPES.map((sh) => {
+                          const isSelectedShape = editShape === sh.id;
+                          const previewPath = buildMindMapShapePathD(sh.id, 3, 3, 44, 24);
+                          return (
+                            <button
+                              key={sh.id}
+                              type="button"
+                              onClick={() => handleImmediateNodeShapeChange(sh.id)}
+                              className={`flex flex-col items-center justify-center gap-1 rounded-xl border p-1.5 transition-all ${
+                                isSelectedShape
+                                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/40'
+                                  : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 hover:border-emerald-400/50'
+                              }`}
+                              title={sh.labelAr}
+                            >
+                              <svg
+                                viewBox="0 0 50 30"
+                                className="w-9 h-5 overflow-visible"
+                                aria-hidden="true"
+                              >
+                                {sh.id === 'circle' ? (
+                                  <ellipse
+                                    cx={25}
+                                    cy={15}
+                                    rx={20}
+                                    ry={11}
+                                    fill={isSelectedShape ? '#10b981' : '#1e293b'}
+                                    fillOpacity={isSelectedShape ? 0.35 : 0.65}
+                                    stroke={isSelectedShape ? '#34d399' : '#64748b'}
+                                    strokeWidth={1.8}
+                                  />
+                                ) : previewPath ? (
+                                  <path
+                                    d={previewPath}
+                                    fill={
+                                      sh.id === 'heart'
+                                        ? '#e11d48'
+                                        : isSelectedShape
+                                          ? '#10b981'
+                                          : '#1e293b'
+                                    }
+                                    fillOpacity={
+                                      sh.id === 'heart'
+                                        ? isSelectedShape
+                                          ? 0.55
+                                          : 0.35
+                                        : isSelectedShape
+                                          ? 0.35
+                                          : 0.65
+                                    }
+                                    stroke={
+                                      sh.id === 'heart'
+                                        ? '#fb7185'
+                                        : isSelectedShape
+                                          ? '#34d399'
+                                          : '#64748b'
+                                    }
+                                    strokeWidth={1.8}
+                                    strokeLinejoin="round"
+                                  />
+                                ) : (
+                                  <rect
+                                    x={3}
+                                    y={3}
+                                    width={44}
+                                    height={24}
+                                    rx={sh.id === 'pill' ? 12 : 5}
+                                    fill={isSelectedShape ? '#10b981' : '#1e293b'}
+                                    fillOpacity={isSelectedShape ? 0.35 : 0.65}
+                                    stroke={isSelectedShape ? '#34d399' : '#64748b'}
+                                    strokeWidth={1.8}
+                                  />
+                                )}
+                              </svg>
+                              <span className="text-[9.5px] font-extrabold leading-none truncate max-w-full">
+                                {sh.shortLabelAr}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Dynamic Card Border (Width, Style, Color) */}
+                    <div className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 p-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                          إطار البطاقة (السمك والنمط واللون)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleImmediateBorderWidthChange(editBorderWidth, true);
+                            handleImmediateBorderStyleChange(editBorderStyle, true);
+                            if (editBorderColor) {
+                              handleImmediateBorderColorChange(editBorderColor, true);
+                            }
+                          }}
+                          className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
+                        >
+                          تعميم الإطار للكل
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                            سمك الإطار
+                          </label>
+                          <select
+                            value={String(editBorderWidth)}
+                            onChange={(e) =>
+                              handleImmediateBorderWidthChange(Number(e.target.value))
+                            }
+                            className="w-full min-h-[34px] rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900"
+                          >
+                            <option value="1">رفيع (1px)</option>
+                            <option value="1.5">قياسي (1.5px)</option>
+                            <option value="2.2">متوسط (2.2px)</option>
+                            <option value="3.2">عريض (3.2px)</option>
+                            <option value="4.5">بارز جداً (4.5px)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                            نمط الإطار
+                          </label>
+                          <select
+                            value={editBorderStyle}
+                            onChange={(e) =>
+                              handleImmediateBorderStyleChange(
+                                e.target.value as NonNullable<MindMapNode['borderStyle']>
+                              )
+                            }
+                            className="w-full min-h-[34px] rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900"
+                          >
+                            <option value="solid">متصل (Solid)</option>
+                            <option value="dashed">متقطع (Dashed)</option>
+                            <option value="dotted">منقط (Dotted)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-[10px] font-bold text-slate-500">
+                            لون الإطار:
+                          </span>
+                          {editBorderColor && (
+                            <button
+                              type="button"
+                              onClick={() => handleImmediateBorderColorChange('', false)}
+                              className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                            >
+                              تلقائي متناسق
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(
+                            [
+                              '#ffffff',
+                              '#34d399',
+                              '#60a5fa',
+                              '#f472b6',
+                              '#fbbf24',
+                              '#a78bfa',
+                              '#fb7185',
+                              '#2dd4bf',
+                              '#94a3b8'
+                            ] as const
+                          ).map((bHex) => (
+                            <button
+                              key={bHex}
+                              type="button"
+                              onClick={() => handleImmediateBorderColorChange(bHex, false)}
+                              className={`h-5 w-5 rounded-full border ${
+                                editBorderColor === bHex
+                                  ? 'ring-2 ring-emerald-400 scale-110 border-slate-900'
+                                  : 'border-slate-400/50'
+                              }`}
+                              style={{ backgroundColor: bHex }}
+                              title={`لون إطار ${bHex}`}
+                            />
+                          ))}
+                        </div>
                       </div>
                     </div>
 
@@ -1564,7 +2052,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         الشرح الطبي التفصيلي
                       </label>
                       <textarea
-                        rows={4}
+                        rows={3}
                         dir="auto"
                         value={editNote}
                         onChange={(e) => setEditNote(e.target.value)}
@@ -1686,8 +2174,53 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 </div>
               </section>
 
-              {/* Section 3: Orientation, Camera, Search & Export */}
-              <section className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+              {/* Section 3: Dynamic Arrow Size, Orientation, Camera, Search & Export */}
+              <section className="space-y-2.5 border-t border-slate-200 dark:border-slate-800 pt-3">
+                {/* Arrow & Connector Size Control */}
+                <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/25 p-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black">حجم الأسهم والروابط</span>
+                    <button
+                      type="button"
+                      onClick={handleToggleTreeArrows}
+                      className={`rounded-lg px-2 py-0.5 text-[10px] font-extrabold border ${
+                        doc.showTreeArrows
+                          ? 'bg-emerald-600 text-white border-emerald-500 dark:bg-emerald-400 dark:text-slate-950'
+                          : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/15'
+                      }`}
+                    >
+                      {doc.showTreeArrows ? '✓ رؤوس أسهم الفروع' : 'إظهار رؤوس الأسهم'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { val: 1.2, label: 'صغير' },
+                        { val: 2, label: 'متوسط' },
+                        { val: 3, label: 'كبير' },
+                        { val: 4, label: 'عريض' }
+                      ] as const
+                    ).map((item) => {
+                      const activeArrow = Number(doc.arrowSize ?? 2);
+                      const isCurrent = Math.abs(activeArrow - item.val) < 0.35;
+                      return (
+                        <button
+                          key={item.val}
+                          type="button"
+                          onClick={() => handleArrowSizeChange(item.val)}
+                          className={`min-h-8 rounded-xl px-2 py-1 text-center text-[11px] font-extrabold ${
+                            isCurrent
+                              ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950'
+                              : 'border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="text-xs font-black">نمط التخطيط والعرض</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {STYLE_LABELS.map((st) => (
