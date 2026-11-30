@@ -3790,11 +3790,13 @@ export default function App() {
             isStandalonePage={true}
             onClose={() => setActiveTab(mindMapReturnTabRef.current || 'home')}
             topics={topics}
+            terms={terms}
             initialTopic={
               mindMapContext.topicId
                 ? topics.find((t) => t.id === mindMapContext.topicId) || null
                 : null
             }
+            onOpenTermDetail={(term) => openTermDetail(term.id)}
             onEmbedMapInTopic={(targetTopic, mindMap) => {
               const firstSec = targetTopic.sections[0] || {
                 id: `sec-${Date.now()}`,

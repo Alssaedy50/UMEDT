@@ -14,9 +14,10 @@ import {
   Trash2,
   Edit3,
   ExternalLink,
-  Save
+  Save,
+  Box
 } from 'lucide-react';
-import { TopicArticle } from '../types/lexicon';
+import { DictionaryTerm, TopicArticle } from '../types/lexicon';
 import { MindMapColorMode, MindMapDocument, MindMapStyle } from '../types/mindMap';
 import {
   loadMindMaps,
@@ -32,6 +33,7 @@ import {
 import { MIND_MAP_COLOR_MODES } from '../services/mindMapColorEngine';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
 import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
+import { MindMapSimulationsSection } from './MindMapSimulationsSection';
 import { parseUploadedFile } from '../services/fileParserService';
 import { MobileSafeNumericInput } from './MobileSafeInput';
 import { isLatinLeadText, formatMindMapCountsAr } from '../utils/bidiHelper';
@@ -41,11 +43,13 @@ interface MindMapStudioModalProps {
   isOpen: boolean;
   onClose: () => void;
   topics: TopicArticle[];
+  terms?: DictionaryTerm[];
   initialTopic?: TopicArticle | null;
   initialMindMapId?: string | null;
   isStandalonePage?: boolean;
   onEmbedMapInTopic?: (topic: TopicArticle, mindMap: MindMapDocument) => void;
   onOpenLinkedTopic?: (topicId: string) => void;
+  onOpenTermDetail?: (term: DictionaryTerm) => void;
   backLabel?: string;
   showToast: (msg: string, type?: string) => void;
 }
@@ -57,10 +61,13 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   isOpen,
   onClose,
   topics,
+  terms = [],
   initialTopic = null,
   initialMindMapId = null,
   isStandalonePage = false,
   onEmbedMapInTopic,
+  onOpenLinkedTopic,
+  onOpenTermDetail,
   backLabel,
   showToast
 }) => {
@@ -95,6 +102,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [scopeTopicId, setScopeTopicId] = useState<string>(initialTopic?.id || 'ALL');
   const [activeMapId, setActiveMapId] = useState<string | null>(initialMindMapId || null);
   const [studioMode, setStudioMode] = useState<'list' | 'create' | 'import' | 'canvas' | 'viewer'>('list');
+  const [contentTypeTab, setContentTypeTab] = useState<'mindmaps' | 'simulations'>('mindmaps');
   const [confirmDeleteMapId, setConfirmDeleteMapId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<'updated' | 'created' | 'name'>('updated');
   const [creationTitle, setCreationTitle] = useState(
@@ -546,31 +554,35 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
 
         {studioMode === 'list' ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setCreationTopicId(scopeTopicId === 'ALL' ? creationTopicId : scopeTopicId);
-                if (!creationTitle.trim() && scopedTopic) {
-                  setCreationTitle(scopedTopic.titleEn || scopedTopic.title || '');
-                }
-                setStudioMode('create');
-              }}
-              className="min-h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
-            >
-              <Plus className="w-4 h-4" />
-              <span>إنشاء يدوي</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setImportLinkedTopicId(scopeTopicId === 'ALL' ? importLinkedTopicId : scopeTopicId);
-                setStudioMode('import');
-              }}
-              className="min-h-10 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5"
-            >
-              <Upload className="w-3.5 h-3.5 text-emerald-500" />
-              <span>استيراد خريطة</span>
-            </button>
+            {contentTypeTab === 'mindmaps' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreationTopicId(scopeTopicId === 'ALL' ? creationTopicId : scopeTopicId);
+                    if (!creationTitle.trim() && scopedTopic) {
+                      setCreationTitle(scopedTopic.titleEn || scopedTopic.title || '');
+                    }
+                    setStudioMode('create');
+                  }}
+                  className="min-h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>إنشاء يدوي</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportLinkedTopicId(scopeTopicId === 'ALL' ? importLinkedTopicId : scopeTopicId);
+                    setStudioMode('import');
+                  }}
+                  className="min-h-10 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>استيراد خريطة</span>
+                </button>
+              </>
+            )}
             {!isStandalonePage && (
               <button
                 type="button"
@@ -619,7 +631,46 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
 
       {/* Body */}
       <div className={isStandalonePage ? 'p-3.5 sm:p-5 space-y-4' : 'flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4'}>
-        {studioMode === 'list' ? (
+        {/* Unified Content Type Switcher inside the Mind Maps Page */}
+        {studioMode === 'list' && (
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setContentTypeTab('mindmaps')}
+              className={`min-h-10 rounded-xl px-3 py-2 text-xs font-black flex items-center justify-center gap-2 transition-colors ${
+                contentTypeTab === 'mindmaps'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              <Network className="w-4 h-4" />
+              <span>الخرائط الذهنية</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setContentTypeTab('simulations')}
+              className={`min-h-10 rounded-xl px-3 py-2 text-xs font-black flex items-center justify-center gap-2 transition-colors ${
+                contentTypeTab === 'simulations'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              <Box className="w-4 h-4" />
+              <span>المحاكاة التفاعلية 3D</span>
+            </button>
+          </div>
+        )}
+
+        {studioMode === 'list' && contentTypeTab === 'simulations' ? (
+          <MindMapSimulationsSection
+            topics={topics}
+            terms={terms}
+            initialTopic={initialTopic}
+            onOpenTermDetail={onOpenTermDetail}
+            onOpenLinkedTopic={onOpenLinkedTopic}
+            showToast={(msg) => showToast(msg)}
+          />
+        ) : studioMode === 'list' ? (
           <section className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
