@@ -108,8 +108,10 @@ import {
   createUnifiedBackupPackage,
   scheduleDebouncedTelegramAutoSync,
   scheduleDebouncedTelegramChangeNote,
-  fetchLatestBackupPayloadFromTelegram
+  fetchLatestBackupPayloadFromTelegram,
+  isTelegramBackupUploadInFlight
 } from './services/telegramBackupService';
+import { loadMindMaps, saveMindMaps, normalizeMindMapDocument } from './services/mindMapStorageService';
 import {
   saveMedicalBlocks,
   saveMedicalSubjects,
@@ -1191,6 +1193,7 @@ export default function App() {
   // Periodic Telegram Auto-Backup Check (Runs on startup and every minute without resetting on every card review)
   useEffect(() => {
     const checkScheduledBackup = async () => {
+      if (isTelegramBackupUploadInFlight()) return;
       const cfg = loadTelegramBackupConfig();
       const snapshot = latestDataRef.current;
       if (!snapshot.simulatedOffline && isTelegramScheduledBackupDue(cfg)) {
@@ -2693,6 +2696,23 @@ export default function App() {
         if (Array.isArray(inner.quizAttempts) && inner.quizAttempts.length > 0) {
           saveQuizAttempts(inner.quizAttempts);
         }
+        if (Array.isArray(inner.mindMaps) && inner.mindMaps.length > 0) {
+          const normalizedIncomingMaps = inner.mindMaps
+            .map((rawMap: unknown) => normalizeMindMapDocument(rawMap))
+            .filter((item): item is NonNullable<typeof item> => Boolean(item));
+          if (normalizedIncomingMaps.length > 0) {
+            if (mode === 'replace') {
+              saveMindMaps(normalizedIncomingMaps);
+            } else {
+              const existingMapById = new Map(loadMindMaps().map((m) => [m.id, m]));
+              for (const incMap of normalizedIncomingMaps) {
+                if (mode === 'ignore' && existingMapById.has(incMap.id)) continue;
+                existingMapById.set(incMap.id, incMap);
+              }
+              saveMindMaps(Array.from(existingMapById.values()));
+            }
+          }
+        }
         if (inner.studyStats && typeof inner.studyStats === 'object') {
           setStudyStats((prev) => ({
             gotIt: Math.max(prev.gotIt, Number(inner.studyStats.gotIt) || 0),
@@ -2846,6 +2866,10 @@ export default function App() {
       showToast('صيغة الملف غير مدعومة. الصيغ المقبولة فقط هي JSON (.json) و ZIP (.zip).', 'info');
       return;
     }
+
+    // Yield one UI frame so the browser/Android WebView paints feedback before parsing large files
+    showToast(`جاري قراءة واستيراد الملف (${file.name})...`, 'info');
+    await new Promise((resolve) => setTimeout(resolve, 24));
 
     // If JSON, try universal AI/UMEDT-DATA parser (honoring importTargetType) and legacy unified parser when target is 'all'
     if (lowerName.endsWith('.json')) {

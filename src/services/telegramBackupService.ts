@@ -1284,6 +1284,34 @@ export async function uploadPendingMediaToTelegramChannel(
   };
 }
 
+type TelegramSendBackupResult = {
+  ok: boolean;
+  message: string;
+  summary?: ConciseDataSummary;
+  uploadedMessageId?: number;
+  deletedPreviousMessageIds?: number[];
+  mediaSyncResult?: {
+    uploadedCount: number;
+    skippedDeduplicatedCount: number;
+    failedCount: number;
+  };
+};
+
+let activeLiveBackupPromise: Promise<TelegramSendBackupResult> | null = null;
+
+export function isTelegramBackupUploadInFlight(): boolean {
+  return activeLiveBackupPromise !== null;
+}
+
+export function cancelPendingTelegramAutoSync(): void {
+  if (pendingAutoSyncTimer) {
+    clearTimeout(pendingAutoSyncTimer);
+    pendingAutoSyncTimer = null;
+  }
+  pendingAutoSyncContext = null;
+  pendingAutoSyncReasons = [];
+}
+
 export async function sendBackupToTelegram(
   config: TelegramBackupConfig,
   terms: DictionaryTerm[],
@@ -1297,18 +1325,16 @@ export async function sendBackupToTelegram(
     simulatedOffline?: boolean;
     onProgress?: TelegramProgressCallback;
   }
-): Promise<{
-  ok: boolean;
-  message: string;
-  summary?: ConciseDataSummary;
-  uploadedMessageId?: number;
-  deletedPreviousMessageIds?: number[];
-  mediaSyncResult?: {
-    uploadedCount: number;
-    skippedDeduplicatedCount: number;
-    failedCount: number;
-  };
-}> {
+): Promise<TelegramSendBackupResult> {
+  // Cancel any queued debounced auto-sync so a manual upload never races with an auto-sync duplicate
+  if (!options?.customFetch) {
+    cancelPendingTelegramAutoSync();
+    if (activeLiveBackupPromise) {
+      return activeLiveBackupPromise;
+    }
+  }
+
+  const runUpload = async (): Promise<TelegramSendBackupResult> => {
   const reportProgress = (percent: number, stage: string) => {
     try {
       options?.onProgress?.({ percent: Math.max(0, Math.min(100, Math.round(percent))), stage });
@@ -1417,12 +1443,20 @@ export async function sendBackupToTelegram(
       progressStart: number,
       progressEnd: number,
       stageLabel: string
-    ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null; error?: string }> => {
+    ): Promise<{
+      ok: boolean;
+      status: number;
+      data: Record<string, unknown> | null;
+      error?: string;
+      didTimeout?: boolean;
+      elapsedMs?: number;
+    }> => {
+      const startedAt = Date.now();
       if (!options?.customFetch && typeof XMLHttpRequest !== 'undefined') {
         return new Promise((resolve) => {
           const xhr = new XMLHttpRequest();
           xhr.open('POST', endpointUrl, true);
-          xhr.timeout = 45000;
+          xhr.timeout = 60000;
           xhr.upload.onprogress = (ev) => {
             if (ev.lengthComputable && ev.total > 0) {
               const ratio = Math.min(1, ev.loaded / ev.total);
@@ -1433,21 +1467,40 @@ export async function sendBackupToTelegram(
           xhr.onload = () => {
             try {
               const parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>;
-              resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data: parsed });
+              resolve({
+                ok: xhr.status >= 200 && xhr.status < 300,
+                status: xhr.status,
+                data: parsed,
+                elapsedMs: Date.now() - startedAt
+              });
             } catch {
               resolve({
                 ok: false,
                 status: xhr.status,
                 data: null,
-                error: `HTTP ${xhr.status}`
+                error: `HTTP ${xhr.status}`,
+                elapsedMs: Date.now() - startedAt
               });
             }
           };
           xhr.onerror = () => {
-            resolve({ ok: false, status: 0, data: null, error: 'Network error during upload' });
+            resolve({
+              ok: false,
+              status: 0,
+              data: null,
+              error: 'Network error during upload',
+              elapsedMs: Date.now() - startedAt
+            });
           };
           xhr.ontimeout = () => {
-            resolve({ ok: false, status: 0, data: null, error: 'Upload timed out (45s)' });
+            resolve({
+              ok: false,
+              status: 0,
+              data: null,
+              error: 'Upload timed out (60s)',
+              didTimeout: true,
+              elapsedMs: Date.now() - startedAt
+            });
           };
           xhr.send(formData);
         });
@@ -1458,7 +1511,7 @@ export async function sendBackupToTelegram(
         body: formData
       });
       const parsed = (await res.json()) as Record<string, unknown>;
-      return { ok: res.ok, status: res.status, data: parsed };
+      return { ok: res.ok, status: res.status, data: parsed, elapsedMs: Date.now() - startedAt };
     };
 
     const tryNativeAndroidMultipartUpload = (
@@ -1533,6 +1586,9 @@ export async function sendBackupToTelegram(
     };
 
     // 1. Direct Telegram Bot API sendDocument upload (Token stays strictly inside client app)
+    let firstAttemptStatus = -1;
+    let firstAttemptDidTimeout = false;
+    let firstAttemptElapsedMs = 0;
     try {
       reportProgress(22, 'جاري رفع ملف النسخة إلى تليجرام...');
       const formData = new FormData();
@@ -1555,6 +1611,9 @@ export async function sendBackupToTelegram(
         88,
         'جاري رفع ملف النسخة إلى تليجرام...'
       );
+      firstAttemptStatus = uploadRes.status;
+      firstAttemptDidTimeout = Boolean(uploadRes.didTimeout);
+      firstAttemptElapsedMs = uploadRes.elapsedMs ?? 0;
       const data = uploadRes.data as {
         ok?: boolean;
         description?: string;
@@ -1575,12 +1634,19 @@ export async function sendBackupToTelegram(
       }
     }
 
-    // 1b. Native Android HttpURLConnection multipart upload fallback (bypasses WebView FormData quirks)
+    // 1b. Native Android HttpURLConnection multipart upload fallback ONLY on fast immediate WebView CORS/status-0 rejection
+    // (Never retry after a timeout or long transfer where Telegram may have already received the file!)
     const isAuthOrChatError =
       /unauthorized|chat not found|not enough rights|bot was kicked|bot is not a member/i.test(
         lastErrorDescription
       );
-    if (!sentSuccessfully && !isAuthOrChatError) {
+    const shouldTryNativeFallback =
+      !sentSuccessfully &&
+      !isAuthOrChatError &&
+      !firstAttemptDidTimeout &&
+      firstAttemptStatus === 0 &&
+      firstAttemptElapsedMs < 15000;
+    if (shouldTryNativeFallback) {
       const nativeRes = tryNativeAndroidMultipartUpload(
         filename,
         mimeType,
@@ -1595,13 +1661,17 @@ export async function sendBackupToTelegram(
       }
     }
 
-    // 2. Smart fallback for slow mobile connections:
+    // 2. Compact fallback ONLY when Telegram explicitly rejected the payload for being too large (HTTP 413 / too big)
+    // Never resend a second copy on ambiguous network/timeout failures!
     const isAuthOrChatErrorAfterNative =
       /unauthorized|chat not found|not enough rights|bot was kicked|bot is not a member/i.test(
         lastErrorDescription
       );
-    if (!sentSuccessfully && !isAuthOrChatErrorAfterNative && !useZipFormat) {
-      reportProgress(60, 'جاري المحاولة بنسخة مضغوطة للشبكات البطيئة...');
+    const isPayloadTooLarge =
+      firstAttemptStatus === 413 ||
+      /file is too big|request entity too large|413/i.test(lastErrorDescription);
+    if (!sentSuccessfully && !isAuthOrChatErrorAfterNative && !useZipFormat && isPayloadTooLarge) {
+      reportProgress(60, 'جاري المحاولة بنسخة مضغوطة لتقليص الحجم...');
       const compactTerms = filteredTerms.filter(
         (t) =>
           t.favorite ||
@@ -1618,7 +1688,7 @@ export async function sendBackupToTelegram(
         compactTerms,
         compactSentences,
         filteredTopics,
-        `${reasonLabel} — مضغوط للشبكات الضعيفة`,
+        `${reasonLabel} — مضغوط لتقليص الحجم`,
         studyStats,
         versionMetadata
       );
@@ -1762,6 +1832,17 @@ export async function sendBackupToTelegram(
       message: redactBotTokenFromText(rawMsg, cleanToken)
     };
   }
+  };
+
+  if (options?.customFetch) {
+    return runUpload();
+  }
+
+  activeLiveBackupPromise = runUpload().finally(() => {
+    activeLiveBackupPromise = null;
+    cancelPendingTelegramAutoSync();
+  });
+  return activeLiveBackupPromise;
 }
 
 // ============================================================================
@@ -2477,12 +2558,14 @@ export function isTelegramScheduledBackupDue(
   if (config.schedule === 'off' || config.schedule === 'on_change') {
     return false;
   }
+  // Require at least one completed manual backup baseline before periodic auto-backups fire,
+  // preventing surprise duplicate uploads right after entering credentials for the first time.
   if (!config.lastBackupAt) {
-    return true;
+    return false;
   }
 
   const lastMs = new Date(config.lastBackupAt).getTime();
-  if (Number.isNaN(lastMs)) return true;
+  if (Number.isNaN(lastMs)) return false;
 
   const elapsedHours = (Date.now() - lastMs) / (1000 * 60 * 60);
   if (config.schedule === '1h') return elapsedHours >= 1;

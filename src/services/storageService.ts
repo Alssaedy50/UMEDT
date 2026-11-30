@@ -877,6 +877,7 @@ const LEGACY_V1_STORAGE_KEYS = {
 export function runSafeVersionedStorageMigration(options?: {
   targetSchemaVersion?: number;
   simulateFailure?: boolean;
+  fastPathOnly?: boolean;
 }): StorageMigrationResult {
   const targetSchemaVersion = options?.targetSchemaVersion ?? DB_SCHEMA_VERSION;
   const rawMeta = safeReadJson<Partial<VersionMetadata> | null>(STORAGE_KEYS.VERSION_META, null);
@@ -887,6 +888,28 @@ export function runSafeVersionedStorageMigration(options?: {
       : hasLegacyV1Terms
       ? 1
       : targetSchemaVersion;
+
+  // Ultra-fast startup path: avoid double-parsing multi-megabyte TERMS & SENTENCES JSON when already migrated
+  if (
+    options?.fastPathOnly &&
+    rawMeta &&
+    rawMeta.schemaVersion === targetSchemaVersion &&
+    !hasLegacyV1Terms &&
+    !options?.simulateFailure
+  ) {
+    return {
+      migrated: false,
+      idempotentNoOp: true,
+      rolledBack: false,
+      previousSchemaVersion,
+      targetSchemaVersion,
+      preservedFavoritesCount: 0,
+      preservedCollectionsCount: 0,
+      preservedSrsCount: 0,
+      preservedTermsCount: 0,
+      preservedSentencesCount: 0
+    };
+  }
 
   const currentV2Terms = safeReadJson<DictionaryTerm[]>(STORAGE_KEYS.TERMS, []);
   const currentV2Sentences = safeReadJson<LinkedSentence[]>(STORAGE_KEYS.SENTENCES, []);
@@ -1149,8 +1172,8 @@ export function runSafeVersionedStorageMigration(options?: {
 export function loadAppState(): PersistedAppState {
   // Stage 5: Automatically recover any interrupted mid-update transaction before reading state
   recoverInterruptedTransactionOnStartup();
-  // Section 4: Run safe, versioned, idempotent storage migration with backup & rollback
-  runSafeVersionedStorageMigration();
+  // Section 4: Run safe, versioned, idempotent storage migration with backup & rollback (skip double-parse when already current)
+  runSafeVersionedStorageMigration({ fastPathOnly: true });
 
   const isBrowserRuntime = typeof window !== 'undefined';
 
@@ -1270,7 +1293,9 @@ export function loadAppState(): PersistedAppState {
       }
     }));
 
-  const terms = autoEnrichAllTermsRelations(sanitizedRawTerms);
+  // In browser/Android runtime, terms & sentences are already enriched when saved/imported;
+  // skipping synchronous O(N) relation/sentence re-scanning on boot eliminates startup black-screen freezes.
+  const terms = isBrowserRuntime ? sanitizedRawTerms : autoEnrichAllTermsRelations(sanitizedRawTerms);
 
   let rawSentences: LinkedSentence[];
   if (isBrowserRuntime) {
@@ -1297,13 +1322,15 @@ export function loadAppState(): PersistedAppState {
     : [];
 
   const sentences = deduplicateAndEnsureUniqueSentenceIds(rawSentences);
-  const synced = syncBidirectionalLinks(terms, sentences);
+  const finalSentences = isBrowserRuntime
+    ? sentences
+    : syncBidirectionalLinks(terms, sentences).updatedSentences;
 
   return {
     version: DB_SCHEMA_VERSION,
     versionMetadata,
     terms,
-    sentences: synced.updatedSentences,
+    sentences: finalSentences,
     topics,
     customAffixes,
     customAbbreviations,
@@ -1464,10 +1491,14 @@ function mergeValidatedCollections(
 } {
   if (mode === 'replace') {
     const baseTerms = incoming.terms.length > 0 ? incoming.terms : current.terms;
-    const enrichedTerms = autoEnrichAllTermsRelations(baseTerms);
+    const enrichedTerms =
+      incoming.terms.length > 0 ? autoEnrichAllTermsRelations(baseTerms) : baseTerms;
     const baseSentences =
       incoming.sentences.length > 0 ? incoming.sentences : current.sentences;
-    const syncedSentences = syncTermExamplesToSentences(enrichedTerms, baseSentences);
+    const syncedSentences =
+      incoming.terms.length > 0 || incoming.sentences.length > 0
+        ? syncTermExamplesToSentences(enrichedTerms, baseSentences)
+        : baseSentences;
 
     return {
       terms: enrichedTerms,
@@ -1509,9 +1540,13 @@ function mergeValidatedCollections(
     }
   }
 
-  const enrichedTerms = autoEnrichAllTermsRelations(nextTerms);
+  const enrichedTerms =
+    incoming.terms.length > 0 ? autoEnrichAllTermsRelations(nextTerms) : nextTerms;
   const combinedSentences = [...incoming.sentences, ...current.sentences];
-  const syncedSentences = syncTermExamplesToSentences(enrichedTerms, combinedSentences);
+  const syncedSentences =
+    incoming.terms.length > 0 || incoming.sentences.length > 0
+      ? syncTermExamplesToSentences(enrichedTerms, combinedSentences)
+      : current.sentences;
 
   // Merge Topics while preserving user study state (favorite, lastOpenedAt, and existing mediaIdbKey bindings)
   const topicMap = new Map<string, TopicArticle>();

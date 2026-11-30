@@ -2321,7 +2321,7 @@ export function importUniversalAiOrLocalContent(params: {
         counts.terms++;
       }
     }
-    const nextTerms = autoEnrichAllTermsRelations(workingTerms);
+    const nextTerms = counts.terms > 0 ? autoEnrichAllTermsRelations(workingTerms) : workingTerms;
 
     // 5. Merge Sentences (preserve favorite & srsData)
     const sentencesMap = new Map(currentState.sentences.map((s) => [s.id, s]));
@@ -2356,10 +2356,10 @@ export function importUniversalAiOrLocalContent(params: {
       if (!existing) addedSentenceIds.push(nextSn.id);
       counts.sentences++;
     }
-    const nextSentences = syncTermExamplesToSentences(
-      nextTerms,
-      Array.from(sentencesMap.values())
-    );
+    const nextSentences =
+      counts.terms > 0 || counts.sentences > 0
+        ? syncTermExamplesToSentences(nextTerms, Array.from(sentencesMap.values()))
+        : currentState.sentences;
 
     // 6. Merge Affixes & Abbreviations
     const affixMap = new Map(

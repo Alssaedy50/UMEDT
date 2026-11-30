@@ -44,13 +44,192 @@ interface CandidateLookupEntry {
   matchSource: 'term_en' | 'term_ar' | 'synonym' | 'alias';
   isArabic: boolean;
   wordRegex?: RegExp;
+  rank: number;
+}
+
+interface CandidateLookupIndex {
+  sortedEntries: CandidateLookupEntry[];
+  enByFirstToken: Map<string, CandidateLookupEntry[]>;
+  enFallback: CandidateLookupEntry[];
+  arByAnchor3: Map<string, CandidateLookupEntry[]>;
+  arShort: CandidateLookupEntry[];
 }
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-const candidateCache = new WeakMap<DictionaryTerm[], CandidateLookupEntry[]>();
+const candidateCache = new WeakMap<DictionaryTerm[], CandidateLookupIndex>();
+
+function indexCandidateEntries(sortedEntries: CandidateLookupEntry[]): CandidateLookupIndex {
+  const enByFirstToken = new Map<string, CandidateLookupEntry[]>();
+  const enFallback: CandidateLookupEntry[] = [];
+  const arByAnchor3 = new Map<string, CandidateLookupEntry[]>();
+  const arShort: CandidateLookupEntry[] = [];
+
+  // Pass 1: Compute frequency of English tokens and Arabic 3-char anchors so common medical words
+  // (e.g. "acute", "syndrome", "التهاب") do not create oversized hash buckets.
+  const enTokenFreq = new Map<string, number>();
+  const arGramFreq = new Map<string, number>();
+  const entryEnTokens: Array<string[] | null> = new Array(sortedEntries.length).fill(null);
+  const entryArGrams: Array<string[] | null> = new Array(sortedEntries.length).fill(null);
+
+  for (let i = 0; i < sortedEntries.length; i++) {
+    const entry = sortedEntries[i];
+    entry.rank = i;
+    if (entry.isArabic) {
+      const k = entry.keyLower;
+      if (k.length >= 3) {
+        const grams: string[] = [];
+        const startGram = k.slice(0, 3);
+        grams.push(startGram);
+        if (k.length >= 6) {
+          const midStart = Math.floor((k.length - 3) / 2);
+          const midGram = k.slice(midStart, midStart + 3);
+          if (!grams.includes(midGram)) grams.push(midGram);
+        }
+        const endGram = k.slice(k.length - 3);
+        if (!grams.includes(endGram)) grams.push(endGram);
+        entryArGrams[i] = grams;
+        for (let g = 0; g < grams.length; g++) {
+          arGramFreq.set(grams[g], (arGramFreq.get(grams[g]) || 0) + 1);
+        }
+      }
+    } else {
+      const toks = entry.keyLower.match(/[a-z0-9]+/g);
+      if (toks && toks.length > 0) {
+        entryEnTokens[i] = toks;
+        for (let t = 0; t < toks.length; t++) {
+          enTokenFreq.set(toks[t], (enTokenFreq.get(toks[t]) || 0) + 1);
+        }
+      }
+    }
+  }
+
+  // Pass 2: Index each candidate under its rarest token / rarest 3-char anchor (100% lossless)
+  for (let i = 0; i < sortedEntries.length; i++) {
+    const entry = sortedEntries[i];
+    if (entry.isArabic) {
+      const grams = entryArGrams[i];
+      if (grams && grams.length > 0) {
+        let bestGram = grams[0];
+        let bestFreq = arGramFreq.get(bestGram) || 0;
+        for (let g = 1; g < grams.length; g++) {
+          const f = arGramFreq.get(grams[g]) || 0;
+          if (f < bestFreq) {
+            bestFreq = f;
+            bestGram = grams[g];
+          }
+        }
+        let list = arByAnchor3.get(bestGram);
+        if (!list) {
+          list = [];
+          arByAnchor3.set(bestGram, list);
+        }
+        list.push(entry);
+      } else {
+        arShort.push(entry);
+      }
+    } else {
+      const toks = entryEnTokens[i];
+      if (toks && toks.length > 0) {
+        let bestTok = toks[0];
+        let bestFreq = enTokenFreq.get(bestTok) || 0;
+        for (let t = 1; t < toks.length; t++) {
+          const f = enTokenFreq.get(toks[t]) || 0;
+          if (f < bestFreq || (f === bestFreq && toks[t].length > bestTok.length)) {
+            bestFreq = f;
+            bestTok = toks[t];
+          }
+        }
+        let list = enByFirstToken.get(bestTok);
+        if (!list) {
+          list = [];
+          enByFirstToken.set(bestTok, list);
+        }
+        list.push(entry);
+      } else {
+        enFallback.push(entry);
+      }
+    }
+  }
+
+  return {
+    sortedEntries,
+    enByFirstToken,
+    enFallback,
+    arByAnchor3,
+    arShort
+  };
+}
+
+function collectRelevantCandidates(
+  lowerText: string,
+  rawText: string,
+  index: CandidateLookupIndex,
+  options?: { multiWordEnOnly?: boolean }
+): CandidateLookupEntry[] {
+  const collected: CandidateLookupEntry[] = [];
+  const seenRanks = new Set<number>();
+
+  const enTokens = lowerText.match(/[a-z0-9]+/g);
+  if (enTokens && enTokens.length > 0) {
+    const seenTokens = new Set<string>();
+    for (let i = 0; i < enTokens.length; i++) {
+      const tok = enTokens[i];
+      if (seenTokens.has(tok)) continue;
+      seenTokens.add(tok);
+      const bucket = index.enByFirstToken.get(tok);
+      if (!bucket) continue;
+      for (let j = 0; j < bucket.length; j++) {
+        const entry = bucket[j];
+        if (options?.multiWordEnOnly && !entry.keyLower.includes(' ') && !entry.keyLower.includes('-')) {
+          continue;
+        }
+        if (!seenRanks.has(entry.rank)) {
+          seenRanks.add(entry.rank);
+          collected.push(entry);
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < index.enFallback.length; i++) {
+    const entry = index.enFallback[i];
+    if (!seenRanks.has(entry.rank)) {
+      seenRanks.add(entry.rank);
+      collected.push(entry);
+    }
+  }
+
+  if (index.arByAnchor3.size > 0 && /[\u0600-\u06FF]/.test(rawText)) {
+    const len = rawText.length;
+    for (let i = 0; i <= len - 3; i++) {
+      const anchor = rawText.slice(i, i + 3);
+      const bucket = index.arByAnchor3.get(anchor);
+      if (!bucket) continue;
+      for (let j = 0; j < bucket.length; j++) {
+        const entry = bucket[j];
+        if (!seenRanks.has(entry.rank)) {
+          seenRanks.add(entry.rank);
+          collected.push(entry);
+        }
+      }
+    }
+    for (let i = 0; i < index.arShort.length; i++) {
+      const entry = index.arShort[i];
+      if (!seenRanks.has(entry.rank)) {
+        seenRanks.add(entry.rank);
+        collected.push(entry);
+      }
+    }
+  }
+
+  if (collected.length > 1) {
+    collected.sort((a, b) => a.rank - b.rank);
+  }
+  return collected;
+}
 
 const NON_LINKABLE_GENERAL_STOPWORDS = new Set([
   'there',
@@ -162,13 +341,13 @@ export function isLinkableSpecializedTerm(t: DictionaryTerm): boolean {
 }
 
 /**
- * Builds and caches a longest-match-first lookup table covering:
+ * Builds and caches a longest-match-first indexed lookup table covering:
  * 1. Primary English terms (term.term)
  * 2. English & bilingual synonyms (term.relations.synonyms)
  * 3. Extra linkable clinical aliases (EXTRA_LINKABLE_ALIASES)
  * 4. Primary Arabic translations (term.translation)
  */
-function buildSortedCandidateEntries(terms: DictionaryTerm[]): CandidateLookupEntry[] {
+function buildSortedCandidateEntries(terms: DictionaryTerm[]): CandidateLookupIndex {
   const cached = candidateCache.get(terms);
   if (cached) return cached;
 
@@ -194,7 +373,7 @@ function buildSortedCandidateEntries(terms: DictionaryTerm[]): CandidateLookupEn
         translation: t.translation,
         matchSource: 'term_en',
         isArabic: false,
-        wordRegex: new RegExp(`(?<![a-z0-9_])${escapeRegExp(lowerEn)}(?![a-z0-9_])`, 'i')
+        rank: 0
       });
     }
 
@@ -214,9 +393,7 @@ function buildSortedCandidateEntries(terms: DictionaryTerm[]): CandidateLookupEn
           translation: t.translation || '',
           matchSource: 'synonym',
           isArabic: isAr,
-          wordRegex: isAr
-            ? undefined
-            : new RegExp(`(?<![a-z0-9_])${escapeRegExp(lowerSyn)}(?![a-z0-9_])`, 'i')
+          rank: 0
         });
       }
     }
@@ -237,7 +414,8 @@ function buildSortedCandidateEntries(terms: DictionaryTerm[]): CandidateLookupEn
           term: t.term,
           translation: t.translation,
           matchSource: 'term_ar',
-          isArabic: true
+          isArabic: true,
+          rank: 0
         });
       }
     }
@@ -259,23 +437,23 @@ function buildSortedCandidateEntries(terms: DictionaryTerm[]): CandidateLookupEn
         translation: targetTerm.translation,
         matchSource: 'alias',
         isArabic: isAr,
-        wordRegex: isAr
-          ? undefined
-          : new RegExp(`(?<![a-z0-9_])${escapeRegExp(lowerAlias)}(?![a-z0-9_])`, 'i')
+        rank: 0
       });
     }
   }
 
   // Sort strictly from longest to shortest so multi-word terms match before single words
   const sorted = entries.sort((a, b) => b.keyLower.length - a.keyLower.length);
-  candidateCache.set(terms, sorted);
-  return sorted;
+  const index = indexCandidateEntries(sorted);
+  candidateCache.set(terms, index);
+  return index;
 }
 
 /**
  * Scans any text or sentence (English, Arabic, or mixed) from longest term to shortest,
  * extracting detailed matches of terms, synonyms, and aliases without overlapping sub-matches.
- * Optimized with O(1) pre-compiled candidate lookup and fast native substring pre-filtering.
+ * Optimized with token/trigram inverted index so lookup scales with text length rather than
+ * dictionary size (prevents O(N*M) freezes on large imported dictionaries).
  */
 export function extractDetailedTermMatchesFromText(
   text: string,
@@ -285,12 +463,13 @@ export function extractDetailedTermMatchesFromText(
     return [];
   }
 
-  const candidates = buildSortedCandidateEntries(terms);
+  const index = buildSortedCandidateEntries(terms);
   const matches: LinkedTermMatch[] = [];
   const matchedTermIds = new Set<string>();
 
   let workingEn = text.toLowerCase();
   let workingAr = text;
+  const candidates = collectRelevantCandidates(workingEn, workingAr, index);
 
   for (let i = 0; i < candidates.length; i++) {
     const cand = candidates[i];
@@ -315,10 +494,10 @@ export function extractDetailedTermMatchesFromText(
       if (!workingEn.includes(cand.keyLower)) {
         continue;
       }
-      const regex =
-        cand.wordRegex ||
-        new RegExp(`(?<![a-z0-9_])${escapeRegExp(cand.keyLower)}(?![a-z0-9_])`, 'i');
-      const found = workingEn.match(regex);
+      if (!cand.wordRegex) {
+        cand.wordRegex = new RegExp(`(?<![a-z0-9_])${escapeRegExp(cand.keyLower)}(?![a-z0-9_])`, 'i');
+      }
+      const found = workingEn.match(cand.wordRegex);
       if (found) {
         matchedTermIds.add(cand.termId);
         matches.push({
@@ -328,7 +507,7 @@ export function extractDetailedTermMatchesFromText(
           matchedSurface: found[0],
           matchSource: cand.matchSource
         });
-        workingEn = workingEn.replace(regex, (m) => ' '.repeat(m.length));
+        workingEn = workingEn.replace(cand.wordRegex, (m) => ' '.repeat(m.length));
       }
     }
   }
@@ -339,7 +518,7 @@ export function extractDetailedTermMatchesFromText(
 const topicCandidateCache = new WeakMap<
   DictionaryTerm[],
   {
-    sortedEntries: CandidateLookupEntry[];
+    index: CandidateLookupIndex;
     singleTokenMap: Map<string, CandidateLookupEntry>;
   }
 >();
@@ -452,7 +631,7 @@ function generateTopicStemVariants(wordLower: string): string[] {
 }
 
 function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
-  sortedEntries: CandidateLookupEntry[];
+  index: CandidateLookupIndex;
   singleTokenMap: Map<string, CandidateLookupEntry>;
 } {
   const cached = topicCandidateCache.get(terms);
@@ -484,7 +663,7 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
         translation: t.translation,
         matchSource: 'term_en',
         isArabic: false,
-        wordRegex: new RegExp(`(?<![a-z0-9_])${escapeRegExp(lowerEn)}(?![a-z0-9_])`, 'i')
+        rank: 0
       };
       entries.push(entry);
       if (!lowerEn.includes(' ') && !singleTokenMap.has(lowerEn)) {
@@ -511,9 +690,7 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
           translation: t.translation || '',
           matchSource: 'synonym',
           isArabic: isAr,
-          wordRegex: isAr
-            ? undefined
-            : new RegExp(`(?<![a-z0-9_])${escapeRegExp(lowerSyn)}(?![a-z0-9_])`, 'i')
+          rank: 0
         };
         entries.push(entry);
         if (!isAr && !lowerSyn.includes(' ') && !singleTokenMap.has(lowerSyn)) {
@@ -537,7 +714,8 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
           term: t.term,
           translation: t.translation,
           matchSource: 'term_ar',
-          isArabic: true
+          isArabic: true,
+          rank: 0
         });
       }
     }
@@ -558,9 +736,7 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
         translation: targetTerm.translation,
         matchSource: 'alias',
         isArabic: isAr,
-        wordRegex: isAr
-          ? undefined
-          : new RegExp(`(?<![a-z0-9_])${escapeRegExp(lowerAlias)}(?![a-z0-9_])`, 'i')
+        rank: 0
       };
       entries.push(entry);
       if (!isAr && !lowerAlias.includes(' ') && !singleTokenMap.has(lowerAlias)) {
@@ -570,7 +746,7 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
   }
 
   const sortedEntries = entries.sort((a, b) => b.keyLower.length - a.keyLower.length);
-  const indexObj = { sortedEntries, singleTokenMap };
+  const indexObj = { index: indexCandidateEntries(sortedEntries), singleTokenMap };
   topicCandidateCache.set(terms, indexObj);
   return indexObj;
 }
@@ -588,7 +764,7 @@ export function extractAllTopicMatchesFromText(
     return [];
   }
 
-  const { sortedEntries, singleTokenMap } = buildTopicCandidateIndex(terms);
+  const { index, singleTokenMap } = buildTopicCandidateIndex(terms);
   const matches: LinkedTermMatch[] = [];
   const matchedTermIds = new Set<string>();
   const lowerText = text.toLowerCase();
@@ -615,9 +791,12 @@ export function extractAllTopicMatchesFromText(
     }
   }
 
-  // 2. Multi-word English terms/aliases & Arabic translations
-  for (let i = 0; i < sortedEntries.length; i++) {
-    const cand = sortedEntries[i];
+  // 2. Indexed multi-word English terms/aliases & Arabic translations
+  const relevantCandidates = collectRelevantCandidates(lowerText, text, index, {
+    multiWordEnOnly: true
+  });
+  for (let i = 0; i < relevantCandidates.length; i++) {
+    const cand = relevantCandidates[i];
     if (matchedTermIds.has(cand.termId)) continue;
 
     if (cand.isArabic) {
@@ -633,10 +812,10 @@ export function extractAllTopicMatchesFromText(
       }
     } else if (cand.keyLower.includes(' ') || cand.keyLower.includes('-')) {
       if (!lowerText.includes(cand.keyLower)) continue;
-      const regex =
-        cand.wordRegex ||
-        new RegExp(`(?<![a-z0-9_])${escapeRegExp(cand.keyLower)}(?![a-z0-9_])`, 'i');
-      const found = lowerText.match(regex);
+      if (!cand.wordRegex) {
+        cand.wordRegex = new RegExp(`(?<![a-z0-9_])${escapeRegExp(cand.keyLower)}(?![a-z0-9_])`, 'i');
+      }
+      const found = lowerText.match(cand.wordRegex);
       if (found) {
         matchedTermIds.add(cand.termId);
         matches.push({
