@@ -36,7 +36,9 @@ async function run(): Promise<void> {
   const prompt = buildExternalAiSimulationPrompt(DEFAULT_CARDIAC_PROMPT_CONFIG);
   assert.ok(prompt.includes('Right Atrium') && prompt.includes('Mitral Valve'), 'Prompt lists anatomical structures');
   assert.ok(prompt.includes('ZERO INTERNET / ZERO CDNs'), 'Prompt enforces 100% offline bundle');
-  assert.ok(prompt.includes('manifest.json'), 'Prompt includes manifest schema');
+  assert.ok(prompt.includes('umedt-manifest'), 'HTML prompt includes embedded umedt-manifest schema');
+  const zipPrompt = buildExternalAiSimulationPrompt({ ...DEFAULT_CARDIAC_PROMPT_CONFIG, outputFormat: 'zip' });
+  assert.ok(zipPrompt.includes('manifest.json'), 'ZIP prompt includes manifest.json schema');
   assert.ok(prompt.includes('umedt:sim:selectStructure'), 'Prompt specifies UMEDT postMessage bridge');
   assert.ok(prompt.includes('SV = EDV - ESV'), 'Prompt includes scientific equations');
 
@@ -247,8 +249,65 @@ async function run(): Promise<void> {
     'SandboxedSimulationRunner MUST NOT enable allow-same-origin on iframe'
   );
 
+  // 9. Standalone HTML import + offline CDN rejection on HTML
+  const {
+    inspectSimulationImportInput,
+    installSimulationFromInput
+  } = await import('../src/services/simulationZipService');
+  const { MEDICAL_SIMULATION_PRESETS } = await import('../src/services/simulationPromptService');
+  assert.ok(MEDICAL_SIMULATION_PRESETS.length >= 5, 'At least 5 one-click medical presets available');
+
+  const validHtmlBytes = encoder.encode(`<!DOCTYPE html><html><head><title>Nephron 3D</title>
+<script type="application/json" id="umedt-manifest">{"schemaVersion":"1.0","id":"umedt-sim-nephron-html","title":"Nephron Filtration 3D","titleAr":"النيفرون الكلوي 3D","version":"1.0.0","classification":"validated_simulation","runtime":"html-sandbox"}</script>
+</head><body><canvas id="c"></canvas><script>window.parent.postMessage({type:'umedt:sim:ready'},'*');</script></body></html>`);
+  const htmlInstall = await installSimulationFromInput({
+    bytes: validHtmlBytes,
+    fileName: 'nephron.html',
+    allowUpdate: true
+  });
+  assert.equal(htmlInstall.status, 'installed', 'Standalone offline HTML installs cleanly');
+  assert.equal(htmlInstall.record?.sourceFormat, 'html', 'HTML sourceFormat recorded');
+
+  const cdnHtmlBytes = encoder.encode(
+    '<!DOCTYPE html><html><head><script src="https://unpkg.com/three"></script></head><body></body></html>'
+  );
+  const cdnHtmlInspect = await inspectSimulationImportInput(cdnHtmlBytes, 'bad.html');
+  assert.equal(cdnHtmlInspect.valid, false, 'HTML referencing external CDN is blocked');
+
+  // 10. Pure JSON simulation spec import (auto-synthesizes offline interactive 3D HTML)
+  const jsonSpecBytes = encoder.encode(
+    JSON.stringify({
+      title: 'Alveolar Gas Exchange',
+      titleAr: 'تبادل الغازات في الأسناخ',
+      classification: 'validated_simulation',
+      structures: [
+        { id: 'alveolus', nameEn: 'Alveolus', nameAr: 'السنخ الرئوي', physiologicalRoleAr: 'تبادل O2 و CO2' },
+        { id: 'capillary', nameEn: 'Pulmonary Capillary', nameAr: 'الشعيرة الرئوية', physiologicalRoleAr: 'نقل الدم' }
+      ],
+      stages: [
+        { id: 'diff', labelAr: 'الانتشار الغازي', labelEn: 'Diffusion', startNorm: 0, endNorm: 1, descriptionAr: 'انتشار الأكسجين' }
+      ]
+    })
+  );
+  const jsonInstall = await installSimulationFromInput({
+    bytes: jsonSpecBytes,
+    fileName: 'alveolar.json',
+    allowUpdate: true
+  });
+  assert.equal(jsonInstall.status, 'installed', 'Pure JSON simulation spec installs cleanly');
+  assert.equal(jsonInstall.record?.sourceFormat, 'json', 'JSON sourceFormat recorded');
+  const jsonAssets = await getSimulationAssets(jsonInstall.record!.id);
+  assert.ok(
+    jsonAssets.some((a) => a.path === 'index.html'),
+    'Pure JSON spec auto-synthesizes runnable offline index.html viewer'
+  );
+
+  // Clean up test installs
+  await deleteInstalledSimulation('umedt-sim-nephron-html');
+  await deleteInstalledSimulation(jsonInstall.record!.id);
+
   console.log(
-    '[verify-3d-simulations] PASS: prompt builder, benchmark Cardiac Cycle ZIP, Zip-Slip/CDN security guards, IndexedDB lifecycle, Wiggers/ECG physics, terminology matching, and Mind Maps UI integration verified.'
+    '[verify-3d-simulations] PASS: prompt builder + presets, ZIP/HTML/JSON multi-format import, Zip-Slip/CDN security guards, IndexedDB lifecycle, Wiggers/ECG physics, terminology matching, and Mind Maps UI integration verified.'
   );
 }
 

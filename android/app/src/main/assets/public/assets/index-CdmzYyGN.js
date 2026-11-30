@@ -14423,7 +14423,7 @@ const createLucideIcon = (iconName, iconNode) => {
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1H = [
+const __iconNode$1J = [
   [
     "path",
     {
@@ -14432,7 +14432,30 @@ const __iconNode$1H = [
     }
   ]
 ];
-const Activity = createLucideIcon("activity", __iconNode$1H);
+const Activity = createLucideIcon("activity", __iconNode$1J);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1I = [
+  ["rect", { width: "20", height: "5", x: "2", y: "3", rx: "1", key: "1wp1u1" }],
+  ["path", { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", key: "1s80jp" }],
+  ["path", { d: "M10 12h4", key: "a56b0p" }]
+];
+const Archive = createLucideIcon("archive", __iconNode$1I);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1H = [
+  ["path", { d: "M12 5v14", key: "s699le" }],
+  ["path", { d: "m19 12-7 7-7-7", key: "1idqje" }]
+];
+const ArrowDown = createLucideIcon("arrow-down", __iconNode$1H);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14440,11 +14463,12 @@ const Activity = createLucideIcon("activity", __iconNode$1H);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1G = [
-  ["rect", { width: "20", height: "5", x: "2", y: "3", rx: "1", key: "1wp1u1" }],
-  ["path", { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", key: "1s80jp" }],
-  ["path", { d: "M10 12h4", key: "a56b0p" }]
+  ["path", { d: "M8 3 4 7l4 4", key: "9rb6wj" }],
+  ["path", { d: "M4 7h16", key: "6tx8e3" }],
+  ["path", { d: "m16 21 4-4-4-4", key: "siv7j2" }],
+  ["path", { d: "M20 17H4", key: "h6l3hr" }]
 ];
-const Archive = createLucideIcon("archive", __iconNode$1G);
+const ArrowLeftRight = createLucideIcon("arrow-left-right", __iconNode$1G);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14452,10 +14476,10 @@ const Archive = createLucideIcon("archive", __iconNode$1G);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1F = [
-  ["path", { d: "M12 5v14", key: "s699le" }],
-  ["path", { d: "m19 12-7 7-7-7", key: "1idqje" }]
+  ["path", { d: "M5 12h14", key: "1ays0h" }],
+  ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
 ];
-const ArrowDown = createLucideIcon("arrow-down", __iconNode$1F);
+const ArrowRight = createLucideIcon("arrow-right", __iconNode$1F);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14463,12 +14487,10 @@ const ArrowDown = createLucideIcon("arrow-down", __iconNode$1F);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1E = [
-  ["path", { d: "M8 3 4 7l4 4", key: "9rb6wj" }],
-  ["path", { d: "M4 7h16", key: "6tx8e3" }],
-  ["path", { d: "m16 21 4-4-4-4", key: "siv7j2" }],
-  ["path", { d: "M20 17H4", key: "h6l3hr" }]
+  ["path", { d: "m5 12 7-7 7 7", key: "hav0vg" }],
+  ["path", { d: "M12 19V5", key: "x0mq9r" }]
 ];
-const ArrowLeftRight = createLucideIcon("arrow-left-right", __iconNode$1E);
+const ArrowUp = createLucideIcon("arrow-up", __iconNode$1E);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14476,28 +14498,6 @@ const ArrowLeftRight = createLucideIcon("arrow-left-right", __iconNode$1E);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1D = [
-  ["path", { d: "M5 12h14", key: "1ays0h" }],
-  ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
-];
-const ArrowRight = createLucideIcon("arrow-right", __iconNode$1D);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$1C = [
-  ["path", { d: "m5 12 7-7 7 7", key: "hav0vg" }],
-  ["path", { d: "M12 19V5", key: "x0mq9r" }]
-];
-const ArrowUp = createLucideIcon("arrow-up", __iconNode$1C);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$1B = [
   [
     "path",
     {
@@ -14507,14 +14507,14 @@ const __iconNode$1B = [
   ],
   ["circle", { cx: "12", cy: "8", r: "6", key: "1vp47v" }]
 ];
-const Award = createLucideIcon("award", __iconNode$1B);
+const Award = createLucideIcon("award", __iconNode$1D);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1A = [
+const __iconNode$1C = [
   ["path", { d: "M12 7v14", key: "1akyts" }],
   [
     "path",
@@ -14524,7 +14524,28 @@ const __iconNode$1A = [
     }
   ]
 ];
-const BookOpen = createLucideIcon("book-open", __iconNode$1A);
+const BookOpen = createLucideIcon("book-open", __iconNode$1C);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1B = [
+  ["path", { d: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z", key: "169p4p" }],
+  ["path", { d: "m9 10 2 2 4-4", key: "1gnqz4" }]
+];
+const BookmarkCheck = createLucideIcon("bookmark-check", __iconNode$1B);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1A = [
+  ["path", { d: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z", key: "1fy3hk" }]
+];
+const Bookmark = createLucideIcon("bookmark", __iconNode$1A);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14532,27 +14553,6 @@ const BookOpen = createLucideIcon("book-open", __iconNode$1A);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1z = [
-  ["path", { d: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z", key: "169p4p" }],
-  ["path", { d: "m9 10 2 2 4-4", key: "1gnqz4" }]
-];
-const BookmarkCheck = createLucideIcon("bookmark-check", __iconNode$1z);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$1y = [
-  ["path", { d: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z", key: "1fy3hk" }]
-];
-const Bookmark = createLucideIcon("bookmark", __iconNode$1y);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$1x = [
   [
     "path",
     {
@@ -14563,14 +14563,14 @@ const __iconNode$1x = [
   ["path", { d: "m3.3 7 8.7 5 8.7-5", key: "g66t2b" }],
   ["path", { d: "M12 22V12", key: "d0xqtd" }]
 ];
-const Box = createLucideIcon("box", __iconNode$1x);
+const Box = createLucideIcon("box", __iconNode$1z);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1w = [
+const __iconNode$1y = [
   ["path", { d: "M16 14v2.2l1.6 1", key: "fo4ql5" }],
   ["path", { d: "M16 2v4", key: "4m81vk" }],
   ["path", { d: "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5", key: "1osxxc" }],
@@ -14578,47 +14578,76 @@ const __iconNode$1w = [
   ["path", { d: "M8 2v4", key: "1cmpym" }],
   ["circle", { cx: "16", cy: "16", r: "6", key: "qoo3c4" }]
 ];
-const CalendarClock = createLucideIcon("calendar-clock", __iconNode$1w);
+const CalendarClock = createLucideIcon("calendar-clock", __iconNode$1y);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1v = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
-const Check = createLucideIcon("check", __iconNode$1v);
+const __iconNode$1x = [
+  [
+    "path",
+    {
+      d: "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
+      key: "18u6gg"
+    }
+  ],
+  ["circle", { cx: "12", cy: "13", r: "3", key: "1vg3eu" }]
+];
+const Camera$1 = createLucideIcon("camera", __iconNode$1x);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1u = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
-const ChevronDown = createLucideIcon("chevron-down", __iconNode$1u);
+const __iconNode$1w = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
+const Check = createLucideIcon("check", __iconNode$1w);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1t = [["path", { d: "m15 18-6-6 6-6", key: "1wnfg3" }]];
-const ChevronLeft = createLucideIcon("chevron-left", __iconNode$1t);
+const __iconNode$1v = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
+const ChevronDown = createLucideIcon("chevron-down", __iconNode$1v);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1s = [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]];
-const ChevronRight = createLucideIcon("chevron-right", __iconNode$1s);
+const __iconNode$1u = [["path", { d: "m15 18-6-6 6-6", key: "1wnfg3" }]];
+const ChevronLeft = createLucideIcon("chevron-left", __iconNode$1u);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$1r = [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]];
-const ChevronUp = createLucideIcon("chevron-up", __iconNode$1r);
+const __iconNode$1t = [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]];
+const ChevronRight = createLucideIcon("chevron-right", __iconNode$1t);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1s = [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]];
+const ChevronUp = createLucideIcon("chevron-up", __iconNode$1s);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1r = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
+  ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
+];
+const CircleAlert = createLucideIcon("circle-alert", __iconNode$1r);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14627,10 +14656,9 @@ const ChevronUp = createLucideIcon("chevron-up", __iconNode$1r);
  */
 const __iconNode$1q = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
-  ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
+  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
 ];
-const CircleAlert = createLucideIcon("circle-alert", __iconNode$1q);
+const CircleCheck = createLucideIcon("circle-check", __iconNode$1q);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14639,9 +14667,9 @@ const CircleAlert = createLucideIcon("circle-alert", __iconNode$1q);
  */
 const __iconNode$1p = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }]
 ];
-const CircleCheck = createLucideIcon("circle-check", __iconNode$1p);
+const CircleDot = createLucideIcon("circle-dot", __iconNode$1p);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14650,9 +14678,10 @@ const CircleCheck = createLucideIcon("circle-check", __iconNode$1p);
  */
 const __iconNode$1o = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }]
+  ["path", { d: "M8 12h8", key: "1wcyev" }],
+  ["path", { d: "M12 8v8", key: "napkw2" }]
 ];
-const CircleDot = createLucideIcon("circle-dot", __iconNode$1o);
+const CirclePlus = createLucideIcon("circle-plus", __iconNode$1o);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14661,10 +14690,10 @@ const CircleDot = createLucideIcon("circle-dot", __iconNode$1o);
  */
 const __iconNode$1n = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "M8 12h8", key: "1wcyev" }],
-  ["path", { d: "M12 8v8", key: "napkw2" }]
+  ["path", { d: "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", key: "1u773s" }],
+  ["path", { d: "M12 17h.01", key: "p32p05" }]
 ];
-const CirclePlus = createLucideIcon("circle-plus", __iconNode$1n);
+const CircleQuestionMark = createLucideIcon("circle-question-mark", __iconNode$1n);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14673,10 +14702,10 @@ const CirclePlus = createLucideIcon("circle-plus", __iconNode$1n);
  */
 const __iconNode$1m = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", key: "1u773s" }],
-  ["path", { d: "M12 17h.01", key: "p32p05" }]
+  ["path", { d: "m15 9-6 6", key: "1uzhvr" }],
+  ["path", { d: "m9 9 6 6", key: "z0biqf" }]
 ];
-const CircleQuestionMark = createLucideIcon("circle-question-mark", __iconNode$1m);
+const CircleX = createLucideIcon("circle-x", __iconNode$1m);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14684,11 +14713,13 @@ const CircleQuestionMark = createLucideIcon("circle-question-mark", __iconNode$1
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1l = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "m15 9-6 6", key: "1uzhvr" }],
-  ["path", { d: "m9 9 6 6", key: "z0biqf" }]
+  ["path", { d: "M11 14h10", key: "1w8e9d" }],
+  ["path", { d: "M16 4h2a2 2 0 0 1 2 2v1.344", key: "1e62lh" }],
+  ["path", { d: "m17 18 4-4-4-4", key: "z2g111" }],
+  ["path", { d: "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113", key: "bjbb7m" }],
+  ["rect", { x: "8", y: "2", width: "8", height: "4", rx: "1", key: "ublpy" }]
 ];
-const CircleX = createLucideIcon("circle-x", __iconNode$1l);
+const ClipboardPaste = createLucideIcon("clipboard-paste", __iconNode$1l);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14696,13 +14727,10 @@ const CircleX = createLucideIcon("circle-x", __iconNode$1l);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1k = [
-  ["path", { d: "M11 14h10", key: "1w8e9d" }],
-  ["path", { d: "M16 4h2a2 2 0 0 1 2 2v1.344", key: "1e62lh" }],
-  ["path", { d: "m17 18 4-4-4-4", key: "z2g111" }],
-  ["path", { d: "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113", key: "bjbb7m" }],
-  ["rect", { x: "8", y: "2", width: "8", height: "4", rx: "1", key: "ublpy" }]
+  ["path", { d: "M12 6v6h4", key: "135r8i" }],
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }]
 ];
-const ClipboardPaste = createLucideIcon("clipboard-paste", __iconNode$1k);
+const Clock3 = createLucideIcon("clock-3", __iconNode$1k);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14710,10 +14738,10 @@ const ClipboardPaste = createLucideIcon("clipboard-paste", __iconNode$1k);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1j = [
-  ["path", { d: "M12 6v6h4", key: "135r8i" }],
+  ["path", { d: "M12 6v6l4 2", key: "mmk7yg" }],
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }]
 ];
-const Clock3 = createLucideIcon("clock-3", __iconNode$1j);
+const Clock = createLucideIcon("clock", __iconNode$1j);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14721,10 +14749,9 @@ const Clock3 = createLucideIcon("clock-3", __iconNode$1j);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1i = [
-  ["path", { d: "M12 6v6l4 2", key: "mmk7yg" }],
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }]
+  ["path", { d: "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z", key: "p7xjir" }]
 ];
-const Clock = createLucideIcon("clock", __iconNode$1i);
+const Cloud = createLucideIcon("cloud", __iconNode$1i);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14732,9 +14759,11 @@ const Clock = createLucideIcon("clock", __iconNode$1i);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1h = [
-  ["path", { d: "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z", key: "p7xjir" }]
+  ["path", { d: "m18 16 4-4-4-4", key: "1inbqp" }],
+  ["path", { d: "m6 8-4 4 4 4", key: "15zrgr" }],
+  ["path", { d: "m14.5 4-5 16", key: "e7oirm" }]
 ];
-const Cloud = createLucideIcon("cloud", __iconNode$1h);
+const CodeXml = createLucideIcon("code-xml", __iconNode$1h);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14742,11 +14771,10 @@ const Cloud = createLucideIcon("cloud", __iconNode$1h);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1g = [
-  ["path", { d: "m18 16 4-4-4-4", key: "1inbqp" }],
-  ["path", { d: "m6 8-4 4 4 4", key: "15zrgr" }],
-  ["path", { d: "m14.5 4-5 16", key: "e7oirm" }]
+  ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
+  ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
 ];
-const CodeXml = createLucideIcon("code-xml", __iconNode$1g);
+const Copy = createLucideIcon("copy", __iconNode$1g);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14754,17 +14782,6 @@ const CodeXml = createLucideIcon("code-xml", __iconNode$1g);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1f = [
-  ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
-  ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
-];
-const Copy = createLucideIcon("copy", __iconNode$1f);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$1e = [
   ["path", { d: "M12 20v2", key: "1lh1kg" }],
   ["path", { d: "M12 2v2", key: "tus03m" }],
   ["path", { d: "M17 20v2", key: "1rnc9c" }],
@@ -14780,7 +14797,19 @@ const __iconNode$1e = [
   ["rect", { x: "4", y: "4", width: "16", height: "16", rx: "2", key: "1vbyd7" }],
   ["rect", { x: "8", y: "8", width: "8", height: "8", rx: "1", key: "z9xiuo" }]
 ];
-const Cpu = createLucideIcon("cpu", __iconNode$1e);
+const Cpu = createLucideIcon("cpu", __iconNode$1f);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$1e = [
+  ["path", { d: "M12 15V3", key: "m9g1x1" }],
+  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
+  ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
+];
+const Download = createLucideIcon("download", __iconNode$1e);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14788,11 +14817,11 @@ const Cpu = createLucideIcon("cpu", __iconNode$1e);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1d = [
-  ["path", { d: "M12 15V3", key: "m9g1x1" }],
-  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
-  ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
+  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
+  ["circle", { cx: "12", cy: "5", r: "1", key: "gxeob9" }],
+  ["circle", { cx: "12", cy: "19", r: "1", key: "lyex9k" }]
 ];
-const Download = createLucideIcon("download", __iconNode$1d);
+const EllipsisVertical = createLucideIcon("ellipsis-vertical", __iconNode$1d);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14801,10 +14830,10 @@ const Download = createLucideIcon("download", __iconNode$1d);
  */
 const __iconNode$1c = [
   ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
-  ["circle", { cx: "12", cy: "5", r: "1", key: "gxeob9" }],
-  ["circle", { cx: "12", cy: "19", r: "1", key: "lyex9k" }]
+  ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
+  ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
 ];
-const EllipsisVertical = createLucideIcon("ellipsis-vertical", __iconNode$1c);
+const Ellipsis = createLucideIcon("ellipsis", __iconNode$1c);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14812,11 +14841,11 @@ const EllipsisVertical = createLucideIcon("ellipsis-vertical", __iconNode$1c);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1b = [
-  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
-  ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
-  ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
+  ["path", { d: "M15 3h6v6", key: "1q9fwt" }],
+  ["path", { d: "M10 14 21 3", key: "gplh6r" }],
+  ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
 ];
-const Ellipsis = createLucideIcon("ellipsis", __iconNode$1b);
+const ExternalLink = createLucideIcon("external-link", __iconNode$1b);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -14824,18 +14853,6 @@ const Ellipsis = createLucideIcon("ellipsis", __iconNode$1b);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$1a = [
-  ["path", { d: "M15 3h6v6", key: "1q9fwt" }],
-  ["path", { d: "M10 14 21 3", key: "gplh6r" }],
-  ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
-];
-const ExternalLink = createLucideIcon("external-link", __iconNode$1a);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$19 = [
   [
     "path",
     {
@@ -14853,14 +14870,14 @@ const __iconNode$19 = [
   ],
   ["path", { d: "m2 2 20 20", key: "1ooewy" }]
 ];
-const EyeOff = createLucideIcon("eye-off", __iconNode$19);
+const EyeOff = createLucideIcon("eye-off", __iconNode$1a);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$18 = [
+const __iconNode$19 = [
   [
     "path",
     {
@@ -14870,14 +14887,14 @@ const __iconNode$18 = [
   ],
   ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
 ];
-const Eye = createLucideIcon("eye", __iconNode$18);
+const Eye = createLucideIcon("eye", __iconNode$19);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$17 = [
+const __iconNode$18 = [
   ["path", { d: "M10 12v-1", key: "v7bkov" }],
   ["path", { d: "M10 18v-2", key: "1cjy8d" }],
   ["path", { d: "M10 7V6", key: "dljcrl" }],
@@ -14888,7 +14905,20 @@ const __iconNode$17 = [
   ],
   ["circle", { cx: "10", cy: "20", r: "2", key: "1xzdoj" }]
 ];
-const FileArchive = createLucideIcon("file-archive", __iconNode$17);
+const FileArchive = createLucideIcon("file-archive", __iconNode$18);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$17 = [
+  ["path", { d: "M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4", key: "1pf5j1" }],
+  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
+  ["path", { d: "m5 12-3 3 3 3", key: "oke12k" }],
+  ["path", { d: "m9 18 3-3-3-3", key: "112psh" }]
+];
+const FileCode2 = createLucideIcon("file-code-2", __iconNode$17);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -49653,6 +49683,10 @@ async function computeBytesSha256Hex(bytes) {
   }
   return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
+function slugifySimId(raw, fallbackHash) {
+  const ascii = raw.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+  return ascii.length >= 3 ? `umedt-sim-${ascii}` : `umedt-sim-${fallbackHash.slice(0, 12)}`;
+}
 function buildStandardZipArchive(files) {
   const encoder = new TextEncoder();
   const entries = [];
@@ -50033,12 +50067,413 @@ function scanBundleForExternalDependencies(files, issues) {
           severity: "error",
           code: "EXTERNAL_NETWORK_FORBIDDEN",
           filePath,
-          messageAr: `تم رفض الحزمة لأنها تحتوي على اعتماد خارجي على الإنترنت في (${filePath}): ${rule.reason}. يجب أن تكون الحزمة محلية 100% دون CDN.`
+          messageAr: `تم رفض الملف لاحتوائه على اعتماد خارجي على الإنترنت في (${filePath}): ${rule.reason}. يجب أن يعمل دون إنترنت 100%.`
         });
         break;
       }
     }
   }
+}
+async function attachDuplicateCheck(manifest, checksumSha256, issues) {
+  if (!(manifest == null ? void 0 : manifest.id)) return null;
+  const existing = await getInstalledSimulation(manifest.id);
+  if (!existing) return null;
+  const sameChecksum = existing.checksumSha256 === checksumSha256;
+  issues.push({
+    severity: "warning",
+    code: sameChecksum ? "DUPLICATE_EXACT" : "DUPLICATE_UPDATE",
+    messageAr: sameChecksum ? `هذه النسخة (${manifest.version}) مثبّتة مسبقاً بنفس البصمة الرقمية.` : `المحاكاة مثبّتة مسبقاً بإصدار (${existing.version}) ويمكن تحديثها بأمان إلى (${manifest.version}).`
+  });
+  return {
+    id: existing.id,
+    version: existing.version,
+    sameChecksum
+  };
+}
+function synthesizeInteractiveHtmlFromJsonManifest(manifest) {
+  const safeJson2 = JSON.stringify({
+    title: manifest.titleAr || manifest.title,
+    structures: manifest.structures,
+    stages: manifest.stages,
+    parameters: manifest.parameters
+  }).replace(/</g, "\\u003c");
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>${(manifest.titleAr || manifest.title).replace(/</g, "&lt;")}</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#071318;color:#ecfdf5;font-family:system-ui,sans-serif}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+  #stage-pill{position:fixed;bottom:14px;right:14px;background:#091920;border:1px solid #059669;border-radius:12px;padding:8px 12px;font-size:12px;font-weight:700;max-width:75vw}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="stage-pill"></div>
+<script>
+(function(){
+  var spec = ${safeJson2};
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var stageEl = document.getElementById('stage-pill');
+  var rotY = 0.4, rotX = 0.28, zoom = 1.0, playing = true, phase = 0;
+  var dragging = false, lx = 0, ly = 0, downX = 0, downY = 0;
+  var structs = (spec.structures && spec.structures.length) ? spec.structures : [
+    { id: 'core_1', nameAr: spec.title, nameEn: spec.title, colorHex: '#10b981' }
+  ];
+  var nodes = structs.map(function(s, i){
+    var a = (i / Math.max(1, structs.length)) * Math.PI * 2;
+    var r = structs.length === 1 ? 0 : 120;
+    var y = ((i % 3) - 1) * 52;
+    return {
+      id: s.id,
+      label: s.nameAr || s.nameEn || s.id,
+      color: s.colorHex || ['#10b981','#38bdf8','#f59e0b','#fb7185','#a78bfa','#22d3ee'][i % 6],
+      x: Math.cos(a) * r,
+      y: y,
+      z: Math.sin(a) * r,
+      radius: structs.length === 1 ? 46 : 26
+    };
+  });
+  var projected = [];
+  function resize(){
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  canvas.addEventListener('pointerdown', function(e){ dragging = true; lx = downX = e.clientX; ly = downY = e.clientY; });
+  window.addEventListener('pointermove', function(e){
+    if(!dragging) return;
+    rotY += (e.clientX - lx) * 0.009;
+    rotX = Math.max(-1.2, Math.min(1.2, rotX + (e.clientY - ly) * 0.009));
+    lx = e.clientX; ly = e.clientY;
+  });
+  window.addEventListener('pointerup', function(e){
+    if(!dragging) return;
+    dragging = false;
+    if(Math.hypot(e.clientX - downX, e.clientY - downY) < 8){
+      for(var i = projected.length - 1; i >= 0; i--){
+        var p = projected[i];
+        if(Math.hypot(e.clientX - p.sx, e.clientY - p.sy) <= p.sr + 8){
+          window.parent.postMessage({ type: 'umedt:sim:selectStructure', structureId: p.node.id }, '*');
+          break;
+        }
+      }
+    }
+  });
+  canvas.addEventListener('wheel', function(e){ zoom = Math.max(0.55, Math.min(2.1, zoom - e.deltaY * 0.001)); }, { passive: true });
+  window.addEventListener('message', function(e){
+    var m = e.data;
+    if(!m || m.type !== 'umedt:host:control') return;
+    if(m.action === 'play') playing = true;
+    if(m.action === 'pause') playing = false;
+    if(m.action === 'reset'){ rotY = 0.4; rotX = 0.28; zoom = 1.0; phase = 0; playing = true; }
+  });
+  window.parent.postMessage({ type: 'umedt:sim:ready', version: '1.0.0' }, '*');
+  var last = performance.now();
+  function draw(now){
+    var dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if(playing){ phase = (phase + dt * 0.16) % 1; rotY += dt * 0.24; }
+    var w = window.innerWidth, h = window.innerHeight;
+    ctx.fillStyle = '#071318';
+    ctx.fillRect(0, 0, w, h);
+    var cy = Math.cos(rotY), sy = Math.sin(rotY), cx = Math.cos(rotX), sx = Math.sin(rotX);
+    var pulse = 1 + Math.sin(phase * Math.PI * 2) * 0.08;
+    projected = nodes.map(function(n, idx){
+      var px = n.x * pulse, py = n.y, pz = n.z * pulse;
+      var x1 = px * cy - pz * sy, z1 = px * sy + pz * cy;
+      var y2 = py * cx - z1 * sx, z2 = py * sx + z1 * cx;
+      var scale = (420 / (420 + z2 + 120)) * zoom;
+      return { node: n, idx: idx, sx: w/2 + x1 * scale, sy: h/2 + y2 * scale, z: z2, sr: n.radius * scale };
+    }).sort(function(a,b){ return b.z - a.z; });
+    // Connect anatomical relationships
+    ctx.strokeStyle = 'rgba(16,185,129,0.32)';
+    ctx.lineWidth = 2;
+    for(var i=0;i<projected.length;i++){
+      var a = projected[i], b = projected[(i+1)%projected.length];
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    }
+    projected.forEach(function(p){
+      var grad = ctx.createRadialGradient(p.sx - p.sr*0.3, p.sy - p.sr*0.3, p.sr*0.15, p.sx, p.sy, p.sr);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.28, p.node.color);
+      grad.addColorStop(1, '#091920');
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, p.sr, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.node.label, p.sx, p.sy + p.sr + 14);
+    });
+    if(spec.stages && spec.stages.length){
+      var st = spec.stages.find(function(s){ return phase >= s.startNorm && phase <= s.endNorm; }) || spec.stages[0];
+      stageEl.textContent = (st.labelAr || st.labelEn || '') + ' (' + Math.round(phase*100) + '%)';
+    } else {
+      stageEl.textContent = spec.title + ' • انقر على أي بنية تشريحية';
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+<\/script>
+</body>
+</html>`;
+}
+function detectSimulationInputFormat(bytes, fileName) {
+  const lower = (fileName || "").toLowerCase();
+  if (lower.endsWith(".zip")) return "zip";
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
+  if (lower.endsWith(".json")) return "json";
+  if (bytes.byteLength >= 4 && bytes[0] === 80 && bytes[1] === 75) {
+    return "zip";
+  }
+  const headText = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.byteLength, 512))).trim();
+  if (headText.startsWith("{") || headText.startsWith("[")) {
+    return "json";
+  }
+  return "html";
+}
+async function inspectStandaloneHtmlSimulation(htmlBytes, fileName = "simulation.html") {
+  const checksumSha256 = await computeBytesSha256Hex(htmlBytes);
+  const issues = [];
+  const htmlText = new TextDecoder().decode(htmlBytes).trim();
+  if (htmlText.length < 20 || !/<[a-z][\s\S]*>/i.test(htmlText)) {
+    issues.push({
+      severity: "error",
+      code: "INVALID_HTML",
+      filePath: fileName,
+      messageAr: "الملف لا يحتوي على كود HTML صالح لمحاكاة تفاعلية."
+    });
+    return {
+      valid: false,
+      detectedFormat: "html",
+      manifest: null,
+      files: {},
+      totalUncompressedBytes: htmlBytes.byteLength,
+      fileCount: 0,
+      checksumSha256,
+      issues,
+      existingMatch: null
+    };
+  }
+  let manifest = null;
+  const embeddedManifestMatch = htmlText.match(
+    /<script[^>]*id\s*=\s*["']umedt-manifest["'][^>]*>([\s\S]*?)<\/script>/i
+  );
+  if (embeddedManifestMatch == null ? void 0 : embeddedManifestMatch[1]) {
+    try {
+      const parsed = JSON.parse(embeddedManifestMatch[1].trim());
+      manifest = validateManifestSchema(parsed, issues);
+    } catch {
+      issues.push({
+        severity: "warning",
+        code: "INVALID_MANIFEST",
+        filePath: fileName,
+        messageAr: "تعذر قراءة manifest المدمج داخل HTML؛ سيتم إنشاء بيانات تعريف تلقائية."
+      });
+    }
+  }
+  if (!manifest) {
+    const titleMatch = htmlText.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const baseName = fileName.replace(/\.(html|htm)$/i, "").replace(/[_-]+/g, " ").trim();
+    const extractedTitle = ((titleMatch == null ? void 0 : titleMatch[1]) || baseName || "Interactive 3D Simulation").trim();
+    manifest = {
+      schemaVersion: "1.0",
+      id: slugifySimId(extractedTitle, checksumSha256),
+      title: extractedTitle,
+      titleAr: extractedTitle,
+      version: "1.0.0",
+      classification: "validated_simulation",
+      runtime: "html-sandbox",
+      entryHtml: "index.html",
+      summaryAr: `محاكاة طبية تفاعلية ثلاثية الأبعاد مستوردة من ملف HTML محلي (${fileName}).`,
+      tags: ["3D", "HTML", "Offline"],
+      educationalObjectivesAr: [],
+      equations: [],
+      parameters: [],
+      stages: [],
+      structures: [],
+      requiredFiles: ["manifest.json", "index.html"]
+    };
+  } else {
+    manifest = {
+      ...manifest,
+      runtime: manifest.runtime === "cardiac-cycle-v1" ? "cardiac-cycle-v1" : "html-sandbox",
+      entryHtml: "index.html",
+      requiredFiles: ["manifest.json", "index.html"]
+    };
+  }
+  const encoder = new TextEncoder();
+  const files = {
+    "manifest.json": encoder.encode(JSON.stringify(manifest, null, 2)),
+    "index.html": new Uint8Array(htmlBytes)
+  };
+  scanBundleForExternalDependencies(files, issues);
+  const existingMatch = await attachDuplicateCheck(manifest, checksumSha256, issues);
+  const hasErrors = issues.some((i) => i.severity === "error");
+  return {
+    valid: !hasErrors && Boolean(manifest),
+    detectedFormat: "html",
+    manifest,
+    files,
+    totalUncompressedBytes: files["manifest.json"].byteLength + files["index.html"].byteLength,
+    fileCount: 2,
+    checksumSha256,
+    issues,
+    existingMatch
+  };
+}
+async function inspectJsonSimulation(jsonBytes, fileName = "simulation.json") {
+  const checksumSha256 = await computeBytesSha256Hex(jsonBytes);
+  const issues = [];
+  const rawText = new TextDecoder().decode(jsonBytes).trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    issues.push({
+      severity: "error",
+      code: "INVALID_JSON",
+      filePath: fileName,
+      messageAr: "ملف JSON غير صالح أو يحتوي على خطأ نحوي."
+    });
+    return {
+      valid: false,
+      detectedFormat: "json",
+      manifest: null,
+      files: {},
+      totalUncompressedBytes: jsonBytes.byteLength,
+      fileCount: 0,
+      checksumSha256,
+      issues,
+      existingMatch: null
+    };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    issues.push({
+      severity: "error",
+      code: "INVALID_JSON",
+      filePath: fileName,
+      messageAr: "يجب أن يكون جذر ملف JSON كائناً يحتوي على بيانات المحاكاة."
+    });
+    return {
+      valid: false,
+      detectedFormat: "json",
+      manifest: null,
+      files: {},
+      totalUncompressedBytes: jsonBytes.byteLength,
+      fileCount: 0,
+      checksumSha256,
+      issues,
+      existingMatch: null
+    };
+  }
+  const rootObj = parsed;
+  const rawManifestCandidate = rootObj.manifest && typeof rootObj.manifest === "object" ? rootObj.manifest : rootObj;
+  const baseName = fileName.replace(/\.json$/i, "").replace(/[_-]+/g, " ").trim();
+  const normalizedCandidate = {
+    ...rawManifestCandidate,
+    id: typeof rawManifestCandidate.id === "string" && rawManifestCandidate.id.trim() ? rawManifestCandidate.id.trim() : slugifySimId(
+      String(rawManifestCandidate.title || rawManifestCandidate.titleAr || baseName),
+      checksumSha256
+    ),
+    title: typeof rawManifestCandidate.title === "string" && rawManifestCandidate.title.trim() ? rawManifestCandidate.title.trim() : typeof rawManifestCandidate.titleAr === "string" && rawManifestCandidate.titleAr.trim() ? rawManifestCandidate.titleAr.trim() : baseName || "Interactive Medical Simulation",
+    runtime: rawManifestCandidate.runtime === "cardiac-cycle-v1" ? "cardiac-cycle-v1" : "html-sandbox",
+    entryHtml: "index.html"
+  };
+  if (Array.isArray(normalizedCandidate.structures)) {
+    normalizedCandidate.structures = normalizedCandidate.structures.map(
+      (s, idx) => ({
+        id: String(s.id || `struct_${idx + 1}`).trim(),
+        nameEn: String(s.nameEn || s.name || s.nameAr || `Structure ${idx + 1}`).trim(),
+        nameAr: String(s.nameAr || s.name || s.nameEn || `بنية ${idx + 1}`).trim(),
+        category: s.category || "organ",
+        termLookupKeys: Array.isArray(s.termLookupKeys) ? s.termLookupKeys.map(String) : [String(s.nameEn || s.name || "")].filter(Boolean),
+        physiologicalRoleAr: String(
+          s.physiologicalRoleAr || s.descriptionAr || s.roleAr || s.description || ""
+        ).trim(),
+        physiologicalRoleEn: String(
+          s.physiologicalRoleEn || s.descriptionEn || s.roleEn || ""
+        ).trim(),
+        clinicalNoteAr: typeof s.clinicalNoteAr === "string" ? s.clinicalNoteAr : void 0,
+        colorHex: typeof s.colorHex === "string" ? s.colorHex : void 0
+      })
+    );
+  }
+  const manifest = validateManifestSchema(normalizedCandidate, issues);
+  const encoder = new TextEncoder();
+  const files = {};
+  if (rootObj.files && typeof rootObj.files === "object" && !Array.isArray(rootObj.files)) {
+    for (const [rawPath, content] of Object.entries(rootObj.files)) {
+      const check = validateSafeArchivePath(rawPath);
+      if (!check.safe || !check.normalized) {
+        issues.push({
+          severity: "error",
+          code: "ZIP_SLIP",
+          filePath: rawPath,
+          messageAr: `مسار ملف غير آمن داخل حزمة JSON: ${rawPath}`
+        });
+        continue;
+      }
+      if (typeof content === "string") {
+        files[check.normalized] = encoder.encode(content);
+      }
+    }
+  }
+  if (typeof rootObj.html === "string" && rootObj.html.trim()) {
+    files["index.html"] = encoder.encode(rootObj.html);
+  }
+  if (manifest && !files["index.html"]) {
+    files["index.html"] = encoder.encode(synthesizeInteractiveHtmlFromJsonManifest(manifest));
+  }
+  if (manifest) {
+    files["data/spec.json"] = new Uint8Array(jsonBytes);
+    const updatedManifest = {
+      ...manifest,
+      entryHtml: "index.html",
+      requiredFiles: Object.keys(files).includes("manifest.json") ? Object.keys(files) : ["manifest.json", ...Object.keys(files)]
+    };
+    files["manifest.json"] = encoder.encode(JSON.stringify(updatedManifest, null, 2));
+    scanBundleForExternalDependencies(files, issues);
+    const existingMatch = await attachDuplicateCheck(updatedManifest, checksumSha256, issues);
+    const totalUncompressedBytes = Object.values(files).reduce((sum, b) => sum + b.byteLength, 0);
+    const hasErrors = issues.some((i) => i.severity === "error");
+    return {
+      valid: !hasErrors,
+      detectedFormat: "json",
+      manifest: updatedManifest,
+      files,
+      totalUncompressedBytes,
+      fileCount: Object.keys(files).length,
+      checksumSha256,
+      issues,
+      existingMatch
+    };
+  }
+  return {
+    valid: false,
+    detectedFormat: "json",
+    manifest: null,
+    files: {},
+    totalUncompressedBytes: jsonBytes.byteLength,
+    fileCount: 0,
+    checksumSha256,
+    issues,
+    existingMatch: null
+  };
 }
 async function inspectSimulationZipPackage(zipBytes) {
   const checksumSha256 = await computeBytesSha256Hex(zipBytes);
@@ -50097,26 +50532,11 @@ async function inspectSimulationZipPackage(zipBytes) {
     }
   }
   scanBundleForExternalDependencies(files, issues);
-  let existingMatch = null;
-  if (manifest == null ? void 0 : manifest.id) {
-    const existing = await getInstalledSimulation(manifest.id);
-    if (existing) {
-      const sameChecksum = existing.checksumSha256 === checksumSha256;
-      existingMatch = {
-        id: existing.id,
-        version: existing.version,
-        sameChecksum
-      };
-      issues.push({
-        severity: "warning",
-        code: sameChecksum ? "DUPLICATE_EXACT" : "DUPLICATE_UPDATE",
-        messageAr: sameChecksum ? `هذه النسخة (${manifest.version}) مثبّتة مسبقاً بنفس البصمة الرقمية.` : `المحاكاة مثبّتة مسبقاً بإصدار (${existing.version}) ويمكن تحديثها بأمان إلى (${manifest.version}).`
-      });
-    }
-  }
+  const existingMatch = await attachDuplicateCheck(manifest, checksumSha256, issues);
   const hasErrors = issues.some((issue) => issue.severity === "error");
   return {
     valid: !hasErrors && Boolean(manifest),
+    detectedFormat: "zip",
     manifest,
     files,
     totalUncompressedBytes: unpacked.totalUncompressedBytes,
@@ -50126,48 +50546,56 @@ async function inspectSimulationZipPackage(zipBytes) {
     existingMatch
   };
 }
-async function installSimulationFromZipBytes(params) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o;
-  const inspection = await inspectSimulationZipPackage(params.zipBytes);
+async function inspectSimulationImportInput(bytes, fileName) {
+  const fmt = detectSimulationInputFormat(bytes, fileName);
+  if (fmt === "zip") return inspectSimulationZipPackage(bytes);
+  if (fmt === "html") return inspectStandaloneHtmlSimulation(bytes, fileName || "simulation.html");
+  return inspectJsonSimulation(bytes, fileName || "simulation.json");
+}
+async function installSimulationFromInput(params) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p;
+  const inspection = await inspectSimulationImportInput(params.bytes, params.fileName);
   if (!inspection.valid || !inspection.manifest) {
     return { status: "rejected", inspection };
   }
-  if (inspection.existingMatch) {
-    if (inspection.existingMatch.sameChecksum && !params.allowUpdate) {
-      const existing2 = await getInstalledSimulation(inspection.manifest.id);
-      return {
-        status: "skipped_duplicate",
-        record: existing2 || void 0,
-        inspection
-      };
-    }
-    if (!params.allowUpdate) {
-      return { status: "skipped_duplicate", inspection };
-    }
+  if (inspection.existingMatch && !params.allowUpdate) {
+    const existing2 = await getInstalledSimulation(inspection.manifest.id);
+    return {
+      status: "skipped_duplicate",
+      record: existing2 || void 0,
+      inspection
+    };
   }
   const existing = await getInstalledSimulation(inspection.manifest.id);
   const now = (/* @__PURE__ */ new Date()).toISOString();
+  const fmt = inspection.detectedFormat || "zip";
+  const manifestToSave = ((_a = params.customTitleAr) == null ? void 0 : _a.trim()) ? {
+    ...inspection.manifest,
+    titleAr: params.customTitleAr.trim()
+  } : inspection.manifest;
   const mergedLinks = {
-    academicLevel: ((_a = params.academicLinks) == null ? void 0 : _a.academicLevel) ?? ((_b = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _b.academicLevel) ?? ((_c = inspection.manifest.academicDefaults) == null ? void 0 : _c.academicLevel) ?? "",
-    academicTerm: ((_d = params.academicLinks) == null ? void 0 : _d.academicTerm) ?? ((_e = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _e.academicTerm) ?? ((_f = inspection.manifest.academicDefaults) == null ? void 0 : _f.academicTerm) ?? "",
-    blockId: ((_g = params.academicLinks) == null ? void 0 : _g.blockId) ?? ((_h = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _h.blockId) ?? ((_i = inspection.manifest.academicDefaults) == null ? void 0 : _i.blockId) ?? "",
-    subjectId: ((_j = params.academicLinks) == null ? void 0 : _j.subjectId) ?? ((_k = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _k.subjectId) ?? ((_l = inspection.manifest.academicDefaults) == null ? void 0 : _l.subjectId) ?? "",
-    topicId: ((_m2 = params.academicLinks) == null ? void 0 : _m2.topicId) ?? ((_n = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _n.topicId) ?? ((_o = inspection.manifest.academicDefaults) == null ? void 0 : _o.topicId) ?? ""
+    academicLevel: ((_b = params.academicLinks) == null ? void 0 : _b.academicLevel) ?? ((_c = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _c.academicLevel) ?? ((_d = manifestToSave.academicDefaults) == null ? void 0 : _d.academicLevel) ?? "",
+    academicTerm: ((_e = params.academicLinks) == null ? void 0 : _e.academicTerm) ?? ((_f = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _f.academicTerm) ?? ((_g = manifestToSave.academicDefaults) == null ? void 0 : _g.academicTerm) ?? "",
+    blockId: ((_h = params.academicLinks) == null ? void 0 : _h.blockId) ?? ((_i = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _i.blockId) ?? ((_j = manifestToSave.academicDefaults) == null ? void 0 : _j.blockId) ?? "",
+    subjectId: ((_k = params.academicLinks) == null ? void 0 : _k.subjectId) ?? ((_l = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _l.subjectId) ?? ((_m2 = manifestToSave.academicDefaults) == null ? void 0 : _m2.subjectId) ?? "",
+    topicId: ((_n = params.academicLinks) == null ? void 0 : _n.topicId) ?? ((_o = existing == null ? void 0 : existing.academicLinks) == null ? void 0 : _o.topicId) ?? ((_p = manifestToSave.academicDefaults) == null ? void 0 : _p.topicId) ?? ""
   };
+  const defaultSource = fmt === "html" ? "html_import" : fmt === "json" ? "json_import" : "zip_import";
   const record = {
-    id: inspection.manifest.id,
-    title: inspection.manifest.title,
-    titleAr: inspection.manifest.titleAr,
-    version: inspection.manifest.version,
-    classification: inspection.manifest.classification,
-    runtime: inspection.manifest.runtime,
+    id: manifestToSave.id,
+    title: manifestToSave.title,
+    titleAr: manifestToSave.titleAr,
+    version: manifestToSave.version,
+    classification: manifestToSave.classification,
+    runtime: manifestToSave.runtime,
     checksumSha256: inspection.checksumSha256,
     totalSizeBytes: inspection.totalUncompressedBytes,
     fileCount: inspection.fileCount,
-    manifest: inspection.manifest,
+    manifest: manifestToSave,
     academicLinks: mergedLinks,
-    source: params.source || "zip_import",
-    sourceFileName: params.sourceFileName,
+    source: params.source || defaultSource,
+    sourceFormat: fmt,
+    sourceFileName: params.fileName,
     installedAt: (existing == null ? void 0 : existing.installedAt) || now,
     updatedAt: now
   };
@@ -50177,6 +50605,15 @@ async function installSimulationFromZipBytes(params) {
     record: saved,
     inspection
   };
+}
+async function installSimulationFromZipBytes(params) {
+  return installSimulationFromInput({
+    bytes: params.zipBytes,
+    fileName: params.sourceFileName || "simulation.zip",
+    academicLinks: params.academicLinks,
+    source: params.source || "zip_import",
+    allowUpdate: params.allowUpdate
+  });
 }
 function buildCardiacCycleBenchmarkZip() {
   const encoder = new TextEncoder();
@@ -50234,10 +50671,79 @@ function buildCardiacCycleBenchmarkZip() {
     manifest
   };
 }
+const MEDICAL_SIMULATION_PRESETS = [
+  {
+    id: "cardiac_cycle",
+    labelAr: "الدورة القلبية والصمامات",
+    specialtyAr: "القلب والأوعية",
+    config: {
+      medicalTopic: "Human Cardiac Cycle (Wiggers Diagram & 3D Hemodynamics)",
+      medicalTopicAr: "الدورة القلبية البشرية وتدفق الدم ثلاثي الأبعاد",
+      classification: "validated_simulation",
+      anatomicalStructures: "Right Atrium, Right Ventricle, Left Atrium, Left Ventricle, Tricuspid Valve, Pulmonary Valve, Mitral Valve, Aortic Valve, Coronary Arteries, Aorta, Pulmonary Trunk, Conduction System",
+      physiologicalMechanisms: "Atrial systole, isovolumetric contraction, ventricular ejection, isovolumetric relaxation, rapid filling, diastasis, pressure-gradient valve actuation, Lead II ECG (P-QRS-T), S1/S2 heart sounds",
+      scientificEquations: "SV = EDV - ESV; EF = (SV / EDV) * 100; CO = (HR * SV) / 1000; RR = 60 / HR"
+    }
+  },
+  {
+    id: "alveolar_gas_exchange",
+    labelAr: "تبادل الغازات في الأسناخ",
+    specialtyAr: "التنفسي",
+    config: {
+      medicalTopic: "Pulmonary Alveolar-Capillary Gas Exchange & Ventilation-Perfusion",
+      medicalTopicAr: "تبادل الغازات في الأسناخ الرئوية والشعيرات الدموية",
+      classification: "validated_simulation",
+      anatomicalStructures: "Alveolar Sac, Type I & II Pneumocytes, Surfactant Layer, Respiratory Membrane, Pulmonary Capillary, Erythrocytes, Deoxygenated Venous End, Oxygenated Arterial End",
+      physiologicalMechanisms: "O2 diffusion down partial pressure gradient (PAO2 104 mmHg -> PvO2 40 mmHg), CO2 diffusion (PvCO2 45 -> PACO2 40 mmHg), hemoglobin oxygenation color transition, respiratory rate & FiO2 modulation",
+      scientificEquations: "Fick's Law: V_gas = (A / T) * D * (P1 - P2); PAO2 = FiO2*(Patm - PH2O) - PaCO2/R"
+    }
+  },
+  {
+    id: "nephron_filtration",
+    labelAr: "النيفرون والترشيح الكلوي",
+    specialtyAr: "الكلوي",
+    config: {
+      medicalTopic: "Renal Nephron Glomerular Filtration & Countercurrent Multiplier",
+      medicalTopicAr: "النيفرون الكلوي والترشيح الكبيبي والتيار المعاكس",
+      classification: "validated_simulation",
+      anatomicalStructures: "Afferent Arteriole, Efferent Arteriole, Glomerular Capillaries, Bowman Capsule, Proximal Convoluted Tubule, Loop of Henle, Distal Tubule, Collecting Duct",
+      physiologicalMechanisms: "Starling filtration forces across glomerular barrier, proximal Na+/glucose reabsorption, loop of Henle medullary osmotic gradient (300 to 1200 mOsm/L), ADH-regulated collecting duct water permeability",
+      scientificEquations: "NFP = P_GC - P_BS - pi_GC; GFR = Kf * NFP (Normal ~125 mL/min)"
+    }
+  },
+  {
+    id: "synaptic_transmission",
+    labelAr: "التشابك العصبي وجهد الفعل",
+    specialtyAr: "العصبي",
+    config: {
+      medicalTopic: "Chemical Synaptic Transmission & Action Potential Propagation",
+      medicalTopicAr: "التشابك العصبي الكيميائي وانتقال جهد الفعل",
+      classification: "validated_simulation",
+      anatomicalStructures: "Presynaptic Axon Terminal, Voltage-Gated Ca2+ Channels, Synaptic Vesicles, Synaptic Cleft, Postsynaptic Ligand-Gated Receptors, Mitochondria, Reuptake Transporters",
+      physiologicalMechanisms: "Depolarization arrival -> Ca2+ influx -> SNARE-mediated exocytosis -> neurotransmitter diffusion across cleft -> EPSP/IPSP generation -> enzymatic breakdown/reuptake",
+      scientificEquations: "Nernst: E_ion = (61.5/z) * log10([Ion]_out / [Ion]_in); Goldman-Hodgkin-Katz membrane potential"
+    }
+  },
+  {
+    id: "sarcomere_contraction",
+    labelAr: "انقباض القسيم العضلي",
+    specialtyAr: "العضلي الهيكلي",
+    config: {
+      medicalTopic: "Skeletal Muscle Sarcomere Cross-Bridge Cycling",
+      medicalTopicAr: "انقباض القسيم العضلي (الأكتين والميوسين)",
+      classification: "validated_simulation",
+      anatomicalStructures: "Z-Disc, Thick Myosin Filaments, Myosin Heads, Thin Actin Filaments, Tropomyosin, Troponin Complex, Sarcoplasmic Reticulum Ca2+, T-Tubules",
+      physiologicalMechanisms: "Ca2+ binding to Troponin C -> Tropomyosin shift -> ATP-driven myosin head power stroke -> Z-disc shortening (A-band constant, H-zone & I-band narrow)",
+      scientificEquations: "Active tension = f(Sarcomere Length, optimal 2.0-2.2 um); ATP -> ADP + Pi power stroke"
+    }
+  }
+];
 const DEFAULT_CARDIAC_PROMPT_CONFIG = {
   medicalTopic: "Human Cardiac Cycle (Wiggers Diagram & 3D Hemodynamics)",
   medicalTopicAr: "الدورة القلبية البشرية وتدفق الدم ثلاثي الأبعاد",
   classification: "validated_simulation",
+  outputFormat: "html",
+  detailLevel: "high",
   academicLevel: "2",
   academicTerm: "1",
   blockName: "Cardiovascular System (CVS)",
@@ -50245,130 +50751,94 @@ const DEFAULT_CARDIAC_PROMPT_CONFIG = {
   topicName: "Cardiac Cycle & Heart Sounds",
   anatomicalStructures: "Right Atrium, Right Ventricle, Left Atrium, Left Ventricle, Tricuspid Valve, Pulmonary Valve, Mitral Valve, Aortic Valve, Aorta, Pulmonary Trunk, Superior/Inferior Vena Cava, Interventricular Septum & Conduction System",
   physiologicalMechanisms: "Atrial systole, isovolumetric contraction, ventricular ejection, isovolumetric relaxation, rapid ventricular filling, diastasis, pressure-gradient valve actuation, oxygenated vs deoxygenated directional blood flow, synchronized Lead II ECG (P-QRS-T), S1/S2 heart sounds",
-  required3dModels: "Composite anatomical 3D heart (either procedural Three.js multi-part meshes or local models/heart.glb with named anatomical meshes matching manifest structures)",
+  required3dModels: "Sculpted composite anatomical 3D heart with organic chambers, myocardium fiber shading, coronary vessels, papillary muscles, chordae tendineae, and articulated multi-leaflet valves",
   animationStages: "1. Atrial Systole (0-11%)\n2. Isovolumetric Contraction (11-17%)\n3. Ventricular Ejection (17-43%)\n4. Isovolumetric Relaxation (43-51%)\n5. Rapid Ventricular Filling (51-74%)\n6. Diastasis (74-100%)",
-  interactiveControls: "Play/Pause, Reset, Timeline Scrubber (0-100%), Heart Rate Slider (40-180 BPM), Playback Speed (0.25x-2x), Cutaway Cross-Section View, Touch Orbit/Pinch Zoom, Tap-to-Select Anatomical Structure, Mute/Unmute S1-S2 Heart Sounds",
+  interactiveControls: "Play/Pause, Reset, Timeline Scrubber (0-100%), Heart Rate Slider (40-180 BPM), Cutaway Cross-Section View, Camera Presets, Touch Orbit/Pinch Zoom, Tap-to-Select Anatomical Structure",
   scientificEquations: "SV = EDV - ESV; EF = (SV / EDV) * 100; CO = (HR * SV) / 1000; RR = 60 / HR; AV Valve Open iff P_atrium > P_ventricle; Semilunar Valve Open iff P_ventricle > P_artery",
-  educationalObjectives: "1. Distinguish all six cardiac cycle phases visually and hemodynamically.\n2. Correlate valve opening/closing and S1/S2 heart sounds with pressure crossovers.\n3. Observe real-time effects of heart rate changes on diastolic filling time and cardiac output.",
+  educationalObjectives: "1. Distinguish all six cardiac cycle phases visually and hemodynamically.\n2. Correlate valve opening/closing and S1/S2 heart sounds with pressure crossovers.\n3. Observe real-time effects of heart rate changes on cardiac output.",
   targetRuntime: "html-sandbox",
   includeAudioCues: true,
   includeDataJson: true
 };
 function buildExternalAiSimulationPrompt(config) {
-  const slug = (config.medicalTopic || "medical-simulation").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "medical-sim";
-  const classificationLabel = config.classification === "validated_simulation" ? "validated_simulation (Scientifically Validated Simulation — equations & physiological parameters MUST be quantitatively coherent)" : "educational_animation (Educational 3D Animation — prioritize anatomical clarity and guided stage visualization)";
-  const requiredFilesList = [
-    "manifest.json",
-    config.targetRuntime === "threejs-glb" ? "models/scene.glb" : "index.html",
-    ...config.targetRuntime === "html-sandbox" ? ["styles.css", "simulation.js"] : [],
-    ...config.includeDataJson ? ["data/physiology_data.json"] : [],
-    ...config.includeAudioCues ? ["Optional procedural Web Audio cues (no external audio URLs)"] : []
-  ];
-  return `You are a senior medical visualization engineer. Build a COMPLETE, 100% OFFLINE interactive 3D medical simulation packaged as a single downloadable ZIP file compatible with the UMEDT application.
-
-============================================================
-1. MEDICAL & ACADEMIC SPECIFICATION
-============================================================
-- Topic (English): ${config.medicalTopic.trim() || "Medical 3D Simulation"}
-- Topic (Arabic): ${config.medicalTopicAr.trim() || config.medicalTopic.trim()}
-- Classification: ${classificationLabel}
-- Academic Context: Level ${config.academicLevel || "Any"} | Term ${config.academicTerm || "Any"} | Block: ${config.blockName || "General"} | Subject: ${config.subjectName || "Medical Sciences"} | Topic: ${config.topicName || config.medicalTopic}
-- Target UMEDT Runtime: ${config.targetRuntime}
-
-============================================================
-2. ANATOMICAL STRUCTURES (CLICKABLE / RAYCASTED)
-============================================================
-Include distinct, named 3D meshes for each structure below so tapping/clicking any part selects it and sends its structureId to UMEDT:
-${config.anatomicalStructures.trim() || "Specify primary anatomical structures"}
-
-============================================================
-3. PHYSIOLOGICAL MECHANISMS & SCIENTIFIC EQUATIONS
-============================================================
-Mechanisms:
-${config.physiologicalMechanisms.trim() || "Step-by-step physiological mechanism"}
-
-Equations & Quantitative Parameters:
-${config.scientificEquations.trim() || "Provide exact physiological equations and normal ranges"}
-
-============================================================
-4. 3D MODELS, ANIMATION STAGES & INTERACTIVE CONTROLS
-============================================================
-Required 3D Models:
-${config.required3dModels.trim() || "Self-contained WebGL/Three.js procedural geometry or local .glb model"}
-
-Animation Stages:
-${config.animationStages.trim() || "Define ordered normalized stages from 0.0 to 1.0"}
-
-Interactive Controls:
-${config.interactiveControls.trim() || "Play/Pause, Reset, Timeline scrubber, Parameter sliders, Touch orbit/zoom"}
-
-Educational Objectives:
-${config.educationalObjectives.trim() || "List measurable medical learning outcomes"}
-
-============================================================
-5. MANDATORY UMEDT OFFLINE & SECURITY CONTRACT (STRICT)
-============================================================
-1. ZERO INTERNET / ZERO CDNs: Do NOT reference any external URL (no https://cdn..., no unpkg, no Google Fonts, no remote images, no remote fetch/WebSocket). Every script, style, texture, audio, data JSON, or .glb asset MUST be bundled locally inside the ZIP using relative paths.
-2. SANDBOXED IFRAME COMPATIBILITY: UMEDT executes HTML/JS packages inside <iframe sandbox="allow-scripts"> with strict offline CSP. Do NOT access localStorage, cookies, or parent DOM directly.
-3. UMEDT HOST BRIDGE (postMessage):
-   - On startup: window.parent.postMessage({ type: 'umedt:sim:ready', version: '1.0.0' }, '*');
-   - On tapping a 3D anatomical part: window.parent.postMessage({ type: 'umedt:sim:selectStructure', structureId: '<exact_manifest_structure_id>' }, '*');
-   - On live telemetry update (throttled ~5-10 Hz): window.parent.postMessage({ type: 'umedt:sim:telemetry', phase: '<stage_id>', metrics: { ... } }, '*');
-   - Listen to host commands via window.addEventListener('message', ...):
-     { type: 'umedt:host:control', action: 'play' | 'pause' | 'reset' | 'seek' | 'setParam' | 'setQuality', value?: any }
-4. MOBILE ANDROID WEBGL PERFORMANCE:
-   - Cap devicePixelRatio <= 1.5 on low/medium quality, pause requestAnimationFrame when document.hidden is true, and dispose GPU resources on unload.
-   - Keep total uncompressed ZIP size lightweight (< 25 MB recommended).
-
-============================================================
-6. REQUIRED ZIP FOLDER STRUCTURE & manifest.json SCHEMA
-============================================================
-Package the following files at the root of "${slug}-v1.0.zip":
-${requiredFilesList.map((f) => `- ${f}`).join("\n")}
-
-Exact manifest.json template (fill ALL fields accurately):
-{
-  "schemaVersion": "1.0",
-  "id": "umedt-sim-${slug}",
-  "title": "${config.medicalTopic.trim() || "Medical Simulation"}",
-  "titleAr": "${config.medicalTopicAr.trim() || config.medicalTopic.trim()}",
-  "version": "1.0.0",
-  "classification": "${config.classification}",
-  "scientificValidationNote": "Brief explanation of scientific basis or educational scope in Arabic",
-  "runtime": "${config.targetRuntime}",
-  ${config.targetRuntime === "threejs-glb" ? '"entryModelGlb": "models/scene.glb",' : '"entryHtml": "index.html",'}
-  "summaryAr": "ملخص طبي تعليمي مختصر بالعربية",
-  "summaryEn": "Concise medical summary in English",
-  "specialty": "${config.subjectName || "Medical Sciences"}",
-  "tags": ["3D", "Medical Simulation"],
-  "educationalObjectivesAr": ["الهدف التعليمي الأول", "الهدف التعليمي الثاني"],
-  "equations": ["Equation 1"],
-  "parameters": [
-    { "id": "param1", "labelAr": "اسم المتغير", "labelEn": "Parameter", "unit": "unit", "min": 0, "max": 100, "step": 1, "defaultValue": 50 }
-  ],
-  "stages": [
-    { "id": "stage_1", "labelAr": "المرحلة الأولى", "labelEn": "Stage 1", "startNorm": 0, "endNorm": 0.5, "descriptionAr": "شرح المرحلة" }
-  ],
-  "structures": [
-    {
-      "id": "structure_id_1",
-      "nameEn": "Structure Name",
-      "nameAr": "الاسم العربي",
-      "category": "organ",
-      "termLookupKeys": ["Structure Name", "Keyword"],
-      "physiologicalRoleAr": "الدور الفسيولوجي",
-      "physiologicalRoleEn": "Physiological role",
-      "clinicalNoteAr": "ملاحظة سريرية مهمة"
-    }
-  ],
-  "requiredFiles": ${JSON.stringify(requiredFilesList.filter((f) => !f.startsWith("Optional")))},
-  "academicDefaults": {
-    "academicLevel": "${config.academicLevel || ""}",
-    "academicTerm": "${config.academicTerm || ""}"
+  const topicEn = config.medicalTopic.trim() || config.medicalTopicAr.trim() || "Medical 3D Simulation";
+  const topicAr = config.medicalTopicAr.trim() || topicEn;
+  const slug = topicEn.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 44) || "medical-sim";
+  const outputFormat = config.outputFormat || "html";
+  const detailLine = config.detailLevel === "light" ? "LIGHTWEIGHT MOBILE WEBGL: Smooth 60 FPS on mid/low-end Android phones, cap DPR <= 1.25, clean anatomical forms." : "ULTRA-HIGH MEDICAL ATLAS PRECISION: Multi-part sculpted organic 3D anatomy (never bare primitive spheres/boxes), procedural tissue/muscle textures via offscreen Canvas, studio 3-point specular + rim lighting, smooth depth-shaded WebGL/Canvas3D shaders, cutaway interior cross-section toggle, animated physiological particles/waves, and interactive camera presets.";
+  const classificationLine = config.classification === "validated_simulation" ? "validated_simulation — ALL pressures, rates, curves, timings, and equations MUST be medically accurate and quantitatively coupled in real time." : "educational_animation — Focus on crystal-clear anatomical clarity, labeled cutaway layers, and guided stage-by-stage physiological motion.";
+  const structuresBlock = config.anatomicalStructures.trim() ? config.anatomicalStructures.trim() : `Automatically include the 8-12 most clinically important anatomical structures for "${topicEn}" with exact English & Arabic names.`;
+  const mechanismsBlock = config.physiologicalMechanisms.trim() ? config.physiologicalMechanisms.trim() : `Automatically model the complete step-by-step physiological mechanism and synchronized live oscilloscope/waveform curves for "${topicEn}".`;
+  const equationsBlock = config.scientificEquations.trim() ? config.scientificEquations.trim() : `Include real textbook physiological equations, normal reference ranges, and live quantitative readouts for "${topicEn}".`;
+  const deliverableSection = outputFormat === "html" ? `DELIVERABLE FORMAT: SINGLE SELF-CONTAINED OFFLINE HTML FILE ("${slug}.html")
+- Put ALL CSS, JavaScript, 3D WebGL/Canvas3D rendering engine, procedural textures, audio synthesis, and interactive HUD inside ONE standalone ".html" file.
+- Include an embedded manifest tag inside <head>:
+  <script type="application/json" id="umedt-manifest">
+  {
+    "schemaVersion": "1.0",
+    "id": "umedt-sim-${slug}",
+    "title": "${topicEn}",
+    "titleAr": "${topicAr}",
+    "version": "1.0.0",
+    "classification": "${config.classification}",
+    "runtime": "html-sandbox",
+    "entryHtml": "index.html",
+    "summaryAr": "ملخص طبي دقيق بالعربية",
+    "equations": ["..."],
+    "stages": [{ "id": "stage_1", "labelAr": "...", "labelEn": "...", "startNorm": 0, "endNorm": 0.5, "descriptionAr": "..." }],
+    "structures": [{ "id": "struct_1", "nameEn": "...", "nameAr": "...", "category": "organ", "termLookupKeys": ["..."], "physiologicalRoleAr": "...", "physiologicalRoleEn": "...", "clinicalNoteAr": "..." }]
   }
-}
+  <\/script>
+- ZERO external URLs or CDNs (NO <script src="https://...">, NO Google Fonts, NO external images). Write a crisp self-contained WebGL / 3D Canvas engine inline so the HTML runs 100% offline inside UMEDT immediately after import!` : outputFormat === "json" ? `DELIVERABLE FORMAT: SINGLE UMEDT SIMULATION JSON FILE ("${slug}.json")
+- Output ONE valid JSON object containing:
+  {
+    "manifest": {
+      "schemaVersion": "1.0",
+      "id": "umedt-sim-${slug}",
+      "title": "${topicEn}",
+      "titleAr": "${topicAr}",
+      "version": "1.0.0",
+      "classification": "${config.classification}",
+      "runtime": "html-sandbox",
+      "entryHtml": "index.html",
+      "summaryAr": "ملخص علمي دقيق بالعربية",
+      "equations": ["..."],
+      "parameters": [{ "id": "rate", "labelAr": "...", "labelEn": "...", "unit": "...", "min": 10, "max": 100, "step": 1, "defaultValue": 50 }],
+      "stages": [{ "id": "stage_1", "labelAr": "...", "labelEn": "...", "startNorm": 0, "endNorm": 0.5, "descriptionAr": "..." }],
+      "structures": [{ "id": "struct_1", "nameEn": "...", "nameAr": "...", "category": "organ", "termLookupKeys": ["..."], "physiologicalRoleAr": "...", "physiologicalRoleEn": "...", "clinicalNoteAr": "..." }]
+    },
+    "html": "<!DOCTYPE html>...complete self-contained offline 3D HTML simulation with ZERO external CDNs..."
+  }` : `DELIVERABLE FORMAT: OFFLINE ZIP PACKAGE ("${slug}-v1.0.zip")
+- Package at ZIP root: manifest.json, index.html, styles.css, simulation.js, data/physiology_data.json (plus optional local models/scene.glb).
+- manifest.json MUST have schemaVersion "1.0", id "umedt-sim-${slug}", title, titleAr, version "1.0.0", classification "${config.classification}", runtime "${config.targetRuntime}", entryHtml "index.html", requiredFiles, structures, stages, equations, and parameters.
+- ZERO external CDNs, ZERO remote scripts/fonts/fetch calls — 100% offline self-contained assets only.`;
+  return `Act as a senior medical 3D visualization engineer & physiology specialist. Create a stunning, studio-grade, 100% OFFLINE interactive 3D medical simulation for UMEDT.
 
-Deliver the complete, runnable, offline-verified ZIP package ready for direct import into UMEDT.`;
+=== 1. MEDICAL TOPIC ===
+- Title (EN): ${topicEn}
+- Title (AR): ${topicAr}
+- Mode: ${classificationLine}
+- Visual Quality: ${detailLine}
+
+=== 2. ANATOMY, PHYSIOLOGY & EQUATIONS ===
+- Clickable 3D Anatomical Structures: ${structuresBlock}
+- Physiological Mechanisms & Live Waveforms: ${mechanismsBlock}
+- Scientific Equations & Ranges: ${equationsBlock}
+- Interactive Controls: Play/Pause, Reset, Timeline Scrubber (0-100%), Live Physiological Parameter Sliders, Cutaway/Cross-Section Toggle, Touch Orbit + Pinch Zoom, Tap-to-Select Structure.
+
+=== 3. MANDATORY UMEDT OFFLINE & SANDBOX CONTRACT ===
+1. ZERO INTERNET / ZERO CDNs: Never reference http:// or https:// scripts, fonts, textures, or APIs. Everything MUST run 100% offline.
+2. SANDBOXED IFRAME READY: Runs inside <iframe sandbox="allow-scripts"> (no localStorage/cookies/parent DOM access).
+3. UMEDT HOST BRIDGE (postMessage):
+   - Ready: window.parent.postMessage({ type: 'umedt:sim:ready', version: '1.0.0' }, '*');
+   - Structure clicked: window.parent.postMessage({ type: 'umedt:sim:selectStructure', structureId: '<manifest_structure_id>' }, '*');
+   - Live metrics: window.parent.postMessage({ type: 'umedt:sim:telemetry', phase: '<stage_id>', metrics: { ... } }, '*');
+   - Listen to host commands: { type: 'umedt:host:control', action: 'play' | 'pause' | 'reset' | 'setParam' | 'setQuality', value?: any }
+4. MOBILE TOUCH & DARK STUDIO LOOK: Deep medical dark canvas (#071318), emerald/amber/crimson scientific accents, responsive full-viewport canvas, crisp Arabic + English labels, pause loop when document.hidden is true.
+
+=== 4. ${deliverableSection}
+
+Build the complete, immediately runnable, anatomically accurate offline file now without placeholders or truncated code.`;
 }
 const REMOTE_SIMULATIONS_CATALOG_PATH = "data/simulations.json";
 const CACHED_CATALOG_KEY = "umedt_remote_simulations_catalog_v1";
@@ -64998,6 +65468,26 @@ class CubeTexture extends Texture {
     this.image = value;
   }
 }
+class CanvasTexture extends Texture {
+  /**
+   * Constructs a new texture.
+   *
+   * @param {HTMLCanvasElement} [canvas] - The HTML canvas element.
+   * @param {number} [mapping=Texture.DEFAULT_MAPPING] - The texture mapping.
+   * @param {number} [wrapS=ClampToEdgeWrapping] - The wrapS value.
+   * @param {number} [wrapT=ClampToEdgeWrapping] - The wrapT value.
+   * @param {number} [magFilter=LinearFilter] - The mag filter value.
+   * @param {number} [minFilter=LinearMipmapLinearFilter] - The min filter value.
+   * @param {number} [format=RGBAFormat] - The texture format.
+   * @param {number} [type=UnsignedByteType] - The texture type.
+   * @param {number} [anisotropy=Texture.DEFAULT_ANISOTROPY] - The anisotropy value.
+   */
+  constructor(canvas, mapping, wrapS, wrapT, magFilter, minFilter, format, type, anisotropy) {
+    super(canvas, mapping, wrapS, wrapT, magFilter, minFilter, format, type, anisotropy);
+    this.isCanvasTexture = true;
+    this.needsUpdate = true;
+  }
+}
 class DepthTexture extends Texture {
   /**
    * Constructs a new depth texture.
@@ -65521,6 +66011,43 @@ class CylinderGeometry extends BufferGeometry {
    */
   static fromJSON(data) {
     return new CylinderGeometry(data.radiusTop, data.radiusBottom, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
+  }
+}
+class ConeGeometry extends CylinderGeometry {
+  /**
+   * Constructs a new cone geometry.
+   *
+   * @param {number} [radius=1] - Radius of the cone base.
+   * @param {number} [height=1] - Height of the cone.
+   * @param {number} [radialSegments=32] - Number of segmented faces around the circumference of the cone.
+   * @param {number} [heightSegments=1] - Number of rows of faces along the height of the cone.
+   * @param {boolean} [openEnded=false] - Whether the base of the cone is open or capped.
+   * @param {number} [thetaStart=0] - Start angle for first segment, in radians.
+   * @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta, of the circular sector, in radians.
+   * The default value results in a complete cone.
+   */
+  constructor(radius = 1, height = 1, radialSegments = 32, heightSegments = 1, openEnded = false, thetaStart = 0, thetaLength = Math.PI * 2) {
+    super(0, radius, height, radialSegments, heightSegments, openEnded, thetaStart, thetaLength);
+    this.type = "ConeGeometry";
+    this.parameters = {
+      radius,
+      height,
+      radialSegments,
+      heightSegments,
+      openEnded,
+      thetaStart,
+      thetaLength
+    };
+  }
+  /**
+   * Factory method for creating an instance of this class from the given
+   * JSON object.
+   *
+   * @param {Object} data - A JSON object representing the serialized geometry.
+   * @return {ConeGeometry} A new instance.
+   */
+  static fromJSON(data) {
+    return new ConeGeometry(data.radius, data.height, data.radialSegments, data.heightSegments, data.openEnded, data.thetaStart, data.thetaLength);
   }
 }
 class Curve {
@@ -87744,6 +88271,12 @@ function addPrimitiveAttributes(geometry, primitiveDef, parser) {
     return primitiveDef.targets !== void 0 ? addMorphTargets(geometry, primitiveDef.targets, parser) : geometry;
   });
 }
+const CAMERA_PRESET_VIEWS = {
+  anterior: { pos: [0.22, 0.42, 5.25], target: [0, 0.16, 0] },
+  cutaway: { pos: [0.55, 0.25, 4.35], target: [0.02, 0.05, 0.06] },
+  valves: { pos: [0.05, 3.65, 2.75], target: [0, 0.28, 0.1] },
+  posterior: { pos: [-0.35, 0.45, -5.15], target: [0, 0.22, -0.05] }
+};
 function isSoftwareGlContext(gl) {
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
   const rendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
@@ -87752,10 +88285,66 @@ function isSoftwareGlContext(gl) {
 function resolveEffectivePixelRatio(tier, softwareGl) {
   const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
   if (softwareGl || tier === "low") return Math.min(dpr, 1);
-  if (tier === "medium") return Math.min(dpr, 1.4);
+  if (tier === "medium") return Math.min(dpr, 1.45);
   if (tier === "high") return Math.min(dpr, 2);
   const isSmallScreen = typeof window !== "undefined" && window.innerWidth < 768;
-  return isSmallScreen ? Math.min(dpr, 1.35) : Math.min(dpr, 1.75);
+  return isSmallScreen ? Math.min(dpr, 1.45) : Math.min(dpr, 1.85);
+}
+function createMyocardiumFiberTexture() {
+  const size = 256;
+  const bumpCanvas = document.createElement("canvas");
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext("2d");
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext("2d");
+  if (bCtx && rCtx) {
+    bCtx.fillStyle = "#808080";
+    bCtx.fillRect(0, 0, size, size);
+    rCtx.fillStyle = "#6c6c6c";
+    rCtx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 160; i++) {
+      const y = i / 160 * size;
+      const shade = 105 + Math.floor(Math.sin(i * 0.65) * 32 + i % 5 * 6);
+      bCtx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+      bCtx.lineWidth = 1.6;
+      bCtx.beginPath();
+      for (let x = 0; x <= size; x += 16) {
+        const wave = Math.sin(x / size * Math.PI * 2 + i * 0.14) * 5;
+        if (x === 0) bCtx.moveTo(x, y + wave);
+        else bCtx.lineTo(x, y + wave);
+      }
+      bCtx.stroke();
+      const rShade = 85 + Math.floor(Math.cos(i * 0.48) * 28);
+      rCtx.strokeStyle = `rgb(${rShade},${rShade},${rShade})`;
+      rCtx.lineWidth = 1.8;
+      rCtx.beginPath();
+      rCtx.moveTo(0, y);
+      rCtx.lineTo(size, y + Math.sin(i * 0.3) * 4);
+      rCtx.stroke();
+    }
+    bCtx.strokeStyle = "rgba(215,215,215,0.22)";
+    bCtx.lineWidth = 0.9;
+    for (let k = 0; k < 28; k++) {
+      const sx = k * 37 % size;
+      const sy = k * 61 % size;
+      bCtx.beginPath();
+      bCtx.moveTo(sx, sy);
+      bCtx.quadraticCurveTo(sx + 18, sy + 14, sx + 34, sy + 6);
+      bCtx.stroke();
+    }
+  }
+  const bumpMap = new CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = RepeatWrapping;
+  bumpMap.wrapT = RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+  const roughnessMap = new CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = RepeatWrapping;
+  roughnessMap.wrapT = RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  return { bumpMap, roughnessMap };
 }
 class ProceduralHeartSoundEngine {
   constructor() {
@@ -87835,56 +88424,80 @@ function tagStructureRecursive(obj, structureId) {
     child.userData.structureId = structureId;
   });
 }
-function createValveAssembly(structureId, ringColor, leafletColor, radius, leafletCount, selectableMeshes) {
+function createAnatomicalValveAssembly(structureId, ringColor, leafletColor, radius, leafletCount, selectableMeshes, withChordaeAnchor = false) {
   const group = new Group();
-  const ringMat = new MeshStandardMaterial({
+  const chordae = [];
+  const ringMat = new MeshPhysicalMaterial({
     color: ringColor,
-    roughness: 0.35,
-    metalness: 0.08
+    roughness: 0.3,
+    metalness: 0.08,
+    clearcoat: 0.45
   });
-  const ringMesh = new Mesh(new TorusGeometry(radius, radius * 0.17, 14, 28), ringMat);
+  const ringMesh = new Mesh(new TorusGeometry(radius, radius * 0.16, 16, 32), ringMat);
   ringMesh.rotation.x = Math.PI / 2;
   group.add(ringMesh);
   selectableMeshes.push(ringMesh);
   const leafletMat = new MeshPhysicalMaterial({
     color: leafletColor,
-    roughness: 0.28,
+    roughness: 0.22,
     metalness: 0.02,
-    clearcoat: 0.45,
+    clearcoat: 0.65,
+    sheen: 0.4,
     side: DoubleSide
   });
   const leafletPivots = [];
-  const leafletGeom = new CircleGeometry(radius * 0.86, 12, 0, Math.PI);
+  const leafletGeom = new CircleGeometry(radius * 0.9, 16, 0, Math.PI);
   for (let i = 0; i < leafletCount; i++) {
     const angle = i / leafletCount * Math.PI * 2;
     const radialHolder = new Group();
     radialHolder.rotation.y = angle;
     const pivot = new Group();
-    pivot.position.set(radius * 0.82, 0, 0);
+    pivot.position.set(radius * 0.84, 0, 0);
     const cusp = new Mesh(leafletGeom, leafletMat);
     cusp.rotation.x = -Math.PI / 2;
     cusp.position.set(-radius * 0.42, 0, 0);
-    cusp.scale.set(0.55, 0.82, 1);
+    cusp.scale.set(0.58, 0.88, 1);
     pivot.add(cusp);
     selectableMeshes.push(cusp);
+    if (withChordaeAnchor) {
+      const chordMat = new MeshStandardMaterial({
+        color: 16710083,
+        roughness: 0.35,
+        metalness: 0.02
+      });
+      for (let c = -1; c <= 1; c += 2) {
+        const chordGeo = new CylinderGeometry(8e-3, 6e-3, 0.46, 6);
+        const chord = new Mesh(chordGeo, chordMat);
+        chord.position.set(-radius * 0.32, -0.23, c * 0.045);
+        chord.rotation.z = c * 0.12;
+        pivot.add(chord);
+        chordae.push(chord);
+      }
+    }
     radialHolder.add(pivot);
     group.add(radialHolder);
     leafletPivots.push(pivot);
   }
   tagStructureRecursive(group, structureId);
-  return { group, leafletPivots };
+  return { group, leafletPivots, chordae };
 }
 function buildCompositeAnatomicalHeart(particleBudget) {
   const root = new Group();
   const selectableMeshes = [];
   const cutawayWallMaterials = [];
-  const makeMyocardiumMat = (hex, rough = 0.42, clearcoat = 0.28) => {
+  const chordaeMeshes = [];
+  const { bumpMap, roughnessMap } = createMyocardiumFiberTexture();
+  const texturesToDispose = [bumpMap, roughnessMap];
+  const makeMyocardiumMat = (hex, rough = 0.42, clearcoat = 0.46) => {
     const mat = new MeshPhysicalMaterial({
       color: hex,
       roughness: rough,
-      metalness: 0.04,
+      roughnessMap,
+      bumpMap,
+      bumpScale: 0.032,
+      metalness: 0.03,
       clearcoat,
-      clearcoatRoughness: 0.35,
+      clearcoatRoughness: 0.24,
       transparent: false,
       opacity: 1,
       side: DoubleSide
@@ -87895,80 +88508,105 @@ function buildCompositeAnatomicalHeart(particleBudget) {
   const leftVentricle = new Group();
   leftVentricle.position.set(0.42, -0.58, 0.04);
   const lvPoints = [
-    new Vector2(0.02, -1.05),
-    new Vector2(0.36, -0.78),
-    new Vector2(0.68, -0.25),
-    new Vector2(0.78, 0.34),
-    new Vector2(0.62, 0.78),
-    new Vector2(0.45, 0.92)
+    new Vector2(0.02, -1.12),
+    new Vector2(0.32, -0.86),
+    new Vector2(0.64, -0.34),
+    new Vector2(0.8, 0.26),
+    new Vector2(0.7, 0.72),
+    new Vector2(0.46, 0.94)
   ];
-  const lvGeo = new LatheGeometry(lvPoints, 32);
+  const lvGeo = new LatheGeometry(lvPoints, 40);
   lvGeo.scale(1.06, 1, 0.96);
-  const lvMat = makeMyocardiumMat(10427688, 0.38, 0.34);
+  const lvMat = makeMyocardiumMat(10165286, 0.4, 0.48);
   const lvShell = new Mesh(lvGeo, lvMat);
-  lvShell.rotation.z = 0.22;
+  lvShell.rotation.z = 0.24;
   leftVentricle.add(lvShell);
   selectableMeshes.push(lvShell);
   const lvInnerMat = new MeshStandardMaterial({
-    color: 14427686,
+    color: 12131356,
+    bumpMap,
+    bumpScale: 0.055,
     roughness: 0.55,
     metalness: 0.02,
     side: BackSide
   });
   const lvInner = new Mesh(lvGeo.clone(), lvInnerMat);
-  lvInner.scale.set(0.76, 0.84, 0.76);
-  lvInner.rotation.z = 0.22;
+  lvInner.scale.set(0.74, 0.82, 0.74);
+  lvInner.rotation.z = 0.24;
   leftVentricle.add(lvInner);
   selectableMeshes.push(lvInner);
+  const papMat = new MeshStandardMaterial({
+    color: 8917815,
+    bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.48
+  });
+  const lvPap1 = new Mesh(new ConeGeometry(0.11, 0.42, 12), papMat);
+  lvPap1.position.set(0.16, -0.34, 0.14);
+  lvPap1.rotation.z = 0.18;
+  leftVentricle.add(lvPap1);
+  const lvPap2 = new Mesh(new ConeGeometry(0.1, 0.38, 12), papMat);
+  lvPap2.position.set(0.12, -0.32, -0.18);
+  lvPap2.rotation.z = 0.22;
+  leftVentricle.add(lvPap2);
   tagStructureRecursive(leftVentricle, "left_ventricle");
   root.add(leftVentricle);
   const rightVentricle = new Group();
-  rightVentricle.position.set(-0.46, -0.46, 0.22);
+  rightVentricle.position.set(-0.46, -0.45, 0.22);
   const rvPoints = [
-    new Vector2(0.03, -0.82),
-    new Vector2(0.38, -0.56),
-    new Vector2(0.64, -0.05),
-    new Vector2(0.66, 0.45),
-    new Vector2(0.44, 0.78)
+    new Vector2(0.03, -0.84),
+    new Vector2(0.38, -0.58),
+    new Vector2(0.66, -0.05),
+    new Vector2(0.68, 0.44),
+    new Vector2(0.45, 0.78)
   ];
-  const rvGeo = new LatheGeometry(rvPoints, 28);
-  rvGeo.scale(1, 1, 0.84);
-  const rvMat = makeMyocardiumMat(2575479, 0.42, 0.26);
+  const rvGeo = new LatheGeometry(rvPoints, 36);
+  rvGeo.scale(1.02, 1, 0.84);
+  const rvMat = makeMyocardiumMat(2641272, 0.44, 0.42);
   const rvShell = new Mesh(rvGeo, rvMat);
   rvShell.rotation.z = -0.24;
   rightVentricle.add(rvShell);
   selectableMeshes.push(rvShell);
+  const rvPap = new Mesh(new ConeGeometry(0.09, 0.34, 10), papMat);
+  rvPap.position.set(-0.12, -0.26, 0.08);
+  rvPap.rotation.z = -0.18;
+  rightVentricle.add(rvPap);
   tagStructureRecursive(rightVentricle, "right_ventricle");
   root.add(rightVentricle);
   const rightAtrium = new Group();
-  rightAtrium.position.set(-0.74, 0.66, 0.08);
-  const raMat = makeMyocardiumMat(2450411, 0.44, 0.25);
-  const raBody = new Mesh(new SphereGeometry(0.56, 26, 20), raMat);
-  raBody.scale.set(1.06, 0.96, 0.92);
+  rightAtrium.position.set(-0.75, 0.66, 0.08);
+  const raMat = makeMyocardiumMat(2450411, 0.44, 0.38);
+  const raBody = new Mesh(new SphereGeometry(0.56, 30, 22), raMat);
+  raBody.scale.set(1.08, 0.96, 0.92);
   rightAtrium.add(raBody);
   selectableMeshes.push(raBody);
-  const raAuricle = new Mesh(new CapsuleGeometry(0.16, 0.28, 8, 14), raMat);
-  raAuricle.position.set(0.32, 0.14, 0.34);
-  raAuricle.rotation.set(0.4, 0.2, -0.8);
+  const raAuricle = new Mesh(new CapsuleGeometry(0.17, 0.32, 10, 16), raMat);
+  raAuricle.position.set(0.34, 0.16, 0.34);
+  raAuricle.rotation.set(0.42, 0.22, -0.82);
   rightAtrium.add(raAuricle);
   selectableMeshes.push(raAuricle);
   tagStructureRecursive(rightAtrium, "right_atrium");
   root.add(rightAtrium);
   const leftAtrium = new Group();
   leftAtrium.position.set(0.68, 0.76, -0.22);
-  const laMat = makeMyocardiumMat(13114930, 0.4, 0.3);
-  const laBody = new Mesh(new SphereGeometry(0.54, 26, 20), laMat);
-  laBody.scale.set(1.12, 0.9, 0.94);
+  const laMat = makeMyocardiumMat(13114930, 0.4, 0.44);
+  const laBody = new Mesh(new SphereGeometry(0.54, 30, 22), laMat);
+  laBody.scale.set(1.14, 0.9, 0.94);
   leftAtrium.add(laBody);
   selectableMeshes.push(laBody);
+  const laAuricle = new Mesh(new CapsuleGeometry(0.14, 0.24, 8, 14), laMat);
+  laAuricle.position.set(-0.24, 0.08, 0.38);
+  laAuricle.rotation.set(0.35, -0.3, 0.7);
+  leftAtrium.add(laAuricle);
+  selectableMeshes.push(laAuricle);
   const pvPositions = [
-    [0.52, 0.18, -0.1, -0.95],
-    [0.5, -0.14, -0.12, -1.2],
-    [-0.12, 0.2, -0.45, 0.6],
-    [-0.1, -0.12, -0.44, 0.8]
+    [0.54, 0.18, -0.1, -0.95],
+    [0.52, -0.14, -0.12, -1.2],
+    [-0.14, 0.2, -0.46, 0.6],
+    [-0.12, -0.12, -0.44, 0.8]
   ];
   for (const [px2, py2, pz2, rz] of pvPositions) {
-    const pv = new Mesh(new CylinderGeometry(0.11, 0.12, 0.42, 14), laMat);
+    const pv = new Mesh(new CylinderGeometry(0.11, 0.12, 0.44, 16), laMat);
     pv.position.set(px2, py2, pz2);
     pv.rotation.z = rz;
     leftAtrium.add(pv);
@@ -87976,73 +88614,170 @@ function buildCompositeAnatomicalHeart(particleBudget) {
   }
   tagStructureRecursive(leftAtrium, "left_atrium");
   root.add(leftAtrium);
+  const coronaryGroup = new Group();
+  const corArtMat = new MeshPhysicalMaterial({
+    color: 15680580,
+    roughness: 0.26,
+    metalness: 0.05,
+    clearcoat: 0.65
+  });
+  const corVeinMat = new MeshPhysicalMaterial({
+    color: 1981066,
+    roughness: 0.3,
+    metalness: 0.05,
+    clearcoat: 0.55
+  });
+  const sulcusFatMat = new MeshStandardMaterial({
+    color: 16639626,
+    roughness: 0.62,
+    transparent: true,
+    opacity: 0.42
+  });
+  const ladCurve = new CatmullRomCurve3([
+    new Vector3(0.24, 0.36, 0.32),
+    new Vector3(0.12, 0.02, 0.62),
+    new Vector3(0.06, -0.45, 0.68),
+    new Vector3(0.14, -0.96, 0.48),
+    new Vector3(0.28, -1.35, 0.22)
+  ]);
+  const ladMesh = new Mesh(new TubeGeometry(ladCurve, 32, 0.036, 10, false), corArtMat);
+  coronaryGroup.add(ladMesh);
+  const sulcusBand = new Mesh(new TubeGeometry(ladCurve, 24, 0.072, 8, false), sulcusFatMat);
+  coronaryGroup.add(sulcusBand);
+  const diagCurve = new CatmullRomCurve3([
+    new Vector3(0.1, -0.14, 0.64),
+    new Vector3(0.45, -0.44, 0.68),
+    new Vector3(0.74, -0.78, 0.42)
+  ]);
+  coronaryGroup.add(
+    new Mesh(new TubeGeometry(diagCurve, 18, 0.024, 8, false), corArtMat)
+  );
+  const lcxCurve = new CatmullRomCurve3([
+    new Vector3(0.24, 0.36, 0.32),
+    new Vector3(0.78, 0.24, 0.42),
+    new Vector3(1.06, 0.05, -0.02),
+    new Vector3(0.84, -0.14, -0.58)
+  ]);
+  coronaryGroup.add(
+    new Mesh(new TubeGeometry(lcxCurve, 24, 0.032, 10, false), corArtMat)
+  );
+  const rcaCurve = new CatmullRomCurve3([
+    new Vector3(0.02, 0.34, 0.34),
+    new Vector3(-0.46, 0.2, 0.56),
+    new Vector3(-0.92, -0.05, 0.46),
+    new Vector3(-0.96, -0.34, -0.12),
+    new Vector3(-0.44, -0.54, -0.52)
+  ]);
+  coronaryGroup.add(
+    new Mesh(new TubeGeometry(rcaCurve, 28, 0.032, 10, false), corArtMat)
+  );
+  const gcvCurve = new CatmullRomCurve3([
+    new Vector3(0.22, -1.12, 0.38),
+    new Vector3(0.14, -0.42, 0.71),
+    new Vector3(0.2, 0.06, 0.65),
+    new Vector3(0.68, 0.22, 0.46)
+  ]);
+  coronaryGroup.add(
+    new Mesh(new TubeGeometry(gcvCurve, 24, 0.024, 8, false), corVeinMat)
+  );
+  tagStructureRecursive(coronaryGroup, "aorta");
+  root.add(coronaryGroup);
   const septumConduction = new Group();
   const septumMat = new MeshStandardMaterial({
     color: 8138043,
-    roughness: 0.56,
+    bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.54,
     metalness: 0.04
   });
-  const septumWall = new Mesh(new BoxGeometry(0.18, 1.48, 0.92), septumMat);
+  const septumWall = new Mesh(new BoxGeometry(0.18, 1.52, 0.94), septumMat);
   septumWall.position.set(-0.02, -0.46, 0.08);
   septumWall.rotation.z = 0.05;
   septumConduction.add(septumWall);
   selectableMeshes.push(septumWall);
-  const conductionPulseMat = new MeshStandardMaterial({
+  const saNodeMat = new MeshStandardMaterial({
+    color: 3462041,
+    emissive: new Color(1096065),
+    emissiveIntensity: 0.9,
+    roughness: 0.2
+  });
+  const avNodeMat = new MeshStandardMaterial({
+    color: 3462041,
+    emissive: new Color(1096065),
+    emissiveIntensity: 0.5,
+    roughness: 0.2
+  });
+  const purkinjeMat = new MeshStandardMaterial({
     color: 1096065,
     emissive: new Color(1096065),
-    emissiveIntensity: 0.85,
-    roughness: 0.22,
-    metalness: 0.1
+    emissiveIntensity: 0.4,
+    roughness: 0.2
   });
-  const saNode = new Mesh(new SphereGeometry(0.095, 16, 16), conductionPulseMat);
+  const saNode = new Mesh(new SphereGeometry(0.1, 18, 18), saNodeMat);
   saNode.position.set(-0.92, 1.05, 0.18);
   septumConduction.add(saNode);
   selectableMeshes.push(saNode);
-  const avNode = new Mesh(new SphereGeometry(0.085, 16, 16), conductionPulseMat);
+  const avNode = new Mesh(new SphereGeometry(0.09, 18, 18), avNodeMat);
   avNode.position.set(-0.18, 0.26, 0.16);
   septumConduction.add(avNode);
   selectableMeshes.push(avNode);
-  const hisCurve = new CatmullRomCurve3([
+  const internodalCurve = new CatmullRomCurve3([
     new Vector3(-0.92, 1.05, 0.18),
-    new Vector3(-0.56, 0.65, 0.22),
-    new Vector3(-0.18, 0.26, 0.16),
-    new Vector3(-0.02, -0.35, 0.15),
-    new Vector3(0.26, -1.06, 0.16),
-    new Vector3(0.62, -0.62, 0.22)
+    new Vector3(-0.56, 0.68, 0.24),
+    new Vector3(-0.18, 0.26, 0.16)
   ]);
-  const hisTube = new Mesh(
-    new TubeGeometry(hisCurve, 32, 0.032, 8, false),
-    conductionPulseMat
+  septumConduction.add(
+    new Mesh(new TubeGeometry(internodalCurve, 18, 0.028, 8, false), saNodeMat)
   );
-  septumConduction.add(hisTube);
-  selectableMeshes.push(hisTube);
+  const lbbCurve = new CatmullRomCurve3([
+    new Vector3(-0.18, 0.26, 0.16),
+    new Vector3(-0.02, -0.35, 0.16),
+    new Vector3(0.28, -1.1, 0.16),
+    new Vector3(0.68, -0.58, 0.22),
+    new Vector3(0.76, -0.1, 0.18)
+  ]);
+  const lbbTube = new Mesh(new TubeGeometry(lbbCurve, 28, 0.032, 8, false), purkinjeMat);
+  septumConduction.add(lbbTube);
+  selectableMeshes.push(lbbTube);
+  const rbbCurve = new CatmullRomCurve3([
+    new Vector3(-0.02, -0.35, 0.16),
+    new Vector3(-0.28, -0.94, 0.24),
+    new Vector3(-0.66, -0.52, 0.34)
+  ]);
+  const rbbTube = new Mesh(new TubeGeometry(rbbCurve, 22, 0.028, 8, false), purkinjeMat);
+  septumConduction.add(rbbTube);
+  selectableMeshes.push(rbbTube);
   tagStructureRecursive(septumConduction, "conduction_septum");
   root.add(septumConduction);
   const aortaGroup = new Group();
   const aortaMat = new MeshPhysicalMaterial({
     color: 14427686,
-    roughness: 0.34,
-    metalness: 0.05,
-    clearcoat: 0.38
+    roughness: 0.32,
+    metalness: 0.04,
+    clearcoat: 0.52
   });
   const aortaCurve = new CatmullRomCurve3([
     new Vector3(0.18, 0.36, 0.02),
     new Vector3(0.14, 1.15, 0.06),
-    new Vector3(0.28, 1.72, -0.06),
-    new Vector3(0.68, 1.76, -0.32),
+    new Vector3(0.28, 1.74, -0.06),
+    new Vector3(0.68, 1.78, -0.32),
     new Vector3(0.76, 1.12, -0.58),
-    new Vector3(0.62, -0.42, -0.66)
+    new Vector3(0.62, -0.44, -0.66)
   ]);
-  const aortaTube = new Mesh(new TubeGeometry(aortaCurve, 44, 0.25, 18, false), aortaMat);
+  const aortaTube = new Mesh(new TubeGeometry(aortaCurve, 48, 0.255, 20, false), aortaMat);
   aortaGroup.add(aortaTube);
   selectableMeshes.push(aortaTube);
+  const aorticBulb = new Mesh(new SphereGeometry(0.32, 20, 16), aortaMat);
+  aorticBulb.position.set(0.18, 0.48, 0.04);
+  aorticBulb.scale.set(1, 0.78, 1);
+  aortaGroup.add(aorticBulb);
   const branchOffsets = [
-    [0.14, 1.88, -0.04, 0.12],
-    [0.36, 1.94, -0.14, 0.02],
-    [0.56, 1.88, -0.24, -0.12]
+    [0.14, 1.9, -0.04, 0.12],
+    [0.36, 1.96, -0.14, 0.02],
+    [0.56, 1.9, -0.24, -0.12]
   ];
   for (const [bx, by, bz, rz] of branchOffsets) {
-    const trunk = new Mesh(new CylinderGeometry(0.075, 0.095, 0.56, 12), aortaMat);
+    const trunk = new Mesh(new CylinderGeometry(0.075, 0.098, 0.58, 14), aortaMat);
     trunk.position.set(bx, by, bz);
     trunk.rotation.z = rz;
     aortaGroup.add(trunk);
@@ -88053,74 +88788,113 @@ function buildCompositeAnatomicalHeart(particleBudget) {
   const paGroup = new Group();
   const paMat = new MeshPhysicalMaterial({
     color: 2450411,
-    roughness: 0.38,
-    metalness: 0.05,
-    clearcoat: 0.32
+    roughness: 0.36,
+    metalness: 0.04,
+    clearcoat: 0.45
   });
   const paTrunkCurve = new CatmullRomCurve3([
     new Vector3(-0.34, 0.32, 0.34),
     new Vector3(-0.18, 0.96, 0.38),
     new Vector3(0.12, 1.24, 0.26)
   ]);
-  const paTrunk = new Mesh(new TubeGeometry(paTrunkCurve, 26, 0.21, 16, false), paMat);
+  const paTrunk = new Mesh(new TubeGeometry(paTrunkCurve, 28, 0.215, 18, false), paMat);
   paGroup.add(paTrunk);
   selectableMeshes.push(paTrunk);
   const paLeftCurve = new CatmullRomCurve3([
     new Vector3(0.12, 1.24, 0.26),
     new Vector3(0.75, 1.26, 0.08),
-    new Vector3(1.24, 1.12, -0.12)
+    new Vector3(1.26, 1.12, -0.12)
   ]);
-  const paLeft = new Mesh(new TubeGeometry(paLeftCurve, 18, 0.15, 14, false), paMat);
+  const paLeft = new Mesh(new TubeGeometry(paLeftCurve, 20, 0.155, 16, false), paMat);
   paGroup.add(paLeft);
   selectableMeshes.push(paLeft);
   const paRightCurve = new CatmullRomCurve3([
     new Vector3(0.12, 1.24, 0.26),
     new Vector3(-0.46, 1.22, -0.14),
-    new Vector3(-1.12, 1.14, -0.26)
+    new Vector3(-1.14, 1.14, -0.26)
   ]);
-  const paRight = new Mesh(new TubeGeometry(paRightCurve, 18, 0.15, 14, false), paMat);
+  const paRight = new Mesh(new TubeGeometry(paRightCurve, 20, 0.155, 16, false), paMat);
   paGroup.add(paRight);
   selectableMeshes.push(paRight);
+  const ligMat = new MeshStandardMaterial({ color: 14870768, roughness: 0.55 });
+  const ligament = new Mesh(new CylinderGeometry(0.032, 0.032, 0.38, 10), ligMat);
+  ligament.position.set(0.24, 1.48, 0.08);
+  ligament.rotation.z = -0.18;
+  paGroup.add(ligament);
   tagStructureRecursive(paGroup, "pulmonary_artery");
   root.add(paGroup);
   const vcGroup = new Group();
   const vcMat = new MeshPhysicalMaterial({
     color: 1920728,
-    roughness: 0.42,
+    roughness: 0.4,
     metalness: 0.04,
-    clearcoat: 0.26
+    clearcoat: 0.35
   });
-  const svc = new Mesh(new CylinderGeometry(0.19, 0.21, 1.05, 16), vcMat);
-  svc.position.set(-0.84, 1.46, -0.02);
+  const svc = new Mesh(new CylinderGeometry(0.19, 0.21, 1.08, 18), vcMat);
+  svc.position.set(-0.84, 1.48, -0.02);
   vcGroup.add(svc);
   selectableMeshes.push(svc);
-  const ivc = new Mesh(new CylinderGeometry(0.21, 0.22, 0.92, 16), vcMat);
+  const ivc = new Mesh(new CylinderGeometry(0.21, 0.22, 0.94, 18), vcMat);
   ivc.position.set(-0.88, -0.28, -0.26);
   vcGroup.add(ivc);
   selectableMeshes.push(ivc);
   tagStructureRecursive(vcGroup, "vena_cava");
   root.add(vcGroup);
-  const tricuspid = createValveAssembly("tricuspid_valve", 3718648, 12248829, 0.25, 3, selectableMeshes);
+  const tricuspid = createAnatomicalValveAssembly(
+    "tricuspid_valve",
+    3718648,
+    12248829,
+    0.26,
+    3,
+    selectableMeshes,
+    true
+  );
   tricuspid.group.position.set(-0.58, 0.18, 0.16);
   tricuspid.group.rotation.z = -0.18;
   root.add(tricuspid.group);
-  const pulmonary = createValveAssembly("pulmonary_valve", 959977, 8246268, 0.19, 3, selectableMeshes);
+  chordaeMeshes.push(...tricuspid.chordae);
+  const pulmonary = createAnatomicalValveAssembly(
+    "pulmonary_valve",
+    959977,
+    8246268,
+    0.2,
+    3,
+    selectableMeshes,
+    false
+  );
   pulmonary.group.position.set(-0.32, 0.36, 0.34);
   pulmonary.group.rotation.z = -0.22;
   root.add(pulmonary.group);
-  const mitral = createValveAssembly("mitral_valve", 16096779, 16708551, 0.25, 2, selectableMeshes);
+  const mitral = createAnatomicalValveAssembly(
+    "mitral_valve",
+    16096779,
+    16708551,
+    0.26,
+    2,
+    selectableMeshes,
+    true
+  );
   mitral.group.position.set(0.56, 0.24, -0.06);
   mitral.group.rotation.z = 0.2;
   root.add(mitral.group);
-  const aortic = createValveAssembly("aortic_valve", 16498468, 16639626, 0.21, 3, selectableMeshes);
+  chordaeMeshes.push(...mitral.chordae);
+  const aortic = createAnatomicalValveAssembly(
+    "aortic_valve",
+    16498468,
+    16639626,
+    0.22,
+    3,
+    selectableMeshes,
+    false
+  );
   aortic.group.position.set(0.18, 0.42, 0.04);
   aortic.group.rotation.z = 0.08;
   root.add(aortic.group);
-  const perStreamCount = Math.max(24, Math.min(72, Math.round(particleBudget / 2)));
-  const cellGeom = new SphereGeometry(0.052, 8, 8);
-  cellGeom.scale(1.15, 0.72, 1.15);
+  const perStreamCount = Math.max(28, Math.min(84, Math.round(particleBudget / 2)));
+  const cellGeom = new SphereGeometry(0.05, 10, 10);
+  cellGeom.scale(1.18, 0.65, 1.18);
   const deoxCurve = new CatmullRomCurve3([
-    new Vector3(-0.84, 1.72, -0.02),
+    new Vector3(-0.84, 1.74, -0.02),
     new Vector3(-0.74, 0.72, 0.08),
     new Vector3(-0.58, 0.18, 0.16),
     new Vector3(-0.46, -0.58, 0.24),
@@ -88132,8 +88906,8 @@ function buildCompositeAnatomicalHeart(particleBudget) {
   const deoxMat = new MeshStandardMaterial({
     color: 3718648,
     emissive: new Color(165063),
-    emissiveIntensity: 0.55,
-    roughness: 0.25
+    emissiveIntensity: 0.62,
+    roughness: 0.22
   });
   const deoxMesh = new InstancedMesh(cellGeom, deoxMat, perStreamCount);
   const deoxOffsets = new Float32Array(perStreamCount);
@@ -88148,14 +88922,14 @@ function buildCompositeAnatomicalHeart(particleBudget) {
     new Vector3(0.42, -0.78, 0.04),
     new Vector3(0.18, 0.42, 0.04),
     new Vector3(0.18, 1.25, 0.02),
-    new Vector3(0.52, 1.74, -0.22),
+    new Vector3(0.52, 1.76, -0.22),
     new Vector3(0.64, -0.28, -0.64)
   ]);
   const oxMat = new MeshStandardMaterial({
     color: 16478597,
     emissive: new Color(14753096),
-    emissiveIntensity: 0.65,
-    roughness: 0.22
+    emissiveIntensity: 0.72,
+    roughness: 0.2
   });
   const oxMesh = new InstancedMesh(cellGeom, oxMat, perStreamCount);
   const oxOffsets = new Float32Array(perStreamCount);
@@ -88164,15 +88938,15 @@ function buildCompositeAnatomicalHeart(particleBudget) {
   }
   root.add(oxMesh);
   const structureAnchorPositions = {
-    right_atrium: new Vector3(-0.85, 0.72, 0.35),
+    right_atrium: new Vector3(-0.88, 0.72, 0.35),
     right_ventricle: new Vector3(-0.62, -0.55, 0.58),
-    left_atrium: new Vector3(0.84, 0.82, -0.1),
-    left_ventricle: new Vector3(0.64, -0.68, 0.45),
+    left_atrium: new Vector3(0.86, 0.82, -0.1),
+    left_ventricle: new Vector3(0.66, -0.68, 0.45),
     tricuspid_valve: new Vector3(-0.58, 0.18, 0.46),
     pulmonary_valve: new Vector3(-0.32, 0.44, 0.56),
     mitral_valve: new Vector3(0.58, 0.24, 0.28),
     aortic_valve: new Vector3(0.18, 0.48, 0.3),
-    aorta: new Vector3(0.42, 1.82, -0.05),
+    aorta: new Vector3(0.42, 1.84, -0.05),
     pulmonary_artery: new Vector3(0.08, 1.32, 0.42),
     vena_cava: new Vector3(-0.92, 1.56, 0.14),
     conduction_septum: new Vector3(-0.04, -0.22, 0.52)
@@ -88183,9 +88957,13 @@ function buildCompositeAnatomicalHeart(particleBudget) {
     rightVentricle,
     leftAtrium,
     leftVentricle,
+    coronaryGroup,
     septumConduction,
-    conductionPulseMat,
+    saNodeMat,
+    avNodeMat,
+    purkinjeMat,
     cutawayWallMaterials,
+    chordaeMeshes,
     valves: {
       tricuspid: tricuspid.leafletPivots,
       pulmonary: pulmonary.leafletPivots,
@@ -88195,7 +88973,8 @@ function buildCompositeAnatomicalHeart(particleBudget) {
     deoxygenatedFlow: { instanced: deoxMesh, curve: deoxCurve, offsets: deoxOffsets },
     oxygenatedFlow: { instanced: oxMesh, curve: oxCurve, offsets: oxOffsets },
     structureAnchorPositions,
-    selectableMeshes
+    selectableMeshes,
+    texturesToDispose
   };
 }
 function disposeSceneHierarchy(root) {
@@ -88231,6 +89010,8 @@ const CardiacCycleThreeCanvas = ({
   soundEnabled,
   qualityTier,
   selectedStructureId,
+  cameraPreset,
+  cameraPresetVersion,
   resetCameraVersion,
   onSelectStructure,
   onStateSample,
@@ -88265,7 +89046,11 @@ const CardiacCycleThreeCanvas = ({
     onStateSample
   };
   const phaseRef = reactExports.useRef(0);
-  const resetCamTriggerRef = reactExports.useRef(0);
+  const desiredCamRef = reactExports.useRef({
+    pos: new Vector3(...CAMERA_PRESET_VIEWS.anterior.pos),
+    target: new Vector3(...CAMERA_PRESET_VIEWS.anterior.target),
+    active: false
+  });
   const rendererRef = reactExports.useRef(null);
   const softwareGlRef = reactExports.useRef(false);
   reactExports.useEffect(() => {
@@ -88281,7 +89066,23 @@ const CardiacCycleThreeCanvas = ({
     }
   }, [qualityTier]);
   reactExports.useEffect(() => {
-    resetCamTriggerRef.current = resetCameraVersion;
+    if (cameraPresetVersion > 0) {
+      const preset = CAMERA_PRESET_VIEWS[cameraPreset] || CAMERA_PRESET_VIEWS.anterior;
+      desiredCamRef.current = {
+        pos: new Vector3(...preset.pos),
+        target: new Vector3(...preset.target),
+        active: true
+      };
+    }
+  }, [cameraPreset, cameraPresetVersion]);
+  reactExports.useEffect(() => {
+    if (resetCameraVersion > 0) {
+      desiredCamRef.current = {
+        pos: new Vector3(...CAMERA_PRESET_VIEWS.anterior.pos),
+        target: new Vector3(...CAMERA_PRESET_VIEWS.anterior.target),
+        active: true
+      };
+    }
   }, [resetCameraVersion]);
   reactExports.useEffect(() => {
     const container = containerRef.current;
@@ -88290,10 +89091,8 @@ const CardiacCycleThreeCanvas = ({
     const height = Math.max(container.clientHeight, 300);
     const scene = new Scene();
     scene.background = new Color(463640);
-    const camera = new PerspectiveCamera(42, width / height, 0.1, 100);
-    const defaultCamPos = new Vector3(0.25, 0.45, 5.25);
-    const defaultTarget = new Vector3(0, 0.18, 0);
-    camera.position.copy(defaultCamPos);
+    const camera = new PerspectiveCamera(40, width / height, 0.1, 100);
+    camera.position.set(...CAMERA_PRESET_VIEWS.anterior.pos);
     const renderer = new WebGLRenderer({
       antialias: qualityTier !== "low",
       powerPreference: "high-performance",
@@ -88301,7 +89100,7 @@ const CardiacCycleThreeCanvas = ({
     });
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
     renderer.setSize(width, height);
     const glCtx = renderer.getContext();
     const softwareGl = isSoftwareGlContext(glCtx);
@@ -88320,27 +89119,31 @@ const CardiacCycleThreeCanvas = ({
     const pmrem = new PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    const hemiLight = new HemisphereLight(14412542, 988970, 0.72);
+    const hemiLight = new HemisphereLight(14742270, 726304, 0.78);
     scene.add(hemiLight);
-    const keyLight = new DirectionalLight(16773618, 1.55);
-    keyLight.position.set(3.8, 5.2, 4.6);
+    const keyLight = new DirectionalLight(16774645, 1.68);
+    keyLight.position.set(4.2, 5.4, 4.8);
     scene.add(keyLight);
-    const rimLight = new DirectionalLight(3718648, 0.95);
-    rimLight.position.set(-4.5, 2.2, -3.6);
+    const rimLight = new DirectionalLight(3718648, 1.05);
+    rimLight.position.set(-4.6, 2.4, -3.8);
     scene.add(rimLight);
-    const fillLight = new PointLight(1096065, 0.42, 14);
-    fillLight.position.set(0, -2.5, 3.2);
+    const fillLight = new PointLight(1096065, 0.45, 16);
+    fillLight.position.set(0, -2.6, 3.2);
     scene.add(fillLight);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.copy(defaultTarget);
+    controls.target.set(...CAMERA_PRESET_VIEWS.anterior.target);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = true;
-    controls.minDistance = 2.4;
-    controls.maxDistance = 11.5;
+    controls.minDistance = 2.3;
+    controls.maxDistance = 11;
     controls.update();
+    const handleControlStart = () => {
+      desiredCamRef.current.active = false;
+    };
+    controls.addEventListener("start", handleControlStart);
     const soundEngine = new ProceduralHeartSoundEngine();
-    const particleBudget = propsRef.current.qualityTier === "low" || softwareGl ? 48 : propsRef.current.qualityTier === "high" ? 128 : 84;
+    const particleBudget = propsRef.current.qualityTier === "low" || softwareGl ? 56 : propsRef.current.qualityTier === "high" ? 148 : 96;
     let heartRig = null;
     let glbRoot = null;
     let glbMixer = null;
@@ -88440,7 +89243,6 @@ const CardiacCycleThreeCanvas = ({
     const projVec = new Vector3();
     let lastFrameMs = performance.now();
     let lastTelemetryPushMs = 0;
-    let lastAppliedResetVersion = resetCamTriggerRef.current;
     let prevPhase = phaseRef.current;
     let disposed = false;
     let rafId = 0;
@@ -88462,11 +89264,13 @@ const CardiacCycleThreeCanvas = ({
         timerId = window.setTimeout(tick, 250);
         return;
       }
-      if (resetCamTriggerRef.current !== lastAppliedResetVersion) {
-        lastAppliedResetVersion = resetCamTriggerRef.current;
-        camera.position.copy(defaultCamPos);
-        controls.target.copy(defaultTarget);
-        controls.update();
+      if (desiredCamRef.current.active) {
+        const lerpAlpha = Math.min(1, dtSec * 6.5);
+        camera.position.lerp(desiredCamRef.current.pos, lerpAlpha);
+        controls.target.lerp(desiredCamRef.current.target, lerpAlpha);
+        if (camera.position.distanceTo(desiredCamRef.current.pos) < 0.025 && controls.target.distanceTo(desiredCamRef.current.target) < 0.025) {
+          desiredCamRef.current.active = false;
+        }
       }
       const {
         isPlaying: playing,
@@ -88504,10 +89308,19 @@ const CardiacCycleThreeCanvas = ({
           1 - state.ventricularContraction * 0.06,
           1 - state.ventricularContraction * 0.13
         );
-        heartRig.root.rotation.y = Math.sin(state.phaseNorm * Math.PI * 2) * 0.04;
-        heartRig.root.rotation.z = state.ventricularContraction * 0.045;
+        heartRig.coronaryGroup.scale.set(1 - state.ventricularContraction * 0.08, 1 - state.ventricularContraction * 0.04, 1 - state.ventricularContraction * 0.08);
+        heartRig.coronaryGroup.visible = !cutaway;
+        heartRig.root.rotation.y = Math.sin(state.phaseNorm * Math.PI * 2) * 0.038;
+        heartRig.root.rotation.z = state.ventricularContraction * 0.042;
+        const pGlow = Math.exp(-Math.pow((state.phaseNorm - 0.035) / 0.032, 2));
+        const avGlow = Math.exp(-Math.pow((state.phaseNorm - 0.085) / 0.025, 2));
+        const qrsGlow = Math.exp(-Math.pow((state.phaseNorm - 0.125) / 0.035, 2));
+        const conductionBoost = activeStructId === "conduction_septum" ? 0.8 : 0;
+        heartRig.saNodeMat.emissiveIntensity = 0.45 + pGlow * 2.4 + conductionBoost;
+        heartRig.avNodeMat.emissiveIntensity = 0.35 + avGlow * 2.4 + conductionBoost;
+        heartRig.purkinjeMat.emissiveIntensity = 0.3 + qrsGlow * 2.6 + conductionBoost;
         for (const mat of heartRig.cutawayWallMaterials) {
-          const targetOpacity = cutaway ? 0.32 : 1;
+          const targetOpacity = cutaway ? 0.28 : 1;
           if (Math.abs(mat.opacity - targetOpacity) > 0.01) {
             mat.transparent = cutaway;
             mat.opacity = targetOpacity;
@@ -88519,10 +89332,8 @@ const CardiacCycleThreeCanvas = ({
           const mat = mesh.material;
           if (!mat || !("emissive" in mat)) continue;
           const sid = mesh.userData.structureId;
-          if (sid === "conduction_septum") {
-            const ecgGlow = 0.45 + Math.min(2.2, Math.abs(state.ecgMv) * 1.65);
-            mat.emissiveIntensity = sid === activeStructId ? ecgGlow + 0.9 : ecgGlow;
-          } else if (sid === activeStructId) {
+          if (sid === "conduction_septum") continue;
+          if (sid === activeStructId) {
             mat.emissive.setHex(1096065);
             mat.emissiveIntensity = 0.55;
           } else {
@@ -88532,19 +89343,11 @@ const CardiacCycleThreeCanvas = ({
         }
         const avAngle = (openFactor) => -openFactor * 1.08;
         const slAngle = (openFactor) => openFactor * 1.12;
-        for (const pivot of heartRig.valves.tricuspid) {
-          pivot.rotation.z = avAngle(state.tricuspidOpen);
-        }
-        for (const pivot of heartRig.valves.mitral) {
-          pivot.rotation.z = avAngle(state.mitralOpen);
-        }
-        for (const pivot of heartRig.valves.pulmonary) {
-          pivot.rotation.z = slAngle(state.pulmonaryOpen);
-        }
-        for (const pivot of heartRig.valves.aortic) {
-          pivot.rotation.z = slAngle(state.aorticOpen);
-        }
-        const baseFlowSpeed = playing ? (0.12 + state.aorticOpen * 0.42 + state.mitralOpen * 0.24) * speed * (hr / 72) : 0;
+        for (const pivot of heartRig.valves.tricuspid) pivot.rotation.z = avAngle(state.tricuspidOpen);
+        for (const pivot of heartRig.valves.mitral) pivot.rotation.z = avAngle(state.mitralOpen);
+        for (const pivot of heartRig.valves.pulmonary) pivot.rotation.z = slAngle(state.pulmonaryOpen);
+        for (const pivot of heartRig.valves.aortic) pivot.rotation.z = slAngle(state.aorticOpen);
+        const baseFlowSpeed = playing ? (0.12 + state.aorticOpen * 0.44 + state.mitralOpen * 0.25) * speed * (hr / 72) : 0;
         const updateStream = (stream, valveBoost) => {
           const count = stream.offsets.length;
           for (let i = 0; i < count; i++) {
@@ -88553,8 +89356,8 @@ const CardiacCycleThreeCanvas = ({
             stream.curve.getPointAt(u, dummyPos);
             stream.curve.getTangentAt(u, tangentVec).normalize();
             const swirl = i * 2.39996;
-            dummyPos.x += Math.cos(swirl + u * 8) * 0.045;
-            dummyPos.z += Math.sin(swirl + u * 8) * 0.045;
+            dummyPos.x += Math.cos(swirl + u * 8) * 0.042;
+            dummyPos.z += Math.sin(swirl + u * 8) * 0.042;
             dummyQuat.setFromUnitVectors(upVec, tangentVec);
             dummyMatrix.compose(dummyPos, dummyQuat, dummyScale);
             stream.instanced.setMatrixAt(i, dummyMatrix);
@@ -88603,11 +89406,15 @@ const CardiacCycleThreeCanvas = ({
       if (timerId) window.clearTimeout(timerId);
       resizeObserver.disconnect();
       document.removeEventListener("visibilitychange", handleVisibility);
+      controls.removeEventListener("start", handleControlStart);
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointerup", handlePointerUp);
       controls.dispose();
       soundEngine.dispose();
-      if (heartRig) disposeSceneHierarchy(heartRig.root);
+      if (heartRig) {
+        disposeSceneHierarchy(heartRig.root);
+        for (const t of heartRig.texturesToDispose) t.dispose();
+      }
       if (glbRoot) disposeSceneHierarchy(glbRoot);
       envTex.dispose();
       pmrem.dispose();
@@ -88641,7 +89448,7 @@ const CardiacCycleThreeCanvas = ({
               "data-structure-id": struct.id,
               onClick: () => onSelectStructure(struct.id),
               style: { display: "none" },
-              className: `pointer-events-auto absolute top-0 left-0 px-2 py-0.5 rounded-lg text-[10px] font-bold whitespace-nowrap border transition-colors ${isSelected ? "bg-emerald-600 text-white border-emerald-300 shadow-lg" : "bg-[#091b22]/90 text-slate-100 border-emerald-500/40 hover:border-emerald-400"}`,
+              className: `pointer-events-auto absolute top-0 left-0 px-2 py-0.5 rounded-lg text-[10px] font-bold whitespace-nowrap border transition-colors ${isSelected ? "bg-emerald-600 text-white border-emerald-300 shadow-lg" : "bg-[#091b22]/92 text-slate-100 border-emerald-500/40 hover:border-emerald-400"}`,
               children: struct.nameAr
             },
             struct.id
@@ -88803,6 +89610,12 @@ const SandboxedSimulationRunner = ({
     }
   );
 };
+const CAMERA_PRESET_BUTTONS = [
+  { id: "anterior", labelAr: "أمامي" },
+  { id: "cutaway", labelAr: "مقطع داخلي" },
+  { id: "valves", labelAr: "الصمامات" },
+  { id: "posterior", labelAr: "خلفي" }
+];
 function matchStructureToDictionaryTerms(structure, terms) {
   if (!Array.isArray(terms) || terms.length === 0) return [];
   const keys = [
@@ -88845,6 +89658,8 @@ const SimulationFullScreenViewer = ({
   const [showLabels, setShowLabels] = reactExports.useState(true);
   const [soundEnabled, setSoundEnabled] = reactExports.useState(false);
   const [qualityTier, setQualityTier] = reactExports.useState("auto");
+  const [cameraPreset, setCameraPreset] = reactExports.useState("anterior");
+  const [cameraPresetVersion, setCameraPresetVersion] = reactExports.useState(0);
   const [resetCameraVersion, setResetCameraVersion] = reactExports.useState(0);
   const [dockExpanded, setDockExpanded] = reactExports.useState(false);
   const [toolsDrawerOpen, setToolsDrawerOpen] = reactExports.useState(false);
@@ -88918,11 +89733,21 @@ const SimulationFullScreenViewer = ({
     setSeekPhaseNorm(nextNorm);
     setSeekVersion((v) => v + 1);
   };
+  const handleSelectCameraPreset = (preset) => {
+    setCameraPreset(preset);
+    setCameraPresetVersion((v) => v + 1);
+    if (preset === "cutaway" || preset === "valves") {
+      setCutawayMode(true);
+    } else if (preset === "anterior" || preset === "posterior") {
+      setCutawayMode(false);
+    }
+  };
   const handleReset = () => {
     setHeartRateBpm(72);
     setPlaybackSpeed(1);
     setSeekPhaseNorm(0);
     setSeekVersion((v) => v + 1);
+    setCameraPreset("anterior");
     setResetCameraVersion((v) => v + 1);
     setIsPlaying(true);
   };
@@ -88967,12 +89792,12 @@ const SimulationFullScreenViewer = ({
                 "span",
                 {
                   className: `shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-black border ${manifest.classification === "validated_simulation" ? "bg-emerald-950 text-emerald-300 border-emerald-600/50" : "bg-sky-950 text-sky-300 border-sky-600/50"}`,
-                  children: manifest.classification === "validated_simulation" ? "محاكاة علمية موثّقة" : "أنيميشن تعليمي"
+                  children: manifest.classification === "validated_simulation" ? "محاكاة علمية موثّقة" : "مجسّم تعليمي"
                 }
               ),
               /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "text-xs sm:text-sm font-black truncate text-white", children: manifest.titleAr || manifest.title })
             ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[10px] text-slate-400 truncate mt-0.5", children: isCardiacRuntime ? `${cardiacState.phaseLabelAr} • اسحب للدوران • بإصبعين للتكبير • انقر على أي بنية تشريحية` : "تعمل محلياً 100% دون إنترنت • انقر على أي بنية لعرض الشرح والمصطلحات" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[10px] text-slate-400 truncate mt-0.5", children: isCardiacRuntime ? `${cardiacState.phaseLabelAr} • اسحب للدوران • انقر على أي بنية تشريحية` : "تعمل محلياً 100% دون إنترنت • انقر على أي بنية لعرض الشرح والمصطلحات" })
           ] })
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative flex-1 min-h-0", children: [
@@ -88992,6 +89817,8 @@ const SimulationFullScreenViewer = ({
               soundEnabled,
               qualityTier,
               selectedStructureId,
+              cameraPreset,
+              cameraPresetVersion,
               resetCameraVersion,
               onSelectStructure: (id) => setSelectedStructureId(id),
               onStateSample: (st) => setCardiacState(st),
@@ -89011,8 +89838,21 @@ const SimulationFullScreenViewer = ({
               onError: setSandboxError
             }
           ),
-          isCardiacRuntime && showWiggersStrip && wiggersSvg && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "absolute top-2.5 right-2.5 z-10 w-[235px] sm:w-[295px] rounded-2xl border border-emerald-800/60 bg-[#091920]/95 p-2.5 shadow-xl pointer-events-auto", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2 mb-1.5", children: [
+          isCardiacRuntime && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1 bg-[#091920]/95 border border-emerald-800/60 rounded-xl p-1 shadow-lg", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Camera$1, { className: "w-3.5 h-3.5 text-emerald-400 mx-1 shrink-0" }),
+            CAMERA_PRESET_BUTTONS.map((btn) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => handleSelectCameraPreset(btn.id),
+                className: `px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors ${cameraPreset === btn.id ? "bg-emerald-600 text-white" : "text-slate-300 hover:bg-slate-800"}`,
+                children: btn.labelAr
+              },
+              btn.id
+            ))
+          ] }),
+          isCardiacRuntime && showWiggersStrip && wiggersSvg && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "absolute top-2.5 right-2.5 z-10 w-[230px] sm:w-[290px] rounded-2xl border border-emerald-800/60 bg-[#091920]/95 p-2.5 shadow-xl pointer-events-auto", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2 mb-1", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx(HeartPulse, { className: "w-3.5 h-3.5 text-rose-400" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-[11px] font-black text-white", children: [
@@ -89037,43 +89877,10 @@ const SimulationFullScreenViewer = ({
                 viewBox: `0 0 ${wiggersSvg.W} ${wiggersSvg.H}`,
                 className: "w-full h-14 block overflow-visible",
                 children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "path",
-                    {
-                      d: wiggersSvg.aorticPressurePath,
-                      fill: "none",
-                      stroke: "#f59e0b",
-                      strokeWidth: "1.5"
-                    }
-                  ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "path",
-                    {
-                      d: wiggersSvg.lvPressurePath,
-                      fill: "none",
-                      stroke: "#fb7185",
-                      strokeWidth: "1.8"
-                    }
-                  ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "path",
-                    {
-                      d: wiggersSvg.laPressurePath,
-                      fill: "none",
-                      stroke: "#38bdf8",
-                      strokeWidth: "1.2",
-                      strokeDasharray: "3 2"
-                    }
-                  ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "path",
-                    {
-                      d: wiggersSvg.ecgPath,
-                      fill: "none",
-                      stroke: "#10b981",
-                      strokeWidth: "1.5"
-                    }
-                  ),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: wiggersSvg.aorticPressurePath, fill: "none", stroke: "#f59e0b", strokeWidth: "1.5" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: wiggersSvg.lvPressurePath, fill: "none", stroke: "#fb7185", strokeWidth: "1.8" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: wiggersSvg.laPressurePath, fill: "none", stroke: "#38bdf8", strokeWidth: "1.2", strokeDasharray: "3 2" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("path", { d: wiggersSvg.ecgPath, fill: "none", stroke: "#10b981", strokeWidth: "1.5" }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx(
                     "line",
                     {
@@ -89131,7 +89938,7 @@ const SimulationFullScreenViewer = ({
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-slate-300", children: cardiacState.s1Intensity > 0.45 ? "🔊 S1 (Lub)" : cardiacState.s2Intensity > 0.45 ? "🔊 S2 (Dub)" : `SV ${cardiacState.strokeVolumeMl}mL` })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-slate-300", children: cardiacState.s1Intensity > 0.45 ? "S1 (Lub)" : cardiacState.s2Intensity > 0.45 ? "S2 (Dub)" : `SV ${cardiacState.strokeVolumeMl}mL` })
             ] })
           ] }),
           !isThreeRuntime && Object.keys(sandboxTelemetry.metrics).length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "absolute top-2.5 right-2.5 z-10 max-w-xs rounded-2xl border border-emerald-800/60 bg-[#091920]/95 p-2.5 text-[11px]", children: [
@@ -89154,7 +89961,7 @@ const SimulationFullScreenViewer = ({
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between px-3.5 py-3 border-b border-slate-800", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx(SlidersHorizontal, { className: "w-4 h-4 text-emerald-400" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs font-black text-white", children: "إعدادات وأدوات المحاكاة" })
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs font-black text-white", children: "أدوات ومعلومات المحاكاة" })
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx(
                 "button",
@@ -89170,7 +89977,7 @@ const SimulationFullScreenViewer = ({
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "text-[11px] font-extrabold text-slate-300 flex items-center gap-1.5", children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx(Sparkles, { className: "w-3.5 h-3.5 text-emerald-400" }),
-                  "جودة العرض (التكيّف للأجهزة الضعيفة)"
+                  "جودة العرض"
                 ] }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-4 gap-1", children: ["auto", "low", "medium", "high"].map((tier) => /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
@@ -89242,7 +90049,7 @@ const SimulationFullScreenViewer = ({
               manifest.structures.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-extrabold text-slate-300 flex items-center gap-1.5", children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx(Eye, { className: "w-3.5 h-3.5 text-emerald-400" }),
-                  "البنى التشريحية التفاعلية (",
+                  "البنى التشريحية (",
                   manifest.structures.length,
                   ")"
                 ] }),
@@ -89484,6 +90291,12 @@ function triggerLocalBlobDownload(bytes, fileName, mimeType) {
   document.body.removeChild(a);
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
+function formatBadgeLabel(sim) {
+  if (sim.runtime === "cardiac-cycle-v1") return "3D مدمج";
+  if (sim.sourceFormat === "html" || sim.source === "html_import") return "HTML";
+  if (sim.sourceFormat === "json" || sim.source === "json_import") return "JSON";
+  return "ZIP";
+}
 const MindMapSimulationsSection = ({
   topics,
   terms,
@@ -89492,6 +90305,7 @@ const MindMapSimulationsSection = ({
   onOpenLinkedTopic,
   showToast
 }) => {
+  var _a, _b;
   const [subView, setSubView] = reactExports.useState("library");
   const [simulations, setSimulations] = reactExports.useState(
     () => loadCachedSimulationIndexSync()
@@ -89505,9 +90319,12 @@ const MindMapSimulationsSection = ({
   const [filterClassification, setFilterClassification] = reactExports.useState("all");
   const [filterTopicId, setFilterTopicId] = reactExports.useState((initialTopic == null ? void 0 : initialTopic.id) || "all");
   const [filterBlockId, setFilterBlockId] = reactExports.useState("all");
-  const zipInputRef = reactExports.useRef(null);
-  const [pendingZipBytes, setPendingZipBytes] = reactExports.useState(null);
-  const [pendingZipFileName, setPendingZipFileName] = reactExports.useState("");
+  const fileInputRef = reactExports.useRef(null);
+  const [importInputMode, setImportInputMode] = reactExports.useState("file");
+  const [pastedCode, setPastedCode] = reactExports.useState("");
+  const [pendingBytes, setPendingBytes] = reactExports.useState(null);
+  const [pendingFileName, setPendingFileName] = reactExports.useState("");
+  const [customTitleAr, setCustomTitleAr] = reactExports.useState("");
   const [inspection, setInspection] = reactExports.useState(null);
   const [isInspecting, setIsInspecting] = reactExports.useState(false);
   const [isInstalling, setIsInstalling] = reactExports.useState(false);
@@ -89520,10 +90337,19 @@ const MindMapSimulationsSection = ({
   });
   const [promptConfig, setPromptConfig] = reactExports.useState(() => ({
     ...DEFAULT_CARDIAC_PROMPT_CONFIG,
-    topicName: (initialTopic == null ? void 0 : initialTopic.title) || DEFAULT_CARDIAC_PROMPT_CONFIG.topicName
+    medicalTopic: (initialTopic == null ? void 0 : initialTopic.titleEn) || (initialTopic == null ? void 0 : initialTopic.title) || "",
+    medicalTopicAr: (initialTopic == null ? void 0 : initialTopic.titleAr) || (initialTopic == null ? void 0 : initialTopic.title) || "",
+    anatomicalStructures: "",
+    physiologicalMechanisms: "",
+    scientificEquations: "",
+    outputFormat: "html",
+    detailLevel: "high"
   }));
-  const [generatedPrompt, setGeneratedPrompt] = reactExports.useState(
-    () => buildExternalAiSimulationPrompt(DEFAULT_CARDIAC_PROMPT_CONFIG)
+  const [showAdvancedPrompt, setShowAdvancedPrompt] = reactExports.useState(false);
+  const [showPromptPreview, setShowPromptPreview] = reactExports.useState(false);
+  const generatedPrompt = reactExports.useMemo(
+    () => buildExternalAiSimulationPrompt(promptConfig),
+    [promptConfig]
   );
   const [remoteCatalog, setRemoteCatalog] = reactExports.useState(
     () => loadCachedRemoteSimulationCatalog()
@@ -89548,15 +90374,9 @@ const MindMapSimulationsSection = ({
   );
   const filteredSimulations = reactExports.useMemo(() => {
     return simulations.filter((sim) => {
-      if (filterClassification !== "all" && sim.classification !== filterClassification) {
-        return false;
-      }
-      if (filterTopicId !== "all" && sim.academicLinks.topicId !== filterTopicId) {
-        return false;
-      }
-      if (filterBlockId !== "all" && sim.academicLinks.blockId !== filterBlockId) {
-        return false;
-      }
+      if (filterClassification !== "all" && sim.classification !== filterClassification) return false;
+      if (filterTopicId !== "all" && sim.academicLinks.topicId !== filterTopicId) return false;
+      if (filterBlockId !== "all" && sim.academicLinks.blockId !== filterBlockId) return false;
       return true;
     });
   }, [simulations, filterClassification, filterTopicId, filterBlockId]);
@@ -89577,7 +90397,7 @@ const MindMapSimulationsSection = ({
       });
       if (result.status === "installed" || result.status === "updated") {
         await refreshSimulations();
-        showToast("تم تثبيت حزمة محاكاة الدورة القلبية 3D بنجاح (تعمل دون إنترنت 100%).");
+        showToast("تم تثبيت محاكاة الدورة القلبية ثلاثية الأبعاد بنجاح.");
       } else {
         showToast("تعذر تثبيت الحزمة المرجعية.");
       }
@@ -89588,66 +90408,78 @@ const MindMapSimulationsSection = ({
   const handleDownloadBenchmarkZip = () => {
     const benchmark = buildCardiacCycleBenchmarkZip();
     triggerLocalBlobDownload(benchmark.zipBytes, benchmark.fileName, "application/zip");
-    showToast(`تم تنزيل حزمة ${benchmark.fileName} الجاهزة للاستيراد.`);
+    showToast(`تم تنزيل ${benchmark.fileName}.`);
   };
-  const handleZipFilePicked = async (e) => {
-    var _a, _b;
-    const file = (_a = e.target.files) == null ? void 0 : _a[0];
-    e.target.value = "";
-    if (!file) return;
+  const runInspection = async (bytes, fileName) => {
+    var _a2, _b2, _c;
     setIsInspecting(true);
     setInspection(null);
-    setPendingZipFileName(file.name);
+    setPendingBytes(bytes);
+    setPendingFileName(fileName);
     try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      setPendingZipBytes(bytes);
-      const result = await inspectSimulationZipPackage(bytes);
+      const result = await inspectSimulationImportInput(bytes, fileName);
       setInspection(result);
-      if ((_b = result.manifest) == null ? void 0 : _b.academicDefaults) {
+      setCustomTitleAr(((_a2 = result.manifest) == null ? void 0 : _a2.titleAr) || ((_b2 = result.manifest) == null ? void 0 : _b2.title) || "");
+      if ((_c = result.manifest) == null ? void 0 : _c.academicDefaults) {
         setImportLinks((prev) => {
-          var _a2, _b2, _c, _d;
+          var _a3, _b3, _c2, _d;
           return {
             ...prev,
-            academicLevel: prev.academicLevel || ((_b2 = (_a2 = result.manifest) == null ? void 0 : _a2.academicDefaults) == null ? void 0 : _b2.academicLevel) || "",
-            academicTerm: prev.academicTerm || ((_d = (_c = result.manifest) == null ? void 0 : _c.academicDefaults) == null ? void 0 : _d.academicTerm) || ""
+            academicLevel: prev.academicLevel || ((_b3 = (_a3 = result.manifest) == null ? void 0 : _a3.academicDefaults) == null ? void 0 : _b3.academicLevel) || "",
+            academicTerm: prev.academicTerm || ((_d = (_c2 = result.manifest) == null ? void 0 : _c2.academicDefaults) == null ? void 0 : _d.academicTerm) || ""
           };
         });
       }
     } catch {
-      showToast("تعذر قراءة ملف ZIP المحدد.");
+      showToast("تعذر قراءة الملف المحدد.");
     } finally {
       setIsInspecting(false);
     }
   };
-  const handleConfirmZipInstall = async (allowUpdate) => {
-    var _a, _b, _c, _d;
-    if (!pendingZipBytes) return;
+  const handleImportFilePicked = async (e) => {
+    var _a2;
+    const file = (_a2 = e.target.files) == null ? void 0 : _a2[0];
+    e.target.value = "";
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    await runInspection(new Uint8Array(buf), file.name);
+  };
+  const handleInspectPastedCode = async () => {
+    const trimmed = pastedCode.trim();
+    if (!trimmed) {
+      showToast("الصق كود HTML أو JSON أولاً.");
+      return;
+    }
+    const guessedName = trimmed.startsWith("{") ? "pasted-simulation.json" : "pasted-simulation.html";
+    const bytes = new TextEncoder().encode(trimmed);
+    await runInspection(bytes, guessedName);
+  };
+  const handleConfirmInstall = async (allowUpdate) => {
+    var _a2, _b2, _c, _d;
+    if (!pendingBytes) return;
     setIsInstalling(true);
     try {
-      const res = await installSimulationFromZipBytes({
-        zipBytes: pendingZipBytes,
+      const res = await installSimulationFromInput({
+        bytes: pendingBytes,
+        fileName: pendingFileName || "simulation.html",
+        customTitleAr: customTitleAr.trim() || void 0,
         academicLinks: importLinks,
-        source: "zip_import",
-        sourceFileName: pendingZipFileName || "simulation.zip",
         allowUpdate
       });
-      if (res.status === "installed") {
-        showToast(`تم تثبيت المحاكاة «${((_a = res.record) == null ? void 0 : _a.titleAr) || ((_b = res.record) == null ? void 0 : _b.title)}» محلياً بنجاح.`);
-        setPendingZipBytes(null);
+      if (res.status === "installed" || res.status === "updated") {
+        showToast(
+          res.status === "updated" ? `تم تحديث «${((_a2 = res.record) == null ? void 0 : _a2.titleAr) || ((_b2 = res.record) == null ? void 0 : _b2.title)}» بنجاح.` : `تم تثبيت «${((_c = res.record) == null ? void 0 : _c.titleAr) || ((_d = res.record) == null ? void 0 : _d.title)}» محلياً بنجاح.`
+        );
+        setPendingBytes(null);
+        setPastedCode("");
         setInspection(null);
-        setSubView("library");
-        await refreshSimulations();
-      } else if (res.status === "updated") {
-        showToast(`تم تحديث المحاكاة «${((_c = res.record) == null ? void 0 : _c.titleAr) || ((_d = res.record) == null ? void 0 : _d.title)}» بأمان.`);
-        setPendingZipBytes(null);
-        setInspection(null);
+        setCustomTitleAr("");
         setSubView("library");
         await refreshSimulations();
       } else if (res.status === "skipped_duplicate") {
-        showToast("المحاكاة مثبّتة مسبقاً. اختر «تحديث النسخة المثبّتة» لاستبدالها.");
+        showToast("المحاكاة مثبّتة مسبقاً. اختر «تحديث النسخة» لاستبدالها.");
       } else {
-        showToast("تم رفض الحزمة لوجود أخطاء في التحقق أو الأمان.");
+        showToast("تم رفض الملف لوجود أخطاء في الفحص الأمني أو البنية.");
       }
     } finally {
       setIsInstalling(false);
@@ -89661,27 +90493,25 @@ const MindMapSimulationsSection = ({
         return;
       }
       const fileMap = {};
-      for (const a of assets) {
-        fileMap[a.path] = a.data;
-      }
+      for (const a of assets) fileMap[a.path] = a.data;
       const zipBytes = buildStandardZipArchive(fileMap);
       triggerLocalBlobDownload(zipBytes, `${sim.id}-v${sim.version}.zip`, "application/zip");
-      showToast("تم تصدير حزمة المحاكاة بصيغة ZIP.");
+      showToast("تم تصدير الحزمة بصيغة ZIP.");
     } catch {
-      showToast("تعذر تصدير حزمة المحاكاة.");
+      showToast("تعذر تصدير الحزمة.");
     }
   };
   const handleDeleteSimulation = async (simId) => {
     await deleteInstalledSimulation(simId);
     setPendingDeleteId(null);
     await refreshSimulations();
-    showToast("تم حذف المحاكاة وجميع ملفاتها المحلية بأمان.");
+    showToast("تم حذف المحاكاة وجميع ملفاتها المحلية.");
   };
   const handleSaveEditedLinks = async (simId) => {
     await updateSimulationAcademicLinks(simId, editLinksDraft);
     setEditingLinksSimId(null);
     await refreshSimulations();
-    showToast("تم تحديث الربط الأكاديمي للمحاكاة.");
+    showToast("تم تحديث الربط الأكاديمي.");
   };
   const handleSyncRemoteCatalog = async () => {
     setIsSyncingCatalog(true);
@@ -89690,10 +90520,10 @@ const MindMapSimulationsSection = ({
       setRemoteCatalog(entries);
       if (entries.length === 0) {
         showToast(
-          fromCache ? "لا تتوفر حزم محاكاة منشورة في UMEDT-DATA حالياً أو الجهاز غير متصل." : "تم فحص UMEDT-DATA: لا توجد حزم محاكاة إضافية حالياً."
+          fromCache ? "لا تتوفر حزم محاكاة إضافية في UMEDT-DATA حالياً." : "تم التحقق: لا توجد حزم محاكاة جديدة حالياً."
         );
       } else {
-        showToast(`تم تحديث فهرس محاكاة UMEDT-DATA (${entries.length} حزمة).`);
+        showToast(`تم تحديث فهرس UMEDT-DATA (${entries.length} حزمة).`);
       }
     } finally {
       setIsSyncingCatalog(false);
@@ -89712,32 +90542,33 @@ const MindMapSimulationsSection = ({
       });
       if (res.status === "installed" || res.status === "updated") {
         await refreshSimulations();
-        showToast(`تم تنزيل وتثبيت «${entry.titleAr || entry.title}» للعمل دون إنترنت.`);
+        showToast(`تم تثبيت «${entry.titleAr || entry.title}» للعمل دون إنترنت.`);
       } else {
         showToast("فشل التحقق الأمني من حزمة UMEDT-DATA.");
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "تعذر تنزيل الحزمة من UMEDT-DATA.");
+      showToast(err instanceof Error ? err.message : "تعذر تنزيل الحزمة.");
     } finally {
       setDownloadingRemoteId(null);
     }
   };
-  const handleRegeneratePrompt = (nextCfg) => {
-    setPromptConfig(nextCfg);
-    setGeneratedPrompt(buildExternalAiSimulationPrompt(nextCfg));
-  };
   const handleCopyPrompt = async () => {
+    if (!promptConfig.medicalTopicAr.trim() && !promptConfig.medicalTopic.trim()) {
+      showToast("اكتب اسم الموضوع الطبي أولاً أو اختر أحد النماذج الجاهزة.");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(generatedPrompt);
-      showToast("تم نسخ برومبت المحاكاة ثلاثية الأبعاد — الصقه في أي أداة ذكاء اصطناعي خارجية.");
+      showToast("تم نسخ البرومبت الاحترافي! الصقه في ChatGPT أو Gemini أو Claude ثم استورد الملف الناتج.");
     } catch {
-      showToast("تعذر النسخ التلقائي؛ يمكنك تحديد النص ونسخه يدوياً.");
+      setShowPromptPreview(true);
+      showToast("تعذر النسخ التلقائي؛ يمكنك النسخ من مربع المعاينة أدناه.");
     }
   };
   const handleDownloadPromptTxt = () => {
     const bytes = new TextEncoder().encode(generatedPrompt);
     triggerLocalBlobDownload(bytes, "UMEDT-3D-Simulation-Prompt.txt", "text/plain; charset=utf-8");
-    showToast("تم حفظ ملف البرومبت بنجاح.");
+    showToast("تم حفظ البرومبت كملف نصي.");
   };
   if (activeViewerSim) {
     return /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -89753,18 +90584,18 @@ const MindMapSimulationsSection = ({
     );
   }
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 p-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
           {
             type: "button",
             onClick: () => setSubView("library"),
-            className: `px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${subView === "library" ? "bg-emerald-600 text-white" : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"}`,
+            className: `px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${subView === "library" ? "bg-emerald-600 text-white shadow-xs" : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"}`,
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(Box, { className: "w-3.5 h-3.5" }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
-                "مكتبة المحاكاة (",
+                "المكتبة (",
                 simulations.length,
                 ")"
               ] })
@@ -89776,10 +90607,10 @@ const MindMapSimulationsSection = ({
           {
             type: "button",
             onClick: () => setSubView("import"),
-            className: `px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${subView === "import" ? "bg-emerald-600 text-white" : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"}`,
+            className: `px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${subView === "import" ? "bg-emerald-600 text-white shadow-xs" : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"}`,
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(Upload, { className: "w-3.5 h-3.5" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "استيراد حزمة ZIP" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "استيراد (ZIP / HTML / JSON)" })
             ]
           }
         ),
@@ -89788,15 +90619,15 @@ const MindMapSimulationsSection = ({
           {
             type: "button",
             onClick: () => setSubView("prompt"),
-            className: `px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${subView === "prompt" ? "bg-emerald-600 text-white" : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"}`,
+            className: `px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${subView === "prompt" ? "bg-emerald-600 text-white shadow-xs" : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"}`,
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(Sparkles, { className: "w-3.5 h-3.5" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "بناء برومبت AI خارجي" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "توليد برومبت AI" })
             ]
           }
         )
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [
         !hasBenchmarkInstalled && /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
           {
@@ -89806,22 +90637,19 @@ const MindMapSimulationsSection = ({
             className: "px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60",
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(HeartPulse, { className: "w-3.5 h-3.5" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "تثبيت محاكاة الدورة القلبية 3D" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "تثبيت الدورة القلبية 3D" })
             ]
           }
         ),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
           "button",
           {
             type: "button",
             disabled: isSyncingCatalog,
             onClick: handleSyncRemoteCatalog,
-            className: "px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700",
-            title: "فحص فهرس المحاكاة في UMEDT-DATA",
-            children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCw, { className: `w-3.5 h-3.5 ${isSyncingCatalog ? "animate-spin" : ""}` }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "hidden sm:inline", children: "UMEDT-DATA" })
-            ]
+            className: "p-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700",
+            title: "فحص حزم UMEDT-DATA",
+            children: /* @__PURE__ */ jsxRuntimeExports.jsx(RefreshCw, { className: `w-3.5 h-3.5 ${isSyncingCatalog ? "animate-spin" : ""}` })
           }
         )
       ] })
@@ -89836,12 +90664,12 @@ const MindMapSimulationsSection = ({
             className: "px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-emerald-500",
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: "all", children: [
-                "كل التصنيفات (",
+                "كل الأنواع (",
                 simulations.length,
                 ")"
               ] }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "validated_simulation", children: "محاكاة علمية موثّقة" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "educational_animation", children: "أنيميشن تعليمي" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "educational_animation", children: "مجسّم تعليمي" })
             ]
           }
         ),
@@ -89873,8 +90701,8 @@ const MindMapSimulationsSection = ({
       filteredSimulations.length === 0 ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-6 text-center space-y-3", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto", children: /* @__PURE__ */ jsxRuntimeExports.jsx(HeartPulse, { className: "w-6 h-6" }) }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { className: "text-sm font-black text-slate-900 dark:text-white", children: "لا توجد محاكاة ثلاثية الأبعاد مثبّتة في هذا التصنيف" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto", children: "يمكنك تثبيت محاكاة الدورة القلبية المرجعية (تعمل دون إنترنت بالكامل)، أو بناء برومبت لأداة ذكاء اصطناعي خارجية ثم استيراد حزمة ZIP الناتجة." })
+          /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { className: "text-sm font-black text-slate-900 dark:text-white", children: "ابدأ بتثبيت محاكاة ثلاثية الأبعاد" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto", children: "جرّب محاكاة الدورة القلبية المدمجة عالية الدقة، أو استورد أي ملف HTML أو JSON أو ZIP أنشأته بأداة ذكاء اصطناعي." })
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-center gap-2 pt-1", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -89886,7 +90714,7 @@ const MindMapSimulationsSection = ({
               className: "px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5",
               children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx(HeartPulse, { className: "w-4 h-4" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "تثبيت محاكاة الدورة القلبية 3D المرجعية" })
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "تثبيت محاكاة الدورة القلبية 3D" })
               ]
             }
           ),
@@ -89895,10 +90723,10 @@ const MindMapSimulationsSection = ({
             {
               type: "button",
               onClick: () => setSubView("import"),
-              className: "px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700",
+              className: "px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700",
               children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsx(Upload, { className: "w-4 h-4" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "استيراد ملف ZIP" })
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "استيراد ZIP / HTML / JSON" })
               ]
             }
           )
@@ -89930,27 +90758,25 @@ const MindMapSimulationsSection = ({
                       )
                     ] })
                   ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(
-                    "span",
-                    {
-                      className: `shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${sim.classification === "validated_simulation" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" : "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30"}`,
-                      children: sim.classification === "validated_simulation" ? "محاكاة علمية موثّقة" : "أنيميشن تعليمي"
-                    }
-                  )
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1 shrink-0", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black", children: formatBadgeLabel(sim) }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      "span",
+                      {
+                        className: `px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${sim.classification === "validated_simulation" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" : "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30"}`,
+                        children: sim.classification === "validated_simulation" ? "علمية موثّقة" : "تعليمي"
+                      }
+                    )
+                  ] })
                 ] }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2", children: sim.manifest.summaryAr }),
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-bold", children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800", children: [
-                    "v",
-                    sim.version
+                    formatBytesReadable(sim.totalSizeBytes),
+                    " • محلي"
                   ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800", children: [
+                  sim.manifest.structures.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800", children: [
                     sim.manifest.structures.length,
                     " بنية تشريحية"
-                  ] }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800", children: [
-                    formatBytesReadable(sim.totalSizeBytes),
-                    " • محلي 100%"
                   ] }),
                   sim.academicLinks.academicLevel && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300", children: [
                     "المستوى ",
@@ -89969,7 +90795,7 @@ const MindMapSimulationsSection = ({
                         onChange: (e) => setEditLinksDraft((p) => ({ ...p, academicLevel: e.target.value })),
                         className: "px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold",
                         children: [
-                          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "المستوى (اختياري)" }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "المستوى" }),
                           ["1", "2", "3", "4", "5", "6"].map((lvl) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: lvl, children: [
                             "المستوى ",
                             lvl
@@ -89984,7 +90810,7 @@ const MindMapSimulationsSection = ({
                         onChange: (e) => setEditLinksDraft((p) => ({ ...p, academicTerm: e.target.value })),
                         className: "px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold",
                         children: [
-                          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "الفصل (اختياري)" }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "الفصل" }),
                           /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "1", children: "الفصل الأول" }),
                           /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "2", children: "الفصل الثاني" })
                         ]
@@ -89998,7 +90824,7 @@ const MindMapSimulationsSection = ({
                       onChange: (e) => setEditLinksDraft((p) => ({ ...p, blockId: e.target.value })),
                       className: "w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold",
                       children: [
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "بدون بلوك محدد" }),
+                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "بدون بلوك" }),
                         blocks.map((b) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: b.id, children: b.titleAr || b.titleEn }, b.id))
                       ]
                     }
@@ -90010,7 +90836,7 @@ const MindMapSimulationsSection = ({
                       onChange: (e) => setEditLinksDraft((p) => ({ ...p, subjectId: e.target.value })),
                       className: "w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold",
                       children: [
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "بدون مادة محددة" }),
+                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "بدون مادة" }),
                         subjects.map((s) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: s.id, children: s.titleAr || s.titleEn }, s.id))
                       ]
                     }
@@ -90034,7 +90860,7 @@ const MindMapSimulationsSection = ({
                         type: "button",
                         onClick: () => handleSaveEditedLinks(sim.id),
                         className: "flex-1 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold",
-                        children: "حفظ الربط"
+                        children: "حفظ"
                       }
                     ),
                     /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -90055,10 +90881,10 @@ const MindMapSimulationsSection = ({
                   {
                     type: "button",
                     onClick: () => setActiveViewerSim(sim),
-                    className: "flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors",
+                    className: "flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors",
                     children: [
                       /* @__PURE__ */ jsxRuntimeExports.jsx(Play, { className: "w-3.5 h-3.5" }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "فتح والتفاعل معها" })
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "فتح المحاكاة 3D" })
                     ]
                   }
                 ),
@@ -90075,7 +90901,7 @@ const MindMapSimulationsSection = ({
                       }
                     },
                     className: "p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 transition-colors",
-                    title: "تعديل الربط الأكاديمي",
+                    title: "ربط أكاديمي",
                     children: /* @__PURE__ */ jsxRuntimeExports.jsx(Link2, { className: "w-4 h-4" })
                   }
                 ),
@@ -90085,7 +90911,7 @@ const MindMapSimulationsSection = ({
                     type: "button",
                     onClick: () => handleExportInstalledZip(sim),
                     className: "p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 transition-colors",
-                    title: "تصدير حزمة ZIP",
+                    title: "تصدير ZIP",
                     children: /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { className: "w-4 h-4" })
                   }
                 ),
@@ -90103,7 +90929,7 @@ const MindMapSimulationsSection = ({
                     type: "button",
                     onClick: () => setPendingDeleteId(sim.id),
                     className: "p-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors",
-                    title: "حذف المحاكاة",
+                    title: "حذف",
                     children: /* @__PURE__ */ jsxRuntimeExports.jsx(Trash2, { className: "w-4 h-4" })
                   }
                 )
@@ -90115,7 +90941,7 @@ const MindMapSimulationsSection = ({
       }) }),
       remoteCatalog.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2.5", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-xs font-black text-slate-800 dark:text-slate-100", children: [
-          "حزم المحاكاة المتاحة في مستودع UMEDT-DATA (",
+          "حزم UMEDT-DATA المتاحة (",
           remoteCatalog.length,
           ")"
         ] }),
@@ -90142,7 +90968,7 @@ const MindMapSimulationsSection = ({
                     disabled: downloadingRemoteId === entry.id,
                     onClick: () => handleDownloadAndInstallRemote(entry),
                     className: "shrink-0 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold disabled:opacity-60",
-                    children: downloadingRemoteId === entry.id ? "جاري التنزيل..." : isAlreadyInstalled ? "تحديث محلي" : "تنزيل وتثبيت"
+                    children: downloadingRemoteId === entry.id ? "جاري التنزيل..." : isAlreadyInstalled ? "تحديث" : "تثبيت"
                   }
                 )
               ]
@@ -90154,12 +90980,9 @@ const MindMapSimulationsSection = ({
     ] }),
     subView === "import" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 space-y-4", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { className: "text-sm font-black text-slate-900 dark:text-white flex items-center gap-2", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx(FileArchive, { className: "w-4 h-4 text-emerald-500" }),
-            "استيراد حزمة محاكاة ثلاثية الأبعاد (.zip)"
-          ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-slate-500 dark:text-slate-400 mt-0.5", children: "يدعم HTML/JS/CSS وملفات GLB/GLTF والصور والصوتيات وبيانات JSON/CSV مع فحص أمني كامل للعمل دون إنترنت." })
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { className: "text-sm font-black text-slate-900 dark:text-white flex items-center gap-2", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(FileCode2, { className: "w-4 h-4 text-emerald-500" }),
+          "استيراد محاكاة (ZIP أو HTML أو JSON)"
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
@@ -90169,37 +90992,87 @@ const MindMapSimulationsSection = ({
             className: "px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700",
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { className: "w-3.5 h-3.5 text-emerald-500" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "تنزيل حزمة الدورة القلبية المرجعية (.zip)" })
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "تنزيل نموذج ZIP تجريبي" })
             ]
           }
         )
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "input",
-        {
-          ref: zipInputRef,
-          type: "file",
-          accept: ".zip,application/zip",
-          onChange: handleZipFilePicked,
-          className: "hidden"
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          onClick: () => {
-            var _a;
-            return (_a = zipInputRef.current) == null ? void 0 : _a.click();
-          },
-          className: "w-full rounded-2xl border-2 border-dashed border-emerald-500/50 hover:border-emerald-500 bg-emerald-500/5 p-6 text-center transition-colors space-y-2",
-          children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx(Upload, { className: "w-7 h-7 text-emerald-500 mx-auto" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs font-extrabold text-slate-800 dark:text-slate-100", children: isInspecting ? "جاري فحص الحزمة والتحقق من manifest.json والأمان..." : pendingZipFileName ? `الملف المختار: ${pendingZipFileName} (انقر لتغييره)` : "اضغط لاختيار ملف حزمة محاكاة (.zip)" })
-          ]
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: () => setImportInputMode("file"),
+            className: `py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors ${importInputMode === "file" ? "bg-emerald-600 text-white" : "text-slate-600 dark:text-slate-300"}`,
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Upload, { className: "w-3.5 h-3.5" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "رفع ملف (.zip / .html / .json)" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: () => setImportInputMode("paste"),
+            className: `py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors ${importInputMode === "paste" ? "bg-emerald-600 text-white" : "text-slate-600 dark:text-slate-300"}`,
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(ClipboardPaste, { className: "w-3.5 h-3.5" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "لصق كود HTML / JSON مباشرة" })
+            ]
+          }
+        )
+      ] }),
+      importInputMode === "file" ? /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "input",
+          {
+            ref: fileInputRef,
+            type: "file",
+            accept: ".zip,.html,.htm,.json,application/zip,text/html,application/json",
+            onChange: handleImportFilePicked,
+            className: "hidden"
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              var _a2;
+              return (_a2 = fileInputRef.current) == null ? void 0 : _a2.click();
+            },
+            className: "w-full rounded-2xl border-2 border-dashed border-emerald-500/50 hover:border-emerald-500 bg-emerald-500/5 p-6 text-center transition-colors space-y-2",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Upload, { className: "w-7 h-7 text-emerald-500 mx-auto" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs font-extrabold text-slate-800 dark:text-slate-100", children: isInspecting ? "جاري فحص الملف والتحقق الأمني..." : pendingFileName ? `الملف المختار: ${pendingFileName} (اضغط لتغييره)` : "اضغط لاختيار ملف .zip أو .html أو .json" })
+            ]
+          }
+        )
+      ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "textarea",
+          {
+            rows: 6,
+            dir: "ltr",
+            placeholder: "الصق هنا كود HTML الكامل أو JSON الخاص بالمحاكاة...",
+            value: pastedCode,
+            onChange: (e) => setPastedCode(e.target.value),
+            className: "w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-xs font-mono outline-none focus:border-emerald-500"
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            disabled: isInspecting || !pastedCode.trim(),
+            onClick: handleInspectPastedCode,
+            className: "px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-50",
+            children: isInspecting ? "جاري الفحص..." : "فحص الكود وتجهيز التثبيت"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "select",
           {
@@ -90207,7 +91080,7 @@ const MindMapSimulationsSection = ({
             onChange: (e) => setImportLinks((p) => ({ ...p, academicLevel: e.target.value })),
             className: "px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold",
             children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "المستوى الأكاديمي (اختياري)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "المستوى (اختياري)" }),
               ["1", "2", "3", "4", "5", "6"].map((lvl) => /* @__PURE__ */ jsxRuntimeExports.jsxs("option", { value: lvl, children: [
                 "المستوى ",
                 lvl
@@ -90222,7 +91095,7 @@ const MindMapSimulationsSection = ({
             onChange: (e) => setImportLinks((p) => ({ ...p, academicTerm: e.target.value })),
             className: "px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold",
             children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "الفصل الدراسي (اختياري)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "الفصل (اختياري)" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "1", children: "الفصل الأول" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "2", children: "الفصل الثاني" })
             ]
@@ -90235,7 +91108,7 @@ const MindMapSimulationsSection = ({
             onChange: (e) => setImportLinks((p) => ({ ...p, topicId: e.target.value })),
             className: "px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold",
             children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "ربط بموضوع في UMEDT (اختياري)" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "", children: "ربط بموضوع (اختياري)" }),
               topics.map((t) => /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: t.id, children: t.title }, t.id))
             ]
           }
@@ -90250,14 +91123,17 @@ const MindMapSimulationsSection = ({
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [
                 inspection.valid ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { className: "w-5 h-5 text-emerald-500 shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(TriangleAlert, { className: "w-5 h-5 text-rose-500 shrink-0" }),
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs font-black text-slate-900 dark:text-white", children: inspection.manifest ? `${inspection.manifest.titleAr || inspection.manifest.title} (v${inspection.manifest.version})` : "نتيجة فحص الحزمة" }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: ((_a = inspection.manifest) == null ? void 0 : _a.titleAr) || ((_b = inspection.manifest) == null ? void 0 : _b.title) || "نتيجة الفحص" }),
+                    inspection.detectedFormat && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-black uppercase", children: inspection.detectedFormat })
+                  ] }),
                   /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-[11px] text-slate-500 dark:text-slate-400", children: [
                     inspection.fileCount,
                     " ملف • ",
                     formatBytesReadable(inspection.totalUncompressedBytes),
                     " •",
                     " ",
-                    inspection.valid ? "جاهزة للعمل دون إنترنت 100%" : "تم رصد أخطاء تمنع التثبيت"
+                    inspection.valid ? "آمنة وجاهزة دون إنترنت 100%" : "تم رفض الملف لوجود أخطاء"
                   ] })
                 ] })
               ] }),
@@ -90266,6 +91142,16 @@ const MindMapSimulationsSection = ({
                 "آمنة محلياً"
               ] })
             ] }),
+            inspection.valid && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "input",
+              {
+                type: "text",
+                value: customTitleAr,
+                onChange: (e) => setCustomTitleAr(e.target.value),
+                placeholder: "اسم المحاكاة في المكتبة (يمكنك تعديله)",
+                className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              }
+            ),
             inspection.issues.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "space-y-1 text-[11px]", children: inspection.issues.map((issue, idx) => /* @__PURE__ */ jsxRuntimeExports.jsx(
               "li",
               {
@@ -90274,204 +91160,219 @@ const MindMapSimulationsSection = ({
               },
               idx
             )) }),
-            inspection.valid && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap items-center gap-2 pt-1", children: inspection.existingMatch ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+            inspection.valid && /* @__PURE__ */ jsxRuntimeExports.jsx(
               "button",
               {
                 type: "button",
                 disabled: isInstalling,
-                onClick: () => handleConfirmZipInstall(true),
-                className: "px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-60",
-                children: isInstalling ? "جاري التحديث..." : "تحديث النسخة المثبّتة بأمان"
+                onClick: () => handleConfirmInstall(Boolean(inspection.existingMatch)),
+                className: "w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-60",
+                children: isInstalling ? "جاري التثبيت..." : inspection.existingMatch ? "تحديث النسخة المثبّتة" : "تثبيت المحاكاة الآن"
               }
-            ) : /* @__PURE__ */ jsxRuntimeExports.jsx(
-              "button",
-              {
-                type: "button",
-                disabled: isInstalling,
-                onClick: () => handleConfirmZipInstall(false),
-                className: "px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-60",
-                children: isInstalling ? "جاري التثبيت في IndexedDB..." : "تثبيت الحزمة محلياً"
-              }
-            ) })
+            )
           ]
         }
       )
     ] }),
     subView === "prompt" && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 space-y-4", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("h3", { className: "text-sm font-black text-slate-900 dark:text-white flex items-center gap-2", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx(Sparkles, { className: "w-4 h-4 text-emerald-500" }),
-            "مولّد برومبت المحاكاة الطبية ثلاثية الأبعاد (لأدوات AI الخارجية)"
-          ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-slate-500 dark:text-slate-400 mt-0.5", children: "انسخ البرومبت لأي نموذج ذكاء اصطناعي خارجي لإنتاج حزمة ZIP محلية بالكامل ثم استوردها مباشرة هنا." })
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-3 gap-2 text-center text-[11px] font-extrabold", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "rounded-xl bg-emerald-500/10 border border-emerald-500/25 py-2 px-2 text-emerald-700 dark:text-emerald-300", children: "1. اكتب الموضوع الطبي" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-2 px-2 text-slate-700 dark:text-slate-200", children: "2. انسخ البرومبت لأي AI" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-2 px-2 text-slate-700 dark:text-slate-200", children: "3. استورد الملف الناتج" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] font-extrabold text-slate-500 dark:text-slate-400", children: "أو اختر قالباً جاهزاً بنقرة واحدة:" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5", children: MEDICAL_SIMULATION_PRESETS.map((preset) => /* @__PURE__ */ jsxRuntimeExports.jsx(
           "button",
           {
             type: "button",
-            onClick: () => handleRegeneratePrompt(DEFAULT_CARDIAC_PROMPT_CONFIG),
-            className: "px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold border border-slate-200 dark:border-slate-700",
-            children: "تعبئة نموذج الدورة القلبية"
+            onClick: () => setPromptConfig((prev) => ({
+              ...prev,
+              ...preset.config
+            })),
+            className: "px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-emerald-500/15 border border-slate-200 dark:border-slate-700 hover:border-emerald-500/60 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 transition-colors",
+            children: preset.labelAr
+          },
+          preset.id
+        )) })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "block text-xs font-black text-slate-900 dark:text-white", children: "اسم الموضوع الطبي المطلوب محاكاته" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "input",
+          {
+            type: "text",
+            value: promptConfig.medicalTopicAr,
+            onChange: (e) => setPromptConfig((prev) => ({
+              ...prev,
+              medicalTopicAr: e.target.value,
+              medicalTopic: e.target.value
+            })),
+            placeholder: "مثال: الدورة القلبية، النيفرون الكلوي، تبادل الغازات في الرئة، التشابك العصبي...",
+            className: "w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-bold outline-none focus:border-emerald-500"
           }
         )
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "الموضوع الطبي (بالإنجليزية)" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "input",
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] font-extrabold text-slate-600 dark:text-slate-300", children: "صيغة الملف الناتج" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-3 gap-1", children: [
+            { id: "html", label: "HTML ⭐" },
+            { id: "json", label: "JSON" },
+            { id: "zip", label: "ZIP" }
+          ].map((fmt) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "button",
             {
-              type: "text",
-              dir: "ltr",
-              value: promptConfig.medicalTopic,
-              onChange: (e) => handleRegeneratePrompt({ ...promptConfig, medicalTopic: e.target.value }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold"
-            }
-          )
+              type: "button",
+              onClick: () => setPromptConfig((p) => ({ ...p, outputFormat: fmt.id })),
+              className: `py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${promptConfig.outputFormat === fmt.id ? "bg-emerald-600 text-white border-emerald-500" : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"}`,
+              children: fmt.label
+            },
+            fmt.id
+          )) })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "الموضوع الطبي (بالعربية)" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "input",
-            {
-              type: "text",
-              value: promptConfig.medicalTopicAr,
-              onChange: (e) => handleRegeneratePrompt({ ...promptConfig, medicalTopicAr: e.target.value }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold"
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "التصنيف العلمي" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs(
-            "select",
-            {
-              value: promptConfig.classification,
-              onChange: (e) => handleRegeneratePrompt({
-                ...promptConfig,
-                classification: e.target.value
-              }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold",
-              children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "validated_simulation", children: "محاكاة علمية موثّقة (معادلات وقياسات دقيقة)" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "educational_animation", children: "أنيميشن تعليمي تفاعلي" })
-              ]
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "بيئة تشغيل الحزمة المستهدفة" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs(
-            "select",
-            {
-              value: promptConfig.targetRuntime,
-              onChange: (e) => handleRegeneratePrompt({
-                ...promptConfig,
-                targetRuntime: e.target.value
-              }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold",
-              children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "html-sandbox", children: "حزمة HTML/JS/CSS/WebGL معزولة بالكامل" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "threejs-glb", children: "نموذج GLB/GLTF ثلاثي الأبعاد مع Three.js الأصلي" })
-              ]
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1 md:col-span-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "البنى التشريحية القابلة للتحديد (Anatomical Structures)" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "textarea",
-            {
-              rows: 2,
-              value: promptConfig.anatomicalStructures,
-              onChange: (e) => handleRegeneratePrompt({ ...promptConfig, anatomicalStructures: e.target.value }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1 md:col-span-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "الآليات الفسيولوجية والمعادلات العلمية" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "textarea",
-            {
-              rows: 2,
-              value: promptConfig.physiologicalMechanisms,
-              onChange: (e) => handleRegeneratePrompt({
-                ...promptConfig,
-                physiologicalMechanisms: e.target.value
-              }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "المعادلات والمتغيرات الكمية" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "textarea",
-            {
-              rows: 2,
-              dir: "ltr",
-              value: promptConfig.scientificEquations,
-              onChange: (e) => handleRegeneratePrompt({ ...promptConfig, scientificEquations: e.target.value }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-mono"
-            }
-          )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("label", { className: "space-y-1", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-extrabold text-slate-700 dark:text-slate-200", children: "مراحل الحركة وعناصر التحكم والأهداف التعليمية" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "textarea",
-            {
-              rows: 2,
-              value: promptConfig.interactiveControls,
-              onChange: (e) => handleRegeneratePrompt({ ...promptConfig, interactiveControls: e.target.value }),
-              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
-            }
-          )
-        ] })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs font-black text-slate-800 dark:text-slate-100", children: "البرومبت الجاهز للنسخ (متوافق مع معيار UMEDT Offline ZIP v1.0)" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] font-extrabold text-slate-600 dark:text-slate-300", children: "نوع المحاكاة" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-1", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
               "button",
               {
                 type: "button",
-                onClick: handleCopyPrompt,
-                className: "px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5",
-                children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { className: "w-3.5 h-3.5" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "نسخ البرومبت" })
-                ]
+                onClick: () => setPromptConfig((p) => ({ ...p, classification: "validated_simulation" })),
+                className: `py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${promptConfig.classification === "validated_simulation" ? "bg-emerald-600 text-white border-emerald-500" : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"}`,
+                children: "علمية دقيقة"
               }
             ),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs(
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
               "button",
               {
                 type: "button",
-                onClick: handleDownloadPromptTxt,
-                className: "px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700",
-                children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { className: "w-3.5 h-3.5" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "تنزيل TXT" })
-                ]
+                onClick: () => setPromptConfig((p) => ({ ...p, classification: "educational_animation" })),
+                className: `py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${promptConfig.classification === "educational_animation" ? "bg-emerald-600 text-white border-emerald-500" : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"}`,
+                children: "مجسّم تعليمي"
               }
             )
           ] })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "textarea",
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-[11px] font-extrabold text-slate-600 dark:text-slate-300", children: "دقة النموذج ثلاثي الأبعاد" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-1", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => setPromptConfig((p) => ({ ...p, detailLevel: "high" })),
+                className: `py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${promptConfig.detailLevel === "high" ? "bg-emerald-600 text-white border-emerald-500" : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"}`,
+                children: "احترافي دقيق"
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => setPromptConfig((p) => ({ ...p, detailLevel: "light" })),
+                className: `py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${promptConfig.detailLevel === "light" ? "bg-emerald-600 text-white border-emerald-500" : "bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700"}`,
+                children: "خفيف وسريع"
+              }
+            )
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
           {
-            readOnly: true,
-            dir: "ltr",
-            rows: 9,
-            value: generatedPrompt,
-            className: "w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-950 text-emerald-100 p-3 text-[11px] font-mono leading-relaxed"
+            type: "button",
+            onClick: () => setShowAdvancedPrompt((v) => !v),
+            className: "w-full px-3 py-2.5 flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "flex items-center gap-1.5", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsx(SlidersHorizontal, { className: "w-3.5 h-3.5 text-emerald-500" }),
+                "تخصيص إضافي (اختياري — البنى التشريحية أو المعادلات)"
+              ] }),
+              showAdvancedPrompt ? /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronUp, { className: "w-4 h-4" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronDown, { className: "w-4 h-4" })
+            ]
+          }
+        ),
+        showAdvancedPrompt && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3 pb-3 pt-1 space-y-2.5 border-t border-slate-200 dark:border-slate-800 text-xs", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "text",
+              value: promptConfig.anatomicalStructures,
+              onChange: (e) => setPromptConfig((p) => ({ ...p, anatomicalStructures: e.target.value })),
+              placeholder: "أجزاء تشريحية محددة (اختياري — اتركه فارغاً ليختارها الذكاء الاصطناعي تلقائياً)",
+              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "text",
+              value: promptConfig.physiologicalMechanisms,
+              onChange: (e) => setPromptConfig((p) => ({ ...p, physiologicalMechanisms: e.target.value })),
+              placeholder: "آليات فسيولوجية أو مراحل معينة (اختياري)",
+              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              type: "text",
+              dir: "ltr",
+              value: promptConfig.scientificEquations,
+              onChange: (e) => setPromptConfig((p) => ({ ...p, scientificEquations: e.target.value })),
+              placeholder: "Specific equations (optional)",
+              className: "w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
+            }
+          )
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: handleCopyPrompt,
+            className: "flex-1 min-w-[180px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-xs",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { className: "w-4 h-4" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "نسخ البرومبت الاحترافي" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: handleDownloadPromptTxt,
+            className: "py-2.5 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { className: "w-3.5 h-3.5" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "حفظ TXT" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => setShowPromptPreview((v) => !v),
+            className: "py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold border border-slate-200 dark:border-slate-700",
+            children: showPromptPreview ? "إخفاء النص" : "معاينة النص"
           }
         )
-      ] })
+      ] }),
+      showPromptPreview && /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "textarea",
+        {
+          readOnly: true,
+          dir: "ltr",
+          rows: 8,
+          value: generatedPrompt,
+          className: "w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-950 text-emerald-100 p-3 text-[11px] font-mono leading-relaxed"
+        }
+      )
     ] })
   ] });
 };
@@ -106022,7 +106923,7 @@ function usePWAInstall() {
         });
       } else {
         __vitePreload(async () => {
-          const { registerSW } = await import("./virtual_pwa-register-BfYqaaQW.js");
+          const { registerSW } = await import("./virtual_pwa-register-B7levOlY.js");
           return { registerSW };
         }, true ? [] : void 0).then(({ registerSW }) => {
           const updateSW = registerSW({

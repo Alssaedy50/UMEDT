@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BookOpen,
+  Camera,
   ChevronDown,
   ChevronUp,
   Eye,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   AnatomicalStructureMeta,
+  CardiacCameraPreset,
   InstalledSimulationRecord,
   SimulationAssetEntry,
   SimulationQualityTier
@@ -43,6 +45,13 @@ interface SimulationFullScreenViewerProps {
   onOpenTermDetail?: (term: DictionaryTerm) => void;
   onOpenLinkedTopic?: (topicId: string) => void;
 }
+
+const CAMERA_PRESET_BUTTONS: Array<{ id: CardiacCameraPreset; labelAr: string }> = [
+  { id: 'anterior', labelAr: 'أمامي' },
+  { id: 'cutaway', labelAr: 'مقطع داخلي' },
+  { id: 'valves', labelAr: 'الصمامات' },
+  { id: 'posterior', labelAr: 'خلفي' }
+];
 
 export function matchStructureToDictionaryTerms(
   structure: AnatomicalStructureMeta,
@@ -97,6 +106,8 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
   const [showLabels, setShowLabels] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [qualityTier, setQualityTier] = useState<SimulationQualityTier>('auto');
+  const [cameraPreset, setCameraPreset] = useState<CardiacCameraPreset>('anterior');
+  const [cameraPresetVersion, setCameraPresetVersion] = useState(0);
   const [resetCameraVersion, setResetCameraVersion] = useState(0);
   const [dockExpanded, setDockExpanded] = useState(false);
   const [toolsDrawerOpen, setToolsDrawerOpen] = useState(false);
@@ -117,7 +128,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
     evaluateCardiacCycle(0, 72)
   );
 
-  // Load offline binary assets from IndexedDB lazily on open
   useEffect(() => {
     let active = true;
     getSimulationAssets(simulation.id).then((loaded) => {
@@ -128,7 +138,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
     };
   }, [simulation.id]);
 
-  // Preserve Android/browser back-button return to Mind Maps page
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -168,7 +177,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
     [simulation.academicLinks.topicId, topics]
   );
 
-  // Precomputed SVG paths for Wiggers pressure/volume + Lead II ECG curves
   const wiggersSvg = useMemo(() => {
     if (!isCardiacRuntime) return null;
     const samples = sampleFullCardiacCycleCurves(heartRateBpm, 96);
@@ -200,11 +208,22 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
     setSeekVersion((v) => v + 1);
   };
 
+  const handleSelectCameraPreset = (preset: CardiacCameraPreset) => {
+    setCameraPreset(preset);
+    setCameraPresetVersion((v) => v + 1);
+    if (preset === 'cutaway' || preset === 'valves') {
+      setCutawayMode(true);
+    } else if (preset === 'anterior' || preset === 'posterior') {
+      setCutawayMode(false);
+    }
+  };
+
   const handleReset = () => {
     setHeartRateBpm(72);
     setPlaybackSpeed(1.0);
     setSeekPhaseNorm(0);
     setSeekVersion((v) => v + 1);
+    setCameraPreset('anterior');
     setResetCameraVersion((v) => v + 1);
     setIsPlaying(true);
   };
@@ -219,7 +238,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
       dir="rtl"
       className="fixed inset-0 z-[130] flex flex-col bg-[#071318] text-slate-100 overflow-hidden"
     >
-      {/* Top Bar — matches UMEDT MindMapFullScreenViewer minimalist 2-action design (no backdrop-blur over WebGL) */}
+      {/* Top Bar — clean UMEDT 2-button header */}
       <header className="shrink-0 z-20 flex items-center justify-between gap-2 px-3 py-2.5 bg-[#091920] border-b border-emerald-900/60">
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -251,7 +270,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
             >
               {manifest.classification === 'validated_simulation'
                 ? 'محاكاة علمية موثّقة'
-                : 'أنيميشن تعليمي'}
+                : 'مجسّم تعليمي'}
             </span>
             <h2 className="text-xs sm:text-sm font-black truncate text-white">
               {manifest.titleAr || manifest.title}
@@ -259,13 +278,13 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
           </div>
           <p className="text-[10px] text-slate-400 truncate mt-0.5">
             {isCardiacRuntime
-              ? `${cardiacState.phaseLabelAr} • اسحب للدوران • بإصبعين للتكبير • انقر على أي بنية تشريحية`
+              ? `${cardiacState.phaseLabelAr} • اسحب للدوران • انقر على أي بنية تشريحية`
               : 'تعمل محلياً 100% دون إنترنت • انقر على أي بنية لعرض الشرح والمصطلحات'}
           </p>
         </div>
       </header>
 
-      {/* Main 3D Viewport Area */}
+      {/* Main 3D Viewport */}
       <div className="relative flex-1 min-h-0">
         {isThreeRuntime ? (
           <CardiacCycleThreeCanvas
@@ -282,6 +301,8 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
             soundEnabled={soundEnabled}
             qualityTier={qualityTier}
             selectedStructureId={selectedStructureId}
+            cameraPreset={cameraPreset}
+            cameraPresetVersion={cameraPresetVersion}
             resetCameraVersion={resetCameraVersion}
             onSelectStructure={(id) => setSelectedStructureId(id)}
             onStateSample={(st) => setCardiacState(st)}
@@ -301,10 +322,31 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
           />
         )}
 
-        {/* Compact Top-Right Telemetry Strip (ECG + Wiggers Curves) — solid dark panel, zero backdrop-blur */}
+        {/* Quick Camera Preset Strip (top-left, solid surface, zero backdrop-blur) */}
+        {isCardiacRuntime && (
+          <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1 bg-[#091920]/95 border border-emerald-800/60 rounded-xl p-1 shadow-lg">
+            <Camera className="w-3.5 h-3.5 text-emerald-400 mx-1 shrink-0" />
+            {CAMERA_PRESET_BUTTONS.map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => handleSelectCameraPreset(btn.id)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors ${
+                  cameraPreset === btn.id
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                {btn.labelAr}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Compact Top-Right Telemetry Strip (ECG + Wiggers Curves) */}
         {isCardiacRuntime && showWiggersStrip && wiggersSvg && (
-          <div className="absolute top-2.5 right-2.5 z-10 w-[235px] sm:w-[295px] rounded-2xl border border-emerald-800/60 bg-[#091920]/95 p-2.5 shadow-xl pointer-events-auto">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="absolute top-2.5 right-2.5 z-10 w-[230px] sm:w-[290px] rounded-2xl border border-emerald-800/60 bg-[#091920]/95 p-2.5 shadow-xl pointer-events-auto">
+            <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5">
                 <HeartPulse className="w-3.5 h-3.5 text-rose-400" />
                 <span className="text-[11px] font-black text-white">
@@ -319,38 +361,15 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               </span>
             </div>
 
-            {/* Wiggers Pressure + ECG dual SVG scope */}
             <div className="relative rounded-xl bg-[#050e12] border border-slate-800 p-1">
               <svg
                 viewBox={`0 0 ${wiggersSvg.W} ${wiggersSvg.H}`}
                 className="w-full h-14 block overflow-visible"
               >
-                <path
-                  d={wiggersSvg.aorticPressurePath}
-                  fill="none"
-                  stroke="#f59e0b"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d={wiggersSvg.lvPressurePath}
-                  fill="none"
-                  stroke="#fb7185"
-                  strokeWidth="1.8"
-                />
-                <path
-                  d={wiggersSvg.laPressurePath}
-                  fill="none"
-                  stroke="#38bdf8"
-                  strokeWidth="1.2"
-                  strokeDasharray="3 2"
-                />
-                <path
-                  d={wiggersSvg.ecgPath}
-                  fill="none"
-                  stroke="#10b981"
-                  strokeWidth="1.5"
-                />
-                {/* Live cursor line */}
+                <path d={wiggersSvg.aorticPressurePath} fill="none" stroke="#f59e0b" strokeWidth="1.5" />
+                <path d={wiggersSvg.lvPressurePath} fill="none" stroke="#fb7185" strokeWidth="1.8" />
+                <path d={wiggersSvg.laPressurePath} fill="none" stroke="#38bdf8" strokeWidth="1.2" strokeDasharray="3 2" />
+                <path d={wiggersSvg.ecgPath} fill="none" stroke="#10b981" strokeWidth="1.5" />
                 <line
                   x1={cardiacState.phaseNorm * wiggersSvg.W}
                   y1={0}
@@ -390,7 +409,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               </div>
             </div>
 
-            {/* Valve status strip */}
             <div className="flex items-center justify-between gap-1 mt-1.5 text-[9px] font-bold">
               <span
                 className={`px-1.5 py-0.5 rounded border ${
@@ -412,16 +430,15 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               </span>
               <span className="text-slate-300">
                 {cardiacState.s1Intensity > 0.45
-                  ? '🔊 S1 (Lub)'
+                  ? 'S1 (Lub)'
                   : cardiacState.s2Intensity > 0.45
-                    ? '🔊 S2 (Dub)'
+                    ? 'S2 (Dub)'
                     : `SV ${cardiacState.strokeVolumeMl}mL`}
               </span>
             </div>
           </div>
         )}
 
-        {/* Sandbox custom telemetry badge if HTML package emits metrics */}
         {!isThreeRuntime && Object.keys(sandboxTelemetry.metrics).length > 0 && (
           <div className="absolute top-2.5 right-2.5 z-10 max-w-xs rounded-2xl border border-emerald-800/60 bg-[#091920]/95 p-2.5 text-[11px]">
             {sandboxTelemetry.phase && (
@@ -446,13 +463,13 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
           </div>
         )}
 
-        {/* Side Tools & Info Drawer (mirrors MindMapFullScreenViewer side drawer pattern) */}
+        {/* Side Tools Drawer */}
         {toolsDrawerOpen && (
           <div className="absolute inset-y-0 left-0 z-30 w-[300px] max-w-[88vw] bg-[#0a1b22] border-r border-emerald-800/60 shadow-2xl flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-                <span className="text-xs font-black text-white">إعدادات وأدوات المحاكاة</span>
+                <span className="text-xs font-black text-white">أدوات ومعلومات المحاكاة</span>
               </div>
               <button
                 type="button"
@@ -464,11 +481,10 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
             </div>
 
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
-              {/* Quality Tier Selector */}
               <div className="space-y-1.5">
                 <label className="text-[11px] font-extrabold text-slate-300 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                  جودة العرض (التكيّف للأجهزة الضعيفة)
+                  جودة العرض
                 </label>
                 <div className="grid grid-cols-4 gap-1">
                   {(['auto', 'low', 'medium', 'high'] as SimulationQualityTier[]).map((tier) => (
@@ -501,7 +517,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 )}
               </div>
 
-              {/* Display Toggles */}
               {isThreeRuntime && (
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -557,12 +572,11 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 </div>
               )}
 
-              {/* Quick Anatomical Structure Picker List */}
               {manifest.structures.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-extrabold text-slate-300 flex items-center gap-1.5">
                     <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                    البنى التشريحية التفاعلية ({manifest.structures.length})
+                    البنى التشريحية ({manifest.structures.length})
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {manifest.structures.map((st) => (
@@ -586,7 +600,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 </div>
               )}
 
-              {/* Scientific Basis & Equations */}
               <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-emerald-400 font-extrabold text-[11px]">
                   <ShieldCheck className="w-3.5 h-3.5" />
@@ -610,7 +623,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 )}
               </div>
 
-              {/* Educational Objectives */}
               {manifest.educationalObjectivesAr.length > 0 && (
                 <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1.5">
                   <div className="text-[11px] font-extrabold text-white flex items-center gap-1.5">
@@ -625,7 +637,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 </div>
               )}
 
-              {/* Linked UMEDT Topic jump */}
               {linkedTopic && onOpenLinkedTopic && (
                 <button
                   type="button"
@@ -671,7 +682,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               </div>
             )}
 
-            {/* UMEDT Terminology Integration */}
             <div className="mt-2.5 pt-2 border-t border-slate-800">
               <div className="text-[10px] font-extrabold text-slate-400 mb-1.5 flex items-center gap-1">
                 <BookOpen className="w-3 h-3 text-emerald-400" />
@@ -710,10 +720,9 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
         )}
       </div>
 
-      {/* Collapsible Bottom Control Dock (zero backdrop-blur, preserves open 3D canvas) */}
+      {/* Collapsible Bottom Control Dock */}
       <footer className="shrink-0 z-20 bg-[#091920] border-t border-emerald-900/60 px-3 py-2">
         <div className="max-w-4xl mx-auto space-y-2">
-          {/* Primary Compact Controls Row */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -733,7 +742,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
-            {/* Timeline Scrubber */}
             {isCardiacRuntime && (
               <div className="flex-1 flex items-center gap-2 min-w-0">
                 <input
@@ -761,7 +769,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
             </button>
           </div>
 
-          {/* Expandable Parameters & Stage Chips */}
           {dockExpanded && isCardiacRuntime && (
             <div className="pt-2 border-t border-slate-800 space-y-2.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -798,7 +805,6 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 </div>
               </div>
 
-              {/* Jump to Cardiac Cycle Phase */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {manifest.stages.map((st) => {
                   const isActive = cardiacState.phaseId === st.id;

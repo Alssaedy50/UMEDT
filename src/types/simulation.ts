@@ -9,6 +9,10 @@ export type SimulationRuntimeType =
 
 export type SimulationQualityTier = 'auto' | 'low' | 'medium' | 'high';
 
+export type SimulationImportFormat = 'zip' | 'html' | 'json';
+
+export type CardiacCameraPreset = 'anterior' | 'cutaway' | 'valves' | 'posterior';
+
 export interface SimulationAcademicLinks {
   academicLevel?: string;
   academicTerm?: string;
@@ -99,7 +103,8 @@ export interface InstalledSimulationRecord {
   fileCount: number;
   manifest: SimulationManifest;
   academicLinks: SimulationAcademicLinks;
-  source: 'zip_import' | 'benchmark_zip' | 'umedt_data_catalog';
+  source: 'zip_import' | 'html_import' | 'json_import' | 'benchmark_zip' | 'umedt_data_catalog';
+  sourceFormat?: SimulationImportFormat;
   sourceFileName?: string;
   installedAt: string;
   updatedAt: string;
@@ -109,6 +114,8 @@ export interface SimulationZipValidationIssue {
   severity: 'error' | 'warning';
   code:
     | 'INVALID_ZIP'
+    | 'INVALID_HTML'
+    | 'INVALID_JSON'
     | 'ZIP_SLIP'
     | 'ZIP_BOMB'
     | 'MISSING_MANIFEST'
@@ -124,6 +131,7 @@ export interface SimulationZipValidationIssue {
 
 export interface SimulationZipInspectionResult {
   valid: boolean;
+  detectedFormat?: SimulationImportFormat;
   manifest: SimulationManifest | null;
   files: Record<string, Uint8Array>;
   totalUncompressedBytes: number;
@@ -141,6 +149,8 @@ export interface SimulationPromptConfig {
   medicalTopic: string;
   medicalTopicAr: string;
   classification: SimulationClassification;
+  outputFormat: SimulationImportFormat;
+  detailLevel: 'high' | 'light';
   academicLevel: string;
   academicTerm: string;
   blockName: string;

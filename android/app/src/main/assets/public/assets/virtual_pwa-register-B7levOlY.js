@@ -1,4 +1,4 @@
-import { _ as __vitePreload } from "./index-CMw9ErUG.js";
+import { _ as __vitePreload } from "./index-CdmzYyGN.js";
 function registerSW(options = {}) {
   const {
     immediate = false,

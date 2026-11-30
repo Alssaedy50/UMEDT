@@ -3,14 +3,18 @@ import {
   AlertTriangle,
   Box,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Copy,
   Download,
-  FileArchive,
+  FileCode2,
   HeartPulse,
   Link2,
   Play,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload
@@ -25,6 +29,7 @@ import {
   InstalledSimulationRecord,
   SimulationAcademicLinks,
   SimulationClassification,
+  SimulationImportFormat,
   SimulationPromptConfig,
   SimulationZipInspectionResult,
   UmedtDataSimulationCatalogEntry
@@ -40,12 +45,14 @@ import {
 import {
   buildCardiacCycleBenchmarkZip,
   buildStandardZipArchive,
-  inspectSimulationZipPackage,
+  inspectSimulationImportInput,
+  installSimulationFromInput,
   installSimulationFromZipBytes
 } from '../services/simulationZipService';
 import {
   buildExternalAiSimulationPrompt,
-  DEFAULT_CARDIAC_PROMPT_CONFIG
+  DEFAULT_CARDIAC_PROMPT_CONFIG,
+  MEDICAL_SIMULATION_PRESETS
 } from '../services/simulationPromptService';
 import {
   downloadUmedtDataSimulationZip,
@@ -86,6 +93,13 @@ function triggerLocalBlobDownload(bytes: Uint8Array, fileName: string, mimeType:
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+function formatBadgeLabel(sim: InstalledSimulationRecord): string {
+  if (sim.runtime === 'cardiac-cycle-v1') return '3D مدمج';
+  if (sim.sourceFormat === 'html' || sim.source === 'html_import') return 'HTML';
+  if (sim.sourceFormat === 'json' || sim.source === 'json_import') return 'JSON';
+  return 'ZIP';
+}
+
 export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps> = ({
   topics,
   terms,
@@ -103,7 +117,6 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
   const [editingLinksSimId, setEditingLinksSimId] = useState<string | null>(null);
   const [editLinksDraft, setEditLinksDraft] = useState<SimulationAcademicLinks>({});
 
-  // Academic hierarchy from UMEDT local storage
   const blocks = useMemo<MedicalBlock[]>(() => loadMedicalBlocks(), []);
   const subjects = useMemo<MedicalSubject[]>(() => loadMedicalSubjects(), []);
 
@@ -112,10 +125,13 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
   const [filterTopicId, setFilterTopicId] = useState<string>(initialTopic?.id || 'all');
   const [filterBlockId, setFilterBlockId] = useState<string>('all');
 
-  // ZIP Importer state
-  const zipInputRef = useRef<HTMLInputElement | null>(null);
-  const [pendingZipBytes, setPendingZipBytes] = useState<Uint8Array | null>(null);
-  const [pendingZipFileName, setPendingZipFileName] = useState<string>('');
+  // Unified Importer state (ZIP / HTML / JSON — File OR Direct Paste)
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [importInputMode, setImportInputMode] = useState<'file' | 'paste'>('file');
+  const [pastedCode, setPastedCode] = useState<string>('');
+  const [pendingBytes, setPendingBytes] = useState<Uint8Array | null>(null);
+  const [pendingFileName, setPendingFileName] = useState<string>('');
+  const [customTitleAr, setCustomTitleAr] = useState<string>('');
   const [inspection, setInspection] = useState<SimulationZipInspectionResult | null>(null);
   const [isInspecting, setIsInspecting] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
@@ -127,16 +143,26 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
     topicId: initialTopic?.id || ''
   });
 
-  // External AI Prompt Builder state
+  // Streamlined External AI Prompt Builder state
   const [promptConfig, setPromptConfig] = useState<SimulationPromptConfig>(() => ({
     ...DEFAULT_CARDIAC_PROMPT_CONFIG,
-    topicName: initialTopic?.title || DEFAULT_CARDIAC_PROMPT_CONFIG.topicName
+    medicalTopic: initialTopic?.titleEn || initialTopic?.title || '',
+    medicalTopicAr: initialTopic?.titleAr || initialTopic?.title || '',
+    anatomicalStructures: '',
+    physiologicalMechanisms: '',
+    scientificEquations: '',
+    outputFormat: 'html',
+    detailLevel: 'high'
   }));
-  const [generatedPrompt, setGeneratedPrompt] = useState<string>(() =>
-    buildExternalAiSimulationPrompt(DEFAULT_CARDIAC_PROMPT_CONFIG)
+  const [showAdvancedPrompt, setShowAdvancedPrompt] = useState(false);
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
+
+  const generatedPrompt = useMemo(
+    () => buildExternalAiSimulationPrompt(promptConfig),
+    [promptConfig]
   );
 
-  // UMEDT-DATA remote simulation catalog (optional)
+  // UMEDT-DATA remote simulation catalog
   const [remoteCatalog, setRemoteCatalog] = useState<UmedtDataSimulationCatalogEntry[]>(() =>
     loadCachedRemoteSimulationCatalog()
   );
@@ -164,15 +190,9 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
 
   const filteredSimulations = useMemo(() => {
     return simulations.filter((sim) => {
-      if (filterClassification !== 'all' && sim.classification !== filterClassification) {
-        return false;
-      }
-      if (filterTopicId !== 'all' && sim.academicLinks.topicId !== filterTopicId) {
-        return false;
-      }
-      if (filterBlockId !== 'all' && sim.academicLinks.blockId !== filterBlockId) {
-        return false;
-      }
+      if (filterClassification !== 'all' && sim.classification !== filterClassification) return false;
+      if (filterTopicId !== 'all' && sim.academicLinks.topicId !== filterTopicId) return false;
+      if (filterBlockId !== 'all' && sim.academicLinks.blockId !== filterBlockId) return false;
       return true;
     });
   }, [simulations, filterClassification, filterTopicId, filterBlockId]);
@@ -194,7 +214,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
       });
       if (result.status === 'installed' || result.status === 'updated') {
         await refreshSimulations();
-        showToast('تم تثبيت حزمة محاكاة الدورة القلبية 3D بنجاح (تعمل دون إنترنت 100%).');
+        showToast('تم تثبيت محاكاة الدورة القلبية ثلاثية الأبعاد بنجاح.');
       } else {
         showToast('تعذر تثبيت الحزمة المرجعية.');
       }
@@ -206,23 +226,18 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
   const handleDownloadBenchmarkZip = () => {
     const benchmark = buildCardiacCycleBenchmarkZip();
     triggerLocalBlobDownload(benchmark.zipBytes, benchmark.fileName, 'application/zip');
-    showToast(`تم تنزيل حزمة ${benchmark.fileName} الجاهزة للاستيراد.`);
+    showToast(`تم تنزيل ${benchmark.fileName}.`);
   };
 
-  const handleZipFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
+  const runInspection = async (bytes: Uint8Array, fileName: string) => {
     setIsInspecting(true);
     setInspection(null);
-    setPendingZipFileName(file.name);
+    setPendingBytes(bytes);
+    setPendingFileName(fileName);
     try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      setPendingZipBytes(bytes);
-      const result = await inspectSimulationZipPackage(bytes);
+      const result = await inspectSimulationImportInput(bytes, fileName);
       setInspection(result);
+      setCustomTitleAr(result.manifest?.titleAr || result.manifest?.title || '');
       if (result.manifest?.academicDefaults) {
         setImportLinks((prev) => ({
           ...prev,
@@ -231,39 +246,58 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
         }));
       }
     } catch {
-      showToast('تعذر قراءة ملف ZIP المحدد.');
+      showToast('تعذر قراءة الملف المحدد.');
     } finally {
       setIsInspecting(false);
     }
   };
 
-  const handleConfirmZipInstall = async (allowUpdate: boolean) => {
-    if (!pendingZipBytes) return;
+  const handleImportFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    await runInspection(new Uint8Array(buf), file.name);
+  };
+
+  const handleInspectPastedCode = async () => {
+    const trimmed = pastedCode.trim();
+    if (!trimmed) {
+      showToast('الصق كود HTML أو JSON أولاً.');
+      return;
+    }
+    const guessedName = trimmed.startsWith('{') ? 'pasted-simulation.json' : 'pasted-simulation.html';
+    const bytes = new TextEncoder().encode(trimmed);
+    await runInspection(bytes, guessedName);
+  };
+
+  const handleConfirmInstall = async (allowUpdate: boolean) => {
+    if (!pendingBytes) return;
     setIsInstalling(true);
     try {
-      const res = await installSimulationFromZipBytes({
-        zipBytes: pendingZipBytes,
+      const res = await installSimulationFromInput({
+        bytes: pendingBytes,
+        fileName: pendingFileName || 'simulation.html',
+        customTitleAr: customTitleAr.trim() || undefined,
         academicLinks: importLinks,
-        source: 'zip_import',
-        sourceFileName: pendingZipFileName || 'simulation.zip',
         allowUpdate
       });
-      if (res.status === 'installed') {
-        showToast(`تم تثبيت المحاكاة «${res.record?.titleAr || res.record?.title}» محلياً بنجاح.`);
-        setPendingZipBytes(null);
+      if (res.status === 'installed' || res.status === 'updated') {
+        showToast(
+          res.status === 'updated'
+            ? `تم تحديث «${res.record?.titleAr || res.record?.title}» بنجاح.`
+            : `تم تثبيت «${res.record?.titleAr || res.record?.title}» محلياً بنجاح.`
+        );
+        setPendingBytes(null);
+        setPastedCode('');
         setInspection(null);
-        setSubView('library');
-        await refreshSimulations();
-      } else if (res.status === 'updated') {
-        showToast(`تم تحديث المحاكاة «${res.record?.titleAr || res.record?.title}» بأمان.`);
-        setPendingZipBytes(null);
-        setInspection(null);
+        setCustomTitleAr('');
         setSubView('library');
         await refreshSimulations();
       } else if (res.status === 'skipped_duplicate') {
-        showToast('المحاكاة مثبّتة مسبقاً. اختر «تحديث النسخة المثبّتة» لاستبدالها.');
+        showToast('المحاكاة مثبّتة مسبقاً. اختر «تحديث النسخة» لاستبدالها.');
       } else {
-        showToast('تم رفض الحزمة لوجود أخطاء في التحقق أو الأمان.');
+        showToast('تم رفض الملف لوجود أخطاء في الفحص الأمني أو البنية.');
       }
     } finally {
       setIsInstalling(false);
@@ -278,14 +312,12 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
         return;
       }
       const fileMap: Record<string, Uint8Array> = {};
-      for (const a of assets) {
-        fileMap[a.path] = a.data;
-      }
+      for (const a of assets) fileMap[a.path] = a.data;
       const zipBytes = buildStandardZipArchive(fileMap);
       triggerLocalBlobDownload(zipBytes, `${sim.id}-v${sim.version}.zip`, 'application/zip');
-      showToast('تم تصدير حزمة المحاكاة بصيغة ZIP.');
+      showToast('تم تصدير الحزمة بصيغة ZIP.');
     } catch {
-      showToast('تعذر تصدير حزمة المحاكاة.');
+      showToast('تعذر تصدير الحزمة.');
     }
   };
 
@@ -293,14 +325,14 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
     await deleteInstalledSimulation(simId);
     setPendingDeleteId(null);
     await refreshSimulations();
-    showToast('تم حذف المحاكاة وجميع ملفاتها المحلية بأمان.');
+    showToast('تم حذف المحاكاة وجميع ملفاتها المحلية.');
   };
 
   const handleSaveEditedLinks = async (simId: string) => {
     await updateSimulationAcademicLinks(simId, editLinksDraft);
     setEditingLinksSimId(null);
     await refreshSimulations();
-    showToast('تم تحديث الربط الأكاديمي للمحاكاة.');
+    showToast('تم تحديث الربط الأكاديمي.');
   };
 
   const handleSyncRemoteCatalog = async () => {
@@ -311,11 +343,11 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
       if (entries.length === 0) {
         showToast(
           fromCache
-            ? 'لا تتوفر حزم محاكاة منشورة في UMEDT-DATA حالياً أو الجهاز غير متصل.'
-            : 'تم فحص UMEDT-DATA: لا توجد حزم محاكاة إضافية حالياً.'
+            ? 'لا تتوفر حزم محاكاة إضافية في UMEDT-DATA حالياً.'
+            : 'تم التحقق: لا توجد حزم محاكاة جديدة حالياً.'
         );
       } else {
-        showToast(`تم تحديث فهرس محاكاة UMEDT-DATA (${entries.length} حزمة).`);
+        showToast(`تم تحديث فهرس UMEDT-DATA (${entries.length} حزمة).`);
       }
     } finally {
       setIsSyncingCatalog(false);
@@ -335,35 +367,35 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
       });
       if (res.status === 'installed' || res.status === 'updated') {
         await refreshSimulations();
-        showToast(`تم تنزيل وتثبيت «${entry.titleAr || entry.title}» للعمل دون إنترنت.`);
+        showToast(`تم تثبيت «${entry.titleAr || entry.title}» للعمل دون إنترنت.`);
       } else {
         showToast('فشل التحقق الأمني من حزمة UMEDT-DATA.');
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذر تنزيل الحزمة من UMEDT-DATA.');
+      showToast(err instanceof Error ? err.message : 'تعذر تنزيل الحزمة.');
     } finally {
       setDownloadingRemoteId(null);
     }
   };
 
-  const handleRegeneratePrompt = (nextCfg: SimulationPromptConfig) => {
-    setPromptConfig(nextCfg);
-    setGeneratedPrompt(buildExternalAiSimulationPrompt(nextCfg));
-  };
-
   const handleCopyPrompt = async () => {
+    if (!promptConfig.medicalTopicAr.trim() && !promptConfig.medicalTopic.trim()) {
+      showToast('اكتب اسم الموضوع الطبي أولاً أو اختر أحد النماذج الجاهزة.');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(generatedPrompt);
-      showToast('تم نسخ برومبت المحاكاة ثلاثية الأبعاد — الصقه في أي أداة ذكاء اصطناعي خارجية.');
+      showToast('تم نسخ البرومبت الاحترافي! الصقه في ChatGPT أو Gemini أو Claude ثم استورد الملف الناتج.');
     } catch {
-      showToast('تعذر النسخ التلقائي؛ يمكنك تحديد النص ونسخه يدوياً.');
+      setShowPromptPreview(true);
+      showToast('تعذر النسخ التلقائي؛ يمكنك النسخ من مربع المعاينة أدناه.');
     }
   };
 
   const handleDownloadPromptTxt = () => {
     const bytes = new TextEncoder().encode(generatedPrompt);
     triggerLocalBlobDownload(bytes, 'UMEDT-3D-Simulation-Prompt.txt', 'text/plain; charset=utf-8');
-    showToast('تم حفظ ملف البرومبت بنجاح.');
+    showToast('تم حفظ البرومبت كملف نصي.');
   };
 
   if (activeViewerSim) {
@@ -381,20 +413,20 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
 
   return (
     <div className="space-y-4">
-      {/* Unified Action Row inside Mind Maps Page (matching exact Mind Map button system) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Clean 3-Tab Navigation Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70 p-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSubView('library')}
             className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${
               subView === 'library'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
             }`}
           >
             <Box className="w-3.5 h-3.5" />
-            <span>مكتبة المحاكاة ({simulations.length})</span>
+            <span>المكتبة ({simulations.length})</span>
           </button>
 
           <button
@@ -402,12 +434,12 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
             onClick={() => setSubView('import')}
             className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${
               subView === 'import'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
             }`}
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>استيراد حزمة ZIP</span>
+            <span>استيراد (ZIP / HTML / JSON)</span>
           </button>
 
           <button
@@ -415,16 +447,16 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
             onClick={() => setSubView('prompt')}
             className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-colors ${
               subView === 'prompt'
-                ? 'bg-emerald-600 text-white'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>بناء برومبت AI خارجي</span>
+            <span>توليد برومبت AI</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {!hasBenchmarkInstalled && (
             <button
               type="button"
@@ -433,18 +465,17 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
               className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 disabled:opacity-60"
             >
               <HeartPulse className="w-3.5 h-3.5" />
-              <span>تثبيت محاكاة الدورة القلبية 3D</span>
+              <span>تثبيت الدورة القلبية 3D</span>
             </button>
           )}
           <button
             type="button"
             disabled={isSyncingCatalog}
             onClick={handleSyncRemoteCatalog}
-            className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
-            title="فحص فهرس المحاكاة في UMEDT-DATA"
+            className="p-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
+            title="فحص حزم UMEDT-DATA"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncingCatalog ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">UMEDT-DATA</span>
           </button>
         </div>
       </div>
@@ -452,7 +483,6 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
       {/* ================= SUBVIEW 1: LIBRARY ================= */}
       {subView === 'library' && (
         <div className="space-y-4">
-          {/* Filters Bar — matching Mind Maps sort/topic filter style */}
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={filterClassification}
@@ -461,9 +491,9 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
               }
               className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-emerald-500"
             >
-              <option value="all">كل التصنيفات ({simulations.length})</option>
+              <option value="all">كل الأنواع ({simulations.length})</option>
               <option value="validated_simulation">محاكاة علمية موثّقة</option>
-              <option value="educational_animation">أنيميشن تعليمي</option>
+              <option value="educational_animation">مجسّم تعليمي</option>
             </select>
 
             {blocks.length > 0 && (
@@ -495,7 +525,6 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
             </select>
           </div>
 
-          {/* Empty State with Benchmark Quick-Install */}
           {filteredSimulations.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-6 text-center space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
@@ -503,10 +532,10 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                  لا توجد محاكاة ثلاثية الأبعاد مثبّتة في هذا التصنيف
+                  ابدأ بتثبيت محاكاة ثلاثية الأبعاد
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  يمكنك تثبيت محاكاة الدورة القلبية المرجعية (تعمل دون إنترنت بالكامل)، أو بناء برومبت لأداة ذكاء اصطناعي خارجية ثم استيراد حزمة ZIP الناتجة.
+                  جرّب محاكاة الدورة القلبية المدمجة عالية الدقة، أو استورد أي ملف HTML أو JSON أو ZIP أنشأته بأداة ذكاء اصطناعي.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -517,15 +546,15 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                   className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <HeartPulse className="w-4 h-4" />
-                  <span>تثبيت محاكاة الدورة القلبية 3D المرجعية</span>
+                  <span>تثبيت محاكاة الدورة القلبية 3D</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSubView('import')}
-                  className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
+                  className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
                 >
                   <Upload className="w-4 h-4" />
-                  <span>استيراد ملف ZIP</span>
+                  <span>استيراد ZIP / HTML / JSON</span>
                 </button>
               </div>
             </div>
@@ -572,33 +601,33 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                           </div>
                         </div>
 
-                        <span
-                          className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${
-                            sim.classification === 'validated_simulation'
-                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                              : 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
-                          }`}
-                        >
-                          {sim.classification === 'validated_simulation'
-                            ? 'محاكاة علمية موثّقة'
-                            : 'أنيميشن تعليمي'}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-black">
+                            {formatBadgeLabel(sim)}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${
+                              sim.classification === 'validated_simulation'
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                : 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                            }`}
+                          >
+                            {sim.classification === 'validated_simulation'
+                              ? 'علمية موثّقة'
+                              : 'تعليمي'}
+                          </span>
+                        </div>
                       </div>
-
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
-                        {sim.manifest.summaryAr}
-                      </p>
 
                       <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 font-bold">
                         <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
-                          v{sim.version}
+                          {formatBytesReadable(sim.totalSizeBytes)} • محلي
                         </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
-                          {sim.manifest.structures.length} بنية تشريحية
-                        </span>
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
-                          {formatBytesReadable(sim.totalSizeBytes)} • محلي 100%
-                        </span>
+                        {sim.manifest.structures.length > 0 && (
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
+                            {sim.manifest.structures.length} بنية تشريحية
+                          </span>
+                        )}
                         {sim.academicLinks.academicLevel && (
                           <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                             المستوى {sim.academicLinks.academicLevel}
@@ -621,7 +650,6 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                         )}
                       </div>
 
-                      {/* Inline Academic Link Editor */}
                       {isEditingLinks && (
                         <div className="mt-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2">
                           <div className="grid grid-cols-2 gap-2">
@@ -632,7 +660,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                               }
                               className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold"
                             >
-                              <option value="">المستوى (اختياري)</option>
+                              <option value="">المستوى</option>
                               {['1', '2', '3', '4', '5', '6'].map((lvl) => (
                                 <option key={lvl} value={lvl}>
                                   المستوى {lvl}
@@ -646,7 +674,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                               }
                               className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold"
                             >
-                              <option value="">الفصل (اختياري)</option>
+                              <option value="">الفصل</option>
                               <option value="1">الفصل الأول</option>
                               <option value="2">الفصل الثاني</option>
                             </select>
@@ -659,7 +687,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                               }
                               className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold"
                             >
-                              <option value="">بدون بلوك محدد</option>
+                              <option value="">بدون بلوك</option>
                               {blocks.map((b) => (
                                 <option key={b.id} value={b.id}>
                                   {b.titleAr || b.titleEn}
@@ -675,7 +703,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                               }
                               className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-bold"
                             >
-                              <option value="">بدون مادة محددة</option>
+                              <option value="">بدون مادة</option>
                               {subjects.map((s) => (
                                 <option key={s.id} value={s.id}>
                                   {s.titleAr || s.titleEn}
@@ -703,7 +731,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                               onClick={() => handleSaveEditedLinks(sim.id)}
                               className="flex-1 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold"
                             >
-                              حفظ الربط
+                              حفظ
                             </button>
                             <button
                               type="button"
@@ -717,15 +745,14 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                       )}
                     </div>
 
-                    {/* Primary & Secondary Actions — identical visual rhythm to Mind Map cards */}
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                       <button
                         type="button"
                         onClick={() => setActiveViewerSim(sim)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Play className="w-3.5 h-3.5" />
-                        <span>فتح والتفاعل معها</span>
+                        <span>فتح المحاكاة 3D</span>
                       </button>
 
                       <button
@@ -739,7 +766,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                           }
                         }}
                         className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 transition-colors"
-                        title="تعديل الربط الأكاديمي"
+                        title="ربط أكاديمي"
                       >
                         <Link2 className="w-4 h-4" />
                       </button>
@@ -748,7 +775,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                         type="button"
                         onClick={() => handleExportInstalledZip(sim)}
                         className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 transition-colors"
-                        title="تصدير حزمة ZIP"
+                        title="تصدير ZIP"
                       >
                         <Download className="w-4 h-4" />
                       </button>
@@ -766,7 +793,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                           type="button"
                           onClick={() => setPendingDeleteId(sim.id)}
                           className="p-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors"
-                          title="حذف المحاكاة"
+                          title="حذف"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -778,11 +805,10 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
             </div>
           )}
 
-          {/* Optional UMEDT-DATA Remote Simulation Catalog */}
           {remoteCatalog.length > 0 && (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2.5">
               <div className="text-xs font-black text-slate-800 dark:text-slate-100">
-                حزم المحاكاة المتاحة في مستودع UMEDT-DATA ({remoteCatalog.length})
+                حزم UMEDT-DATA المتاحة ({remoteCatalog.length})
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {remoteCatalog.map((entry) => {
@@ -809,8 +835,8 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                         {downloadingRemoteId === entry.id
                           ? 'جاري التنزيل...'
                           : isAlreadyInstalled
-                            ? 'تحديث محلي'
-                            : 'تنزيل وتثبيت'}
+                            ? 'تحديث'
+                            : 'تثبيت'}
                       </button>
                     </div>
                   );
@@ -821,60 +847,105 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
         </div>
       )}
 
-      {/* ================= SUBVIEW 2: ZIP IMPORTER ================= */}
+      {/* ================= SUBVIEW 2: UNIFIED IMPORTER (ZIP / HTML / JSON) ================= */}
       {subView === 'import' && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <FileArchive className="w-4 h-4 text-emerald-500" />
-                استيراد حزمة محاكاة ثلاثية الأبعاد (.zip)
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                يدعم HTML/JS/CSS وملفات GLB/GLTF والصور والصوتيات وبيانات JSON/CSV مع فحص أمني كامل للعمل دون إنترنت.
-              </p>
-            </div>
+            <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <FileCode2 className="w-4 h-4 text-emerald-500" />
+              استيراد محاكاة (ZIP أو HTML أو JSON)
+            </h3>
             <button
               type="button"
               onClick={handleDownloadBenchmarkZip}
               className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
             >
               <Download className="w-3.5 h-3.5 text-emerald-500" />
-              <span>تنزيل حزمة الدورة القلبية المرجعية (.zip)</span>
+              <span>تنزيل نموذج ZIP تجريبي</span>
             </button>
           </div>
 
-          <input
-            ref={zipInputRef}
-            type="file"
-            accept=".zip,application/zip"
-            onChange={handleZipFilePicked}
-            className="hidden"
-          />
+          {/* Toggle: Upload File vs Direct Paste */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setImportInputMode('file')}
+              className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors ${
+                importInputMode === 'file'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>رفع ملف (.zip / .html / .json)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportInputMode('paste')}
+              className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors ${
+                importInputMode === 'paste'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <ClipboardPaste className="w-3.5 h-3.5" />
+              <span>لصق كود HTML / JSON مباشرة</span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => zipInputRef.current?.click()}
-            className="w-full rounded-2xl border-2 border-dashed border-emerald-500/50 hover:border-emerald-500 bg-emerald-500/5 p-6 text-center transition-colors space-y-2"
-          >
-            <Upload className="w-7 h-7 text-emerald-500 mx-auto" />
-            <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-              {isInspecting
-                ? 'جاري فحص الحزمة والتحقق من manifest.json والأمان...'
-                : pendingZipFileName
-                  ? `الملف المختار: ${pendingZipFileName} (انقر لتغييره)`
-                  : 'اضغط لاختيار ملف حزمة محاكاة (.zip)'}
+          {importInputMode === 'file' ? (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".zip,.html,.htm,.json,application/zip,text/html,application/json"
+                onChange={handleImportFilePicked}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full rounded-2xl border-2 border-dashed border-emerald-500/50 hover:border-emerald-500 bg-emerald-500/5 p-6 text-center transition-colors space-y-2"
+              >
+                <Upload className="w-7 h-7 text-emerald-500 mx-auto" />
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  {isInspecting
+                    ? 'جاري فحص الملف والتحقق الأمني...'
+                    : pendingFileName
+                      ? `الملف المختار: ${pendingFileName} (اضغط لتغييره)`
+                      : 'اضغط لاختيار ملف .zip أو .html أو .json'}
+                </div>
+              </button>
+            </>
+          ) : (
+            <div className="space-y-2">
+              <textarea
+                rows={6}
+                dir="ltr"
+                placeholder="الصق هنا كود HTML الكامل أو JSON الخاص بالمحاكاة..."
+                value={pastedCode}
+                onChange={(e) => setPastedCode(e.target.value)}
+                className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-xs font-mono outline-none focus:border-emerald-500"
+              />
+              <button
+                type="button"
+                disabled={isInspecting || !pastedCode.trim()}
+                onClick={handleInspectPastedCode}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-50"
+              >
+                {isInspecting ? 'جاري الفحص...' : 'فحص الكود وتجهيز التثبيت'}
+              </button>
             </div>
-          </button>
+          )}
 
-          {/* Academic Linking Before Installation */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {/* Optional Academic Linking */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <select
               value={importLinks.academicLevel || ''}
               onChange={(e) => setImportLinks((p) => ({ ...p, academicLevel: e.target.value }))}
               className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold"
             >
-              <option value="">المستوى الأكاديمي (اختياري)</option>
+              <option value="">المستوى (اختياري)</option>
               {['1', '2', '3', '4', '5', '6'].map((lvl) => (
                 <option key={lvl} value={lvl}>
                   المستوى {lvl}
@@ -887,7 +958,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
               onChange={(e) => setImportLinks((p) => ({ ...p, academicTerm: e.target.value }))}
               className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold"
             >
-              <option value="">الفصل الدراسي (اختياري)</option>
+              <option value="">الفصل (اختياري)</option>
               <option value="1">الفصل الأول</option>
               <option value="2">الفصل الثاني</option>
             </select>
@@ -897,7 +968,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
               onChange={(e) => setImportLinks((p) => ({ ...p, topicId: e.target.value }))}
               className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold"
             >
-              <option value="">ربط بموضوع في UMEDT (اختياري)</option>
+              <option value="">ربط بموضوع (اختياري)</option>
               {topics.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.title}
@@ -906,7 +977,6 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
             </select>
           </div>
 
-          {/* Validation & Security Inspection Result */}
           {inspection && (
             <div
               className={`rounded-2xl border p-3.5 space-y-3 ${
@@ -923,14 +993,17 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                     <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0" />
                   )}
                   <div>
-                    <div className="text-xs font-black text-slate-900 dark:text-white">
-                      {inspection.manifest
-                        ? `${inspection.manifest.titleAr || inspection.manifest.title} (v${inspection.manifest.version})`
-                        : 'نتيجة فحص الحزمة'}
+                    <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span>{inspection.manifest?.titleAr || inspection.manifest?.title || 'نتيجة الفحص'}</span>
+                      {inspection.detectedFormat && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-black uppercase">
+                          {inspection.detectedFormat}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       {inspection.fileCount} ملف • {formatBytesReadable(inspection.totalUncompressedBytes)} •{' '}
-                      {inspection.valid ? 'جاهزة للعمل دون إنترنت 100%' : 'تم رصد أخطاء تمنع التثبيت'}
+                      {inspection.valid ? 'آمنة وجاهزة دون إنترنت 100%' : 'تم رفض الملف لوجود أخطاء'}
                     </div>
                   </div>
                 </div>
@@ -941,6 +1014,16 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                   </span>
                 )}
               </div>
+
+              {inspection.valid && (
+                <input
+                  type="text"
+                  value={customTitleAr}
+                  onChange={(e) => setCustomTitleAr(e.target.value)}
+                  placeholder="اسم المحاكاة في المكتبة (يمكنك تعديله)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                />
+              )}
 
               {inspection.issues.length > 0 && (
                 <ul className="space-y-1 text-[11px]">
@@ -960,217 +1043,269 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
               )}
 
               {inspection.valid && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {inspection.existingMatch ? (
-                    <button
-                      type="button"
-                      disabled={isInstalling}
-                      onClick={() => handleConfirmZipInstall(true)}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-60"
-                    >
-                      {isInstalling ? 'جاري التحديث...' : 'تحديث النسخة المثبّتة بأمان'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={isInstalling}
-                      onClick={() => handleConfirmZipInstall(false)}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-60"
-                    >
-                      {isInstalling ? 'جاري التثبيت في IndexedDB...' : 'تثبيت الحزمة محلياً'}
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  disabled={isInstalling}
+                  onClick={() => handleConfirmInstall(Boolean(inspection.existingMatch))}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-60"
+                >
+                  {isInstalling
+                    ? 'جاري التثبيت...'
+                    : inspection.existingMatch
+                      ? 'تحديث النسخة المثبّتة'
+                      : 'تثبيت المحاكاة الآن'}
+                </button>
               )}
             </div>
           )}
         </div>
       )}
 
-      {/* ================= SUBVIEW 3: EXTERNAL AI PROMPT BUILDER ================= */}
+      {/* ================= SUBVIEW 3: STREAMLINED AI PROMPT BUILDER ================= */}
       {subView === 'prompt' && (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-500" />
-                مولّد برومبت المحاكاة الطبية ثلاثية الأبعاد (لأدوات AI الخارجية)
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                انسخ البرومبت لأي نموذج ذكاء اصطناعي خارجي لإنتاج حزمة ZIP محلية بالكامل ثم استوردها مباشرة هنا.
-              </p>
+          {/* Quick 3-Step Visual Guide */}
+          <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-extrabold">
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 py-2 px-2 text-emerald-700 dark:text-emerald-300">
+              1. اكتب الموضوع الطبي
             </div>
-            <button
-              type="button"
-              onClick={() => handleRegeneratePrompt(DEFAULT_CARDIAC_PROMPT_CONFIG)}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold border border-slate-200 dark:border-slate-700"
-            >
-              تعبئة نموذج الدورة القلبية
-            </button>
+            <div className="rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-2 px-2 text-slate-700 dark:text-slate-200">
+              2. انسخ البرومبت لأي AI
+            </div>
+            <div className="rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-2 px-2 text-slate-700 dark:text-slate-200">
+              3. استورد الملف الناتج
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <label className="space-y-1">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                الموضوع الطبي (بالإنجليزية)
-              </span>
-              <input
-                type="text"
-                dir="ltr"
-                value={promptConfig.medicalTopic}
-                onChange={(e) =>
-                  handleRegeneratePrompt({ ...promptConfig, medicalTopic: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                الموضوع الطبي (بالعربية)
-              </span>
-              <input
-                type="text"
-                value={promptConfig.medicalTopicAr}
-                onChange={(e) =>
-                  handleRegeneratePrompt({ ...promptConfig, medicalTopicAr: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                التصنيف العلمي
-              </span>
-              <select
-                value={promptConfig.classification}
-                onChange={(e) =>
-                  handleRegeneratePrompt({
-                    ...promptConfig,
-                    classification: e.target.value as SimulationClassification
-                  })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold"
-              >
-                <option value="validated_simulation">محاكاة علمية موثّقة (معادلات وقياسات دقيقة)</option>
-                <option value="educational_animation">أنيميشن تعليمي تفاعلي</option>
-              </select>
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                بيئة تشغيل الحزمة المستهدفة
-              </span>
-              <select
-                value={promptConfig.targetRuntime}
-                onChange={(e) =>
-                  handleRegeneratePrompt({
-                    ...promptConfig,
-                    targetRuntime: e.target.value as SimulationPromptConfig['targetRuntime']
-                  })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold"
-              >
-                <option value="html-sandbox">حزمة HTML/JS/CSS/WebGL معزولة بالكامل</option>
-                <option value="threejs-glb">نموذج GLB/GLTF ثلاثي الأبعاد مع Three.js الأصلي</option>
-              </select>
-            </label>
-
-            <label className="space-y-1 md:col-span-2">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                البنى التشريحية القابلة للتحديد (Anatomical Structures)
-              </span>
-              <textarea
-                rows={2}
-                value={promptConfig.anatomicalStructures}
-                onChange={(e) =>
-                  handleRegeneratePrompt({ ...promptConfig, anatomicalStructures: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
-              />
-            </label>
-
-            <label className="space-y-1 md:col-span-2">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                الآليات الفسيولوجية والمعادلات العلمية
-              </span>
-              <textarea
-                rows={2}
-                value={promptConfig.physiologicalMechanisms}
-                onChange={(e) =>
-                  handleRegeneratePrompt({
-                    ...promptConfig,
-                    physiologicalMechanisms: e.target.value
-                  })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                المعادلات والمتغيرات الكمية
-              </span>
-              <textarea
-                rows={2}
-                dir="ltr"
-                value={promptConfig.scientificEquations}
-                onChange={(e) =>
-                  handleRegeneratePrompt({ ...promptConfig, scientificEquations: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-mono"
-              />
-            </label>
-
-            <label className="space-y-1">
-              <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                مراحل الحركة وعناصر التحكم والأهداف التعليمية
-              </span>
-              <textarea
-                rows={2}
-                value={promptConfig.interactiveControls}
-                onChange={(e) =>
-                  handleRegeneratePrompt({ ...promptConfig, interactiveControls: e.target.value })
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
-              />
-            </label>
+          {/* 1-Click Medical Specialty Presets */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
+              أو اختر قالباً جاهزاً بنقرة واحدة:
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {MEDICAL_SIMULATION_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() =>
+                    setPromptConfig((prev) => ({
+                      ...prev,
+                      ...preset.config
+                    }))
+                  }
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-emerald-500/15 border border-slate-200 dark:border-slate-700 hover:border-emerald-500/60 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  {preset.labelAr}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-black text-slate-800 dark:text-slate-100">
-                البرومبت الجاهز للنسخ (متوافق مع معيار UMEDT Offline ZIP v1.0)
-              </span>
-              <div className="flex items-center gap-2">
+          {/* ONLY 1 Main Input Field */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-black text-slate-900 dark:text-white">
+              اسم الموضوع الطبي المطلوب محاكاته
+            </label>
+            <input
+              type="text"
+              value={promptConfig.medicalTopicAr}
+              onChange={(e) =>
+                setPromptConfig((prev) => ({
+                  ...prev,
+                  medicalTopicAr: e.target.value,
+                  medicalTopic: e.target.value
+                }))
+              }
+              placeholder="مثال: الدورة القلبية، النيفرون الكلوي، تبادل الغازات في الرئة، التشابك العصبي..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-bold outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          {/* Clear Visual Choice Chips (No Technical Jargon) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                صيغة الملف الناتج
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: 'html', label: 'HTML ⭐' },
+                    { id: 'json', label: 'JSON' },
+                    { id: 'zip', label: 'ZIP' }
+                  ] as Array<{ id: SimulationImportFormat; label: string }>
+                ).map((fmt) => (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    onClick={() => setPromptConfig((p) => ({ ...p, outputFormat: fmt.id }))}
+                    className={`py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                      promptConfig.outputFormat === fmt.id
+                        ? 'bg-emerald-600 text-white border-emerald-500'
+                        : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {fmt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                نوع المحاكاة
+              </div>
+              <div className="grid grid-cols-2 gap-1">
                 <button
                   type="button"
-                  onClick={handleCopyPrompt}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5"
+                  onClick={() =>
+                    setPromptConfig((p) => ({ ...p, classification: 'validated_simulation' }))
+                  }
+                  className={`py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                    promptConfig.classification === 'validated_simulation'
+                      ? 'bg-emerald-600 text-white border-emerald-500'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                  }`}
                 >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>نسخ البرومبت</span>
+                  علمية دقيقة
                 </button>
                 <button
                   type="button"
-                  onClick={handleDownloadPromptTxt}
-                  className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
+                  onClick={() =>
+                    setPromptConfig((p) => ({ ...p, classification: 'educational_animation' }))
+                  }
+                  className={`py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                    promptConfig.classification === 'educational_animation'
+                      ? 'bg-emerald-600 text-white border-emerald-500'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                  }`}
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>تنزيل TXT</span>
+                  مجسّم تعليمي
                 </button>
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                دقة النموذج ثلاثي الأبعاد
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPromptConfig((p) => ({ ...p, detailLevel: 'high' }))}
+                  className={`py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                    promptConfig.detailLevel === 'high'
+                      ? 'bg-emerald-600 text-white border-emerald-500'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  احترافي دقيق
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPromptConfig((p) => ({ ...p, detailLevel: 'light' }))}
+                  className={`py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                    promptConfig.detailLevel === 'light'
+                      ? 'bg-emerald-600 text-white border-emerald-500'
+                      : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  خفيف وسريع
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Optional Collapsed Advanced Customization */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
+            <button
+              type="button"
+              onClick={() => setShowAdvancedPrompt((v) => !v)}
+              className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200"
+            >
+              <span className="flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500" />
+                تخصيص إضافي (اختياري — البنى التشريحية أو المعادلات)
+              </span>
+              {showAdvancedPrompt ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+
+            {showAdvancedPrompt && (
+              <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-slate-200 dark:border-slate-800 text-xs">
+                <input
+                  type="text"
+                  value={promptConfig.anatomicalStructures}
+                  onChange={(e) =>
+                    setPromptConfig((p) => ({ ...p, anatomicalStructures: e.target.value }))
+                  }
+                  placeholder="أجزاء تشريحية محددة (اختياري — اتركه فارغاً ليختارها الذكاء الاصطناعي تلقائياً)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+                <input
+                  type="text"
+                  value={promptConfig.physiologicalMechanisms}
+                  onChange={(e) =>
+                    setPromptConfig((p) => ({ ...p, physiologicalMechanisms: e.target.value }))
+                  }
+                  placeholder="آليات فسيولوجية أو مراحل معينة (اختياري)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={promptConfig.scientificEquations}
+                  onChange={(e) =>
+                    setPromptConfig((p) => ({ ...p, scientificEquations: e.target.value }))
+                  }
+                  placeholder="Specific equations (optional)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Primary Action Bar */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyPrompt}
+              className="flex-1 min-w-[180px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-xs"
+            >
+              <Copy className="w-4 h-4" />
+              <span>نسخ البرومبت الاحترافي</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadPromptTxt}
+              className="py-2.5 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>حفظ TXT</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPromptPreview((v) => !v)}
+              className="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold border border-slate-200 dark:border-slate-700"
+            >
+              {showPromptPreview ? 'إخفاء النص' : 'معاينة النص'}
+            </button>
+          </div>
+
+          {showPromptPreview && (
             <textarea
               readOnly
               dir="ltr"
-              rows={9}
+              rows={8}
               value={generatedPrompt}
               className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-950 text-emerald-100 p-3 text-[11px] font-mono leading-relaxed"
             />
-          </div>
+          )}
         </div>
       )}
     </div>
