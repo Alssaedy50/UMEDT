@@ -679,9 +679,13 @@ export function buildStandaloneMindMapSvg(
       const shapeMarkup =
         shape === 'circle'
           ? `<ellipse cx="${pn.x}" cy="${pn.y}" rx="${pn.width / 2}" ry="${pn.height / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"${strokeDashAttr}/>`
-          : customPathD
-            ? `<path d="${customPathD}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round"${strokeDashAttr}/>`
-            : `<rect x="${x}" y="${y}" width="${pn.width}" height="${pn.height}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"${strokeDashAttr}/>`;
+          : shape === 'diamond'
+            ? `<polygon points="${pn.x},${y} ${x + pn.width},${pn.y} ${pn.x},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round"${strokeDashAttr}/>`
+            : shape === 'hexagon'
+              ? `<polygon points="${x + pn.width * 0.14},${y} ${x + pn.width * 0.86},${y} ${x + pn.width},${pn.y} ${x + pn.width * 0.86},${y + pn.height} ${x + pn.width * 0.14},${y + pn.height} ${x},${pn.y}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round"${strokeDashAttr}/>`
+              : customPathD
+                ? `<path d="${customPathD}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" stroke-linejoin="round"${strokeDashAttr}/>`
+                : `<rect x="${x}" y="${y}" width="${pn.width}" height="${pn.height}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"${strokeDashAttr}/>`;
 
       const parentNode = pn.node.parentId ? nodeById.get(pn.node.parentId) : undefined;
       const parentLabel = parentNode?.label || '';

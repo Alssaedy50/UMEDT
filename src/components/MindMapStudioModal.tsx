@@ -590,7 +590,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               }`}
             >
               <Box className="w-4 h-4 shrink-0" />
-              <span className="truncate">المحاكاة 3D</span>
+              <span className="truncate">المحاكاة التفاعلية 3D</span>
             </button>
             <button
               type="button"
