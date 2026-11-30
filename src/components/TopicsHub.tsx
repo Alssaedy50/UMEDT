@@ -3651,9 +3651,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   ? 'تعديل الموضوع الأكاديمي'
                   : 'إنشاء موضوع طبي وتعليمي جديد'}
               </h1>
-              <p className="text-xs text-slate-500">
-                أضف الأقسام والفقرات والجداول والصور والأسئلة المدمجة بسهولة
-              </p>
             </div>
           </div>
 
@@ -3828,9 +3825,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
                   2. أقسام الموضوع ووحدات المحتوى المتكاملة
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  أضف فقرات، جداول، صوراً، ملاحظات سريرية، تسجيلات صوتية، روابط، وأسئلة تفاعلية داخل كل قسم مباشرة
-                </p>
               </div>
               <button
                 type="button"
@@ -5045,7 +5039,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   onClick={() => openMindMapStudio({ topic: activeTopic })}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
                 >
-                  <span>الخرائط الذهنية التفاعلية (عرض / توليد / استيراد)</span>
+                  <span>الخرائط الذهنية</span>
                   <Network className="w-4 h-4 text-emerald-500" />
                 </button>
 

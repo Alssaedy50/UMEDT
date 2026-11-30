@@ -105,9 +105,6 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  التحديث يُحدّث ملفات الواجهة المخبأة فقط ويحافظ بالكامل (100%) على مصطلحاتك، المفضلة، مجموعاتك، وتقدم مراجعة SM-2 في التخزين المحلي.
-                </p>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -277,11 +274,8 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
                   <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5">
                     <div className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                       <Archive className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span>2. نقل بياناتك بين المعاينة، الموقع، PWA، وتطبيق APK:</span>
+                      <span>2. نقل البيانات (.ZIP / .JSON):</span>
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                      نظراً لأن تخزين المتصفح وتخزين تطبيق الأندرويد APK منفصلان، يمكنك تصدير كافة بياناتك (المفضلة، المجموعات، تقدم SM-2، والمصطلحات المضافة) بصيغة <strong>.ZIP</strong> أو <strong>.JSON</strong> واستيرادها في أي بيئة أخرى:
-                    </p>
 
                     <div className="grid grid-cols-2 gap-2">
                       {onExportZipPackage && (
@@ -305,14 +299,6 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
                         </button>
                       )}
                     </div>
-                  </div>
-
-                  {/* 3. Honest Offline Scope Clarification */}
-                  <div className="p-3 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300">
-                    <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span className="leading-relaxed">
-                      <strong>نطاق العمل بدون إنترنت (Offline):</strong> يعمل القاموس، البحث الفوري، الجمل، المترجم الصرفي/المعجمي (4 طبقات)، وبطاقات SM-2 محلياً 100% بدون إنترنت. أما ميزات الذكاء الاصطناعي السحابي (Gemini) والتحديث الهوائي فتتطلب اتصالاً بالشبكة.
-                    </span>
                   </div>
 
                   <button

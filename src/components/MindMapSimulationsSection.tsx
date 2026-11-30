@@ -439,7 +439,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
             }`}
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>استيراد (ZIP / HTML / JSON)</span>
+            <span>استيراد</span>
           </button>
 
           <button
@@ -534,9 +534,6 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                 <h3 className="text-sm font-black text-slate-900 dark:text-white">
                   ابدأ بتثبيت محاكاة ثلاثية الأبعاد
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  جرّب محاكاة الدورة القلبية المدمجة عالية الدقة، أو استورد أي ملف HTML أو JSON أو ZIP أنشأته بأداة ذكاء اصطناعي.
-                </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                 <button
@@ -554,7 +551,7 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
                   className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
                 >
                   <Upload className="w-4 h-4" />
-                  <span>استيراد ZIP / HTML / JSON</span>
+                  <span>استيراد</span>
                 </button>
               </div>
             </div>

@@ -1814,7 +1814,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 }`}
               >
                 <Plus className="w-4 h-4" />
-                <span>1. إدخال يدوي سؤالاً بسؤال</span>
+                <span>إدخال يدوي</span>
               </button>
 
               <button
@@ -1827,7 +1827,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 }`}
               >
                 <FileText className="w-4 h-4" />
-                <span>2. لصق مجموعة أسئلة كنص (مع قالب جاهز)</span>
+                <span>لصق نص</span>
               </button>
 
               <button
@@ -1840,7 +1840,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 }`}
               >
                 <Upload className="w-4 h-4" />
-                <span>3. استيراد ملف (JSON صيغة أساسية / CSV / TXT)</span>
+                <span>استيراد ملف</span>
               </button>
             </div>
 
@@ -2111,10 +2111,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
             {/* MODE 2: BULK PASTE TEXT */}
             {inputMode === 'paste_text' && (
               <div className="p-4 sm:p-5 rounded-3xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    الصق مجموعة أسئلة دفعة واحدة وفق القالب القياسي (أو صيغة Q01. ... Answer: B)، ثم اضغط على فحص ومعاينة قبل الحفظ:
-                  </p>
+                <div className="flex items-center justify-end">
                   <button
                     type="button"
                     onClick={() => setBulkPasteText(BULK_QUIZ_TEXT_TEMPLATE)}
@@ -2139,7 +2136,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-2"
                   >
                     <Eye className="w-4 h-4" />
-                    <span>فحص صحة الأسئلة وعرض المعاينة</span>
+                    <span>فحص ومعاينة</span>
                   </button>
                 </div>
               </div>
@@ -2147,16 +2144,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
             {/* MODE 3: FILE IMPORT (JSON Primary + CSV/TXT) */}
             {inputMode === 'file_import' && (
-              <div className="p-5 rounded-3xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-4">
-                <div className="space-y-1">
-                  <h4 className="text-xs font-extrabold">
-                    استيراد ملف أسئلة (JSON كصيغة أساسية، أو TXT / CSV)
-                  </h4>
-                  <p className="text-xs text-slate-500">
-                    سيقوم النظام بفحص جميع الأسئلة والخيارات والإجابات تلقائياً وعرض تقرير الأخطاء والمعاينة قبل إضافتها لقاعدة البيانات.
-                  </p>
-                </div>
-
+              <div className="p-5 rounded-3xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
                 <input
                   ref={fileImportInputRef}
                   type="file"
@@ -2171,7 +2159,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   className="min-h-[48px] px-5 py-3 rounded-2xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4" />
-                  <span>اختيار ملف أسئلة من الجهاز (.json / .txt / .csv)</span>
+                  <span>اختيار ملف (.json / .txt / .csv)</span>
                 </button>
               </div>
             )}

@@ -42,7 +42,7 @@ import {
   loadMindMaps,
   upsertMindMap
 } from '../services/mindMapStorageService';
-import { parseMindMapInput } from '../services/mindMapImportService';
+import { importAndSaveMindMap } from '../services/mindMapImportService';
 import {
   saveLocalMediaRecord,
   getLocalMediaRecord,
@@ -174,19 +174,17 @@ const MindMapBlockEditorFields: React.FC<{
   };
 
   const handleApplyParsed = () => {
-    const res = parseMindMapInput(rawPaste, {
+    if (currentDoc && currentDoc.nodes.length > 0) {
+      upsertMindMap(currentDoc);
+    }
+    const res = importAndSaveMindMap(rawPaste, {
       linkedTopicId: topicId && topicId !== 'draft-topic' ? topicId : undefined
     });
     if (!res.success || !res.document) {
       showToast(res.error || 'تعذر تحليل النص المدخل', 'info');
       return;
     }
-    // Keep any previous map safely stored in system storage
-    if (currentDoc && currentDoc.nodes.length > 0) {
-      upsertMindMap(currentDoc);
-    }
     const saved = res.document;
-    upsertMindMap(saved);
     onUpdate({
       titleEn: saved.title,
       titleAr: blk.titleAr || saved.subtitle || saved.title,

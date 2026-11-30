@@ -70,7 +70,8 @@ import {
   validateSingleQuizQuestion
 } from './quizEngineService';
 import { autoEnrichAllTermsRelations } from '../engine/knowledgeLinker';
-import { parseMindMapInput } from './mindMapImportService';
+import { parseMindMapInput, importAndSaveMindMap } from './mindMapImportService';
+import { upsertMindMap } from './mindMapStorageService';
 import {
   deduplicateTopicMediaAndAttachments,
   enqueueEntitiesForCloudSync,
@@ -2116,6 +2117,69 @@ export function importUniversalAiOrLocalContent(params: {
     buckets.dynamicCollections.reduce((acc, dc) => acc + dc.items.length, 0);
 
   if (totalParsed === 0) {
+    if (targetType !== 'terms' && jsonCandidates.length > 0) {
+      let savedMindMapCount = 0;
+      for (const candidate of jsonCandidates) {
+        try {
+          const parsedObj = JSON.parse(candidate) as Record<string, unknown>;
+          const isMindMapPayload =
+            parsedObj &&
+            typeof parsedObj === 'object' &&
+            !Array.isArray(parsedObj) &&
+            ((Array.isArray(parsedObj.nodes) && typeof parsedObj.rootNodeId === 'string') ||
+              (parsedObj.mindMap && typeof parsedObj.mindMap === 'object') ||
+              Array.isArray(parsedObj.mindMaps));
+          if (isMindMapPayload) {
+            if (Array.isArray(parsedObj.mindMaps)) {
+              for (const mmItem of parsedObj.mindMaps) {
+                const res = importAndSaveMindMap(JSON.stringify(mmItem), {
+                  fileName: params.sourceLabel
+                });
+                if (res.success && res.document) savedMindMapCount++;
+              }
+            } else {
+              const res = importAndSaveMindMap(candidate, {
+                fileName: params.sourceLabel
+              });
+              if (res.success && res.document) savedMindMapCount++;
+            }
+          }
+        } catch {
+          // Ignore non-mindmap JSON candidate
+        }
+      }
+      if (savedMindMapCount > 0) {
+        const mmSummary = `${savedMindMapCount} خريطة ذهنية`;
+        return {
+          success: true,
+          sourceFormat: 'umedt-mindmap-json',
+          counts: {
+            blocks: 0,
+            subjects: 0,
+            topics: 0,
+            terms: 0,
+            sentences: 0,
+            affixes: 0,
+            abbreviations: 0,
+            books: 0,
+            exams: 0,
+            questions: 0,
+            mediaAssets: 0,
+            skippedDuplicates: 0
+          },
+          warnings,
+          errors: [],
+          messageAr: `تم استيراد وحفظ ${mmSummary} بنجاح`,
+          summaryText: mmSummary,
+          updatedTerms: emptyStateReturn.terms,
+          updatedSentences: emptyStateReturn.sentences,
+          updatedTopics: emptyStateReturn.topics,
+          updatedAffixes: emptyStateReturn.customAffixes,
+          updatedAbbreviations: emptyStateReturn.customAbbreviations,
+          updatedState: emptyStateReturn
+        };
+      }
+    }
     const emptyMsg =
       targetType === 'terms'
         ? 'لم يتم العثور على أي مصطلحات صالحة في المحتوى. تأكد من اختيار «مصطلحات» أو «مواضيع» بشكل مطابق للبيانات.'
@@ -2277,6 +2341,21 @@ export function importUniversalAiOrLocalContent(params: {
       topicsMap.set(nextTp.id, nextTp);
       topicTitleToId.set((nextTp.titleEn || nextTp.title).toLowerCase(), nextTp.id);
       mergedTopicsBatch.push(nextTp);
+      for (const sec of nextTp.sections || []) {
+        for (const blk of sec.contentBlocks || []) {
+          if (blk.type === 'mind_map' && blk.mindMapData) {
+            const savedMap = upsertMindMap({
+              ...blk.mindMapData,
+              linkedTopicId: blk.mindMapData.linkedTopicId || nextTp.id
+            });
+            const latestSaved = savedMap.find((m) => m.id === blk.mindMapData?.id);
+            if (latestSaved) {
+              blk.mindMapId = latestSaved.id;
+              blk.mindMapData = latestSaved;
+            }
+          }
+        }
+      }
       if (!existing) addedTopicIds.push(nextTp.id);
       counts.topics++;
     }

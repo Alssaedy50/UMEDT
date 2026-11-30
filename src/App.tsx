@@ -111,7 +111,12 @@ import {
   fetchLatestBackupPayloadFromTelegram,
   isTelegramBackupUploadInFlight
 } from './services/telegramBackupService';
-import { loadMindMaps, saveMindMaps, normalizeMindMapDocument } from './services/mindMapStorageService';
+import {
+  loadMindMaps,
+  saveMindMaps,
+  normalizeMindMapDocument,
+  MIND_MAPS_UPDATED_EVENT
+} from './services/mindMapStorageService';
 import {
   saveMedicalBlocks,
   saveMedicalSubjects,
@@ -467,7 +472,6 @@ export default function App() {
 
   // Unified Popover & Side Menu States
   const [openMenu, setOpenMenu] = useState<null | 'searchFilters' | 'collections'>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -783,24 +787,9 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isSidebarOpen) {
-        setIsSidebarOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSidebarOpen]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
     const handlePopState = () => {
       const overlayWindow = window as Window & { __umedtMindMapStudioOpen?: boolean; __umedtMindMapViewerOpen?: boolean };
       if (overlayWindow.__umedtMindMapStudioOpen || overlayWindow.__umedtMindMapViewerOpen) return;
-      if (isSidebarOpen) {
-        setIsSidebarOpen(false);
-        return;
-      }
       if (openMenu) {
         setOpenMenu(null);
         return;
@@ -831,7 +820,7 @@ export default function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [isSidebarOpen, openMenu, previewTerm, detailTermId, detailHistory, activeTab]);
+  }, [openMenu, previewTerm, detailTermId, detailHistory, activeTab]);
 
   const showToast = (message: string, type = 'success') => {
     setToast({ message, type });
@@ -2570,6 +2559,7 @@ export default function App() {
       window.dispatchEvent(
         new CustomEvent('umed:data-mutated', { detail: { source: 'universal-import' } })
       );
+      window.dispatchEvent(new CustomEvent(MIND_MAPS_UPDATED_EVENT));
     }
     triggerTelegramAutoSync(`استيراد شامل: ${report.summaryText}`, {
       terms: report.updatedTerms,
@@ -3625,83 +3615,6 @@ export default function App() {
           UMEDT
         </a>
       </header>
-
-      {/* ====================================================================
-          CENTERED POPUP NAVIGATION CARD
-         ==================================================================== */}
-      {isSidebarOpen && (
-        <div
-          onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                الأقسام
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsSidebarOpen(false)}
-                aria-label="إغلاق"
-                className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <nav className="grid grid-cols-2 gap-2.5">
-              {[
-                { id: 'home' as MainTab, label: 'القاموس', sub: `${terms.length}`, icon: Search },
-                { id: 'topics' as MainTab, label: 'المواضيع', sub: `${topics.length}`, icon: BookOpen },
-                { id: 'mindmaps' as MainTab, label: 'الخرائط الذهنية', sub: 'شاشة كاملة', icon: GitFork },
-                { id: 'library' as MainTab, label: 'مكتبتي', sub: `${favoriteTerms.length}`, icon: Star },
-                { id: 'settings' as MainTab, label: 'الإعدادات', sub: `${dbMetrics.actualSizeKb} KB`, icon: Settings }
-              ].map((item) => {
-                const IconComp = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setDetailTermId(null);
-                      if (item.id === 'mindmaps') mindMapReturnTabRef.current = activeTab;
-                      setActiveTab(item.id);
-                      setIsSidebarOpen(false);
-                    }}
-                    className={`p-3.5 rounded-2xl border text-right flex flex-col justify-between gap-2 transition-all ${
-                      isActive
-                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-emerald-500/50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <IconComp
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive
-                            ? 'text-white'
-                            : 'text-emerald-600 dark:text-emerald-400'
-                        }`}
-                      />
-                      <span
-                        className={`text-[10px] font-mono font-bold ${
-                          isActive ? 'text-emerald-100' : 'text-slate-400'
-                        }`}
-                      >
-                        {item.sub}
-                      </span>
-                    </div>
-                    <span className="text-xs font-extrabold truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-        </div>
-      )}
 
       {/* ====================================================================
           MAIN APPLICATION WORKSPACE

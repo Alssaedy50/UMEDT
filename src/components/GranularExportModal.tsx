@@ -572,11 +572,8 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-              مركز المشاركة والتصدير المستقل (HTML / ZIP / JSON / CSV)
+              تصدير ومشاركة
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              شارك موضوعاً كاملاً أو بلوكاً كاملاً كصفحة تفاعلية مستقلة (HTML) أو أرشيف (ZIP) يعمل خارج التطبيق
-            </p>
           </div>
           <button
             type="button"
@@ -800,7 +797,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                   }`}
                 >
                   <Globe className="w-4 h-4 shrink-0" />
-                  <span>HTML (صفحة مستقلة تفاعلية)</span>
+                  <span>HTML</span>
                 </button>
                 <button
                   type="button"
@@ -812,7 +809,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                   }`}
                 >
                   <Archive className="w-4 h-4 shrink-0" />
-                  <span>ZIP (أرشيف مستقل متكامل)</span>
+                  <span>ZIP</span>
                 </button>
               </>
             )}
@@ -827,7 +824,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               }`}
             >
               <FileJson className="w-4 h-4 shrink-0" />
-              <span>JSON (حزمة بيانات قياسية)</span>
+              <span>JSON</span>
             </button>
 
             {supportsCsv && (
@@ -841,27 +838,22 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                 }`}
               >
                 <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                <span>CSV (جداول Excel)</span>
+                <span>CSV</span>
               </button>
             )}
           </div>
 
           {supportsStandaloneHtmlZip && (effectiveFormat === 'html' || effectiveFormat === 'zip') && (
-            <label className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-start gap-2.5 cursor-pointer text-xs">
+            <label className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center gap-2.5 cursor-pointer text-xs">
               <input
                 type="checkbox"
                 checked={includeLocalMedia}
                 onChange={(e) => setIncludeLocalMedia(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded text-emerald-600 shrink-0"
+                className="w-4 h-4 rounded text-emerald-600 shrink-0"
               />
-              <div className="space-y-0.5">
-                <div className="font-extrabold text-slate-800 dark:text-slate-200">
-                  تضمين الوسائط المحلية داخل الحزمة (اختياري)
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  الروابط الخارجية للصور والفيديو والصوت وملفات PDF تبقى محفوظة دائماً. عند تفعيل هذا الخيار تُرفق الملفات المحلية المرفوعة من الهاتف داخل ملف HTML أو مجلد media/ في أرشيف ZIP.
-                </div>
-              </div>
+              <span className="font-extrabold text-slate-800 dark:text-slate-200">
+                تضمين الوسائط المحلية داخل الحزمة (اختياري)
+              </span>
             </label>
           )}
         </div>

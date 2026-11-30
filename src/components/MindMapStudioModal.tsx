@@ -5,7 +5,6 @@ import {
   Sparkles,
   Upload,
   Network,
-  Copy,
   Check,
   AlertCircle,
   ArrowRight,
@@ -28,14 +27,14 @@ import {
 } from '../services/mindMapStorageService';
 import {
   parseMindMapInput,
-  buildMindMapGenerationPrompt
+  importAndSaveMindMap
 } from '../services/mindMapImportService';
 import { MIND_MAP_COLOR_MODES } from '../services/mindMapColorEngine';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
 import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
 import { MindMapSimulationsSection } from './MindMapSimulationsSection';
+import { AiContentGuideModal } from './AiContentGuideModal';
 import { parseUploadedFile } from '../services/fileParserService';
-import { MobileSafeNumericInput } from './MobileSafeInput';
 import { isLatinLeadText, formatMindMapCountsAr } from '../utils/bidiHelper';
 import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
 
@@ -88,12 +87,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
         importFileName: '',
         linkedTopicId: '',
         preferredStyle: 'auto' as MindMapStyle | 'auto',
-        importColorMode: 'branch' as MindMapColorMode,
-        promptTopic: '',
-        promptNodeCount: '',
-        promptStyle: 'hierarchical' as MindMapStyle,
-        promptOutputFormat: 'text' as 'text' | 'file',
-        promptIncludeArabic: false
+        importColorMode: 'branch' as MindMapColorMode
       }),
     []
   );
@@ -121,25 +115,14 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
 
   // Importer state
   const [importText, setImportText] = useState<string>(initialImportDraft.importText);
-  const [importFileName, setImportFileName] = useState<string>(initialImportDraft.importFileName);
+  const [importFileName, setImportFileName] = useState('');
   const [preferredStyle, setPreferredStyle] = useState<MindMapStyle | 'auto'>(
     initialImportDraft.preferredStyle
   );
   const [importColorMode, setImportColorMode] = useState<MindMapColorMode>(
     initialImportDraft.importColorMode
   );
-  const [copiedPromptKey, setCopiedPromptKey] = useState<string | null>(null);
-  const [promptTopic, setPromptTopic] = useState(
-    initialTopic?.titleEn || initialTopic?.title || initialImportDraft.promptTopic
-  );
-  const [promptNodeCount, setPromptNodeCount] = useState('');
-  const [promptStyle, setPromptStyle] = useState<MindMapStyle>(initialImportDraft.promptStyle);
-  const [promptOutputFormat, setPromptOutputFormat] = useState<'text' | 'file'>(
-    initialImportDraft.promptOutputFormat
-  );
-  const [promptIncludeArabic, setPromptIncludeArabic] = useState(
-    initialImportDraft.promptIncludeArabic
-  );
+  const [isAiGuideOpen, setIsAiGuideOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const onCloseRef = useRef(onClose);
   const historyEntryRef = useRef(false);
@@ -148,10 +131,10 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   }, [onClose]);
 
   useEffect(() => {
-    if (initialImportDraft.promptNodeCount) {
-      setPromptNodeCount(initialImportDraft.promptNodeCount);
+    if (initialImportDraft.importFileName) {
+      setImportFileName(initialImportDraft.importFileName);
     }
-  }, [initialImportDraft.promptNodeCount]);
+  }, [initialImportDraft.importFileName]);
 
   // Persist manual creation draft
   useEffect(() => {
@@ -167,14 +150,9 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     });
   }, [creationTitle, creationTopicId, creationStyle, creationColorMode]);
 
-  // Persist import & prompt draft
+  // Persist import draft
   useEffect(() => {
-    const hasImportDraft = Boolean(
-      importText.trim() ||
-        importFileName.trim() ||
-        promptTopic.trim() ||
-        promptNodeCount.trim()
-    );
+    const hasImportDraft = Boolean(importText.trim() || importFileName.trim());
     if (!hasImportDraft) {
       clearDraft(IMPORT_DRAFT_KEY);
       return;
@@ -184,29 +162,13 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       importFileName,
       linkedTopicId: importLinkedTopicId,
       preferredStyle,
-      importColorMode,
-      promptTopic,
-      promptNodeCount,
-      promptStyle,
-      promptOutputFormat,
-      promptIncludeArabic
+      importColorMode
     });
-  }, [
-    importText,
-    importFileName,
-    importLinkedTopicId,
-    preferredStyle,
-    importColorMode,
-    promptTopic,
-    promptNodeCount,
-    promptStyle,
-    promptOutputFormat,
-    promptIncludeArabic
-  ]);
+  }, [importText, importFileName, importLinkedTopicId, preferredStyle, importColorMode]);
 
   const hasUnsavedDraft =
     (studioMode === 'create' && Boolean(creationTitle.trim())) ||
-    (studioMode === 'import' && Boolean(importText.trim() || promptTopic.trim())) ||
+    (studioMode === 'import' && Boolean(importText.trim())) ||
     studioMode === 'canvas';
 
   const requestClose = useCallback(() => {
@@ -354,8 +316,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     setImportLinkedTopicId('');
     setPreferredStyle('auto');
     setImportColorMode('branch');
-    setPromptTopic('');
-    setPromptNodeCount('');
     clearDraft(CREATE_DRAFT_KEY);
     clearDraft(IMPORT_DRAFT_KEY);
   };
@@ -421,19 +381,19 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   };
 
   const handleConfirmImport = () => {
-    if (!importPreview?.success || !importPreview.document) return;
-    const docToSave: MindMapDocument = {
-      ...importPreview.document,
-      colorMode: importColorMode,
-      linkedTopicId: importLinkedTopicId || importPreview.document.linkedTopicId
-    };
-    const updated = upsertMindMap(docToSave);
-    setAllMaps(updated);
+    const result = importAndSaveMindMap(importText, {
+      fileName: importFileName || undefined,
+      preferredStyle: preferredStyle === 'auto' ? undefined : preferredStyle,
+      linkedTopicId: importLinkedTopicId || undefined,
+      colorMode: importColorMode
+    });
+    if (!result.success || !result.document) return;
+    setAllMaps(loadMindMaps());
     resetCreationAndImportForms();
-    setActiveMapId(docToSave.id);
+    setActiveMapId(result.document.id);
     setScopeTopicId('ALL');
     setStudioMode('canvas');
-    showToast(`تم استيراد الخريطة بنجاح (${docToSave.nodes.length} عقدة)`);
+    showToast(`تم استيراد الخريطة بنجاح (${result.document.nodes.length} عقدة)`);
   };
 
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -469,34 +429,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       showToast('تعذر قراءة الملف المرفوع أو لا يحتوي على نص قابل للاستخراج', 'info');
     } finally {
       e.target.value = '';
-    }
-  };
-
-  const buildConfiguredPrompt = () =>
-    buildMindMapGenerationPrompt({
-      topic:
-        promptTopic.trim() ||
-        scopedTopic?.titleEn ||
-        scopedTopic?.title ||
-        initialTopic?.titleEn ||
-        initialTopic?.title ||
-        '',
-      ...(promptNodeCount.trim() && Number.isFinite(Number(promptNodeCount))
-        ? { nodeCount: Number(promptNodeCount) }
-        : {}),
-      style: promptStyle,
-      outputFormat: promptOutputFormat,
-      includeArabicTranslation: promptIncludeArabic
-    });
-
-  const handleCopyPrompt = async (key: 'json') => {
-    try {
-      await navigator.clipboard.writeText(buildConfiguredPrompt());
-      setCopiedPromptKey(key);
-      window.setTimeout(() => setCopiedPromptKey(null), 1800);
-      showToast('تم نسخ قالب الذكاء الاصطناعي');
-    } catch {
-      showToast('تعذر النسخ إلى الحافظة', 'info');
     }
   };
 
@@ -884,12 +816,13 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             <label className="block text-xs font-extrabold">
               نمط التخطيط (اتجاه العرض)
               <select
-                value={creationStyle === 'radial' ? 'radial' : 'hierarchical'}
+                value={creationStyle}
                 onChange={(e) => setCreationStyle(e.target.value as MindMapStyle)}
                 className="mt-1 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold"
               >
-                <option value="hierarchical">عرض أفقي (يسار ← يمين)</option>
-                <option value="radial">عرض عمودي (أعلى ↓ أسفل)</option>
+                <option value="hierarchical">أفقي</option>
+                <option value="radial">عمودي</option>
+                <option value="medical_flow">مسار سريري</option>
               </select>
             </label>
             <label className="block text-xs font-extrabold">
@@ -926,22 +859,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
           </section>
         ) : studioMode === 'import' ? (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  استيراد خريطة ذهنية
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setStudioMode('list')}
-                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold flex items-center gap-1"
-              >
-                <ArrowRight className="w-3.5 h-3.5" />
-                <span>العودة للخرائط</span>
-              </button>
-            </div>
-
             <label className="block text-xs font-extrabold">
               ربط الخريطة بموضوع محدد
               <select
@@ -958,82 +875,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               </select>
             </label>
 
-            <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                Map topic (English)
-                <input
-                  type="text"
-                  value={promptTopic}
-                  onChange={(e) => setPromptTopic(e.target.value)}
-                  placeholder={scopedTopic?.titleEn || scopedTopic?.title || 'e.g. Atherosclerosis'}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                عدد العقد المستهدف (اختياري)
-                <MobileSafeNumericInput
-                  value={promptNodeCount}
-                  onRawChange={setPromptNodeCount}
-                  min={3}
-                  max={80}
-                  aria-label="العدد المستهدف للعقد"
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                اتجاه عرض الخريطة
-                <select
-                  value={promptStyle === 'radial' ? 'radial' : 'hierarchical'}
-                  onChange={(e) => setPromptStyle(e.target.value as MindMapStyle)}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                >
-                  <option value="hierarchical">عرض أفقي (يسار ← يمين)</option>
-                  <option value="radial">عرض عمودي (أعلى ↓ أسفل)</option>
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                صيغة النتيجة
-                <select
-                  value={promptOutputFormat}
-                  onChange={(e) => setPromptOutputFormat(e.target.value as 'text' | 'file')}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                >
-                  <option value="text">نص JSON قابل للنسخ واللصق</option>
-                  <option value="file">ملف JSON قابل للتنزيل</option>
-                </select>
-              </label>
-              <label className="sm:col-span-2 flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold dark:border-slate-700 dark:bg-slate-900">
-                <input
-                  type="checkbox"
-                  checked={promptIncludeArabic}
-                  onChange={(event) => setPromptIncludeArabic(event.target.checked)}
-                />
-                Include concise Arabic translations (optional)
-              </label>
-            </div>
-
-            {/* Copyable AI Prompt Templates */}
-            <div className="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/25">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>برمبت توليد الخريطة:</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPrompt('json')}
-                  className="min-h-[32px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-[11px] font-bold flex items-center gap-1"
-                >
-                  {copiedPromptKey === 'json' ? (
-                    <Check className="w-3 h-3 text-emerald-500" />
-                  ) : (
-                    <Copy className="w-3 h-3 text-emerald-500" />
-                  )}
-                  <span>{copiedPromptKey === 'json' ? 'تم النسخ' : 'نسخ برمبت JSON'}</span>
-                </button>
-              </div>
-            </div>
-
             {/* Input Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -1045,6 +886,14 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                   <Upload className="w-3.5 h-3.5 text-emerald-500" />
                   <span>رفع ملف (.json / .md / .txt)</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAiGuideOpen(true)}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-extrabold flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>توليد برومبت AI</span>
+                </button>
                 {importFileName && (
                   <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400">
                     {importFileName}
@@ -1053,15 +902,16 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-500">اتجاه العرض:</span>
+                <span className="text-xs font-bold text-slate-500">الاتجاه:</span>
                 <select
-                  value={preferredStyle === 'medical_flow' ? 'hierarchical' : preferredStyle}
+                  value={preferredStyle}
                   onChange={(e) => setPreferredStyle(e.target.value as MindMapStyle | 'auto')}
                   className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
-                  <option value="auto">عرض أفقي افتراضي (يسار ← يمين)</option>
-                  <option value="hierarchical">عرض أفقي تسلسلي (يسار ← يمين)</option>
-                  <option value="radial">عرض عمودي تسلسلي (أعلى ↓ أسفل)</option>
+                  <option value="auto">تلقائي</option>
+                  <option value="hierarchical">أفقي</option>
+                  <option value="radial">عمودي</option>
+                  <option value="medical_flow">مسار سريري</option>
                 </select>
               </div>
             </div>
@@ -1203,6 +1053,12 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
           </>
         )}
       </div>
+      <AiContentGuideModal
+        isOpen={isAiGuideOpen}
+        initialMode="mindmap"
+        onClose={() => setIsAiGuideOpen(false)}
+        showToast={showToast}
+      />
     </div>
   );
 

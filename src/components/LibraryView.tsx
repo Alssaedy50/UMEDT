@@ -1310,124 +1310,129 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           MODE 1: LIBRARY MAIN HUB (COMPACT CARDS - 1 TO 2 WORDS)
          ==================================================================== */}
       {libraryMode === 'hub' && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* CARD 1: UNIFIED CLOUD LIBRARY */}
-          <button
-            type="button"
-            onClick={() => setLibraryMode('cloud_library')}
-            className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
-          >
-            <div className="flex items-center justify-between gap-2 w-full">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                <Cloud className="w-5 h-5" />
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* CARD 1: UNIFIED CLOUD LIBRARY */}
+            <button
+              type="button"
+              onClick={() => setLibraryMode('cloud_library')}
+              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold font-mono tabular-nums">
+                  {cloudSummary.totalCloudTopicsCount > 0
+                    ? `${cloudSummary.downloadedTopicsCount}/${cloudSummary.totalCloudTopicsCount}`
+                    : `${cloudCatalogCounts.localTotal}/${cloudCatalogCounts.allTotal}`}
+                </span>
               </div>
-              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold font-mono tabular-nums">
-                {cloudSummary.totalCloudTopicsCount > 0
-                  ? `${cloudSummary.downloadedTopicsCount}/${cloudSummary.totalCloudTopicsCount}`
-                  : `${cloudCatalogCounts.localTotal}/${cloudCatalogCounts.allTotal}`}
-              </span>
-            </div>
 
-            <div className="space-y-0.5 min-w-0">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                المكتبة السحابية
-              </h3>
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                <span>{syncStatusLabelAr[cloudSummary.overallSyncStatus]}</span>
-                <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
+                  المكتبة السحابية
+                </h3>
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <span>{syncStatusLabelAr[cloudSummary.overallSyncStatus]}</span>
+                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
 
-          {/* CARD 2: FAVORITES */}
-          <button
-            type="button"
-            onClick={() => setLibraryMode('favorites')}
-            className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
-          >
-            <div className="flex items-center justify-between gap-2 w-full">
-              <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
-                <Bookmark className="w-5 h-5 fill-current" />
+            {/* CARD 2: FAVORITES */}
+            <button
+              type="button"
+              onClick={() => setLibraryMode('favorites')}
+              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                  <Bookmark className="w-5 h-5 fill-current" />
+                </div>
+                <span className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold font-mono tabular-nums">
+                  {totalFavoritesCount}
+                </span>
               </div>
-              <span className="px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold font-mono tabular-nums">
-                {totalFavoritesCount}
-              </span>
-            </div>
 
-            <div className="space-y-0.5 min-w-0">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                المفضلة
-              </h3>
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                <span className="truncate">{activeCollection}</span>
-                <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
+                  المفضلة
+                </h3>
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <span className="truncate">{activeCollection}</span>
+                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
 
-          {/* CARD 3: ADD & IMPORT */}
-          <button
-            type="button"
-            onClick={() => setLibraryMode('add_offline')}
-            className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
-          >
-            <div className="flex items-center justify-between gap-2 w-full">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-                <PlusCircle className="w-5 h-5" />
+            {/* CARD 3: ADD & IMPORT */}
+            <button
+              type="button"
+              onClick={() => setLibraryMode('add_offline')}
+              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <PlusCircle className="w-5 h-5" />
+                </div>
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold font-mono tabular-nums">
+                  {terms.length.toLocaleString()}
+                </span>
               </div>
-              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold font-mono tabular-nums">
-                {terms.length.toLocaleString()}
-              </span>
-            </div>
 
-            <div className="space-y-0.5 min-w-0">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                استيراد وإضافة
-              </h3>
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                <span>{customAddedTerms.length > 0 ? `${customAddedTerms.length.toLocaleString()} مضاف` : 'ملفات · يدوي'}</span>
-                <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
+                  استيراد وإضافة
+                </h3>
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <span>{customAddedTerms.length > 0 ? `${customAddedTerms.length.toLocaleString()} مضاف` : 'ملفات · يدوي'}</span>
+                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
 
-          {/* CARD 4: FLASHCARDS */}
-          <button
-            type="button"
-            onClick={() => setLibraryMode('flashcards')}
-            className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
-          >
-            <div className="flex items-center justify-between gap-2 w-full">
-              <div className="w-10 h-10 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
-                <Layers className="w-5 h-5" />
+            {/* CARD 4: FLASHCARDS */}
+            <button
+              type="button"
+              onClick={() => setLibraryMode('flashcards')}
+              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+            >
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="w-10 h-10 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <span className="px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold font-mono tabular-nums">
+                  {dueFlashcardsCount.toLocaleString()}
+                </span>
               </div>
-              <span className="px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold font-mono tabular-nums">
-                {dueFlashcardsCount.toLocaleString()}
-              </span>
-            </div>
 
-            <div className="space-y-0.5 min-w-0">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                الاستذكار والاختبار
-              </h3>
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                <span>بطاقات · اختيار · كتابة</span>
-                <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <div className="space-y-0.5 min-w-0">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
+                  الاستذكار والاختبار
+                </h3>
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  <span>بطاقات · اختيار · كتابة</span>
+                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+              </div>
+            </button>
+          </div>
+
+          {/* Mind-map count summary strip outside the 4-card grid */}
+          <div className="rounded-2xl border border-violet-200/80 dark:border-violet-900/50 bg-violet-50/50 dark:bg-violet-950/10 px-4 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
+                <Network className="w-4 h-4" />
+              </div>
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">الخرائط التفاعلية</h3>
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">· إجمالي الخرائط المحفوظة</span>
               </div>
             </div>
-          </button>
-          {/* Mind-map count only: all management lives in the dedicated Mind Maps page. */}
-          <div className="rounded-3xl border border-violet-200/80 dark:border-violet-900/50 bg-violet-50/50 dark:bg-violet-950/10 p-4 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="w-10 h-10 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
-                <Network className="w-5 h-5" />
-              </div>
-              <span className="px-2 py-0.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 text-[11px] font-extrabold font-mono tabular-nums">{mindMapCount.toLocaleString()}</span>
-            </div>
-            <div className="space-y-0.5 min-w-0">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">الخرائط التفاعلية</h3>
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">إجمالي الخرائط المحفوظة</p>
-            </div>
+            <span className="px-2.5 py-0.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 text-xs font-extrabold font-mono tabular-nums shrink-0">
+              {mindMapCount.toLocaleString()}
+            </span>
           </div>
         </div>
       )}
@@ -2557,14 +2562,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <ArrowRight className="w-4 h-4" />
                   <span>رجوع</span>
                 </button>
-                <div>
-                  <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    إدخال ورفع وإدارة البيانات
-                  </h2>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    اختر العملية المطلوبة لفتح نافذتها المخصصة
-                  </p>
-                </div>
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  إدخال ورفع وإدارة البيانات
+                </h2>
               </div>
 
               <input
@@ -2619,19 +2619,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAiGuideOpen(true)}
-                className="group p-4 rounded-2xl border-2 border-emerald-500/30 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-right transition-all flex items-start justify-between gap-3"
+                className="group p-4 rounded-2xl border-2 border-emerald-500/30 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-right transition-all flex items-center justify-between gap-3"
               >
-                <div className="space-y-1 min-w-0">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold">
-                    ChatGPT & Gemini
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    إعداد وتوليد برومبت الذكاء الاصطناعي
-                  </h3>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                    اختر بلوكاً ومادة محليين لتوليد موضوع، أو أنشئ دفعة مصطلحات مستقلة للقاموس العام
-                  </p>
-                </div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  توليد برومبت
+                </h3>
                 <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5" />
                 </div>
@@ -2641,19 +2633,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveIngestModal('file_upload')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-start justify-between gap-3"
+                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-center justify-between gap-3"
               >
-                <div className="space-y-1 min-w-0">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-extrabold font-mono">
-                    JSON · ZIP فقط
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    رفع واستيراد ملف محلي أو نسخة سابقة
-                  </h3>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                    يدعم صيغتي الملفات فقط: JSON و ZIP مع تحديد نوع البيانات (مصطلحات أو مواضيع)
-                  </p>
-                </div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  رفع ملف
+                </h3>
                 <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                   <Upload className="w-5 h-5" />
                 </div>
@@ -2663,19 +2647,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveIngestModal('paste_text')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-start justify-between gap-3"
+                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-center justify-between gap-3"
               >
-                <div className="space-y-1 min-w-0">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold">
-                    نصوص وأكواد AI
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    لصق وتحليل نصوص أو أكواد الذكاء الاصطناعي
-                  </h3>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                    لصق أكواد JSON أو نصوص عالية الكثافة (||) أو جداول Markdown لآلاف المصطلحات والمواضيع
-                  </p>
-                </div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  لصق نص
+                </h3>
                 <div className="w-10 h-10 rounded-2xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                   <Wand2 className="w-5 h-5" />
                 </div>
@@ -2685,19 +2661,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveIngestModal('manual_term')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-start justify-between gap-3"
+                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-center justify-between gap-3"
               >
-                <div className="space-y-1 min-w-0">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">
-                    إدخال يدوي سريع
-                  </span>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    إضافة مصطلح يدوياً للقاموس
-                  </h3>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
-                    إضافة سريعة للمصطلح بالإنجليزية وترجمته العربية مع ترجمة تلقائية وحقول اختيارية
-                  </p>
-                </div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  إضافة مصطلح
+                </h3>
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                   <PlusCircle className="w-5 h-5" />
                 </div>
@@ -2709,14 +2677,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 onClick={() => setActiveIngestModal('permanent_delete')}
                 className="sm:col-span-2 group p-4 rounded-2xl border border-rose-500/30 hover:border-rose-500 bg-rose-500/5 hover:bg-rose-500/10 text-right transition-all flex items-center justify-between gap-3"
               >
-                <div className="space-y-0.5 min-w-0">
-                  <h3 className="text-sm font-extrabold text-rose-800 dark:text-rose-300">
-                    الحذف النهائي للبيانات (من التطبيق والسحابة)
-                  </h3>
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                    حذف أي بلوك أو مادة أو موضوع أو كتاب أو اختبار نهائياً من الجهاز ومن المكتبة السحابية
-                  </p>
-                </div>
+                <h3 className="text-sm font-extrabold text-rose-800 dark:text-rose-300">
+                  حذف نهائي
+                </h3>
                 <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                   <Trash2 className="w-5 h-5" />
                 </div>
@@ -2941,151 +2904,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       )}
 
-      {/* 2. Popup Modal: Local File & Previous Backup Upload */}
-      {activeIngestModal === 'file_upload' && (
-        <div
-          onClick={() => setActiveIngestModal(null)}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-                  <Upload className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                    رفع واستيراد ملف محلي أو نسخة سابقة
-                  </h3>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    يدعم صيغتي الملفات فقط: JSON (.json) و ZIP (.zip)
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowImportCapabilities(true)}
-                className="min-h-[40px] px-3 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold inline-flex items-center gap-1.5"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>دليل ما يمكن استيراده</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveIngestModal(null)}
-                className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3">
-              <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                نوع البيانات المطلوب استيرادها
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('terms');
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'terms'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <FileText className="w-4 h-4 shrink-0" />
-                  <span>مصطلحات (القاموس)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('topics');
-                    setStagedItems([]);
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'topics'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <Layers className="w-4 h-4 shrink-0" />
-                  <span>مواضيع (المحتوى)</span>
-                </button>
-              </div>
-            </div>
-
-            {offlineFeedback && (
-              <div
-                className={`p-3 rounded-2xl border flex items-center justify-between gap-3 text-xs font-bold ${
-                  offlineFeedback.type === 'success'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
-                }`}
-              >
-                <span>{offlineFeedback.message}</span>
-                <button type="button" onClick={() => setOfflineFeedback(null)}>
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={isParsingFile}
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full p-6 rounded-2xl border-2 border-dashed border-emerald-500/40 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-center flex flex-col items-center justify-center gap-2.5 transition-all"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center">
-                <FileSpreadsheet className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  {isParsingFile
-                    ? 'جاري قراءة وتحليل الملف...'
-                    : `اضغط لاختيار ملف لاستيراد ${importDataType === 'terms' ? 'المصطلحات' : 'المواضيع'}`}
-                </h4>
-                <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                  الصيغ المقبولة فقط: ملفات JSON (.json) أو أرشيفات ZIP (.zip)
-                </p>
-              </div>
-            </button>
-
-            {stagedItems.length > 0 && (
-              <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                    المصطلحات الجاهزة للحفظ ({stagedItems.filter((i) => i.selected !== false).length}):
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleCommitStagedBatch();
-                      setActiveIngestModal(null);
-                    }}
-                    className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
-                  >
-                    <Check className="w-4 h-4" />
-                    <span>حفظ الكل</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 3. Popup Modal: Paste AI Text / Code / High-Density Stream */}
-      {activeIngestModal === 'paste_text' && (
+      {/* 2. Unified Popup Modal: File Upload & Paste Text */}
+      {(activeIngestModal === 'file_upload' || activeIngestModal === 'paste_text') && (
         <div
           onClick={() => {
-            if (!rawBatchInput.trim() && stagedItems.length === 0) {
+            if (
+              activeIngestModal === 'file_upload' ||
+              (!rawBatchInput.trim() && stagedItems.length === 0)
+            ) {
               setActiveIngestModal(null);
             }
           }}
@@ -3097,72 +2923,103 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           >
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                  <Wand2 className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                  {activeIngestModal === 'file_upload' ? (
+                    <Upload className="w-4 h-4" />
+                  ) : (
+                    <Wand2 className="w-4 h-4" />
+                  )}
                 </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                    لصق وتحليل نصوص وأكواد الذكاء الاصطناعي
-                  </h3>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    يقرأ تلقائياً كود JSON أو الأسطر عالية الكثافة (||) أو جداول Markdown أو النسخ السابقة
-                  </p>
-                </div>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                  {activeIngestModal === 'file_upload' ? 'رفع ملف' : 'لصق نص'}
+                </h3>
               </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowImportCapabilities(true)}
+                  className="min-h-[40px] px-3 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold inline-flex items-center gap-1.5"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>الدليل</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveIngestModal(null)}
+                  className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Mode Switcher Tabs: File Upload vs Paste Text */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
               <button
                 type="button"
-                onClick={() => setShowImportCapabilities(true)}
-                className="min-h-[40px] px-3 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold inline-flex items-center gap-1.5"
+                onClick={() => {
+                  setActiveIngestModal('file_upload');
+                  setOfflineFeedback(null);
+                }}
+                className={`min-h-[40px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                  activeIngestModal === 'file_upload'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
               >
-                <BookOpen className="w-4 h-4" />
-                <span>دليل ما يمكن استيراده</span>
+                <Upload className="w-3.5 h-3.5" />
+                <span>رفع ملف</span>
               </button>
               <button
                 type="button"
-                onClick={() => setActiveIngestModal(null)}
-                className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                onClick={() => {
+                  setActiveIngestModal('paste_text');
+                  setOfflineFeedback(null);
+                }}
+                className={`min-h-[40px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                  activeIngestModal === 'paste_text'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
               >
-                <X className="w-4 h-4" />
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>لصق نص</span>
               </button>
             </div>
 
-            <div className="space-y-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3">
-              <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                نوع البيانات المطلوب استيرادها
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('terms');
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'terms'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <FileText className="w-4 h-4 shrink-0" />
-                  <span>مصطلحات (القاموس)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportDataType('topics');
-                    setStagedItems([]);
-                    setOfflineFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                    importDataType === 'topics'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <Layers className="w-4 h-4 shrink-0" />
-                  <span>مواضيع (المحتوى)</span>
-                </button>
-              </div>
+            {/* Shared Data Type Selector */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setImportDataType('terms');
+                  setOfflineFeedback(null);
+                }}
+                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+                  importDataType === 'terms'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>مصطلحات</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportDataType('topics');
+                  setStagedItems([]);
+                  setOfflineFeedback(null);
+                }}
+                className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+                  importDataType === 'topics'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <Layers className="w-4 h-4 shrink-0" />
+                <span>مواضيع</span>
+              </button>
             </div>
 
             {offlineFeedback && (
@@ -3180,55 +3037,74 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
             )}
 
-            <div className="space-y-3">
-              <MobileSafeTextarea
-                rows={8}
-                dir="auto"
-                value={rawBatchInput}
-                onValueChange={setRawBatchInput}
-                placeholder={
-                  importDataType === 'terms'
-                    ? `الصق هنا نصوص أو JSON المصطلحات:\n- أسطر نصية: TERM || Myocardial infarction || احتشاء عضلة القلب || ...\n- أو كائن JSON يحتوي على مصفوفة "terms"`
-                    : `الصق هنا كود JSON الخاص بالموضوع التعليمي:\n- كائن JSON يحتوي على مصفوفة "topics" (ويمكن أن يشمل "questions")`
-                }
-                className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono leading-relaxed"
-              />
-
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveIngestModal(null);
-                    setIsAiGuideOpen(true);
-                  }}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>فتح مولّد البرومبت</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    parseRawTextToStaged(
-                      rawBatchInput,
-                      importDataType === 'terms'
-                        ? 'نص ملصق (مصطلحات)'
-                        : 'نص ملصق (مواضيع)',
-                      importDataType
-                    )
+            {activeIngestModal === 'file_upload' ? (
+              <button
+                type="button"
+                disabled={isParsingFile}
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full p-6 rounded-2xl border-2 border-dashed border-emerald-500/40 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-center flex flex-col items-center justify-center gap-2.5 transition-all"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center">
+                  <FileSpreadsheet className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {isParsingFile
+                      ? 'جاري قراءة وتحليل الملف...'
+                      : `اختر ملف (${importDataType === 'terms' ? 'مصطلحات' : 'مواضيع'})`}
+                  </h4>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                    .json · .zip
+                  </p>
+                </div>
+              </button>
+            ) : (
+              <div className="space-y-3">
+                <MobileSafeTextarea
+                  rows={8}
+                  dir="auto"
+                  value={rawBatchInput}
+                  onValueChange={setRawBatchInput}
+                  placeholder={
+                    importDataType === 'terms'
+                      ? 'الصق نصوص أو JSON المصطلحات (TERM || ...)'
+                      : 'الصق كود JSON الخاص بالموضوع'
                   }
-                  className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm"
-                >
-                  <Wand2 className="w-4 h-4" />
-                  <span>
-                    {importDataType === 'terms'
-                      ? 'تحليل واستيراد المصطلحات الآن'
-                      : 'تحليل واستيراد المواضيع الآن'}
-                  </span>
-                </button>
+                  className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono leading-relaxed"
+                />
+
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveIngestModal(null);
+                      setIsAiGuideOpen(true);
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>توليد برومبت</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      parseRawTextToStaged(
+                        rawBatchInput,
+                        importDataType === 'terms'
+                          ? 'نص ملصق (مصطلحات)'
+                          : 'نص ملصق (مواضيع)',
+                        importDataType
+                      )
+                    }
+                    className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Wand2 className="w-4 h-4" />
+                    <span>تحليل واستيراد</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {stagedItems.length > 0 && (
               <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">

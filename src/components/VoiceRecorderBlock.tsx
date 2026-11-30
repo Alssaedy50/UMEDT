@@ -955,13 +955,8 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
             {/* Mode 1: Live Microphone Recording */}
             {(sheetMode === 'menu' || sheetMode === 'record') && (
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-4 text-center">
-                <div className="space-y-1">
-                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                    تسجيل صوتي مباشر من الميكروفون
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    يُحفظ التسجيل في قاعدة البيانات المحلية (IndexedDB) ويبقى متاحاً دون إنترنت وبعد إعادة تشغيل التطبيق.
-                  </p>
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                  تسجيل صوتي مباشر من الميكروفون
                 </div>
 
                 <div
@@ -1005,8 +1000,8 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                   <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
                     رفع ملف صوتي من ذاكرة الجهاز
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    يدعم صيغ MP3, WAV, M4A, OGG, WEBM, AAC حتى 15 ميجابايت مع الحفظ المحلي الدائم.
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    MP3 · WAV · M4A · ≤15MB
                   </p>
                 </div>
 
@@ -1029,13 +1024,8 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
             {/* Mode 3: External Audio URL */}
             {sheetMode === 'url' && (
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="space-y-1">
-                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                    إضافة رابط ملف صوتي مباشر
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    أدخل رابطاً مباشراً لملف صوتي (مثل https://example.com/lecture.mp3).
-                  </p>
+                <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                  إضافة رابط ملف صوتي مباشر
                 </div>
 
                 <MobileSafeInput

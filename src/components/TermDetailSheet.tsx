@@ -225,7 +225,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
     <>
       <div
         onClick={onClose}
-        className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+        className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
       >
         <div
           onClick={(e) => e.stopPropagation()}
@@ -695,7 +695,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
       {isEditModalOpen && editDraft && (
         <div
           onClick={() => setIsEditModalOpen(false)}
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          className="fixed inset-0 z-[155] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
         >
           <form
             onClick={(e) => e.stopPropagation()}

@@ -1,4 +1,5 @@
 import {
+  MindMapColorMode,
   MindMapDocument,
   MindMapEdge,
   MindMapImportPreviewResult,
@@ -7,6 +8,7 @@ import {
   MindMapNodeRole,
   MindMapStyle
 } from '../types/mindMap';
+import { upsertMindMap } from './mindMapStorageService';
 
 const MAX_CONCISE_LABEL_LEN = 54;
 const MAX_CONCISE_SUBLABEL_LEN = 42;
@@ -1150,3 +1152,37 @@ export function parseMindMapInput(
 
   return parseOutlineOrMarkdown(text, options);
 }
+
+export interface ImportAndSaveMindMapOptions {
+  fileName?: string;
+  preferredStyle?: MindMapStyle;
+  linkedTopicId?: string;
+  colorMode?: MindMapColorMode;
+}
+
+export function importAndSaveMindMap(
+  rawInput: string,
+  options?: ImportAndSaveMindMapOptions
+): MindMapImportPreviewResult {
+  const result = parseMindMapInput(rawInput, {
+    fileName: options?.fileName,
+    preferredStyle: options?.preferredStyle,
+    linkedTopicId: options?.linkedTopicId
+  });
+  if (!result.success || !result.document) {
+    return result;
+  }
+  const normalizedDoc: MindMapDocument = {
+    ...result.document,
+    style: options?.preferredStyle || result.document.style,
+    colorMode: options?.colorMode || result.document.colorMode || 'role',
+    linkedTopicId: options?.linkedTopicId || result.document.linkedTopicId
+  };
+  const savedList = upsertMindMap(normalizedDoc);
+  const saved = savedList.find((m) => m.id === normalizedDoc.id) || normalizedDoc;
+  return {
+    ...result,
+    document: saved
+  };
+}
+

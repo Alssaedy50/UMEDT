@@ -38,6 +38,7 @@ import { loadDraft, saveDraft } from '../utils/draftStorage';
 interface AiContentGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialMode?: GeneratorMode;
   showToast?: (msg: string, type?: string) => void;
   onOpenPasteModal?: (targetType?: 'terms' | 'topics') => void;
   onOpenUploadModal?: (targetType?: 'terms' | 'topics') => void;
@@ -67,6 +68,7 @@ function readSavedTopicsLightweight(): TopicArticle[] {
 export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   isOpen,
   onClose,
+  initialMode,
   showToast,
   onOpenPasteModal,
   onOpenUploadModal
@@ -113,7 +115,12 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     []
   );
 
-  const [mode, setMode] = useState<GeneratorMode>(initialGuideDraft.mode);
+  const [mode, setMode] = useState<GeneratorMode>(initialMode || initialGuideDraft.mode);
+  useEffect(() => {
+    if (isOpen && initialMode) {
+      setMode(initialMode);
+    }
+  }, [isOpen, initialMode]);
   const [selectedBlockId, setSelectedBlockId] = useState(initialGuideDraft.selectedBlockId);
   const [selectedSubjectId, setSelectedSubjectId] = useState(initialGuideDraft.selectedSubjectId);
   const [topicTitleEn, setTopicTitleEn] = useState(initialGuideDraft.topicTitleEn);
@@ -856,7 +863,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
       onClick={() => {
         if (activeOptionsPopup) {
           setActiveOptionsPopup(null);
@@ -876,7 +883,6 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             </span>
             <div className="min-w-0">
               <h2 className="font-extrabold text-slate-900 dark:text-white">مركز توليد محتوى UMEDT</h2>
-              <p className="text-xs text-slate-500">أربعة مسارات مستقلة لتوليد بيانات UMEDT</p>
             </div>
           </div>
           <button
@@ -1298,9 +1304,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     onChange={(event) => setMindMapStyle(event.target.value as MindMapStyle)}
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                   >
-                    <option value="hierarchical">شجري هرمي (Hierarchical)</option>
-                    <option value="radial">شعاعي متفرع (Radial)</option>
-                    <option value="medical_flow">مسار سريري (Medical flow)</option>
+                    <option value="hierarchical">هرمي</option>
+                    <option value="radial">شعاعي</option>
+                    <option value="medical_flow">مسار سريري</option>
                   </select>
                 </label>
               </div>
@@ -1312,8 +1318,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     onChange={(event) => setMindMapOutputFormat(event.target.value as 'text' | 'file')}
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                   >
-                    <option value="text">نص JSON مباشر (للصق)</option>
-                    <option value="file">ملف JSON قابل للتنزيل (.json)</option>
+                    <option value="text">نص JSON</option>
+                    <option value="file">ملف JSON</option>
                   </select>
                 </label>
                 <label className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold self-end min-h-11">
@@ -1556,30 +1562,22 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             </div>
           </section>
 
-          <div className="rounded-xl bg-sky-500/5 border border-sky-500/20 p-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {mode === 'terms' && termsOutputFormat === 'text'
-                ? 'بعد توليد الأسطر النصية، انسخها والصقها مباشرة داخل التطبيق.'
-                : mode === 'mindmap'
-                ? 'استورد الخريطة من صفحة الخرائط الذهنية مباشرة.'
-                : mode === 'questions'
-                ? 'استورد نص أو ملف الأسئلة عبر استيراد المواضيع.'
-                : 'بعد توليد النتيجة، الصقها مباشرة أو ارفع ملف JSON / ZIP داخل التطبيق.'}
-            </p>
-            <div className="flex gap-2">
-              {onOpenPasteModal && mode !== 'mindmap' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenPasteModal(mode === 'terms' ? 'terms' : 'topics');
-                  }}
-                  className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold"
-                >
-                  لصق النص
-                </button>
-              ) : null}
-              {onOpenUploadModal && mode !== 'mindmap' ? (
+          {mode !== 'mindmap' && (onOpenPasteModal || onOpenUploadModal) && (
+            <div className="rounded-xl bg-sky-500/5 border border-sky-500/20 p-2.5 flex flex-wrap items-center justify-end gap-2">
+              <div className="flex gap-2">
+                {onOpenPasteModal ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPasteModal(mode === 'terms' ? 'terms' : 'topics');
+                    }}
+                    className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold"
+                  >
+                    لصق النص
+                  </button>
+                ) : null}
+              {onOpenUploadModal ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -1592,8 +1590,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   رفع ملف (.json / .zip)
                 </button>
               ) : null}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Popup Sheet / Modal for Rich Content & Media Options */}
