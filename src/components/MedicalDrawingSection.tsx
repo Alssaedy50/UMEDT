@@ -12,23 +12,36 @@ import {
   Undo2,
   Redo2,
   Trash2,
-  Download,
   Plus,
-  Maximize2,
-  Minimize2,
   FileText,
-  Save,
   Check,
   X,
   ZoomIn,
   ZoomOut,
   RotateCcw,
-  Sparkles,
-  Layers
+  Palette,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Pipette,
+  Send,
+  Smartphone,
+  Share2,
+  MoreVertical,
+  MoreHorizontal,
+  PanelRight,
+  Edit3,
+  Clock,
+  Lock,
+  Unlock,
+  ChevronDown,
+  ChevronUp,
+  Copy
 } from 'lucide-react';
 import { TopicArticle } from '../types/lexicon';
 import {
   DRAWING_COLOR_PALETTE,
+  DRAWING_FONT_FAMILIES,
   DrawingElement,
   DrawingStrokePoint,
   DrawingToolType,
@@ -36,20 +49,38 @@ import {
   MEDICAL_DRAWING_STAMPS,
   MedicalDrawingDocument,
   MedicalDrawingStampId,
+  MedicalNoteEntry,
   buildMedicalStampSvgMarkup,
   createBlankMedicalDrawing,
   deleteMedicalDrawing,
   loadMedicalDrawings,
+  resolveDrawingFontCss,
   upsertMedicalDrawing
 } from '../services/medicalDrawingService';
-import { prepareAndDownloadFile } from '../utils/downloadHelper';
+import {
+  base64ToUint8Array,
+  prepareAndDownloadFile,
+  shareFileWithVerification
+} from '../utils/downloadHelper';
+import {
+  decryptBotTokenFromStorage,
+  loadTelegramBackupConfig,
+  redactBotTokenFromText
+} from '../services/telegramBackupService';
 import { detectTextDirection } from '../utils/bidiHelper';
 
 interface MedicalDrawingSectionProps {
   topics: TopicArticle[];
   initialTopic?: TopicArticle | null;
+  onCloseDrawing?: () => void;
   showToast: (msg: string) => void;
 }
+
+type SideMenuGroup = 'tools' | 'style' | 'insert' | null;
+type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+const SAMPLE_STROKE_SIZES: ReadonlyArray<number> = [1, 2, 3.5, 6, 10, 16, 24, 36];
+const QUICK_STROKE_SIZES: ReadonlyArray<number> = [2, 4, 8];
 
 function escapeXml(str: string): string {
   return String(str || '')
@@ -60,9 +91,180 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
+function formatNoteDateTime(iso?: string): string {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('ar', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return '';
+  }
+}
+
+function isLongNoteEntry(text: string): boolean {
+  const clean = (text || '').trim();
+  return clean.length > 220 || clean.split('\n').length > 5;
+}
+
+function wrapTextForCanvas(rawText: string, maxCharsPerLine = 38): string {
+  const paragraphs = rawText.replace(/\r\n/g, '\n').split('\n');
+  const outLines: string[] = [];
+  for (const para of paragraphs) {
+    if (!para.trim()) {
+      outLines.push('');
+      continue;
+    }
+    const words = para.split(/\s+/);
+    let current = '';
+    for (const word of words) {
+      if (!current) {
+        if (word.length > maxCharsPerLine) {
+          for (let i = 0; i < word.length; i += maxCharsPerLine) {
+            outLines.push(word.slice(i, i + maxCharsPerLine));
+          }
+        } else {
+          current = word;
+        }
+      } else if (current.length + 1 + word.length <= maxCharsPerLine) {
+        current = `${current} ${word}`;
+      } else {
+        outLines.push(current);
+        if (word.length > maxCharsPerLine) {
+          for (let i = 0; i < word.length; i += maxCharsPerLine) {
+            outLines.push(word.slice(i, i + maxCharsPerLine));
+          }
+          current = '';
+        } else {
+          current = word;
+        }
+      }
+    }
+    if (current) outLines.push(current);
+  }
+  return outLines.join('\n');
+}
+
+function distToSegment(
+  p: { x: number; y: number },
+  v: { x: number; y: number },
+  w: { x: number; y: number }
+): number {
+  const l2 = (v.x - w.x) ** 2 + (v.y - w.y) ** 2;
+  if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+  let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(
+    p.x - (v.x + t * (w.x - v.x)),
+    p.y - (v.y + t * (w.y - v.y))
+  );
+}
+
+/**
+ * Real vector eraser: erases actual stroke segments or vector elements touched by point `pt`
+ * instead of painting a fake background-colored stroke.
+ */
+function eraseElementsAtPoint(
+  elements: DrawingElement[],
+  pt: { x: number; y: number },
+  radius: number
+): { next: DrawingElement[]; changed: boolean } {
+  let changed = false;
+  const next: DrawingElement[] = [];
+
+  for (const el of elements) {
+    if (el.isEraser) {
+      changed = true;
+      continue;
+    }
+
+    // Locked elements (shapes/images/text) are protected from the eraser so strokes can be erased cleanly on top
+    if (el.locked) {
+      next.push(el);
+      continue;
+    }
+
+    if (el.kind === 'stroke' && el.points && el.points.length > 0) {
+      const hitThreshold = radius + (el.strokeWidth || 3) * 0.5;
+      let strokeTouched = false;
+      const segments: DrawingStrokePoint[][] = [];
+      let currentSeg: DrawingStrokePoint[] = [];
+
+      for (let i = 0; i < el.points.length; i++) {
+        const p = el.points[i];
+        const prev = i > 0 ? el.points[i - 1] : null;
+        const hitPoint = Math.hypot(p.x - pt.x, p.y - pt.y) <= hitThreshold;
+        const hitSeg = prev ? distToSegment(pt, prev, p) <= hitThreshold : false;
+
+        if (hitPoint || hitSeg) {
+          strokeTouched = true;
+          if (currentSeg.length >= 2) {
+            segments.push(currentSeg);
+          }
+          currentSeg = [];
+        } else {
+          currentSeg.push(p);
+        }
+      }
+      if (currentSeg.length >= 2) {
+        segments.push(currentSeg);
+      }
+
+      if (!strokeTouched) {
+        next.push(el);
+      } else {
+        changed = true;
+        segments.forEach((seg, idx) => {
+          next.push({
+            ...el,
+            id: idx === 0 ? el.id : `${el.id}-s${idx}-${Math.random().toString(36).slice(2, 5)}`,
+            points: seg
+          });
+        });
+      }
+      continue;
+    }
+
+    if (el.kind === 'line' || el.kind === 'arrow') {
+      const x2 = el.x2 ?? el.x + 80;
+      const y2 = el.y2 ?? el.y + 80;
+      if (
+        distToSegment(pt, { x: el.x, y: el.y }, { x: x2, y: y2 }) <=
+        radius + (el.strokeWidth || 2)
+      ) {
+        changed = true;
+        continue;
+      }
+      next.push(el);
+      continue;
+    }
+
+    if (el.kind === 'shape' || el.kind === 'text' || el.kind === 'image') {
+      const withinX = pt.x >= el.x - radius && pt.x <= el.x + (el.width || 120) + radius;
+      const withinY = pt.y >= el.y - radius && pt.y <= el.y + (el.height || 80) + radius;
+      if (withinX && withinY) {
+        changed = true;
+        continue;
+      }
+      next.push(el);
+      continue;
+    }
+
+    next.push(el);
+  }
+
+  return { next, changed };
+}
+
 export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
-  topics,
   initialTopic = null,
+  onCloseDrawing,
   showToast
 }) => {
   const [drawings, setDrawings] = useState<MedicalDrawingDocument[]>(() => {
@@ -70,8 +272,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (existing.length > 0) return existing;
     const initial = createBlankMedicalDrawing({
       title: initialTopic
-        ? `لوحة رسم: ${initialTopic.titleAr || initialTopic.titleEn || initialTopic.title}`
-        : 'لوحة الرسم والكتابة الطبية',
+        ? `مذكرة: ${initialTopic.titleAr || initialTopic.titleEn || initialTopic.title}`
+        : 'مذكرة 1',
       linkedTopicId: initialTopic?.id
     });
     return upsertMedicalDrawing(initial);
@@ -83,20 +285,27 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     [drawings, activeDrawingId]
   );
 
-  // Full-screen workspace mode & Full-page writing studio mode
-  const [isFullscreenStudio, setIsFullscreenStudio] = useState<boolean>(false);
-  const [isFullPageWritingOpen, setIsFullPageWritingOpen] = useState<boolean>(false);
-  const [showStampsDrawer, setShowStampsDrawer] = useState<boolean>(false);
+  // Persistent Top Main Section Bar + Bottom-to-Top Borderless Side Rail + Pop-out More Card + Note Hub
+  const [isDockHidden, setIsDockHidden] = useState<boolean>(false);
+  const [activeSideMenu, setActiveSideMenu] = useState<SideMenuGroup>('tools');
+  const [moreCardSection, setMoreCardSection] = useState<SideMenuGroup>(null);
+  const [isNoteHubOpen, setIsNoteHubOpen] = useState<boolean>(false);
+  const [isMemosSidebarOpen, setIsMemosSidebarOpen] = useState<boolean>(false);
+  const [isFontPopoverOpen, setIsFontPopoverOpen] = useState<boolean>(false);
+  const [activePopoverId, setActivePopoverId] = useState<string | null>(null);
+  const [editingNoteEntryId, setEditingNoteEntryId] = useState<string | null>(null);
+  const [isBusySavingOrSending, setIsBusySavingOrSending] = useState<boolean>(false);
 
-  // Active Tool & Style States
+  // Active Tool & Style States (Pen is always ready by default)
   const [activeTool, setActiveTool] = useState<DrawingToolType>('pen');
-  const [activeColor, setActiveColor] = useState<string>('#10b981');
+  const [activeColor, setActiveColor] = useState<string>('#e11d48');
+  const [customColors, setCustomColors] = useState<string[]>([]);
   const [activeStrokeWidth, setActiveStrokeWidth] = useState<number>(3.5);
   const [activeFontSize, setActiveFontSize] = useState<number>(22);
-  const [activeStampId, setActiveStampId] = useState<MedicalDrawingStampId>('heart');
+  const [activeFontFamily, setActiveFontFamily] = useState<string>('cairo');
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
 
-  // Undo / Redo Stacks per board
+  // Undo / Redo Stacks per memo
   const [undoStack, setUndoStack] = useState<DrawingElement[][]>([]);
   const [redoStack, setRedoStack] = useState<DrawingElement[][]>([]);
 
@@ -107,14 +316,24 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
   // Live Pointer Interaction State
   const svgContainerRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const colorInputRef = useRef<HTMLInputElement | null>(null);
+  const noteComposerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const dragHistoryPushedRef = useRef<boolean>(false);
   const [draftElement, setDraftElement] = useState<DrawingElement | null>(null);
   const dragRef = useRef<{
-    mode: 'draw_stroke' | 'draw_vector' | 'move_element' | 'resize_element' | 'pan_canvas';
+    mode:
+      | 'draw_stroke'
+      | 'erase_elements'
+      | 'draw_vector'
+      | 'move_element'
+      | 'resize_element'
+      | 'pan_canvas';
     startX: number;
     startY: number;
     origPanX: number;
     origPanY: number;
     elementId?: string;
+    resizeCorner?: ResizeCorner;
     origElX?: number;
     origElY?: number;
     origElW?: number;
@@ -123,26 +342,36 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     origElY2?: number;
   } | null>(null);
 
-  // Inline / Full-page text modal for adding or editing a canvas text box or shape label
+  // Inline text modal for adding or editing a canvas text box
   const [editingCanvasTextModal, setEditingCanvasTextModal] = useState<{
     elementId?: string;
     x: number;
     y: number;
     text: string;
     fontSize: number;
+    fontFamily: string;
     color: string;
   } | null>(null);
+  const [isCanvasTextFontPickerOpen, setIsCanvasTextFontPickerOpen] = useState<boolean>(false);
 
-  // Full-Page Writing Document State
+  // Note Hub (النوتة) Conversation & Composer State
   const [writingDraftTitle, setWritingDraftTitle] = useState<string>(activeDoc?.title || '');
-  const [writingDraftBody, setWritingDraftBody] = useState<string>(activeDoc?.writtenNotes || '');
+  const [writingDraftBody, setWritingDraftBody] = useState<string>('');
   const [writingFontSize, setWritingFontSize] = useState<number>(18);
+  const [writingFontFamily, setWritingFontFamily] = useState<string>(
+    activeDoc?.writtenFontFamily || 'cairo'
+  );
   const [writingPaperTheme, setWritingPaperTheme] = useState<'dark' | 'sepia' | 'light'>('dark');
+  const [expandedNoteEntryIds, setExpandedNoteEntryIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (activeDoc) {
       setWritingDraftTitle(activeDoc.title);
-      setWritingDraftBody(activeDoc.writtenNotes || '');
+      setWritingDraftBody('');
+      setEditingNoteEntryId(null);
+      setActivePopoverId(null);
+      setExpandedNoteEntryIds({});
+      setWritingFontFamily(activeDoc.writtenFontFamily || 'cairo');
     }
   }, [activeDoc?.id]);
 
@@ -151,6 +380,42 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     window.addEventListener(MEDICAL_DRAWINGS_UPDATED_EVENT, sync);
     return () => window.removeEventListener(MEDICAL_DRAWINGS_UPDATED_EVENT, sync);
   }, []);
+
+  const selectedElement = useMemo(
+    () => (activeDoc && selectedElementId ? activeDoc.elements.find((e) => e.id === selectedElementId) || null : null),
+    [activeDoc, selectedElementId]
+  );
+
+  const lockableElements = useMemo(
+    () =>
+      activeDoc
+        ? activeDoc.elements.filter(
+            (el) => !el.isEraser && (el.kind === 'shape' || el.kind === 'image' || el.kind === 'text')
+          )
+        : [],
+    [activeDoc]
+  );
+
+  const hasLockedElements = useMemo(
+    () => lockableElements.some((el) => Boolean(el.locked)),
+    [lockableElements]
+  );
+
+  const hasUnlockedLockableElements = useMemo(
+    () => lockableElements.some((el) => !el.locked),
+    [lockableElements]
+  );
+
+  const orderedCanvasElements = useMemo(() => {
+    if (!activeDoc) return [];
+    const lockedUnderlay = activeDoc.elements.filter(
+      (el) => el.locked && (el.kind === 'shape' || el.kind === 'image')
+    );
+    const foreground = activeDoc.elements.filter(
+      (el) => !(el.locked && (el.kind === 'shape' || el.kind === 'image'))
+    );
+    return [...lockedUnderlay, ...foreground];
+  }, [activeDoc]);
 
   const commitDocumentUpdate = useCallback(
     (nextDoc: MedicalDrawingDocument, pushHistory = true) => {
@@ -163,6 +428,131 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     },
     [activeDoc]
   );
+
+  const syncMemoEntriesLocally = useCallback(
+    (nextTitle: string, nextEntries: MedicalNoteEntry[], nextFont: string) => {
+      if (!activeDoc) return;
+      const joinedText = nextEntries.map((e) => e.text.trim()).filter(Boolean).join('\n\n');
+      const updatedList = upsertMedicalDrawing({
+        ...activeDoc,
+        title: nextTitle.trim() || activeDoc.title,
+        noteEntries: nextEntries,
+        writtenNotes: joinedText,
+        writtenFontFamily: nextFont
+      });
+      setDrawings(updatedList);
+    },
+    [activeDoc]
+  );
+
+  const applyColorChoice = (hex: string) => {
+    const normalizedHex = hex.trim();
+    if (!normalizedHex) return;
+    setActiveColor(normalizedHex);
+    if (selectedElementId && activeDoc) {
+      const updated = activeDoc.elements.map((el) =>
+        el.id === selectedElementId
+          ? {
+              ...el,
+              strokeColor: normalizedHex,
+              fillColor: el.kind === 'shape' ? `${normalizedHex}26` : el.fillColor
+            }
+          : el
+      );
+      commitDocumentUpdate({ ...activeDoc, elements: updated });
+      return;
+    }
+    // Picking a color when no element is selected ensures drawing is immediately ready
+    if (activeTool === 'eraser' || activeTool === 'move') {
+      setActiveTool('pen');
+    }
+  };
+
+  const applyStrokeWidthChoice = (widthVal: number) => {
+    const clamped = Math.max(0.5, Math.min(80, Number(widthVal.toFixed(1))));
+    setActiveStrokeWidth(clamped);
+    if (selectedElementId && activeDoc) {
+      const updated = activeDoc.elements.map((el) =>
+        el.id === selectedElementId ? { ...el, strokeWidth: clamped } : el
+      );
+      commitDocumentUpdate({ ...activeDoc, elements: updated });
+      return;
+    }
+    if (activeTool === 'move') {
+      setActiveTool('pen');
+    }
+  };
+
+  // Scale currently selected element smoothly around its center (for quick +/- resizing)
+  const scaleSelectedElement = (factor: number) => {
+    if (!activeDoc || !selectedElementId) return;
+    const updated = activeDoc.elements.map((el) => {
+      if (el.id !== selectedElementId) return el;
+      if (el.kind === 'text') {
+        const nextFs = Math.max(10, Math.min(96, Math.round((el.fontSize || 20) * factor)));
+        const scaleRatio = nextFs / Math.max(1, el.fontSize || 20);
+        return {
+          ...el,
+          fontSize: nextFs,
+          width: Math.max(80, Math.round((el.width || 140) * scaleRatio)),
+          height: Math.max(36, Math.round((el.height || 48) * scaleRatio))
+        };
+      }
+      if (el.kind === 'shape' || el.kind === 'image') {
+        const nextW = Math.max(44, Math.min(1200, Math.round((el.width || 160) * factor)));
+        const nextH = Math.max(36, Math.min(1000, Math.round((el.height || 120) * factor)));
+        const dx = (nextW - (el.width || 160)) / 2;
+        const dy = (nextH - (el.height || 120)) / 2;
+        return {
+          ...el,
+          x: Math.round(el.x - dx),
+          y: Math.round(el.y - dy),
+          width: nextW,
+          height: nextH
+        };
+      }
+      return el;
+    });
+    commitDocumentUpdate({ ...activeDoc, elements: updated });
+  };
+
+  // Lock or unlock the currently selected element so user can draw freely on top of it
+  const handleToggleLockSelectedElement = () => {
+    if (!activeDoc || !selectedElementId) return;
+    const target = activeDoc.elements.find((el) => el.id === selectedElementId);
+    if (!target) return;
+    const nextLocked = !target.locked;
+    const updated = activeDoc.elements.map((el) =>
+      el.id === selectedElementId ? { ...el, locked: nextLocked } : el
+    );
+    commitDocumentUpdate({ ...activeDoc, elements: updated });
+    if (nextLocked) {
+      setSelectedElementId(null);
+      if (activeTool === 'move') setActiveTool('pen');
+      showToast('تم قفل العنصر للرسم فوقه');
+    } else {
+      showToast('تم فتح قفل العنصر');
+    }
+  };
+
+  // Lock all unlocked shapes/images/text at once, or unlock all when all are locked
+  const handleToggleLockAllShapes = () => {
+    if (!activeDoc || lockableElements.length === 0) return;
+    const shouldLockAll = hasUnlockedLockableElements;
+    const updated = activeDoc.elements.map((el) =>
+      el.kind === 'shape' || el.kind === 'image' || el.kind === 'text'
+        ? { ...el, locked: shouldLockAll }
+        : el
+    );
+    commitDocumentUpdate({ ...activeDoc, elements: updated });
+    if (shouldLockAll) {
+      setSelectedElementId(null);
+      if (activeTool === 'move') setActiveTool('pen');
+      showToast('تم قفل جميع الأشكال للرسم فوقها');
+    } else {
+      showToast('تم فتح قفل جميع الأشكال');
+    }
+  };
 
   const handleUndo = () => {
     if (!activeDoc || undoStack.length === 0) return;
@@ -180,73 +570,98 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     commitDocumentUpdate({ ...activeDoc, elements: nextElements }, false);
   };
 
-  const handleCreateNewBoard = () => {
+  const handleCreateNewMemo = () => {
     const created = createBlankMedicalDrawing({
-      title: `لوحة طبية ${drawings.length + 1}`,
+      title: `مذكرة ${drawings.length + 1}`,
       linkedTopicId: initialTopic?.id
     });
     const list = upsertMedicalDrawing(created);
     setDrawings(list);
     setActiveDrawingId(created.id);
+    setWritingDraftTitle(created.title);
+    setWritingDraftBody('');
+    setEditingNoteEntryId(null);
+    setActivePopoverId(null);
+    setIsMemosSidebarOpen(false);
     setUndoStack([]);
     setRedoStack([]);
     setSelectedElementId(null);
-    showToast('تم إنشاء لوحة رسم وكتابة طبية جديدة');
+    showToast('تم إنشاء مذكرة جديدة');
   };
 
-  const handleDeleteCurrentBoard = () => {
-    if (!activeDoc) return;
-    const remaining = deleteMedicalDrawing(activeDoc.id);
+  const handleDeleteMemoById = (memoId: string) => {
+    const remaining = deleteMedicalDrawing(memoId);
     if (remaining.length === 0) {
-      const fresh = createBlankMedicalDrawing();
+      const fresh = createBlankMedicalDrawing({ title: 'مذكرة 1' });
       const saved = upsertMedicalDrawing(fresh);
       setDrawings(saved);
       setActiveDrawingId(fresh.id);
     } else {
       setDrawings(remaining);
-      setActiveDrawingId(remaining[0].id);
+      if (activeDrawingId === memoId) {
+        setActiveDrawingId(remaining[0].id);
+      }
     }
+    setActivePopoverId(null);
     setUndoStack([]);
     setRedoStack([]);
-    showToast('تم حذف اللوحة');
+    showToast('تم حذف النوتة');
   };
 
   const handleClearCanvasElements = () => {
     if (!activeDoc || activeDoc.elements.length === 0) return;
     commitDocumentUpdate({ ...activeDoc, elements: [] }, true);
     setSelectedElementId(null);
-    showToast('تم مسح عناصر اللوحة (مع إمكانية التراجع)');
+    setMoreCardSection(null);
+    showToast('تم مسح الرسم');
   };
 
+  // Compute the center of the current visible canvas viewport so inserted shapes/images always appear in view
+  const getVisibleCanvasCenter = (): { x: number; y: number } => {
+    const rect = svgContainerRef.current?.getBoundingClientRect();
+    const viewW = rect?.width || 390;
+    const viewH = rect?.height || 700;
+    return {
+      x: Math.round((viewW / 2 - pan.x) / zoom),
+      y: Math.round((viewH / 2 - pan.y) / zoom)
+    };
+  };
+
+  // Insert clean shape WITHOUT any text inside, centered in view, while keeping drawing tool active
   const handleInsertMedicalStamp = (stampId: MedicalDrawingStampId) => {
     if (!activeDoc) return;
     const stampMeta = MEDICAL_DRAWING_STAMPS.find((s) => s.id === stampId);
-    const offset = (activeDoc.elements.length % 6) * 28;
+    const center = getVisibleCanvasCenter();
+    const shapeW = 190;
+    const shapeH = 140;
+    const offset = (activeDoc.elements.length % 5) * 14;
+    const color = activeColor || stampMeta?.defaultColor || '#e11d48';
+
     const newEl: DrawingElement = {
       id: `el-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       kind: 'shape',
       stampId,
-      x: 260 + offset,
-      y: 160 + offset,
-      width: 210,
-      height: 150,
-      strokeColor: activeColor || stampMeta?.defaultColor || '#e11d48',
-      fillColor: `${activeColor || stampMeta?.defaultColor || '#e11d48'}26`,
+      x: Math.round(center.x - shapeW / 2 + offset),
+      y: Math.round(center.y - shapeH / 2 + offset),
+      width: shapeW,
+      height: shapeH,
+      strokeColor: color,
+      fillColor: `${color}26`,
       strokeWidth: Math.max(2, activeStrokeWidth),
-      text: stampMeta?.labelAr || '',
-      fontSize: 16
+      text: ''
     };
     commitDocumentUpdate({
       ...activeDoc,
       elements: [...activeDoc.elements, newEl]
     });
+    // Select the shape for instant drag/resize/recolor while keeping Pen ready when tapping outside!
     setSelectedElementId(newEl.id);
-    setActiveTool('move');
-    setShowStampsDrawer(false);
-    showToast(`تم إدراج شكل «${stampMeta?.labelAr || stampId}» — يمكنك تحريكه أو تكبيره أو الكتابة عليه`);
+    if (activeTool === 'eraser' || activeTool === 'move') {
+      setActiveTool('pen');
+    }
+    setMoreCardSection(null);
   };
 
-  // Import Image or Shape from Phone Memory (Gallery / Files)
   const handleImportImageFromPhone = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !activeDoc) return;
@@ -255,7 +670,6 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
       if (!rawDataUrl) return;
 
-      // Downscale ultra-large phone photos to max 1280px so drawing on top remains buttery fast and localStorage-friendly
       const img = new Image();
       img.onload = () => {
         const maxDim = 1280;
@@ -277,14 +691,18 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
           finalDataUrl = offscreen.toDataURL('image/jpeg', 0.86);
         }
 
-        const displayW = Math.min(560, Math.max(220, Math.round(targetW * 0.6)));
-        const displayH = Math.min(440, Math.max(160, Math.round(targetH * (displayW / Math.max(1, targetW)))));
+        const displayW = Math.min(340, Math.max(180, Math.round(targetW * 0.45)));
+        const displayH = Math.min(
+          300,
+          Math.max(140, Math.round(targetH * (displayW / Math.max(1, targetW))))
+        );
+        const center = getVisibleCanvasCenter();
 
         const newImageEl: DrawingElement = {
           id: `img-${Date.now()}`,
           kind: 'image',
-          x: 180,
-          y: 120,
+          x: Math.round(center.x - displayW / 2),
+          y: Math.round(center.y - displayH / 2),
           width: displayW,
           height: displayH,
           strokeColor: activeColor,
@@ -298,7 +716,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         });
         setSelectedElementId(newImageEl.id);
         setActiveTool('pen');
-        showToast('تم استيراد الصورة من الجهاز — يمكنك الآن الرسم والكتابة فوقها مباشرة');
+        setMoreCardSection(null);
+        showToast('تم استيراد الصورة');
       };
       img.src = rawDataUrl;
     };
@@ -320,72 +739,64 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activeDoc) return;
     if ((e.target as HTMLElement).closest('[data-draw-ui="true"]')) return;
+
+    if (moreCardSection) {
+      setMoreCardSection(null);
+    }
+
     const pt = toCanvasCoords(e.clientX, e.clientY);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
 
+    // Tapping empty canvas deselects any active shape and immediately proceeds with the active tool
+    if (selectedElementId) {
+      setSelectedElementId(null);
+    }
+
     if (activeTool === 'text') {
+      setIsCanvasTextFontPickerOpen(false);
       setEditingCanvasTextModal({
         x: pt.x,
         y: pt.y,
         text: '',
         fontSize: activeFontSize,
+        fontFamily: activeFontFamily,
         color: activeColor
       });
       return;
     }
 
-    if (activeTool === 'shape') {
-      const stampMeta = MEDICAL_DRAWING_STAMPS.find((s) => s.id === activeStampId);
-      const id = `el-${Date.now()}`;
-      const draft: DrawingElement = {
-        id,
-        kind: 'shape',
-        stampId: activeStampId,
-        x: pt.x - 95,
-        y: pt.y - 65,
-        width: 190,
-        height: 130,
-        strokeColor: activeColor,
-        fillColor: `${activeColor}26`,
-        strokeWidth: Math.max(2, activeStrokeWidth),
-        text: stampMeta?.labelAr || '',
-        fontSize: 16
+    if (activeTool === 'eraser') {
+      dragHistoryPushedRef.current = false;
+      const radius = Math.max(14, activeStrokeWidth * 2.5);
+      const { next, changed } = eraseElementsAtPoint(activeDoc.elements, pt, radius);
+      if (changed) {
+        dragHistoryPushedRef.current = true;
+        commitDocumentUpdate({ ...activeDoc, elements: next }, true);
+      }
+      dragRef.current = {
+        mode: 'erase_elements',
+        startX: pt.x,
+        startY: pt.y,
+        origPanX: pan.x,
+        origPanY: pan.y
       };
-      commitDocumentUpdate({
-        ...activeDoc,
-        elements: [...activeDoc.elements, draft]
-      });
-      setSelectedElementId(id);
-      setActiveTool('move');
       return;
     }
 
-    if (activeTool === 'pen' || activeTool === 'highlighter' || activeTool === 'eraser') {
+    if (activeTool === 'pen' || activeTool === 'highlighter') {
       const id = `st-${Date.now()}`;
-      const isEraser = activeTool === 'eraser';
       const isHighlighter = activeTool === 'highlighter';
-      const bgHex =
-        activeDoc.backgroundMode === 'light_grid' ||
-        activeDoc.backgroundMode === 'plain_light' ||
-        activeDoc.backgroundMode === 'lined'
-          ? '#f8fafc'
-          : '#0b111e';
       const strokeDraft: DrawingElement = {
         id,
         kind: 'stroke',
         points: [pt],
         isHighlighter,
-        isEraser,
         x: pt.x,
         y: pt.y,
         width: 1,
         height: 1,
-        strokeColor: isEraser ? bgHex : activeColor,
-        strokeWidth: isEraser
-          ? Math.max(18, activeStrokeWidth * 4)
-          : isHighlighter
-            ? Math.max(14, activeStrokeWidth * 3.2)
-            : activeStrokeWidth,
+        strokeColor: activeColor,
+        strokeWidth: isHighlighter ? Math.max(12, activeStrokeWidth * 2.8) : activeStrokeWidth,
         opacity: isHighlighter ? 0.38 : 1
       };
       setDraftElement(strokeDraft);
@@ -411,7 +822,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         width: 10,
         height: 10,
         strokeColor: activeColor,
-        strokeWidth: Math.max(2, activeStrokeWidth)
+        strokeWidth: Math.max(1.5, activeStrokeWidth)
       };
       setDraftElement(vecDraft);
       dragRef.current = {
@@ -424,8 +835,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       return;
     }
 
-    // Default in 'move' mode when clicking empty background: pan canvas
-    setSelectedElementId(null);
+    // Move tool on empty canvas pans the canvas
     dragRef.current = {
       mode: 'pan_canvas',
       startX: e.clientX,
@@ -438,27 +848,63 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
   const handleElementPointerDown = (
     el: DrawingElement,
     e: React.PointerEvent<SVGGElement>,
-    isResizeHandle = false
+    resizeCorner: ResizeCorner | null = null
   ) => {
-    if (activeTool !== 'move' && activeTool !== 'text') return;
+    if (!activeDoc) return;
+
+    // Locked elements pass straight through during drawing/erasing so you can draw & erase over them with zero conflict.
+    // In Move mode, tapping a locked element selects it so you can unlock it individually.
+    if (el.locked) {
+      if (activeTool !== 'move') {
+        return;
+      }
+      e.stopPropagation();
+      setSelectedElementId(el.id);
+      return;
+    }
+
+    if (activeTool === 'eraser') {
+      e.stopPropagation();
+      commitDocumentUpdate({
+        ...activeDoc,
+        elements: activeDoc.elements.filter((item) => item.id !== el.id)
+      });
+      if (selectedElementId === el.id) setSelectedElementId(null);
+      return;
+    }
+
+    const isAlreadySelected = selectedElementId === el.id;
+    const isSelectableObject = el.kind === 'shape' || el.kind === 'image' || el.kind === 'text';
+
+    // Unlocked shapes, images, and text can ALWAYS be tapped to re-select and adjust them at any time.
+    // Lines/arrows only intercept when selected or in Move mode.
+    if (!isSelectableObject && !isAlreadySelected && activeTool !== 'move') {
+      return;
+    }
+
     e.stopPropagation();
+    svgContainerRef.current?.setPointerCapture?.(e.pointerId);
     setSelectedElementId(el.id);
 
-    if (activeTool === 'text' && (el.kind === 'text' || el.kind === 'shape')) {
+    if (activeTool === 'text' && el.kind === 'text' && !resizeCorner) {
+      setIsCanvasTextFontPickerOpen(false);
       setEditingCanvasTextModal({
         elementId: el.id,
         x: el.x,
         y: el.y,
         text: el.text || '',
         fontSize: el.fontSize || activeFontSize,
+        fontFamily: el.fontFamily || activeFontFamily,
         color: el.strokeColor || activeColor
       });
       return;
     }
 
+    dragHistoryPushedRef.current = false;
     const pt = toCanvasCoords(e.clientX, e.clientY);
     dragRef.current = {
-      mode: isResizeHandle ? 'resize_element' : 'move_element',
+      mode: resizeCorner ? 'resize_element' : 'move_element',
+      resizeCorner: resizeCorner || undefined,
       startX: pt.x,
       startY: pt.y,
       origPanX: pan.x,
@@ -486,6 +932,17 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
     const pt = toCanvasCoords(e.clientX, e.clientY);
 
+    if (st.mode === 'erase_elements') {
+      const radius = Math.max(14, activeStrokeWidth * 2.5);
+      const { next, changed } = eraseElementsAtPoint(activeDoc.elements, pt, radius);
+      if (changed) {
+        const shouldPushHistory = !dragHistoryPushedRef.current;
+        dragHistoryPushedRef.current = true;
+        commitDocumentUpdate({ ...activeDoc, elements: next }, shouldPushHistory);
+      }
+      return;
+    }
+
     if (st.mode === 'draw_stroke' && draftElement) {
       const pts = draftElement.points || [];
       const last = pts[pts.length - 1];
@@ -510,6 +967,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (st.mode === 'move_element' && st.elementId) {
       const dx = pt.x - st.startX;
       const dy = pt.y - st.startY;
+      const shouldPushHistory = !dragHistoryPushedRef.current;
+      dragHistoryPushedRef.current = true;
       const updated = activeDoc.elements.map((el) => {
         if (el.id !== st.elementId) return el;
         if (el.kind === 'arrow' || el.kind === 'line') {
@@ -527,23 +986,59 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
           y: (st.origElY ?? el.y) + dy
         };
       });
-      commitDocumentUpdate({ ...activeDoc, elements: updated }, false);
+      commitDocumentUpdate({ ...activeDoc, elements: updated }, shouldPushHistory);
       return;
     }
 
     if (st.mode === 'resize_element' && st.elementId) {
       const dx = pt.x - st.startX;
       const dy = pt.y - st.startY;
+      const origX = st.origElX ?? 0;
+      const origY = st.origElY ?? 0;
+      const origW = st.origElW ?? 160;
+      const origH = st.origElH ?? 120;
+      const corner = st.resizeCorner || 'se';
+      const minW = 44;
+      const minH = 36;
+
+      let nextX = origX;
+      let nextY = origY;
+      let nextW = origW;
+      let nextH = origH;
+
+      if (corner === 'se') {
+        nextW = Math.max(minW, origW + dx);
+        nextH = Math.max(minH, origH + dy);
+      } else if (corner === 'sw') {
+        nextW = Math.max(minW, origW - dx);
+        nextX = origX + (origW - nextW);
+        nextH = Math.max(minH, origH + dy);
+      } else if (corner === 'ne') {
+        nextW = Math.max(minW, origW + dx);
+        nextH = Math.max(minH, origH - dy);
+        nextY = origY + (origH - nextH);
+      } else if (corner === 'nw') {
+        nextW = Math.max(minW, origW - dx);
+        nextX = origX + (origW - nextW);
+        nextH = Math.max(minH, origH - dy);
+        nextY = origY + (origH - nextH);
+      }
+
+      const shouldPushHistory = !dragHistoryPushedRef.current;
+      dragHistoryPushedRef.current = true;
+
       const updated = activeDoc.elements.map((el) =>
         el.id === st.elementId
           ? {
               ...el,
-              width: Math.max(48, (st.origElW ?? el.width) + dx),
-              height: Math.max(36, (st.origElH ?? el.height) + dy)
+              x: Math.round(nextX),
+              y: Math.round(nextY),
+              width: Math.round(nextW),
+              height: Math.round(nextH)
             }
           : el
       );
-      commitDocumentUpdate({ ...activeDoc, elements: updated }, false);
+      commitDocumentUpdate({ ...activeDoc, elements: updated }, shouldPushHistory);
     }
   };
 
@@ -555,6 +1050,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       });
       setDraftElement(null);
     }
+    dragHistoryPushedRef.current = false;
     dragRef.current = null;
   };
 
@@ -571,6 +1067,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     e.preventDefault();
     if (!activeDoc || !editingCanvasTextModal) return;
     const cleanText = editingCanvasTextModal.text.trim();
+    setActiveFontFamily(editingCanvasTextModal.fontFamily);
+    setActiveFontSize(editingCanvasTextModal.fontSize);
+
     if (editingCanvasTextModal.elementId) {
       const updated = activeDoc.elements.map((el) =>
         el.id === editingCanvasTextModal.elementId
@@ -578,6 +1077,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               ...el,
               text: cleanText,
               fontSize: editingCanvasTextModal.fontSize,
+              fontFamily: editingCanvasTextModal.fontFamily,
               strokeColor: editingCanvasTextModal.color
             }
           : el
@@ -586,8 +1086,11 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     } else if (cleanText) {
       const lines = cleanText.split('\n');
       const longest = Math.max(...lines.map((l) => l.length), 6);
-      const boxW = Math.max(120, Math.round(longest * editingCanvasTextModal.fontSize * 0.62 + 28));
-      const boxH = Math.max(44, Math.round(lines.length * editingCanvasTextModal.fontSize * 1.45 + 18));
+      const boxW = Math.max(120, Math.round(longest * editingCanvasTextModal.fontSize * 0.65 + 28));
+      const boxH = Math.max(
+        44,
+        Math.round(lines.length * editingCanvasTextModal.fontSize * 1.48 + 20)
+      );
       const newTextEl: DrawingElement = {
         id: `txt-${Date.now()}`,
         kind: 'text',
@@ -597,6 +1100,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         height: boxH,
         text: cleanText,
         fontSize: editingCanvasTextModal.fontSize,
+        fontFamily: editingCanvasTextModal.fontFamily,
         strokeColor: editingCanvasTextModal.color,
         strokeWidth: 2
       };
@@ -606,140 +1110,699 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       });
       setSelectedElementId(newTextEl.id);
     }
+    // Automatically restore Pen after inserting text so user can immediately draw again
+    setActiveTool('pen');
+    setIsCanvasTextFontPickerOpen(false);
     setEditingCanvasTextModal(null);
   };
 
-  const handleSaveFullPageWriting = () => {
-    if (!activeDoc) return;
-    commitDocumentUpdate(
-      {
-        ...activeDoc,
-        title: writingDraftTitle.trim() || activeDoc.title,
-        writtenNotes: writingDraftBody
-      },
-      false
-    );
-    showToast('تم حفظ صفحة الكتابة والملاحظات الطبية');
+  const resetComposerHeight = () => {
+    if (noteComposerInputRef.current) {
+      noteComposerInputRef.current.style.height = '40px';
+    }
   };
 
-  const handleInsertWrittenNoteOntoCanvas = () => {
-    if (!activeDoc || !writingDraftBody.trim()) return;
-    const snippet = writingDraftBody.trim().slice(0, 320);
-    const lines = snippet.split('\n').slice(0, 8);
+  const syncComposerHeight = () => {
+    const el = noteComposerInputRef.current;
+    if (!el) return;
+    el.style.height = '40px';
+    el.style.height = `${Math.min(140, Math.max(40, el.scrollHeight))}px`;
+  };
+
+  const handleCommitNoteComposer = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!activeDoc) return;
+    const cleanText = writingDraftBody.trim();
+    if (!cleanText) return;
+    const nowIso = new Date().toISOString();
+    const currentEntries = Array.isArray(activeDoc.noteEntries) ? activeDoc.noteEntries : [];
+
+    let nextEntries: MedicalNoteEntry[];
+    if (editingNoteEntryId) {
+      nextEntries = currentEntries.map((entry) =>
+        entry.id === editingNoteEntryId
+          ? {
+              ...entry,
+              text: cleanText,
+              fontFamily: writingFontFamily,
+              fontSize: writingFontSize,
+              updatedAt: nowIso
+            }
+          : entry
+      );
+      showToast('تم تحديث الملاحظة');
+    } else {
+      const newEntry: MedicalNoteEntry = {
+        id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: cleanText,
+        fontFamily: writingFontFamily,
+        fontSize: writingFontSize,
+        createdAt: nowIso
+      };
+      nextEntries = [...currentEntries, newEntry];
+    }
+
+    syncMemoEntriesLocally(writingDraftTitle, nextEntries, writingFontFamily);
+    setWritingDraftBody('');
+    setEditingNoteEntryId(null);
+    setIsFontPopoverOpen(false);
+    setTimeout(resetComposerHeight, 0);
+  };
+
+  const handleStartEditNoteEntry = (entry: MedicalNoteEntry) => {
+    setEditingNoteEntryId(entry.id);
+    setWritingDraftBody(entry.text);
+    if (entry.fontFamily) setWritingFontFamily(entry.fontFamily);
+    if (entry.fontSize) setWritingFontSize(entry.fontSize);
+    setActivePopoverId(null);
+    setTimeout(() => {
+      syncComposerHeight();
+      noteComposerInputRef.current?.focus();
+    }, 30);
+  };
+
+  const handleDeleteNoteEntry = (entryId: string) => {
+    if (!activeDoc) return;
+    const nextEntries = (activeDoc.noteEntries || []).filter((e) => e.id !== entryId);
+    syncMemoEntriesLocally(writingDraftTitle, nextEntries, writingFontFamily);
+    if (editingNoteEntryId === entryId) {
+      setEditingNoteEntryId(null);
+      setWritingDraftBody('');
+      setTimeout(resetComposerHeight, 0);
+    }
+    setActivePopoverId(null);
+    showToast('تم حذف الملاحظة');
+  };
+
+  const handleCopyNoteEntryText = async (rawText: string) => {
+    const clean = (rawText || '').trim();
+    setActivePopoverId(null);
+    if (!clean) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(clean);
+        showToast('تم نسخ النص');
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = clean;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('تم نسخ النص');
+    } catch {
+      showToast('تعذر النسخ');
+    }
+  };
+
+  const handlePasteNoteEntryToCanvas = (entry: MedicalNoteEntry) => {
+    if (!activeDoc) return;
+    const raw = (entry.text || '').trim();
+    if (!raw) return;
+
+    const wrappedText = wrapTextForCanvas(raw, 38);
+    const lines = wrappedText.split('\n');
+    const fs = Math.min(24, Math.max(15, entry.fontSize || activeFontSize));
+    const longest = Math.max(...lines.map((l) => l.length), 8);
+    const boxW = Math.min(540, Math.max(160, Math.round(longest * fs * 0.6 + 28)));
+    const boxH = Math.max(48, Math.round(lines.length * fs * 1.44 + 22));
+
+    const isDarkCanvas =
+      activeDoc.backgroundMode === 'dark_grid' || activeDoc.backgroundMode === 'plain_dark';
+    const lowerColor = activeColor.toLowerCase();
+    const textColor =
+      isDarkCanvas && (lowerColor === '#0f172a' || lowerColor === '#000000')
+        ? '#f8fafc'
+        : !isDarkCanvas && (lowerColor === '#f8fafc' || lowerColor === '#ffffff')
+          ? '#0f172a'
+          : activeColor;
+
+    const center = getVisibleCanvasCenter();
     const newTextEl: DrawingElement = {
-      id: `txt-${Date.now()}`,
+      id: `txt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       kind: 'text',
-      x: 140,
-      y: 120,
-      width: 380,
-      height: Math.max(80, lines.length * 28 + 30),
-      text: lines.join('\n'),
-      fontSize: 18,
-      strokeColor: activeColor,
+      x: Math.max(24, Math.round(center.x - boxW / 2)),
+      y: Math.max(64, Math.round(center.y - Math.min(boxH, 260) / 2)),
+      width: boxW,
+      height: boxH,
+      text: wrappedText,
+      fontSize: fs,
+      fontFamily: entry.fontFamily || writingFontFamily || activeFontFamily,
+      strokeColor: textColor,
       strokeWidth: 2
     };
+
     commitDocumentUpdate({
       ...activeDoc,
-      title: writingDraftTitle.trim() || activeDoc.title,
-      writtenNotes: writingDraftBody,
       elements: [...activeDoc.elements, newTextEl]
     });
-    setIsFullPageWritingOpen(false);
     setSelectedElementId(newTextEl.id);
-    showToast('تم إدراج النص المكتوب داخل لوحة الرسم');
+    setActiveTool('pen');
+    setActivePopoverId(null);
+    setIsNoteHubOpen(false);
+    showToast('تم لصق النص في شاشة الرسم');
   };
 
-  // Build standalone SVG string for export
-  const buildBoardStandaloneSvg = (): string => {
-    if (!activeDoc) return '';
-    const isLight =
-      activeDoc.backgroundMode === 'light_grid' ||
-      activeDoc.backgroundMode === 'plain_light' ||
-      activeDoc.backgroundMode === 'lined';
-    const bgFill = isLight ? '#f8fafc' : '#0b111e';
-    const w = activeDoc.canvasWidth || 1600;
-    const h = activeDoc.canvasHeight || 1100;
+  const resolveDocWithFlushedDraft = (targetDoc: MedicalDrawingDocument): MedicalDrawingDocument => {
+    if (!activeDoc || targetDoc.id !== activeDoc.id) return targetDoc;
+    const cleanDraft = writingDraftBody.trim();
+    const currentEntries = Array.isArray(activeDoc.noteEntries) ? activeDoc.noteEntries : [];
+    let nextEntries = currentEntries;
+    if (cleanDraft) {
+      const nowIso = new Date().toISOString();
+      if (editingNoteEntryId) {
+        nextEntries = currentEntries.map((entry) =>
+          entry.id === editingNoteEntryId
+            ? {
+                ...entry,
+                text: cleanDraft,
+                fontFamily: writingFontFamily,
+                fontSize: writingFontSize,
+                updatedAt: nowIso
+              }
+            : entry
+        );
+      } else {
+        nextEntries = [
+          ...currentEntries,
+          {
+            id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            text: cleanDraft,
+            fontFamily: writingFontFamily,
+            fontSize: writingFontSize,
+            createdAt: nowIso
+          }
+        ];
+      }
+      setWritingDraftBody('');
+      setEditingNoteEntryId(null);
+      setTimeout(resetComposerHeight, 0);
+    }
+    const joinedText = nextEntries.map((e) => e.text.trim()).filter(Boolean).join('\n\n');
+    const updatedDoc: MedicalDrawingDocument = {
+      ...activeDoc,
+      title: writingDraftTitle.trim() || activeDoc.title,
+      noteEntries: nextEntries,
+      writtenNotes: joinedText,
+      writtenFontFamily: writingFontFamily
+    };
+    const updatedList = upsertMedicalDrawing(updatedDoc);
+    setDrawings(updatedList);
+    return updatedDoc;
+  };
 
-    const elementsMarkup = activeDoc.elements
-      .map((el) => {
-        if (el.kind === 'image' && el.imageDataUrl) {
-          return `<image href="${el.imageDataUrl}" x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" preserveAspectRatio="none" />`;
-        }
-        if (el.kind === 'stroke' && el.points && el.points.length > 0) {
-          const d = el.points
-            .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
-            .join(' ');
-          return `<path d="${d}" fill="none" stroke="${el.strokeColor}" stroke-width="${el.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" opacity="${el.opacity ?? 1}" />`;
-        }
-        if (el.kind === 'line' || el.kind === 'arrow') {
-          const x2 = el.x2 ?? el.x + 80;
-          const y2 = el.y2 ?? el.y + 80;
-          const marker =
-            el.kind === 'arrow' ? ` marker-end="url(#draw-arrow-${el.id})"` : '';
-          const markerDef =
-            el.kind === 'arrow'
-              ? `<defs><marker id="draw-arrow-${el.id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="${el.strokeColor}" /></marker></defs>`
-              : '';
-          return `<g>${markerDef}<line x1="${el.x}" y1="${el.y}" x2="${x2}" y2="${y2}" stroke="${el.strokeColor}" stroke-width="${el.strokeWidth}" stroke-linecap="round"${marker} /></g>`;
-        }
-        if (el.kind === 'shape' && el.stampId) {
-          const shapeSvg = buildMedicalStampSvgMarkup(
-            el.stampId,
-            el.x,
-            el.y,
-            el.width,
-            el.height,
-            el.strokeColor,
-            el.fillColor,
-            el.strokeWidth
-          );
-          const lbl = el.text
-            ? `<text x="${el.x + el.width / 2}" y="${el.y + el.height / 2 + 5}" text-anchor="middle" font-family="'IBM Plex Sans Arabic', Cairo, sans-serif" font-size="${el.fontSize || 16}" font-weight="800" fill="${isLight ? '#0f172a' : '#f8fafc'}">${escapeXml(el.text)}</text>`
-            : '';
-          return `<g>${shapeSvg}${lbl}</g>`;
-        }
-        if (el.kind === 'text' && el.text) {
-          const lines = el.text.split('\n');
-          const fs = el.fontSize || 20;
-          const tLines = lines
-            .map(
-              (line, idx) =>
-                `<text x="${el.x + 12}" y="${el.y + 24 + idx * (fs * 1.38)}" font-family="'IBM Plex Sans Arabic', Cairo, sans-serif" font-size="${fs}" font-weight="700" fill="${el.strokeColor}">${escapeXml(line)}</text>`
-            )
-            .join('');
-          return `<g>${tLines}</g>`;
-        }
-        return '';
+  const buildFormattedMemoTranscript = (doc: MedicalDrawingDocument): string => {
+    const entries = Array.isArray(doc.noteEntries) ? doc.noteEntries : [];
+    if (entries.length === 0) return (doc.writtenNotes || '').trim();
+    return entries
+      .map((entry, idx) => {
+        const stamp = formatNoteDateTime(entry.createdAt);
+        const edited = entry.updatedAt ? ` (عُدّلت: ${formatNoteDateTime(entry.updatedAt)})` : '';
+        return `[#${idx + 1} • ${stamp}${edited}]\n${entry.text.trim()}`;
       })
-      .join('\n');
+      .join('\n\n────────────────────\n\n');
+  };
 
-    return `<?xml version="1.0" encoding="UTF-8"?>
+  // Build standalone SVG for any memo document (clean shapes without embedded labels)
+  const buildDocumentStandaloneSvg = useCallback(
+    (doc: MedicalDrawingDocument): { svg: string; width: number; height: number } => {
+      const isLight =
+        doc.backgroundMode === 'light_grid' ||
+        doc.backgroundMode === 'plain_light' ||
+        doc.backgroundMode === 'lined';
+      const bgFill =
+        doc.backgroundMode === 'lined'
+          ? '#fffbeb'
+          : isLight
+            ? '#f8fafc'
+            : '#0b111e';
+
+      const rawClean = doc.elements.filter((el) => !el.isEraser);
+      const cleanElements = [
+        ...rawClean.filter((el) => el.locked && (el.kind === 'shape' || el.kind === 'image')),
+        ...rawClean.filter((el) => !(el.locked && (el.kind === 'shape' || el.kind === 'image')))
+      ];
+      let maxRight = 1000;
+      let maxBottom = 750;
+      for (const el of cleanElements) {
+        if (el.kind === 'stroke' && el.points) {
+          for (const p of el.points) {
+            if (p.x + 80 > maxRight) maxRight = p.x + 80;
+            if (p.y + 80 > maxBottom) maxBottom = p.y + 80;
+          }
+        } else {
+          const r = Math.max(el.x + (el.width || 120), el.x2 || 0) + 80;
+          const b = Math.max(el.y + (el.height || 100), el.y2 || 0) + 80;
+          if (r > maxRight) maxRight = r;
+          if (b > maxBottom) maxBottom = b;
+        }
+      }
+      const w = Math.min(2400, Math.max(900, Math.round(maxRight)));
+      const h = Math.min(2000, Math.max(700, Math.round(maxBottom)));
+
+      const elementsMarkup = cleanElements
+        .map((el) => {
+          if (el.kind === 'image' && el.imageDataUrl) {
+            return `<image href="${el.imageDataUrl}" x="${el.x}" y="${el.y}" width="${el.width}" height="${el.height}" preserveAspectRatio="none" />`;
+          }
+          if (el.kind === 'stroke' && el.points && el.points.length > 0) {
+            const d = el.points
+              .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
+              .join(' ');
+            return `<path d="${d}" fill="none" stroke="${el.strokeColor}" stroke-width="${el.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" opacity="${el.opacity ?? 1}" />`;
+          }
+          if (el.kind === 'line' || el.kind === 'arrow') {
+            const x2 = el.x2 ?? el.x + 80;
+            const y2 = el.y2 ?? el.y + 80;
+            const marker =
+              el.kind === 'arrow' ? ` marker-end="url(#draw-arrow-${el.id})"` : '';
+            const markerDef =
+              el.kind === 'arrow'
+                ? `<defs><marker id="draw-arrow-${el.id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1 L 9 5 L 0 9 z" fill="${el.strokeColor}" /></marker></defs>`
+                : '';
+            return `<g>${markerDef}<line x1="${el.x}" y1="${el.y}" x2="${x2}" y2="${y2}" stroke="${el.strokeColor}" stroke-width="${el.strokeWidth}" stroke-linecap="round"${marker} /></g>`;
+          }
+          if (el.kind === 'shape' && el.stampId) {
+            const shapeSvg = buildMedicalStampSvgMarkup(
+              el.stampId,
+              el.x,
+              el.y,
+              el.width,
+              el.height,
+              el.strokeColor,
+              el.fillColor,
+              el.strokeWidth
+            );
+            return `<g>${shapeSvg}</g>`;
+          }
+          if (el.kind === 'text' && el.text) {
+            const lines = el.text.split('\n');
+            const fs = el.fontSize || 20;
+            const fontCss = resolveDrawingFontCss(el.fontFamily);
+            const tLines = lines
+              .map(
+                (line, idx) =>
+                  `<text x="${el.x + 12}" y="${el.y + 24 + idx * (fs * 1.38)}" font-family="${escapeXml(fontCss)}" font-size="${fs}" font-weight="700" fill="${el.strokeColor}">${escapeXml(line)}</text>`
+              )
+              .join('');
+            return `<g>${tLines}</g>`;
+          }
+          return '';
+        })
+        .join('\n');
+
+      const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
   <rect x="0" y="0" width="${w}" height="${h}" fill="${bgFill}" />
   ${elementsMarkup}
 </svg>`;
+      return { svg, width: w, height: h };
+    },
+    []
+  );
+
+  const rasterizeDocumentDrawingPng = useCallback(
+    async (
+      doc: MedicalDrawingDocument
+    ): Promise<{ bytes: Uint8Array; dataUrl: string } | null> => {
+      const { svg, width, height } = buildDocumentStandaloneSvg(doc);
+      return new Promise((resolve) => {
+        const img = new Image();
+        const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              URL.revokeObjectURL(url);
+              resolve(null);
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            URL.revokeObjectURL(url);
+            const dataUrl = canvas.toDataURL('image/png');
+            const commaIdx = dataUrl.indexOf(',');
+            if (commaIdx !== -1) {
+              resolve({
+                bytes: base64ToUint8Array(dataUrl.slice(commaIdx + 1)),
+                dataUrl
+              });
+            } else {
+              resolve(null);
+            }
+          } catch {
+            URL.revokeObjectURL(url);
+            resolve(null);
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      });
+    },
+    [buildDocumentStandaloneSvg]
+  );
+
+  // Open Note Hub while preserving activeSideMenu for when user returns to drawing
+  const handleOpenNoteHub = () => {
+    if (!activeDoc) return;
+    setMoreCardSection(null);
+    setWritingDraftTitle(activeDoc.title);
+    setWritingDraftBody('');
+    setEditingNoteEntryId(null);
+    setActivePopoverId(null);
+    setIsFontPopoverOpen(false);
+    setWritingFontFamily(activeDoc.writtenFontFamily || 'cairo');
+    setIsNoteHubOpen(true);
   };
 
-  const handleExportSvg = async () => {
+  // Explicitly save current drawing into the Note
+  const handleSaveDrawingAsNote = async () => {
     if (!activeDoc) return;
-    const svg = buildBoardStandaloneSvg();
-    const safeName = (activeDoc.title || 'medical-drawing')
-      .replace(/[^\w\u0600-\u06FF-]+/g, '-')
-      .slice(0, 48);
-    const res = await prepareAndDownloadFile({
-      filename: `${safeName || 'medical-drawing'}.svg`,
-      content: svg,
-      mime: 'image/svg+xml;charset=utf-8'
+    const validElements = activeDoc.elements.filter((el) => !el.isEraser);
+    if (validElements.length === 0) {
+      showToast('لوحة الرسم فارغة');
+      return;
+    }
+    const snap = await rasterizeDocumentDrawingPng(activeDoc);
+    if (snap?.dataUrl) {
+      const updatedList = upsertMedicalDrawing({
+        ...activeDoc,
+        snapshotDataUrl: snap.dataUrl
+      });
+      setDrawings(updatedList);
+      setMoreCardSection(null);
+      showToast('تم حفظ الرسم في النوتة');
+    } else {
+      showToast('تعذر حفظ الرسم');
+    }
+  };
+
+  const handleRemoveSavedDrawingFromNote = () => {
+    if (!activeDoc) return;
+    const updatedList = upsertMedicalDrawing({
+      ...activeDoc,
+      snapshotDataUrl: undefined
     });
-    showToast(res.initiated ? 'تم تصدير اللوحة كملف SVG عالي الدقة' : 'تعذر تصدير اللوحة');
+    setDrawings(updatedList);
+    showToast('تمت إزالة الرسم من النوتة');
+  };
+
+  // Save Note to Phone
+  const handleSaveNoteToPhone = async (rawTargetDoc: MedicalDrawingDocument = activeDoc!) => {
+    if (!rawTargetDoc || isBusySavingOrSending) return;
+    setActivePopoverId(null);
+    const targetDoc = resolveDocWithFlushedDraft(rawTargetDoc);
+    const title = (targetDoc.title || 'مذكرة').trim();
+    const body = buildFormattedMemoTranscript(targetDoc);
+    const hasDrawing = Boolean(targetDoc.snapshotDataUrl);
+
+    if (!body && !hasDrawing) {
+      showToast('النوتة فارغة');
+      return;
+    }
+
+    setIsBusySavingOrSending(true);
+    try {
+      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 40) || 'memo';
+      let savedAny = false;
+
+      if (body) {
+        const content = `# ${title}\nالتاريخ: ${formatNoteDateTime(new Date().toISOString())}\n\n${body}\n`;
+        const resTxt = await prepareAndDownloadFile({
+          filename: `${safeName}.txt`,
+          content,
+          mime: 'text/plain;charset=utf-8'
+        });
+        if (resTxt.initiated) savedAny = true;
+      }
+
+      if (hasDrawing && targetDoc.snapshotDataUrl) {
+        const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+          const resImg = await prepareAndDownloadFile({
+            filename: `${safeName}.png`,
+            content: bytes,
+            mime: 'image/png'
+          });
+          if (resImg.initiated) savedAny = true;
+        }
+      }
+
+      showToast(savedAny ? 'تم حفظ النوتة في الهاتف' : 'تعذر الحفظ');
+    } finally {
+      setIsBusySavingOrSending(false);
+    }
+  };
+
+  // Direct Share Note to Any App or Contact
+  const handleShareMemo = async (rawTargetDoc: MedicalDrawingDocument = activeDoc!) => {
+    if (!rawTargetDoc || isBusySavingOrSending) return;
+    setActivePopoverId(null);
+    const targetDoc = resolveDocWithFlushedDraft(rawTargetDoc);
+    const title = (targetDoc.title || 'مذكرة').trim();
+    const body = buildFormattedMemoTranscript(targetDoc);
+    const hasDrawing = Boolean(targetDoc.snapshotDataUrl);
+
+    if (!body && !hasDrawing) {
+      showToast('النوتة فارغة');
+      return;
+    }
+
+    setIsBusySavingOrSending(true);
+    try {
+      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 40) || 'memo';
+      const fullText = body ? `📝 ${title}\n\n${body}` : `📝 ${title}`;
+
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          if (hasDrawing && targetDoc.snapshotDataUrl) {
+            const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
+            if (commaIdx !== -1) {
+              const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+              const imgFile = new File([bytes as unknown as BlobPart], `${safeName}.png`, {
+                type: 'image/png'
+              });
+              if (!navigator.canShare || navigator.canShare({ files: [imgFile] })) {
+                await navigator.share({
+                  title,
+                  text: fullText,
+                  files: [imgFile]
+                });
+                return;
+              }
+            }
+          }
+
+          await navigator.share({
+            title,
+            text: fullText
+          });
+          return;
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') return;
+        }
+      }
+
+      if (hasDrawing && targetDoc.snapshotDataUrl && !body) {
+        const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+          await shareFileWithVerification({
+            filename: `${safeName}.png`,
+            content: bytes,
+            mime: 'image/png',
+            title,
+            text: title
+          });
+          return;
+        }
+      }
+
+      await shareFileWithVerification({
+        filename: `${safeName}.txt`,
+        content: fullText,
+        mime: 'text/plain;charset=utf-8',
+        title,
+        text: fullText
+      });
+    } finally {
+      setIsBusySavingOrSending(false);
+    }
+  };
+
+  // Upload Whole Note to Telegram
+  const handleUploadMemoToTelegram = async (rawTargetDoc: MedicalDrawingDocument = activeDoc!) => {
+    if (!rawTargetDoc || isBusySavingOrSending) return;
+    setActivePopoverId(null);
+    const targetDoc = resolveDocWithFlushedDraft(rawTargetDoc);
+    const title = (targetDoc.title || 'مذكرة').trim();
+    const body = buildFormattedMemoTranscript(targetDoc);
+    if (!body && !targetDoc.snapshotDataUrl) {
+      showToast('النوتة فارغة');
+      return;
+    }
+
+    setIsBusySavingOrSending(true);
+    try {
+      const tgConfig = loadTelegramBackupConfig();
+      const cleanToken = decryptBotTokenFromStorage(
+        tgConfig.botToken || tgConfig.encryptedBotToken || ''
+      );
+      const cleanChatId = (tgConfig.chatId || '').trim();
+      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 40) || 'memo';
+      const fullContent = `📝 ${title}\n📅 ${formatNoteDateTime(targetDoc.updatedAt)}\n\n${body}`;
+
+      if (cleanToken && cleanChatId) {
+        let sentAnything = false;
+
+        if (targetDoc.snapshotDataUrl) {
+          const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
+          if (commaIdx !== -1) {
+            const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+            const formData = new FormData();
+            formData.append('chat_id', cleanChatId);
+            formData.append(
+              'document',
+              new Blob([bytes as unknown as BlobPart], { type: 'image/png' }),
+              `${safeName}.png`
+            );
+            formData.append(
+              'caption',
+              body && body.length <= 900 ? `🎨 ${title}\n\n${body}` : `🎨 ${title}`
+            );
+            const imgRes = await fetch(
+              `https://api.telegram.org/bot${cleanToken}/sendDocument`,
+              {
+                method: 'POST',
+                body: formData
+              }
+            );
+            const imgData = await imgRes.json();
+            if (imgRes.ok && imgData?.ok) {
+              sentAnything = true;
+            }
+          }
+        }
+
+        if (body && (!sentAnything || body.length > 900)) {
+          if (fullContent.length <= 3800) {
+            const res = await fetch(`https://api.telegram.org/bot${cleanToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: cleanChatId,
+                text: fullContent
+              })
+            });
+            const data = await res.json();
+            if (res.ok && data?.ok) {
+              sentAnything = true;
+            }
+          } else {
+            const formData = new FormData();
+            formData.append('chat_id', cleanChatId);
+            formData.append(
+              'document',
+              new Blob([fullContent], { type: 'text/plain;charset=utf-8' }),
+              `${safeName}.txt`
+            );
+            formData.append('caption', `📝 ${title}`);
+            const docRes = await fetch(
+              `https://api.telegram.org/bot${cleanToken}/sendDocument`,
+              {
+                method: 'POST',
+                body: formData
+              }
+            );
+            const docData = await docRes.json();
+            if (docRes.ok && docData?.ok) {
+              sentAnything = true;
+            } else {
+              showToast(
+                redactBotTokenFromText(docData?.description || 'تعذر الرفع', cleanToken)
+              );
+            }
+          }
+        }
+
+        if (sentAnything) {
+          showToast('تم رفع النوتة إلى تليجرام');
+          return;
+        }
+      }
+
+      await handleShareMemo(targetDoc);
+    } catch {
+      showToast('تعذر الاتصال بتليجرام');
+    } finally {
+      setIsBusySavingOrSending(false);
+    }
+  };
+
+  // Render 4 generous touch-friendly corner resize handles for selected shapes & images
+  const renderResizeHandles = (el: DrawingElement) => {
+    const corners: Array<{ corner: ResizeCorner; cx: number; cy: number; cursor: string }> = [
+      { corner: 'nw', cx: el.x, cy: el.y, cursor: 'cursor-nwse-resize' },
+      { corner: 'ne', cx: el.x + el.width, cy: el.y, cursor: 'cursor-nesw-resize' },
+      { corner: 'sw', cx: el.x, cy: el.y + el.height, cursor: 'cursor-nesw-resize' },
+      { corner: 'se', cx: el.x + el.width, cy: el.y + el.height, cursor: 'cursor-nwse-resize' }
+    ];
+
+    return (
+      <>
+        <rect
+          x={el.x - 3}
+          y={el.y - 3}
+          width={el.width + 6}
+          height={el.height + 6}
+          rx={10}
+          fill="none"
+          stroke="#10b981"
+          strokeWidth={2}
+          strokeDasharray="6 4"
+          className="pointer-events-none"
+        />
+        {corners.map(({ corner, cx, cy, cursor }) => (
+          <g
+            key={corner}
+            onPointerDown={(e) => handleElementPointerDown(el, e, corner)}
+            className={cursor}
+          >
+            {/* Large invisible hit target for easy mobile touch resizing */}
+            <circle cx={cx} cy={cy} r={20} fill="transparent" />
+            {/* Crisp visible handle */}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={7}
+              fill="#10b981"
+              stroke="#ffffff"
+              strokeWidth={2.2}
+            />
+          </g>
+        ))}
+      </>
+    );
   };
 
   const renderElementOnCanvas = (el: DrawingElement, isDraft = false) => {
+    if (el.isEraser) return null;
     const isSelected = !isDraft && selectedElementId === el.id;
-    const isLightBg =
-      activeDoc?.backgroundMode === 'light_grid' ||
-      activeDoc?.backgroundMode === 'plain_light' ||
-      activeDoc?.backgroundMode === 'lined';
+    const isLockedPassThrough = Boolean(el.locked) && activeTool !== 'move';
 
     if (el.kind === 'stroke' && el.points && el.points.length > 0) {
       const d = el.points
@@ -767,8 +1830,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       return (
         <g
           key={el.id}
-          onPointerDown={(e) => handleElementPointerDown(el, e, false)}
-          className={activeTool === 'move' ? 'cursor-move' : ''}
+          onPointerDown={(e) => handleElementPointerDown(el, e, null)}
+          style={isLockedPassThrough ? { pointerEvents: 'none' } : undefined}
+          className={!el.locked && (isSelected || activeTool === 'move') ? 'cursor-move' : ''}
         >
           {el.kind === 'arrow' && (
             <defs>
@@ -795,7 +1859,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             strokeLinecap="round"
             markerEnd={el.kind === 'arrow' ? `url(#${markerId})` : undefined}
           />
-          {isSelected && (
+          {isSelected && !el.locked && (
             <>
               <circle cx={el.x} cy={el.y} r={6} fill="#10b981" stroke="#fff" strokeWidth={2} />
               <circle cx={x2} cy={y2} r={6} fill="#10b981" stroke="#fff" strokeWidth={2} />
@@ -809,8 +1873,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       return (
         <g
           key={el.id}
-          onPointerDown={(e) => handleElementPointerDown(el, e, false)}
-          className={activeTool === 'move' ? 'cursor-move' : ''}
+          onPointerDown={(e) => handleElementPointerDown(el, e, null)}
+          style={isLockedPassThrough ? { pointerEvents: 'none' } : undefined}
+          className={!el.locked ? 'cursor-move' : activeTool === 'move' ? 'cursor-pointer' : ''}
         >
           <image
             href={el.imageDataUrl}
@@ -820,39 +1885,26 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             height={el.height}
             preserveAspectRatio="none"
           />
-          {isSelected && (
-            <>
-              <rect
-                x={el.x - 2}
-                y={el.y - 2}
-                width={el.width + 4}
-                height={el.height + 4}
-                fill="none"
-                stroke="#10b981"
-                strokeWidth={2.5}
-                strokeDasharray="6 4"
-              />
-              <g
-                onPointerDown={(e) => handleElementPointerDown(el, e, true)}
-                className="cursor-nwse-resize"
-              >
-                <rect
-                  x={el.x + el.width - 10}
-                  y={el.y + el.height - 10}
-                  width={18}
-                  height={18}
-                  rx={4}
-                  fill="#10b981"
-                  stroke="#ffffff"
-                  strokeWidth={2}
-                />
-              </g>
-            </>
+          {isSelected && !el.locked && renderResizeHandles(el)}
+          {el.locked && (isSelected || activeTool === 'move') && (
+            <rect
+              x={el.x - 2}
+              y={el.y - 2}
+              width={el.width + 4}
+              height={el.height + 4}
+              rx={8}
+              fill="none"
+              stroke={isSelected ? '#f59e0b' : 'rgba(245,158,11,0.55)'}
+              strokeWidth={isSelected ? 2.4 : 1.5}
+              strokeDasharray="6 4"
+              className="pointer-events-none"
+            />
           )}
         </g>
       );
     }
 
+    // Clean shapes WITHOUT any text labels inside
     if (el.kind === 'shape' && el.stampId) {
       const markup = buildMedicalStampSvgMarkup(
         el.stampId,
@@ -864,68 +1916,38 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         el.fillColor,
         el.strokeWidth
       );
-      const textDir = detectTextDirection(el.text || '');
       return (
         <g
           key={el.id}
-          onPointerDown={(e) => handleElementPointerDown(el, e, false)}
-          onDoubleClick={() =>
-            setEditingCanvasTextModal({
-              elementId: el.id,
-              x: el.x,
-              y: el.y,
-              text: el.text || '',
-              fontSize: el.fontSize || 16,
-              color: el.strokeColor
-            })
-          }
-          className="cursor-pointer"
+          onPointerDown={(e) => handleElementPointerDown(el, e, null)}
+          style={isLockedPassThrough ? { pointerEvents: 'none' } : undefined}
+          className={!el.locked ? 'cursor-move' : activeTool === 'move' ? 'cursor-pointer' : ''}
         >
-          <g dangerouslySetInnerHTML={{ __html: markup }} />
-          {el.text && (
-            <text
-              x={el.x + el.width / 2}
-              y={el.y + el.height / 2 + 5}
-              textAnchor="middle"
-              style={{ direction: textDir, unicodeBidi: 'isolate' }}
-              fontFamily="'IBM Plex Sans Arabic', Cairo, Inter, sans-serif"
-              fontSize={el.fontSize || 16}
-              fontWeight={800}
-              fill={isLightBg ? '#0f172a' : '#f8fafc'}
-              className="select-none pointer-events-none"
-            >
-              {el.text}
-            </text>
+          {/* Full hit rect for unlocked shapes (and locked shapes in Move mode) so tapping hollow shapes is effortless */}
+          {(!el.locked || activeTool === 'move') && (
+            <rect
+              x={el.x}
+              y={el.y}
+              width={el.width}
+              height={el.height}
+              fill="transparent"
+            />
           )}
-          {isSelected && (
-            <>
-              <rect
-                x={el.x - 4}
-                y={el.y - 4}
-                width={el.width + 8}
-                height={el.height + 8}
-                rx={10}
-                fill="none"
-                stroke="#34d399"
-                strokeWidth={2}
-                strokeDasharray="5 4"
-              />
-              <g
-                onPointerDown={(e) => handleElementPointerDown(el, e, true)}
-                className="cursor-nwse-resize"
-              >
-                <rect
-                  x={el.x + el.width - 8}
-                  y={el.y + el.height - 8}
-                  width={16}
-                  height={16}
-                  rx={4}
-                  fill="#10b981"
-                  stroke="#ffffff"
-                  strokeWidth={2}
-                />
-              </g>
-            </>
+          <g dangerouslySetInnerHTML={{ __html: markup }} />
+          {isSelected && !el.locked && renderResizeHandles(el)}
+          {el.locked && (isSelected || activeTool === 'move') && (
+            <rect
+              x={el.x - 2}
+              y={el.y - 2}
+              width={el.width + 4}
+              height={el.height + 4}
+              rx={10}
+              fill="none"
+              stroke={isSelected ? '#f59e0b' : 'rgba(245,158,11,0.55)'}
+              strokeWidth={isSelected ? 2.4 : 1.5}
+              strokeDasharray="6 4"
+              className="pointer-events-none"
+            />
           )}
         </g>
       );
@@ -935,21 +1957,26 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       const lines = el.text.split('\n');
       const fs = el.fontSize || 20;
       const dir = detectTextDirection(el.text);
+      const fontCss = resolveDrawingFontCss(el.fontFamily);
       return (
         <g
           key={el.id}
-          onPointerDown={(e) => handleElementPointerDown(el, e, false)}
-          onDoubleClick={() =>
+          onPointerDown={(e) => handleElementPointerDown(el, e, null)}
+          onDoubleClick={() => {
+            if (el.locked) return;
+            setIsCanvasTextFontPickerOpen(false);
             setEditingCanvasTextModal({
               elementId: el.id,
               x: el.x,
               y: el.y,
               text: el.text || '',
               fontSize: fs,
+              fontFamily: el.fontFamily || activeFontFamily,
               color: el.strokeColor
-            })
-          }
-          className="cursor-pointer"
+            });
+          }}
+          style={isLockedPassThrough ? { pointerEvents: 'none' } : undefined}
+          className={!el.locked ? 'cursor-move' : activeTool === 'move' ? 'cursor-pointer' : ''}
         >
           <rect
             x={el.x}
@@ -957,10 +1984,24 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             width={el.width}
             height={el.height}
             rx={10}
-            fill={isSelected ? 'rgba(16,185,129,0.12)' : 'transparent'}
-            stroke={isSelected ? '#34d399' : 'transparent'}
+            fill={
+              isSelected
+                ? el.locked
+                  ? 'rgba(245,158,11,0.12)'
+                  : 'rgba(16,185,129,0.12)'
+                : 'transparent'
+            }
+            stroke={
+              isSelected
+                ? el.locked
+                  ? '#f59e0b'
+                  : '#34d399'
+                : el.locked && activeTool === 'move'
+                  ? 'rgba(245,158,11,0.5)'
+                  : 'transparent'
+            }
             strokeWidth={1.8}
-            strokeDasharray={isSelected ? '5 4' : undefined}
+            strokeDasharray={isSelected || (el.locked && activeTool === 'move') ? '5 4' : undefined}
           />
           {lines.map((line, idx) => (
             <text
@@ -969,7 +2010,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               y={el.y + fs + 6 + idx * (fs * 1.38)}
               textAnchor={dir === 'rtl' ? 'end' : 'start'}
               style={{ direction: dir, unicodeBidi: 'isolate' }}
-              fontFamily="'IBM Plex Sans Arabic', Cairo, Inter, sans-serif"
+              fontFamily={fontCss}
               fontSize={fs}
               fontWeight={800}
               fill={el.strokeColor}
@@ -987,16 +2028,11 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
   if (!activeDoc) return null;
 
-  const isLightBoard =
-    activeDoc.backgroundMode === 'light_grid' ||
-    activeDoc.backgroundMode === 'plain_light' ||
-    activeDoc.backgroundMode === 'lined';
-
   const boardBackgroundStyle: React.CSSProperties =
     activeDoc.backgroundMode === 'dark_grid'
       ? {
           backgroundColor: '#0b111e',
-          backgroundImage: 'radial-gradient(circle, rgba(148,163,184,0.14) 1px, transparent 1px)',
+          backgroundImage: 'radial-gradient(circle, rgba(148,163,184,0.16) 1px, transparent 1px)',
           backgroundSize: '24px 24px'
         }
       : activeDoc.backgroundMode === 'light_grid'
@@ -1008,22 +2044,46 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         : activeDoc.backgroundMode === 'lined'
           ? {
               backgroundColor: '#fffbeb',
-              backgroundImage: 'repeating-linear-gradient(0deg, transparent, transparent 31px, rgba(148,163,184,0.28) 32px)'
+              backgroundImage:
+                'repeating-linear-gradient(0deg, transparent, transparent 31px, rgba(148,163,184,0.28) 32px)'
             }
           : activeDoc.backgroundMode === 'plain_light'
             ? { backgroundColor: '#ffffff' }
             : { backgroundColor: '#090d16' };
 
-  const workspaceBody = (
+  const ActiveToolIcon =
+    activeTool === 'highlighter'
+      ? Highlighter
+      : activeTool === 'eraser'
+        ? Eraser
+        : activeTool === 'text'
+          ? Type
+          : activeTool === 'arrow'
+            ? ArrowUpRight
+            : activeTool === 'line'
+              ? Minus
+              : activeTool === 'move'
+                ? Move
+                : PenTool;
+
+  const quickColors = useMemo(() => {
+    const combined = [...customColors, ...DRAWING_COLOR_PALETTE.map((c) => c.hex)];
+    const unique: string[] = [];
+    for (const hex of combined) {
+      if (!unique.some((u) => u.toLowerCase() === hex.toLowerCase())) {
+        unique.push(hex);
+      }
+      if (unique.length >= 5) break;
+    }
+    return unique;
+  }, [customColors]);
+
+  return (
     <div
       dir="rtl"
-      className={
-        isFullscreenStudio
-          ? 'fixed inset-0 z-[165] flex flex-col bg-slate-950 text-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
-          : 'flex flex-col gap-3'
-      }
+      className="fixed inset-0 z-[260] w-screen h-dvh overflow-hidden select-none touch-none bg-slate-950"
     >
-      {/* Hidden File Input for Importing Images / Shapes from Phone Storage */}
+      {/* Hidden File Input for Importing Images from Phone Storage */}
       <input
         ref={imageInputRef}
         type="file"
@@ -1032,341 +2092,27 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         className="hidden"
       />
 
-      {/* Top Board Bar: Board Selector, Full-Page Writing Studio Button, Import Image from Phone, Fullscreen */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-2.5 ${
-          isFullscreenStudio
-            ? 'mx-3 mt-2 border-slate-800 bg-slate-900/95'
-            : 'border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/70'
-        }`}
-      >
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-          <select
-            dir="auto"
-            value={activeDoc.id}
-            onChange={(e) => {
-              setActiveDrawingId(e.target.value);
-              setUndoStack([]);
-              setRedoStack([]);
-              setSelectedElementId(null);
-            }}
-            className="min-h-9 max-w-[200px] sm:max-w-[240px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-extrabold text-slate-900 dark:text-white"
-          >
-            {drawings.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.title}
-              </option>
-            ))}
-          </select>
+      {/* Hidden Native Color Picker Input for Unlimited Colors */}
+      <input
+        ref={colorInputRef}
+        type="color"
+        value={
+          (selectedElement?.strokeColor || activeColor).startsWith('#') &&
+          (selectedElement?.strokeColor || activeColor).length === 7
+            ? selectedElement?.strokeColor || activeColor
+            : '#e11d48'
+        }
+        onChange={(e) => {
+          const picked = e.target.value;
+          applyColorChoice(picked);
+          setCustomColors((prev) =>
+            prev.includes(picked) ? prev : [picked, ...prev].slice(0, 12)
+          );
+        }}
+        className="hidden"
+      />
 
-          <button
-            type="button"
-            onClick={handleCreateNewBoard}
-            className="min-h-9 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1"
-            title="لوحة رسم جديدة"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>لوحة جديدة</span>
-          </button>
-
-          {/* Dedicated Full-Page Elegant Medical Writing Studio Button */}
-          <button
-            type="button"
-            onClick={() => {
-              setWritingDraftTitle(activeDoc.title);
-              setWritingDraftBody(activeDoc.writtenNotes || '');
-              setIsFullPageWritingOpen(true);
-            }}
-            className="min-h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black flex items-center gap-1.5 shadow-sm"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>صفحة الكتابة الكاملة</span>
-          </button>
-
-          {/* Import Image / Shape from Phone Memory */}
-          <button
-            type="button"
-            onClick={() => imageInputRef.current?.click()}
-            className="min-h-9 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1.5 hover:bg-emerald-500/25"
-          >
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>استيراد صورة من الهاتف</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => void handleExportSvg()}
-            className="min-h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1"
-            title="حفظ وتصدير اللوحة"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-500" />
-            <span className="hidden sm:inline">تصدير</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsFullscreenStudio((v) => !v)}
-            className="min-h-9 px-2.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 dark:text-emerald-300 border border-slate-700 text-xs font-extrabold flex items-center gap-1"
-            title={isFullscreenStudio ? 'تصغير اللوحة' : 'فتح اللوحة بملء الشاشة'}
-          >
-            {isFullscreenStudio ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>إنهاء ملء الشاشة</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>ملء الشاشة</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Drawing Tools, Medical Shapes, Colors & Stroke Sizes Bar */}
-      <div
-        className={`flex flex-col gap-2 rounded-2xl border p-2.5 ${
-          isFullscreenStudio
-            ? 'mx-3 border-slate-800 bg-slate-900/95'
-            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
-        }`}
-      >
-        {/* Row 1: Primary Drawing Tools + Undo/Redo/Delete */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1">
-            {(
-              [
-                { id: 'pen', label: 'قلم رسم', icon: PenTool },
-                { id: 'highlighter', label: 'تظليل فسفوري', icon: Highlighter },
-                { id: 'eraser', label: 'ممحاة', icon: Eraser },
-                { id: 'text', label: 'كتابة نص', icon: Type },
-                { id: 'arrow', label: 'سهم طبي', icon: ArrowUpRight },
-                { id: 'line', label: 'خط مستقيم', icon: Minus },
-                { id: 'move', label: 'تحريك وتكبير', icon: Move }
-              ] as const
-            ).map((tool) => {
-              const Icon = tool.icon;
-              const isActive = activeTool === tool.id;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  onClick={() => setActiveTool(tool.id)}
-                  className={`min-h-9 px-2.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all ${
-                    isActive
-                      ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950 shadow-xs'
-                      : 'border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:border-emerald-400/50'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tool.label}</span>
-                </button>
-              );
-            })}
-
-            {/* Medical Shapes & Anatomical Stamps Drawer Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowStampsDrawer((v) => !v)}
-              className={`min-h-9 px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
-                showStampsDrawer || activeTool === 'shape'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
-              }`}
-            >
-              <Shapes className="w-3.5 h-3.5" />
-              <span>أشكال طبية وتشريحية ♥</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={undoStack.length === 0}
-              onClick={handleUndo}
-              className="min-h-8 px-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-bold disabled:opacity-35"
-              title="تراجع"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={redoStack.length === 0}
-              onClick={handleRedo}
-              className="min-h-8 px-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-bold disabled:opacity-35"
-              title="إعادة"
-            >
-              <Redo2 className="w-3.5 h-3.5" />
-            </button>
-            {selectedElementId && (
-              <button
-                type="button"
-                onClick={handleDeleteSelectedElement}
-                className="min-h-8 px-2.5 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-xs font-extrabold flex items-center gap-1"
-                title="حذف العنصر المحدد"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>حذف المحدد</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleClearCanvasElements}
-              className="min-h-8 px-2.5 rounded-xl border border-rose-500/30 text-rose-600 dark:text-rose-400 text-[11px] font-bold"
-              title="مسح اللوحة"
-            >
-              مسح الكل
-            </button>
-          </div>
-        </div>
-
-        {/* Row 2: Rich Color Palette, Stroke Size Selector & Paper Background Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 dark:border-slate-800 pt-2">
-          {/* Colors */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-extrabold text-slate-500 ml-1">الألوان:</span>
-            {DRAWING_COLOR_PALETTE.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                onClick={() => {
-                  setActiveColor(c.hex);
-                  if (selectedElementId && activeDoc) {
-                    const updated = activeDoc.elements.map((el) =>
-                      el.id === selectedElementId
-                        ? {
-                            ...el,
-                            strokeColor: c.hex,
-                            fillColor: el.kind === 'shape' ? `${c.hex}26` : el.fillColor
-                          }
-                        : el
-                    );
-                    commitDocumentUpdate({ ...activeDoc, elements: updated });
-                  }
-                }}
-                title={c.name}
-                className={`h-6 w-6 rounded-full border-2 transition-transform ${
-                  activeColor === c.hex
-                    ? 'scale-115 border-white ring-2 ring-emerald-400'
-                    : 'border-slate-400/40 hover:scale-105'
-                }`}
-                style={{ backgroundColor: c.hex }}
-              />
-            ))}
-          </div>
-
-          {/* Sizes & Background Style */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] font-extrabold text-slate-500">الحجم:</span>
-              {(
-                [
-                  { w: 2, label: 'دقيق' },
-                  { w: 3.5, label: 'متوسط' },
-                  { w: 6, label: 'عريض' },
-                  { w: 10, label: 'سميك' }
-                ] as const
-              ).map((sz) => (
-                <button
-                  key={sz.w}
-                  type="button"
-                  onClick={() => {
-                    setActiveStrokeWidth(sz.w);
-                    if (selectedElementId && activeDoc) {
-                      const updated = activeDoc.elements.map((el) =>
-                        el.id === selectedElementId ? { ...el, strokeWidth: sz.w } : el
-                      );
-                      commitDocumentUpdate({ ...activeDoc, elements: updated });
-                    }
-                  }}
-                  className={`min-h-7 px-2 rounded-lg text-[10px] font-extrabold ${
-                    Math.abs(activeStrokeWidth - sz.w) < 0.5
-                      ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950'
-                      : 'border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950'
-                  }`}
-                >
-                  {sz.label}
-                </button>
-              ))}
-            </div>
-
-            <select
-              value={activeDoc.backgroundMode}
-              onChange={(e) =>
-                commitDocumentUpdate(
-                  {
-                    ...activeDoc,
-                    backgroundMode: e.target.value as MedicalDrawingDocument['backgroundMode']
-                  },
-                  false
-                )
-              }
-              className="min-h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 text-[10px] font-extrabold"
-            >
-              <option value="dark_grid">شبكة طبية داكنة</option>
-              <option value="light_grid">شبكة طبية فاتحة</option>
-              <option value="lined">ورق مسطر للكتابة</option>
-              <option value="plain_dark">خلفية داكنة صافية</option>
-              <option value="plain_light">سبورة بيضاء صافية</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Expandable Medical & Anatomical Shapes Gallery */}
-        {showStampsDrawer && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 dark:bg-slate-950/90 p-2.5 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-rose-600 dark:text-rose-300">
-                اختر شكلاً طبياً أو تشريحياً لإدراجه على اللوحة (يمكنك تكبيره وتحريكه والكتابة بداخله):
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowStampsDrawer(false)}
-                className="text-slate-400 hover:text-slate-200"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-9 gap-1.5">
-              {MEDICAL_DRAWING_STAMPS.map((st) => {
-                const miniSvg = buildMedicalStampSvgMarkup(
-                  st.id,
-                  4,
-                  4,
-                  56,
-                  38,
-                  st.defaultColor,
-                  `${st.defaultColor}33`,
-                  2.2
-                );
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveStampId(st.id);
-                      handleInsertMedicalStamp(st.id);
-                    }}
-                    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 hover:border-emerald-400 transition-all"
-                  >
-                    <svg viewBox="0 0 64 46" className="w-11 h-8 overflow-visible">
-                      <g dangerouslySetInnerHTML={{ __html: miniSvg }} />
-                    </svg>
-                    <span className="text-[10px] font-extrabold text-center leading-tight line-clamp-1">
-                      {st.labelAr}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Interactive Drawing & Image Annotation Canvas */}
+      {/* 100% Edge-to-Edge Borderless Full-Screen Drawing Canvas */}
       <div
         ref={svgContainerRef}
         dir="ltr"
@@ -1375,9 +2121,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         onPointerUp={handleCanvasPointerUp}
         onPointerCancel={handleCanvasPointerUp}
         style={boardBackgroundStyle}
-        className={`relative w-full overflow-hidden rounded-2xl border border-slate-300 dark:border-slate-800 touch-none select-none ${
-          isFullscreenStudio ? 'flex-1 mx-3 mb-2 w-auto' : 'h-[60vh] min-h-[430px]'
-        } ${
+        className={`absolute inset-0 w-full h-full overflow-hidden ${
           activeTool === 'pen' || activeTool === 'highlighter' || activeTool === 'eraser'
             ? 'cursor-crosshair'
             : activeTool === 'text'
@@ -1392,349 +2136,1703 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
           }}
         >
           <svg
-            width={activeDoc.canvasWidth || 1600}
-            height={activeDoc.canvasHeight || 1100}
+            width={activeDoc.canvasWidth || 2200}
+            height={activeDoc.canvasHeight || 1800}
             className="overflow-visible"
           >
-            {activeDoc.elements.map((el) => renderElementOnCanvas(el, false))}
+            {orderedCanvasElements.map((el) => renderElementOnCanvas(el, false))}
             {draftElement && renderElementOnCanvas(draftElement, true)}
           </svg>
         </div>
 
-        {/* Floating Zoom & Quick Full-Page Writing Indicator */}
+        {/* PERMANENT UNHIDEABLE COMPACT QUICK BAR (Bottom-Left): Pen, Eraser, Undo & Redo */}
         <div
           dir="rtl"
           data-draw-ui="true"
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none"
+          className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-2.5 z-30 flex items-center gap-1 rounded-full bg-slate-900/88 backdrop-blur-md border border-white/20 px-1.5 py-1 shadow-[0_6px_22px_rgba(0,0,0,0.45)] pointer-events-auto"
         >
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl bg-slate-900/90 text-white border border-slate-700 px-3 py-1.5 text-[11px] font-bold shadow-lg">
-            <span>العناصر: {activeDoc.elements.length}</span>
-            {activeDoc.writtenNotes && (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedElementId(null);
+              setActiveTool('pen');
+            }}
+            title="قلم / كتابة"
+            className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+              activeTool === 'pen'
+                ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                : 'text-slate-100 hover:bg-white/10'
+            }`}
+          >
+            <PenTool className="w-4 h-4" strokeWidth={2.3} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedElementId(null);
+              setActiveTool('eraser');
+            }}
+            title="ممحاة / حذف"
+            className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+              activeTool === 'eraser'
+                ? 'bg-rose-500 text-white shadow-sm'
+                : 'text-slate-100 hover:bg-white/10'
+            }`}
+          >
+            <Eraser className="w-4 h-4" strokeWidth={2.3} />
+          </button>
+
+          <div className="h-4 w-px bg-white/15 shrink-0 mx-0.5" />
+
+          <button
+            type="button"
+            disabled={undoStack.length === 0}
+            onClick={handleUndo}
+            title="تراجع"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-100 hover:bg-white/10 active:scale-90 transition-all disabled:opacity-30"
+          >
+            <Undo2 className="w-4 h-4" strokeWidth={2.4} />
+          </button>
+          <button
+            type="button"
+            disabled={redoStack.length === 0}
+            onClick={handleRedo}
+            title="تقدم"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-100 hover:bg-white/10 active:scale-90 transition-all disabled:opacity-30"
+          >
+            <Redo2 className="w-4 h-4" strokeWidth={2.4} />
+          </button>
+        </div>
+
+        {/* FLOATING QUICK BAR FOR SELECTED SHAPE / IMAGE / TEXT (Positioned cleanly above bottom bar) */}
+        {selectedElement && (
+          <div
+            dir="rtl"
+            data-draw-ui="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="fixed bottom-[max(3.85rem,calc(env(safe-area-inset-bottom)+3.25rem))] inset-x-0 z-30 flex justify-center pointer-events-none px-12"
+          >
+            <div className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-slate-900/92 backdrop-blur-md border border-white/20 px-2.5 py-1.5 shadow-2xl max-w-full overflow-x-auto">
+              {selectedElement.locked ? (
+                <>
+                  <span className="text-[11px] font-bold text-amber-300 px-1.5 flex items-center gap-1 shrink-0">
+                    <Lock className="w-3.5 h-3.5" />
+                    مقفل
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleLockSelectedElement}
+                    className="h-7 px-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold flex items-center gap-1 shrink-0"
+                    title="فتح قفل العنصر"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    فتح
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedElementId(null)}
+                    className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
+                    title="إغلاق"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  {/* Direct Color Picker for Selected Shape / Text / Vector */}
+                  {selectedElement.kind !== 'image' && (
+                    <>
+                      {quickColors.slice(0, 4).map((hex) => {
+                        const isSel =
+                          selectedElement.strokeColor.toLowerCase() === hex.toLowerCase();
+                        return (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() => applyColorChoice(hex)}
+                            className={`w-5 h-5 rounded-full transition-transform shrink-0 ${
+                              isSel
+                                ? 'ring-2 ring-emerald-400 scale-115'
+                                : 'ring-1 ring-white/55 opacity-95'
+                            }`}
+                            style={{ backgroundColor: hex }}
+                            title="تغيير اللون"
+                          />
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => colorInputRef.current?.click()}
+                        className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center shrink-0"
+                        title="لون مخصص"
+                      >
+                        <Pipette className="w-3.5 h-3.5 text-emerald-300" />
+                      </button>
+                      <div className="h-4 w-px bg-slate-700/80 shrink-0" />
+                    </>
+                  )}
+
+                  {/* Quick Edit for Text Elements */}
+                  {selectedElement.kind === 'text' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCanvasTextFontPickerOpen(false);
+                        setEditingCanvasTextModal({
+                          elementId: selectedElement.id,
+                          x: selectedElement.x,
+                          y: selectedElement.y,
+                          text: selectedElement.text || '',
+                          fontSize: selectedElement.fontSize || activeFontSize,
+                          fontFamily: selectedElement.fontFamily || activeFontFamily,
+                          color: selectedElement.strokeColor || activeColor
+                        });
+                      }}
+                      className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center shrink-0"
+                      title="تعديل النص"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  {/* Effortless One-Tap Resize (- / +) in addition to 4 Corner Handles */}
+                  {(selectedElement.kind === 'shape' ||
+                    selectedElement.kind === 'image' ||
+                    selectedElement.kind === 'text') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => scaleSelectedElement(0.85)}
+                        className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
+                        title="تصغير"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scaleSelectedElement(1.18)}
+                        className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
+                        title="تكبير"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                      <div className="h-4 w-px bg-slate-700/80 shrink-0" />
+                      {/* Lock this shape so you can freely draw on top of it without interference */}
+                      <button
+                        type="button"
+                        onClick={handleToggleLockSelectedElement}
+                        className="w-6 h-6 rounded-full bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 flex items-center justify-center shrink-0"
+                        title="قفل الشكل للرسم فوقه"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleDeleteSelectedElement}
+                    className="w-6 h-6 rounded-full bg-rose-500/20 hover:bg-rose-500/35 text-rose-400 flex items-center justify-center shrink-0"
+                    title="حذف"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedElementId(null)}
+                    className="w-6 h-6 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0"
+                    title="تأكيد"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* PERSISTENT FLOATING TOP MAIN BAR (4 Main Sections stay visible & active section stays selected) */}
+        {!isDockHidden && (
+          <div
+            dir="rtl"
+            data-draw-ui="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute top-[max(0.6rem,env(safe-area-inset-top))] inset-x-2.5 z-25 flex justify-center pointer-events-none"
+          >
+            <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-1.5 py-1 shadow-2xl">
+              {onCloseDrawing && (
+                <button
+                  type="button"
+                  onClick={onCloseDrawing}
+                  className="w-8 h-8 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-all shrink-0"
+                  title="خروج"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+
+              <div className="h-4 w-px bg-slate-700/80 shrink-0" />
+
+              {/* MAIN SECTION 1: Tools */}
               <button
                 type="button"
-                onClick={() => setIsFullPageWritingOpen(true)}
-                className="text-emerald-400 underline mr-2"
+                onClick={() => {
+                  setMoreCardSection(null);
+                  setActiveSideMenu((prev) => (prev === 'tools' ? null : 'tools'));
+                }}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                  activeSideMenu === 'tools'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300/60'
+                    : 'bg-slate-800 text-emerald-400 hover:bg-slate-700'
+                }`}
+                title="الأدوات"
               >
-                يحتوي على ملاحظات مكتوبة ({activeDoc.writtenNotes.length} حرف)
+                <ActiveToolIcon className="w-4 h-4" />
               </button>
+
+              {/* MAIN SECTION 2: Color & Size */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreCardSection(null);
+                  setActiveSideMenu((prev) => (prev === 'style' ? null : 'style'));
+                }}
+                className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                  activeSideMenu === 'style'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300/60'
+                    : 'bg-slate-800 text-white hover:bg-slate-700'
+                }`}
+                title="اللون والحجم"
+              >
+                <Palette className="w-4 h-4" />
+                <span
+                  className="absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full border border-white/90 ring-1 ring-slate-950/90"
+                  style={{ backgroundColor: activeColor }}
+                />
+              </button>
+
+              {/* MAIN SECTION 3: Shapes & Image */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreCardSection(null);
+                  setActiveSideMenu((prev) => (prev === 'insert' ? null : 'insert'));
+                }}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                  activeSideMenu === 'insert'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300/60'
+                    : 'bg-slate-800 text-rose-400 hover:bg-slate-700'
+                }`}
+                title="الأشكال والصور"
+              >
+                <Shapes className="w-4 h-4" />
+              </button>
+
+              {/* MAIN SECTION 4: THE NOTE HUB (النوتة) */}
+              <button
+                type="button"
+                onClick={handleOpenNoteHub}
+                className="relative w-9 h-9 rounded-full bg-slate-800 text-teal-300 hover:bg-slate-700 flex items-center justify-center transition-all shrink-0"
+                title="النوتة"
+              >
+                <FileText className="w-4 h-4" />
+                {drawings.length > 0 && (
+                  <span className="absolute -top-1 -left-1 min-w-4 h-4 px-1 rounded-full bg-slate-700 border border-slate-500/80 text-white text-[9px] font-bold flex items-center justify-center">
+                    {drawings.length}
+                  </span>
+                )}
+              </button>
+
+              <div className="h-4 w-px bg-slate-700/80 shrink-0" />
+
+              {/* Hide All Options Toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreCardSection(null);
+                  setIsDockHidden(true);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-all shrink-0"
+                title="إخفاء"
+              >
+                <EyeOff className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* MINIMAL RESTORE BUTTON WHEN DOCK IS HIDDEN */}
+        {isDockHidden && (
+          <div
+            dir="rtl"
+            data-draw-ui="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="fixed top-[max(0.65rem,env(safe-area-inset-top))] right-2.5 z-25 flex items-center pointer-events-auto"
+          >
+            <button
+              type="button"
+              onClick={() => setIsDockHidden(false)}
+              className="w-9 h-9 rounded-full bg-slate-900/88 backdrop-blur-md border border-white/20 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform"
+              title="إظهار"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* RIGHT-SIDE ULTRA-SLIM UNIVERSAL-CONTRAST VERTICAL RAIL: BOTTOM-TO-TOP (من الأسفل إلى الأعلى)
+            Compatible with every paper & paint background */}
+        {!isDockHidden && activeSideMenu !== null && (
+          <div
+            dir="rtl"
+            data-draw-ui="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-2 z-25 flex items-end gap-2 pointer-events-none"
+          >
+            {/* 1. Compact High-Contrast Glass Capsule Growing Bottom-to-Top */}
+            <div className="pointer-events-auto w-10 rounded-full bg-slate-900/88 backdrop-blur-md border border-white/20 shadow-[0_6px_24px_rgba(0,0,0,0.45)] flex flex-col-reverse items-center gap-1 py-1.5">
+              {/* SECTION 1: TOOLS (Bottom: Primary Tools -> Branch: Save Drawing -> Top: More Card) */}
+              {activeSideMenu === 'tools' && (
+                <>
+                  {/* Primary Elements (Bottom) */}
+                  {(
+                    [
+                      { id: 'pen', title: 'قلم', icon: PenTool },
+                      { id: 'highlighter', title: 'تظليل', icon: Highlighter },
+                      { id: 'eraser', title: 'ممحاة', icon: Eraser },
+                      { id: 'text', title: 'نص', icon: Type },
+                      { id: 'move', title: 'تحريك وتحديد المقفل', icon: Move }
+                    ] as const
+                  ).map((tool) => {
+                    const Icon = tool.icon;
+                    const isActive = activeTool === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => setActiveTool(tool.id)}
+                        title={tool.title}
+                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+                          isActive
+                            ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                            : 'text-slate-100 hover:bg-white/10'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" strokeWidth={isActive ? 2.5 : 2.1} />
+                      </button>
+                    );
+                  })}
+
+                  <div className="w-5 h-px bg-white/15 my-0.5" />
+
+                  {/* Branch Option: Save Drawing as Note */}
+                  <button
+                    type="button"
+                    disabled={activeDoc.elements.length === 0 || isBusySavingOrSending}
+                    onClick={() => void handleSaveDrawingAsNote()}
+                    title="حفظ الرسم كنوتة"
+                    className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-25 text-emerald-400 hover:bg-emerald-500/20"
+                  >
+                    <Check className="w-4 h-4" strokeWidth={2.6} />
+                  </button>
+
+                  {/* Top: Pop-out Card Trigger for More Tools */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMoreCardSection((prev) => (prev === 'tools' ? null : 'tools'))
+                    }
+                    title="المزيد"
+                    className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+                      moreCardSection === 'tools'
+                        ? 'bg-emerald-500/25 text-emerald-300'
+                        : 'text-slate-200 hover:bg-white/10'
+                    }`}
+                  >
+                    <MoreHorizontal className="w-4 h-4" strokeWidth={2.4} />
+                  </button>
+                </>
+              )}
+
+              {/* SECTION 2: STYLE (Bottom: 5 Compact Colors -> Branch: 3 Compact Sizes -> Top: More Card) */}
+              {activeSideMenu === 'style' && (
+                <>
+                  {/* Primary Elements (Bottom): 5 High-Contrast Color Dots */}
+                  {quickColors.map((hex) => {
+                    const isSelected = activeColor.toLowerCase() === hex.toLowerCase();
+                    return (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => applyColorChoice(hex)}
+                        className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 hover:bg-white/10 transition-colors"
+                        title="لون"
+                      >
+                        <span
+                          className={`w-[18px] h-[18px] rounded-full transition-transform ${
+                            isSelected
+                              ? 'scale-110 ring-2 ring-emerald-400 ring-offset-1 ring-offset-slate-900'
+                              : 'ring-1 ring-white/50'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      </button>
+                    );
+                  })}
+
+                  <div className="w-5 h-px bg-white/15 my-0.5" />
+
+                  {/* Branch Options (Above Colors): 3 Compact Stroke Sizes */}
+                  {QUICK_STROKE_SIZES.map((sz) => {
+                    const isSelected = Math.abs(activeStrokeWidth - sz) < 0.8;
+                    const dotPx = sz === 2 ? 6 : sz === 4 ? 10 : 14;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => applyStrokeWidthChoice(sz)}
+                        title={`${sz}px`}
+                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                          isSelected
+                            ? 'bg-emerald-500/25 ring-1 ring-emerald-400'
+                            : 'hover:bg-white/10'
+                        }`}
+                      >
+                        <span
+                          className="rounded-full ring-1 ring-white/55"
+                          style={{
+                            width: `${dotPx}px`,
+                            height: `${dotPx}px`,
+                            backgroundColor: activeColor
+                          }}
+                        />
+                      </button>
+                    );
+                  })}
+
+                  {/* Top: Pop-out Card Trigger for More Colors & Unlimited Sizes */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMoreCardSection((prev) => (prev === 'style' ? null : 'style'))
+                    }
+                    title="المزيد من الألوان والأحجام"
+                    className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+                      moreCardSection === 'style'
+                        ? 'bg-emerald-500/25 text-emerald-300'
+                        : 'text-slate-200 hover:bg-white/10'
+                    }`}
+                  >
+                    <MoreHorizontal className="w-4 h-4" strokeWidth={2.4} />
+                  </button>
+                </>
+              )}
+
+              {/* SECTION 3: INSERT (Bottom: Image Import -> Branch: 3 Quick Shapes -> Lock All Shapes -> Top: More Card) */}
+              {activeSideMenu === 'insert' && (
+                <>
+                  {/* Primary Element (Bottom): Image Import */}
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all text-emerald-300 hover:bg-white/10"
+                    title="استيراد صورة"
+                  >
+                    <ImageIcon className="w-4 h-4" strokeWidth={2.2} />
+                  </button>
+
+                  {/* Branch Options (Above): 3 Compact Medical Shapes */}
+                  {MEDICAL_DRAWING_STAMPS.slice(0, 3).map((st) => {
+                    const miniSvg = buildMedicalStampSvgMarkup(
+                      st.id,
+                      4,
+                      4,
+                      56,
+                      38,
+                      st.defaultColor,
+                      `${st.defaultColor}40`,
+                      3
+                    );
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => handleInsertMedicalStamp(st.id)}
+                        title={st.labelAr}
+                        className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all hover:bg-white/10"
+                      >
+                        <svg viewBox="0 0 64 46" className="w-6 h-5 overflow-visible">
+                          <g dangerouslySetInnerHTML={{ __html: miniSvg }} />
+                        </svg>
+                      </button>
+                    );
+                  })}
+
+                  {/* Group Lock / Unlock All Shapes so user can draw freely over all shapes at once */}
+                  {lockableElements.length > 0 && (
+                    <>
+                      <div className="w-5 h-px bg-white/15 my-0.5" />
+                      <button
+                        type="button"
+                        onClick={handleToggleLockAllShapes}
+                        title={
+                          hasUnlockedLockableElements
+                            ? 'قفل جميع الأشكال للرسم فوقها'
+                            : 'فتح قفل جميع الأشكال'
+                        }
+                        className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+                          !hasUnlockedLockableElements && hasLockedElements
+                            ? 'bg-amber-500/25 text-amber-300'
+                            : 'text-slate-100 hover:bg-white/10'
+                        }`}
+                      >
+                        {!hasUnlockedLockableElements && hasLockedElements ? (
+                          <Unlock className="w-4 h-4" strokeWidth={2.3} />
+                        ) : (
+                          <Lock className="w-4 h-4" strokeWidth={2.3} />
+                        )}
+                      </button>
+                    </>
+                  )}
+
+                  {/* Top: Pop-out Card Trigger for More Shapes */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMoreCardSection((prev) => (prev === 'insert' ? null : 'insert'))
+                    }
+                    title="المزيد من الأشكال"
+                    className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
+                      moreCardSection === 'insert'
+                        ? 'bg-emerald-500/25 text-emerald-300'
+                        : 'text-slate-200 hover:bg-white/10'
+                    }`}
+                  >
+                    <MoreHorizontal className="w-4 h-4" strokeWidth={2.4} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* 2. POP-OUT FLOATING CARD FOR "MORE" OPTIONS (Aligned neatly beside the side rail) */}
+            {moreCardSection !== null && (
+              <div className="pointer-events-auto w-56 max-h-[68dvh] overflow-y-auto rounded-3xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/90 p-3 shadow-2xl text-white space-y-3 mb-1">
+                <div className="flex items-center justify-between">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  <button
+                    type="button"
+                    onClick={() => setMoreCardSection(null)}
+                    className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
+                    title="إغلاق"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* MORE TOOLS CARD */}
+                {moreCardSection === 'tools' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-around gap-1">
+                      {(
+                        [
+                          { id: 'line', title: 'خط مستقيم', icon: Minus },
+                          { id: 'arrow', title: 'سهم', icon: ArrowUpRight }
+                        ] as const
+                      ).map((t) => {
+                        const Icon = t.icon;
+                        const isActive = activeTool === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveTool(t.id);
+                              setMoreCardSection(null);
+                            }}
+                            title={t.title}
+                            className={`flex-1 h-9 rounded-xl flex items-center justify-center transition-all ${
+                              isActive
+                                ? 'bg-emerald-500 text-slate-950'
+                                : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={handleClearCanvasElements}
+                        className="flex-1 h-9 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 flex items-center justify-center"
+                        title="مسح الكل"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {lockableElements.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleToggleLockAllShapes();
+                          setMoreCardSection(null);
+                        }}
+                        className={`w-full h-9 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                          !hasUnlockedLockableElements && hasLockedElements
+                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                            : 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
+                        }`}
+                      >
+                        {!hasUnlockedLockableElements && hasLockedElements ? (
+                          <>
+                            <Unlock className="w-3.5 h-3.5" />
+                            <span>فتح قفل كل الأشكال</span>
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>قفل كل الأشكال للرسم فوقها</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {/* 5 Paper Background Swatches */}
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {(
+                        [
+                          {
+                            id: 'dark_grid',
+                            title: 'شبكة داكنة',
+                            previewStyle: {
+                              backgroundColor: '#0b111e',
+                              backgroundImage:
+                                'radial-gradient(circle, rgba(148,163,184,0.45) 1px, transparent 1px)',
+                              backgroundSize: '6px 6px'
+                            }
+                          },
+                          {
+                            id: 'plain_dark',
+                            title: 'داكن صافي',
+                            previewStyle: { backgroundColor: '#090d16' }
+                          },
+                          {
+                            id: 'lined',
+                            title: 'ورق مسطر',
+                            previewStyle: {
+                              backgroundColor: '#fffbeb',
+                              backgroundImage:
+                                'repeating-linear-gradient(0deg, transparent, transparent 5px, rgba(148,163,184,0.6) 6px)'
+                            }
+                          },
+                          {
+                            id: 'light_grid',
+                            title: 'شبكة فاتحة',
+                            previewStyle: {
+                              backgroundColor: '#f8fafc',
+                              backgroundImage:
+                                'radial-gradient(circle, rgba(71,85,105,0.45) 1px, transparent 1px)',
+                              backgroundSize: '6px 6px'
+                            }
+                          },
+                          {
+                            id: 'plain_light',
+                            title: 'أبيض صافي',
+                            previewStyle: { backgroundColor: '#ffffff' }
+                          }
+                        ] as const
+                      ).map((bg) => (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          title={bg.title}
+                          onClick={() =>
+                            commitDocumentUpdate(
+                              {
+                                ...activeDoc,
+                                backgroundMode: bg.id
+                              },
+                              false
+                            )
+                          }
+                          style={bg.previewStyle}
+                          className={`h-7 rounded-lg border-2 transition-all ${
+                            activeDoc.backgroundMode === bg.id
+                              ? 'border-emerald-400 scale-105'
+                              : 'border-slate-700 opacity-75 hover:opacity-100'
+                          }`}
+                        />
+                      ))}
+                    </div>
+
+                    {/* Zoom Controls */}
+                    <div className="flex items-center justify-between gap-1.5 bg-slate-950/80 rounded-2xl p-1.5 border border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoom((z) => Number(Math.min(4, z * 1.18).toFixed(2)))
+                        }
+                        className="w-8 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+                        title="تكبير"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZoom(1);
+                          setPan({ x: 0, y: 0 });
+                        }}
+                        className="font-mono text-[10px] font-black text-emerald-400"
+                      >
+                        {Math.round(zoom * 100)}%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoom((z) => Number(Math.max(0.25, z * 0.85).toFixed(2)))
+                        }
+                        className="w-8 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
+                        title="تصغير"
+                      >
+                        <ZoomOut className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* MORE STYLE CARD */}
+                {moreCardSection === 'style' && (
+                  <div className="space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => colorInputRef.current?.click()}
+                      className="w-full h-9 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center gap-2"
+                      title="عجلة الألوان اللانهائية"
+                    >
+                      <span
+                        className="w-5 h-5 rounded-full border border-white shrink-0"
+                        style={{
+                          background:
+                            'conic-gradient(from 0deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)'
+                        }}
+                      />
+                      <Pipette className="w-3.5 h-3.5 text-emerald-300" />
+                    </button>
+
+                    <div className="grid grid-cols-5 gap-2">
+                      {DRAWING_COLOR_PALETTE.map((c) => {
+                        const isSelected = activeColor.toLowerCase() === c.hex.toLowerCase();
+                        return (
+                          <button
+                            key={c.hex}
+                            type="button"
+                            onClick={() => applyColorChoice(c.hex)}
+                            title={c.name}
+                            className={`w-6 h-6 rounded-full mx-auto border border-white/25 transition-transform ${
+                              isSelected
+                                ? 'ring-2 ring-emerald-400 scale-115'
+                                : 'opacity-85 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-2 pt-1 border-t border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={0.5}
+                          max={64}
+                          step={0.5}
+                          value={activeStrokeWidth}
+                          onChange={(e) => applyStrokeWidthChoice(Number(e.target.value))}
+                          className="flex-1 accent-emerald-400"
+                        />
+                        <span
+                          className="font-mono text-[10px] font-black text-emerald-400 w-9 text-left"
+                          dir="ltr"
+                        >
+                          {activeStrokeWidth}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {SAMPLE_STROKE_SIZES.map((sz) => {
+                          const isSelected = Math.abs(activeStrokeWidth - sz) < 0.3;
+                          return (
+                            <button
+                              key={sz}
+                              type="button"
+                              onClick={() => applyStrokeWidthChoice(sz)}
+                              className={`h-7 rounded-xl flex items-center justify-center border transition-all ${
+                                isSelected
+                                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                                  : 'bg-slate-950/70 border-slate-800 text-slate-300'
+                              }`}
+                            >
+                              <span className="text-[10px] font-mono" dir="ltr">
+                                {sz}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* MORE SHAPES CARD */}
+                {moreCardSection === 'insert' && (
+                  <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto p-0.5">
+                    {MEDICAL_DRAWING_STAMPS.map((st) => {
+                      const miniSvg = buildMedicalStampSvgMarkup(
+                        st.id,
+                        4,
+                        4,
+                        56,
+                        38,
+                        st.defaultColor,
+                        `${st.defaultColor}33`,
+                        2.4
+                      );
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => handleInsertMedicalStamp(st.id)}
+                          title={st.labelAr}
+                          className="h-12 rounded-2xl border border-slate-800 bg-slate-950/90 hover:border-emerald-400 flex items-center justify-center p-1 transition-all"
+                        >
+                          <svg viewBox="0 0 64 46" className="w-9 h-7 overflow-visible">
+                            <g dangerouslySetInnerHTML={{ __html: miniSvg }} />
+                          </svg>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
           </div>
-
-          <div className="pointer-events-auto flex items-center gap-1 rounded-xl bg-slate-900/90 text-white border border-slate-700 p-1 shadow-lg">
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Number(Math.max(0.35, z * 0.85).toFixed(2)))}
-              className="w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center"
-              title="تصغير"
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-              className="px-2 h-7 rounded-lg hover:bg-white/10 font-mono text-[10px] font-extrabold"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Number(Math.min(2.5, z * 1.18).toFixed(2)))}
-              className="w-7 h-7 rounded-lg hover:bg-white/10 flex items-center justify-center"
-              title="تكبير"
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Modal for Adding/Editing Text directly on the Drawing Canvas */}
+      {/* Compact Modal for Adding/Editing Keyboard Text on Canvas with On-Demand Pop-up Font Picker */}
       {editingCanvasTextModal && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-[195] flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-          onClick={() => setEditingCanvasTextModal(null)}
+          className="fixed inset-0 z-[280] flex items-center justify-center bg-black/70 p-3 sm:p-4 backdrop-blur-xs"
+          onClick={() => {
+            setIsCanvasTextFontPickerOpen(false);
+            setEditingCanvasTextModal(null);
+            setActiveTool('pen');
+          }}
         >
           <form
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isCanvasTextFontPickerOpen) setIsCanvasTextFontPickerOpen(false);
+            }}
             onSubmit={handleSaveCanvasTextModal}
-            className="w-full max-w-md rounded-3xl border border-emerald-500/35 bg-white dark:bg-slate-900 p-5 text-slate-900 dark:text-white shadow-2xl space-y-3.5"
+            className="relative w-full max-w-sm rounded-3xl border border-emerald-500/35 bg-slate-900 p-3.5 text-white shadow-2xl space-y-2.5"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-emerald-700 dark:text-emerald-300">
-                كتابة نص أو تسمية طبية على اللوحة
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 relative">
+                {/* Compact On-Demand Font Picker Pop-up Trigger */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsCanvasTextFontPickerOpen((prev) => !prev);
+                  }}
+                  className="h-8 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-100 flex items-center gap-1.5 max-w-[190px]"
+                  title="اختيار نوع الخط"
+                >
+                  <Type className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span
+                    className="truncate"
+                    style={{ fontFamily: resolveDrawingFontCss(editingCanvasTextModal.fontFamily) }}
+                  >
+                    {DRAWING_FONT_FAMILIES.find((f) => f.id === editingCanvasTextModal.fontFamily)
+                      ?.labelAr || 'الخط'}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                      isCanvasTextFontPickerOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {/* On-Demand Floating Pop-up Font List */}
+                {isCanvasTextFontPickerOpen && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute top-10 right-0 z-40 w-64 max-h-56 overflow-y-auto rounded-2xl border border-slate-700 bg-slate-950/98 backdrop-blur-xl p-1.5 shadow-2xl space-y-1"
+                  >
+                    {DRAWING_FONT_FAMILIES.map((f) => {
+                      const isSelected = editingCanvasTextModal.fontFamily === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveFontFamily(f.id);
+                            setEditingCanvasTextModal({
+                              ...editingCanvasTextModal,
+                              fontFamily: f.id
+                            });
+                            setIsCanvasTextFontPickerOpen(false);
+                          }}
+                          className={`w-full rounded-xl px-2.5 py-1.5 text-right flex items-center justify-between gap-2 transition-colors ${
+                            isSelected
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                              : 'text-slate-200 hover:bg-slate-800/90'
+                          }`}
+                        >
+                          <span
+                            style={{ fontFamily: f.cssFamily }}
+                            className="text-sm font-bold truncate"
+                          >
+                            {f.sampleAr}
+                          </span>
+                          <span className="text-[10px] text-slate-400 truncate max-w-[110px]">
+                            {f.labelAr}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
-                onClick={() => setEditingCanvasTextModal(null)}
-                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                onClick={() => {
+                  setIsCanvasTextFontPickerOpen(false);
+                  setEditingCanvasTextModal(null);
+                  setActiveTool('pen');
+                }}
+                className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 shrink-0"
+                title="إغلاق"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <textarea
-              rows={4}
+              rows={2}
               dir="auto"
               autoFocus
               value={editingCanvasTextModal.text}
               onChange={(e) =>
                 setEditingCanvasTextModal({ ...editingCanvasTextModal, text: e.target.value })
               }
-              placeholder="اكتب الشرح أو التسمية التشريحية هنا..."
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-sm font-bold focus:outline-none focus:border-emerald-500"
+              style={{
+                fontFamily: resolveDrawingFontCss(editingCanvasTextModal.fontFamily),
+                fontSize: `${Math.min(32, Math.max(15, editingCanvasTextModal.fontSize))}px`,
+                color: editingCanvasTextModal.color
+              }}
+              placeholder="اكتب النص..."
+              className="w-full rounded-2xl border border-slate-700 bg-slate-950 p-3 font-bold focus:outline-none focus:border-emerald-500"
             />
 
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-500">حجم الخط:</span>
-                {[16, 22, 30, 40].map((fs) => (
-                  <button
-                    key={fs}
-                    type="button"
-                    onClick={() =>
-                      setEditingCanvasTextModal({ ...editingCanvasTextModal, fontSize: fs })
-                    }
-                    className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
-                      editingCanvasTextModal.fontSize === fs
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800'
-                    }`}
-                  >
-                    {fs}
-                  </button>
-                ))}
-              </div>
+            {/* Compact Font Size Slider */}
+            <div className="flex items-center gap-2 bg-slate-950/90 border border-slate-800 rounded-2xl px-3 py-1.5">
+              <Type className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <input
+                type="range"
+                min={10}
+                max={96}
+                step={1}
+                value={editingCanvasTextModal.fontSize}
+                onChange={(e) => {
+                  const fs = Number(e.target.value);
+                  setActiveFontSize(fs);
+                  setEditingCanvasTextModal({
+                    ...editingCanvasTextModal,
+                    fontSize: fs
+                  });
+                }}
+                className="flex-1 accent-emerald-500"
+              />
+              <span
+                className="font-mono text-xs font-extrabold text-emerald-400 w-10 text-left"
+                dir="ltr"
+              >
+                {editingCanvasTextModal.fontSize}px
+              </span>
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-0.5">
               <button
                 type="submit"
-                className="flex-1 min-h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5"
+                className="flex-1 min-h-9 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center"
+                title="تأكيد"
               >
                 <Check className="w-4 h-4" />
-                <span>إدراج النص على اللوحة</span>
               </button>
               <button
                 type="button"
-                onClick={() => setEditingCanvasTextModal(null)}
-                className="min-h-10 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
+                onClick={() => {
+                  setIsCanvasTextFontPickerOpen(false);
+                  setEditingCanvasTextModal(null);
+                  setActiveTool('pen');
+                }}
+                className="min-h-9 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center"
+                title="إلغاء"
               >
-                إلغاء
+                <X className="w-4 h-4" />
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* FULL-PAGE ELEGANT MEDICAL WRITING STUDIO (خيار الكتابة بصفحة كاملة وتصميم احترافي وأنيق) */}
-      {isFullPageWritingOpen && (
+      {/* CENTRAL NOTE & MEMOS HUB (النوتة الاحترافية) */}
+      {isNoteHubOpen && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-[200] flex flex-col bg-[#080f1a] text-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+          onClick={() => {
+            if (activePopoverId) setActivePopoverId(null);
+            if (isFontPopoverOpen) setIsFontPopoverOpen(false);
+          }}
+          className={`fixed inset-0 z-[290] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-colors ${
+            writingPaperTheme === 'light'
+              ? 'bg-slate-100 text-slate-900'
+              : writingPaperTheme === 'sepia'
+                ? 'bg-[#f6f0de] text-slate-900'
+                : 'bg-[#070d17] text-slate-100'
+          }`}
         >
-          {/* Top Elegant Header */}
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/20 bg-[#0b1624] px-4 sm:px-6 py-3.5 shadow-md">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/25 to-teal-500/25 border border-emerald-400/35 flex items-center justify-center text-emerald-300 shrink-0">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-black text-emerald-300 truncate">
-                  استوديو الكتابة الطبية المتكامل بملء الصفحة
-                </h2>
-                <p className="text-[11px] text-slate-400 truncate">
-                  مساحة كتابة حرة ومريحة للملخصات السريرية والملاحظات المرتبطة بلوحة الرسم
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleInsertWrittenNoteOntoCanvas}
-                className="min-h-9 px-3 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-extrabold flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>إدراج النص داخل لوحة الرسم</span>
-              </button>
+          {/* ULTRA-CLEAN SINGLE HEADER BAR */}
+          <header
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-30 flex items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0b1523] text-white px-3 py-2 shadow-md"
+          >
+            {/* Right: Sidebar Drawer Toggle + Editable Memo Title */}
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => {
-                  handleSaveFullPageWriting();
-                  setIsFullPageWritingOpen(false);
+                  setIsMemosSidebarOpen((prev) => !prev);
+                  setActivePopoverId(null);
+                  setIsFontPopoverOpen(false);
                 }}
-                className="min-h-9 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-sm"
+                className="relative w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-emerald-300 flex items-center justify-center shrink-0 transition-all"
+                title="المذكرات المحفوظة"
               >
-                <Save className="w-3.5 h-3.5" />
-                <span>حفظ والعودة للرسم</span>
+                <PanelRight className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleSaveFullPageWriting();
-                  setIsFullPageWritingOpen(false);
-                }}
-                className="w-9 h-9 rounded-xl border border-white/10 bg-white/5 hover:bg-rose-500/20 flex items-center justify-center"
-                title="إغلاق"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </header>
 
-          {/* Formatting & Paper Theme Sub-Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0d1a2b] px-4 sm:px-6 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold text-slate-400">نمط الورقة:</span>
-              {(
-                [
-                  { id: 'dark', label: 'ليلي مريح للعين' },
-                  { id: 'sepia', label: 'ورق طبي دافئ' },
-                  { id: 'light', label: 'أبيض أكاديمي' }
-                ] as const
-              ).map((th) => (
-                <button
-                  key={th.id}
-                  type="button"
-                  onClick={() => setWritingPaperTheme(th.id)}
-                  className={`px-3 py-1 rounded-xl text-[11px] font-extrabold transition-all ${
-                    writingPaperTheme === th.id
-                      ? 'bg-emerald-400 text-slate-950'
-                      : 'border border-white/10 bg-white/5 text-slate-300'
-                  }`}
-                >
-                  {th.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold text-slate-400">حجم الخط:</span>
-              {[15, 18, 22, 26].map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => setWritingFontSize(sz)}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold ${
-                    writingFontSize === sz
-                      ? 'bg-emerald-400 text-slate-950'
-                      : 'border border-white/10 bg-white/5 text-slate-300'
-                  }`}
-                >
-                  {sz}px
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  setWritingDraftBody((prev) =>
-                    `${prev}${prev.endsWith('\n') || !prev ? '' : '\n'}• `
-                  )
-                }
-                className="px-2.5 py-1 rounded-xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-300 text-[11px] font-extrabold"
-              >
-                + نقطة طبية
-              </button>
-            </div>
-          </div>
-
-          {/* Full-Page Writing Surface */}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-6 flex justify-center">
-            <div
-              className={`w-full max-w-4xl rounded-3xl border shadow-2xl flex flex-col overflow-hidden transition-colors ${
-                writingPaperTheme === 'light'
-                  ? 'bg-white border-slate-200 text-slate-900'
-                  : writingPaperTheme === 'sepia'
-                    ? 'bg-[#fcf8eb] border-amber-300/60 text-slate-900'
-                    : 'bg-[#0c1624] border-emerald-500/25 text-slate-100'
-              }`}
-            >
-              {/* Document Title & Linked Topic Input */}
-              <div
-                className={`px-5 sm:px-8 pt-5 pb-3 border-b flex flex-wrap items-center justify-between gap-3 ${
-                  writingPaperTheme === 'dark' ? 'border-slate-800' : 'border-slate-200'
-                }`}
-              >
+              <div className="min-w-0 flex-1">
                 <input
                   type="text"
                   dir="auto"
                   value={writingDraftTitle}
-                  onChange={(e) => setWritingDraftTitle(e.target.value)}
-                  placeholder="عنوان الملخص أو اللوحة الطبية..."
-                  className="flex-1 min-w-[220px] bg-transparent text-lg sm:text-xl font-black focus:outline-none"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setWritingDraftTitle(val);
+                    syncMemoEntriesLocally(
+                      val,
+                      activeDoc.noteEntries || [],
+                      writingFontFamily
+                    );
+                  }}
+                  placeholder="عنوان المذكرة..."
+                  className="w-full bg-transparent text-sm font-black text-white focus:outline-none truncate"
                 />
-                {topics.length > 0 && (
-                  <select
-                    dir="auto"
-                    value={activeDoc.linkedTopicId || ''}
-                    onChange={(e) =>
-                      commitDocumentUpdate(
-                        {
-                          ...activeDoc,
-                          linkedTopicId: e.target.value || undefined
-                        },
-                        false
-                      )
-                    }
-                    className={`min-h-9 rounded-xl border px-3 text-xs font-bold ${
-                      writingPaperTheme === 'dark'
-                        ? 'border-slate-700 bg-slate-900 text-slate-200'
-                        : 'border-slate-300 bg-slate-100 text-slate-800'
-                    }`}
+                <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                  <Clock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                  <span className="truncate">{formatNoteDateTime(activeDoc.updatedAt)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Left: Icon-Only Return to Drawing Button */}
+            <button
+              type="button"
+              onClick={() => {
+                resolveDocWithFlushedDraft(activeDoc);
+                setIsNoteHubOpen(false);
+              }}
+              className="w-9 h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0 shadow-sm transition-all"
+              title="لوحة الرسم"
+            >
+              <PenTool className="w-4 h-4" />
+            </button>
+          </header>
+
+          {/* MAIN WORKSPACE: COLLAPSIBLE SAVED MEMOS SIDEBAR + CONVERSATION NOTE STREAM */}
+          <div className="relative flex-1 flex overflow-hidden">
+            {isMemosSidebarOpen && (
+              <div
+                onClick={() => setIsMemosSidebarOpen(false)}
+                className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
+              />
+            )}
+
+            <aside
+              onClick={(e) => e.stopPropagation()}
+              className={`
+                ${isMemosSidebarOpen ? 'translate-x-0' : 'translate-x-full lg:hidden'}
+                fixed lg:static top-[calc(env(safe-area-inset-top)+53px)] bottom-[env(safe-area-inset-bottom)] right-0
+                z-40 w-72 sm:w-80 bg-[#0b1523] text-white border-l border-slate-800/90
+                flex flex-col shadow-2xl transition-transform duration-200 ease-out
+              `}
+            >
+              <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-slate-800">
+                <div className="flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs font-black text-white">{drawings.length}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCreateNewMemo}
+                    className="w-8 h-8 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center"
+                    title="نوتة جديدة"
                   >
-                    <option value="">غير مرتبطة بموضوع محدد</option>
-                    {topics.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.titleAr || t.titleEn || t.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                    <Plus className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsMemosSidebarOpen(false)}
+                    className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
+                    title="إغلاق"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
-              {/* Main Full-Height Textarea */}
-              <textarea
-                dir="auto"
-                value={writingDraftBody}
-                onChange={(e) => setWritingDraftBody(e.target.value)}
-                placeholder="اكتب ملاحظاتك وشروحاتك الطبية هنا بحرية كاملة وبصفحة مستقلة وأنيقة..."
-                style={{
-                  fontSize: `${writingFontSize}px`,
-                  lineHeight: 1.85,
-                  backgroundImage:
-                    writingPaperTheme === 'dark'
-                      ? 'repeating-linear-gradient(0deg, transparent, transparent 35px, rgba(148,163,184,0.07) 36px)'
-                      : 'repeating-linear-gradient(0deg, transparent, transparent 35px, rgba(100,116,139,0.13) 36px)'
-                }}
-                className="flex-1 w-full min-h-[58vh] px-5 sm:px-8 py-5 bg-transparent font-semibold resize-none focus:outline-none"
-              />
+              <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+                {drawings.map((memo) => {
+                  const isCurrent = memo.id === activeDoc.id;
+                  const entriesCount = Array.isArray(memo.noteEntries)
+                    ? memo.noteEntries.length
+                    : memo.writtenNotes
+                      ? 1
+                      : 0;
+                  const hasSavedDrawing = Boolean(memo.snapshotDataUrl);
+                  const lastSnippet =
+                    Array.isArray(memo.noteEntries) && memo.noteEntries.length > 0
+                      ? memo.noteEntries[memo.noteEntries.length - 1].text
+                      : memo.writtenNotes || '';
+                  const popoverKey = `sidebar-memo-${memo.id}`;
 
-              {/* Footer Status Bar */}
+                  return (
+                    <div
+                      key={memo.id}
+                      className={`relative rounded-2xl border p-2.5 transition-all ${
+                        isCurrent
+                          ? 'border-emerald-400/80 bg-emerald-950/30 shadow-md'
+                          : 'border-slate-800/90 bg-slate-900/70 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resolveDocWithFlushedDraft(activeDoc);
+                            setActiveDrawingId(memo.id);
+                            setUndoStack([]);
+                            setRedoStack([]);
+                            setSelectedElementId(null);
+                            setActivePopoverId(null);
+                            setIsMemosSidebarOpen(false);
+                          }}
+                          className="flex-1 min-w-0 text-right space-y-1"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-black text-white truncate">
+                              {memo.title}
+                            </span>
+                            {isCurrent && (
+                              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                            )}
+                            {hasSavedDrawing && (
+                              <ImageIcon className="w-3 h-3 text-emerald-400 shrink-0" />
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                            <span>{formatNoteDateTime(memo.updatedAt)}</span>
+                            {entriesCount > 0 && <span>• {entriesCount}</span>}
+                          </div>
+
+                          {lastSnippet ? (
+                            <p className="text-[11px] text-slate-300 line-clamp-2 leading-relaxed">
+                              {lastSnippet}
+                            </p>
+                          ) : null}
+                        </button>
+
+                        {/* 4 Clean Options per Note: Share Directly, Save to Phone, Upload to Telegram, Delete */}
+                        <div className="relative shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActivePopoverId((prev) =>
+                                prev === popoverKey ? null : popoverKey
+                              );
+                            }}
+                            className="w-7 h-7 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
+                            title="خيارات النوتة"
+                          >
+                            <MoreVertical className="w-3.5 h-3.5" />
+                          </button>
+
+                          {activePopoverId === popoverKey && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute left-0 top-8 z-50 w-44 rounded-2xl border border-slate-700 bg-slate-900/98 p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
+                            >
+                              <button
+                                type="button"
+                                disabled={isBusySavingOrSending}
+                                onClick={() => void handleShareMemo(memo)}
+                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-slate-100 disabled:opacity-50"
+                              >
+                                <Share2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                                <span>مشاركة</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBusySavingOrSending}
+                                onClick={() => void handleSaveNoteToPhone(memo)}
+                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-sky-300 disabled:opacity-50"
+                              >
+                                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                                <span>الحفظ إلى الهاتف</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBusySavingOrSending}
+                                onClick={() => void handleUploadMemoToTelegram(memo)}
+                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-indigo-300 disabled:opacity-50"
+                              >
+                                <Send className="w-3.5 h-3.5 shrink-0" />
+                                <span>الرفع إلى تليجرام</span>
+                              </button>
+
+                              <div className="h-px bg-slate-800 my-1" />
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMemoById(memo.id)}
+                                className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-right text-rose-400"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>حذف</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* MAIN CONVERSATION-STYLE NOTE STREAM & COMPOSER */}
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-3">
+                <div className="max-w-3xl mx-auto space-y-3">
+                  {/* Saved Drawing Card ONLY when explicitly saved as a note */}
+                  {Boolean(activeDoc.snapshotDataUrl) && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className={`relative rounded-3xl border p-3 shadow-sm transition-all ${
+                        writingPaperTheme === 'dark'
+                          ? 'bg-[#0e1a2b] border-emerald-500/30 text-slate-100'
+                          : 'bg-white border-emerald-600/30 text-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-1.5 text-[10px] opacity-70 font-mono">
+                          <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>{formatNoteDateTime(activeDoc.updatedAt)}</span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleRemoveSavedDrawingFromNote}
+                          className="w-6 h-6 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 flex items-center justify-center"
+                          title="إزالة الرسم من النوتة"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div
+                        onClick={() => setIsNoteHubOpen(false)}
+                        className="cursor-pointer rounded-2xl border border-slate-800/80 bg-slate-950 p-2 flex items-center justify-center max-h-56 overflow-hidden"
+                        title="اضغط للتعديل في لوحة الرسم"
+                      >
+                        <img
+                          src={activeDoc.snapshotDataUrl}
+                          alt={activeDoc.title}
+                          className="max-h-52 w-auto object-contain rounded-xl"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Timestamped Conversation Note Bubbles */}
+                  {(activeDoc.noteEntries || []).length === 0 && !activeDoc.snapshotDataUrl ? (
+                    <div className="py-16 text-center opacity-50">
+                      <FileText className="w-8 h-8 text-emerald-400 mx-auto" />
+                    </div>
+                  ) : (
+                    (activeDoc.noteEntries || []).map((entry) => {
+                      const isBeingEdited = editingNoteEntryId === entry.id;
+                      const entryFontCss = resolveDrawingFontCss(
+                        entry.fontFamily || writingFontFamily
+                      );
+                      const entryFontSize = entry.fontSize || writingFontSize;
+                      const entryPopoverKey = `entry-menu-${entry.id}`;
+                      const isMenuOpen = activePopoverId === entryPopoverKey;
+                      const isLong = isLongNoteEntry(entry.text);
+                      const isExpanded = Boolean(expandedNoteEntryIds[entry.id]);
+
+                      return (
+                        <div key={entry.id} className="space-y-1.5">
+                          <div
+                            className={`relative rounded-3xl border px-4 py-3 transition-all shadow-sm ${
+                              isBeingEdited
+                                ? 'border-emerald-400 ring-2 ring-emerald-400/30 bg-emerald-950/25'
+                                : writingPaperTheme === 'light'
+                                  ? 'bg-white border-slate-200/90 text-slate-900'
+                                  : writingPaperTheme === 'sepia'
+                                    ? 'bg-[#fcf8eb] border-amber-900/20 text-slate-900'
+                                    : 'bg-[#0d1828] border-slate-800/90 text-slate-100'
+                            }`}
+                          >
+                            {/* Top Row: Timestamp + Three-Dots Action Menu */}
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <div className="flex items-center gap-2 text-[10px] opacity-65 min-w-0">
+                                <span className="flex items-center gap-1 font-medium truncate">
+                                  <Clock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                                  {formatNoteDateTime(entry.createdAt)}
+                                </span>
+                                {entry.updatedAt && (
+                                  <span className="text-amber-400 font-bold truncate">
+                                    • {formatNoteDateTime(entry.updatedAt)}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="relative shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setIsFontPopoverOpen(false);
+                                    setActivePopoverId((prev) =>
+                                      prev === entryPopoverKey ? null : entryPopoverKey
+                                    );
+                                  }}
+                                  className={`w-7 h-7 rounded-xl flex items-center justify-center transition-colors ${
+                                    writingPaperTheme === 'dark'
+                                      ? 'text-slate-300 hover:bg-slate-800'
+                                      : 'text-slate-600 hover:bg-slate-200/80'
+                                  }`}
+                                  title="خيارات الرسالة"
+                                >
+                                  <MoreVertical className="w-4 h-4" />
+                                </button>
+
+                                {isMenuOpen && (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute left-0 top-8 z-50 w-44 rounded-2xl border border-slate-700 bg-slate-900/98 backdrop-blur-xl p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEditNoteEntry(entry)}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-slate-100"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                                      <span>تعديل</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCopyNoteEntryText(entry.text)}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-sky-300"
+                                    >
+                                      <Copy className="w-3.5 h-3.5 shrink-0" />
+                                      <span>نسخ</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePasteNoteEntryToCanvas(entry)}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-teal-300"
+                                    >
+                                      <PenTool className="w-3.5 h-3.5 shrink-0" />
+                                      <span>لصق إلى شاشة الرسم</span>
+                                    </button>
+
+                                    <div className="h-px bg-slate-800 my-1" />
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteNoteEntry(entry.id)}
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-right text-rose-400"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                      <span>حذف</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Message Body with Smooth Collapse when Long */}
+                            <div
+                              className={`relative ${
+                                isLong && !isExpanded ? 'max-h-40 overflow-hidden' : ''
+                              }`}
+                            >
+                              <div
+                                dir="auto"
+                                style={{
+                                  fontFamily: entryFontCss,
+                                  fontSize: `${entryFontSize}px`,
+                                  lineHeight: 1.7
+                                }}
+                                className="whitespace-pre-wrap break-words font-semibold select-text"
+                              >
+                                {entry.text}
+                              </div>
+
+                              {isLong && !isExpanded && (
+                                <div
+                                  className={`pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t to-transparent ${
+                                    writingPaperTheme === 'light'
+                                      ? 'from-white'
+                                      : writingPaperTheme === 'sepia'
+                                        ? 'from-[#fcf8eb]'
+                                        : 'from-[#0d1828]'
+                                  }`}
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Dedicated Separate Expand/Collapse Button Below Long Messages */}
+                          {isLong && (
+                            <div className="flex justify-center">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedNoteEntryIds((prev) => ({
+                                    ...prev,
+                                    [entry.id]: !prev[entry.id]
+                                  }));
+                                }}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11px] font-bold transition-all active:scale-95 ${
+                                  writingPaperTheme === 'dark'
+                                    ? 'bg-slate-900/90 border-slate-700/80 text-emerald-300 hover:bg-slate-800'
+                                    : 'bg-white border-slate-300 text-emerald-700 hover:bg-slate-50 shadow-xs'
+                                }`}
+                              >
+                                {isExpanded ? (
+                                  <>
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                    <span>إخفاء النص</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                    <span>إظهار المزيد</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* BOTTOM CONVERSATION COMPOSER BAR */}
               <div
-                className={`px-5 sm:px-8 py-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs font-bold ${
-                  writingPaperTheme === 'dark'
-                    ? 'border-slate-800 bg-slate-950/60 text-slate-400'
-                    : 'border-slate-200 bg-slate-100/80 text-slate-600'
-                }`}
+                onClick={(e) => e.stopPropagation()}
+                className="relative z-30 border-t border-slate-800/85 bg-[#0b1523] px-3 py-2 text-white"
               >
-                <span>
-                  عدد الكلمات:{' '}
-                  {writingDraftBody.trim() ? writingDraftBody.trim().split(/\s+/).length : 0} | عدد
-                  الأحرف: {writingDraftBody.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDeleteCurrentBoard}
-                  className="text-rose-500 hover:underline flex items-center gap-1"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>حذف هذه اللوحة</span>
-                </button>
+                <div className="max-w-3xl mx-auto space-y-1.5">
+                  {editingNoteEntryId && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>تعديل الملاحظة</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNoteEntryId(null);
+                          setWritingDraftBody('');
+                          resetComposerHeight();
+                        }}
+                        className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
+                        title="إلغاء التعديل"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {isFontPopoverOpen && (
+                    <div className="absolute bottom-full right-3 left-3 sm:left-auto sm:w-80 mb-2 z-50 rounded-3xl border border-slate-700/90 bg-slate-900/98 backdrop-blur-xl p-3 shadow-2xl space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <Type className="w-4 h-4 text-emerald-300" />
+                        <button
+                          type="button"
+                          onClick={() => setIsFontPopoverOpen(false)}
+                          className="w-6 h-6 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 bg-slate-950/80 border border-slate-800 rounded-2xl px-2.5 py-2">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(
+                            [
+                              { id: 'dark', color: '#0c1624', label: 'داكن' },
+                              { id: 'sepia', color: '#fcf8eb', label: 'ورقي' },
+                              { id: 'light', color: '#ffffff', label: 'فاتح' }
+                            ] as const
+                          ).map((th) => (
+                            <button
+                              key={th.id}
+                              type="button"
+                              title={th.label}
+                              onClick={() => setWritingPaperTheme(th.id)}
+                              style={{ backgroundColor: th.color }}
+                              className={`w-5 h-5 rounded-full border-2 ${
+                                writingPaperTheme === th.id
+                                  ? 'border-emerald-400 scale-110'
+                                  : 'border-slate-600'
+                              }`}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-1">
+                          <input
+                            type="range"
+                            min={13}
+                            max={48}
+                            step={1}
+                            value={writingFontSize}
+                            onChange={(e) => setWritingFontSize(Number(e.target.value))}
+                            className="flex-1 accent-emerald-400"
+                          />
+                          <span
+                            className="font-mono text-[11px] font-bold text-emerald-300 shrink-0"
+                            dir="ltr"
+                          >
+                            {writingFontSize}px
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
+                        {DRAWING_FONT_FAMILIES.map((f) => {
+                          const isSelected = writingFontFamily === f.id;
+                          return (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => {
+                                setWritingFontFamily(f.id);
+                                setIsFontPopoverOpen(false);
+                              }}
+                              style={{ fontFamily: f.cssFamily }}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold text-right truncate border transition-all ${
+                                isSelected
+                                  ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-xs'
+                                  : 'bg-slate-950/90 text-slate-200 border-slate-800 hover:border-slate-700'
+                              }`}
+                            >
+                              {f.labelAr}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleCommitNoteComposer} className="flex items-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePopoverId(null);
+                        setIsFontPopoverOpen((prev) => !prev);
+                      }}
+                      className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-all ${
+                        isFontPopoverOpen
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                          : 'bg-slate-900 border-slate-700/90 text-slate-200 hover:bg-slate-800'
+                      }`}
+                      title="الخطوط"
+                    >
+                      <Type className="w-4 h-4" />
+                    </button>
+
+                    <textarea
+                      ref={noteComposerInputRef}
+                      rows={1}
+                      dir="auto"
+                      value={writingDraftBody}
+                      onChange={(e) => {
+                        setWritingDraftBody(e.target.value);
+                        syncComposerHeight();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                          e.preventDefault();
+                          handleCommitNoteComposer();
+                        }
+                      }}
+                      placeholder="اكتب ملاحظة..."
+                      style={{
+                        fontFamily: resolveDrawingFontCss(writingFontFamily),
+                        fontSize: `${Math.min(22, Math.max(14, writingFontSize))}px`,
+                        height: '40px'
+                      }}
+                      className="flex-1 min-h-[40px] max-h-[140px] overflow-y-auto rounded-2xl border border-slate-700/90 bg-slate-950/90 px-3.5 py-2 text-white placeholder:text-slate-500 font-semibold leading-normal resize-none focus:outline-none focus:border-emerald-400"
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={!writingDraftBody.trim()}
+                      className="w-10 h-10 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-slate-950 flex items-center justify-center shrink-0 shadow-md transition-all"
+                      title={editingNoteEntryId ? 'تأكيد' : 'إرسال'}
+                    >
+                      {editingNoteEntryId ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                    </button>
+                  </form>
+                </div>
               </div>
             </div>
           </div>
@@ -1742,6 +3840,4 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       )}
     </div>
   );
-
-  return workspaceBody;
 };

@@ -602,7 +602,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               }`}
             >
               <PenTool className="w-4 h-4 shrink-0" />
-              <span className="truncate">الرسم والكتابة</span>
+              <span className="truncate">المذكرات</span>
             </button>
           </div>
         )}
@@ -620,6 +620,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
           <MedicalDrawingSection
             topics={topics}
             initialTopic={initialTopic}
+            onCloseDrawing={() => setContentTypeTab('mindmaps')}
             showToast={(msg) => showToast(msg)}
           />
         ) : studioMode === 'list' ? (

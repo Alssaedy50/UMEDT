@@ -69,6 +69,44 @@ export const DRAWING_COLOR_PALETTE: ReadonlyArray<{ name: string; hex: string }>
   { name: 'رمادي تشريحي', hex: '#64748b' }
 ] as const;
 
+export interface DrawingFontOption {
+  id: string;
+  labelAr: string;
+  sampleAr: string;
+  cssFamily: string;
+}
+
+export const DRAWING_FONT_FAMILIES: ReadonlyArray<DrawingFontOption> = [
+  { id: 'cairo', labelAr: 'القاهرة (Cairo)', sampleAr: 'طب وتشريح', cssFamily: "'Cairo', sans-serif" },
+  { id: 'ibm', labelAr: 'آي بي إم (IBM Plex)', sampleAr: 'طب وتشريح', cssFamily: "'IBM Plex Sans Arabic', sans-serif" },
+  { id: 'tajawal', labelAr: 'تجوال (Tajawal)', sampleAr: 'طب وتشريح', cssFamily: "'Tajawal', sans-serif" },
+  { id: 'almarai', labelAr: 'المراعي (Almarai)', sampleAr: 'طب وتشريح', cssFamily: "'Almarai', sans-serif" },
+  { id: 'readex', labelAr: 'ريدكس (Readex Pro)', sampleAr: 'طب وتشريح', cssFamily: "'Readex Pro', sans-serif" },
+  { id: 'alexandria', labelAr: 'الإسكندرية (Alexandria)', sampleAr: 'طب وتشريح', cssFamily: "'Alexandria', sans-serif" },
+  { id: 'kufi', labelAr: 'نوتو كوفي (Noto Kufi)', sampleAr: 'طب وتشريح', cssFamily: "'Noto Kufi Arabic', sans-serif" },
+  { id: 'reem_kufi', labelAr: 'ريم كوفي زخرفي (Reem Kufi)', sampleAr: 'طب وتشريح', cssFamily: "'Reem Kufi', sans-serif" },
+  { id: 'changa', labelAr: 'تشانجا عريض (Changa)', sampleAr: 'طب وتشريح', cssFamily: "'Changa', sans-serif" },
+  { id: 'messiri', labelAr: 'المسيري فني (El Messiri)', sampleAr: 'طب وتشريح', cssFamily: "'El Messiri', sans-serif" },
+  { id: 'amiri', labelAr: 'الأميري نسخ (Amiri)', sampleAr: 'طب وتشريح', cssFamily: "'Amiri', Georgia, serif" },
+  { id: 'scheherazade', labelAr: 'شهرزاد كلاسيكي (Scheherazade)', sampleAr: 'طب وتشريح', cssFamily: "'Scheherazade New', serif" },
+  { id: 'ruqaa', labelAr: 'عارف رقعة (Aref Ruqaa)', sampleAr: 'طب وتشريح', cssFamily: "'Aref Ruqaa', serif" },
+  { id: 'rakkas', labelAr: 'رقّاص ديواني (Rakkas)', sampleAr: 'طب وتشريح', cssFamily: "'Rakkas', serif" },
+  { id: 'lemonada', labelAr: 'ليمونادة يدوي (Lemonada)', sampleAr: 'طب وتشريح', cssFamily: "'Lemonada', cursive" },
+  { id: 'marhey', labelAr: 'مرحي حر (Marhey)', sampleAr: 'طب وتشريح', cssFamily: "'Marhey', cursive" },
+  { id: 'lalezar', labelAr: 'لاله زار عنوان (Lalezar)', sampleAr: 'طب وتشريح', cssFamily: "'Lalezar', system-ui" },
+  { id: 'lateef', labelAr: 'لطيف تراثي (Lateef)', sampleAr: 'طب وتشريح', cssFamily: "'Lateef', serif" },
+  { id: 'markazi', labelAr: 'مركزي أكاديمي (Markazi)', sampleAr: 'طب وتشريح', cssFamily: "'Markazi Text', serif" },
+  { id: 'harmattan', labelAr: 'هرمتان واضح (Harmattan)', sampleAr: 'طب وتشريح', cssFamily: "'Harmattan', sans-serif" },
+  { id: 'mono', labelAr: 'برمجي علمي (JetBrains Mono)', sampleAr: 'ECG 120/80', cssFamily: "'JetBrains Mono', monospace" },
+  { id: 'inter', labelAr: 'إنتر لاتيني (Inter)', sampleAr: 'Anatomy & Clinical', cssFamily: "'Inter', system-ui, sans-serif" }
+] as const;
+
+export function resolveDrawingFontCss(fontId?: string): string {
+  if (!fontId) return DRAWING_FONT_FAMILIES[0].cssFamily;
+  const found = DRAWING_FONT_FAMILIES.find((f) => f.id === fontId || f.cssFamily === fontId);
+  return found ? found.cssFamily : fontId;
+}
+
 export interface DrawingStrokePoint {
   x: number;
   y: number;
@@ -96,11 +134,23 @@ export interface DrawingElement {
   opacity?: number;
   /** Shape or medical stamp ID */
   stampId?: MedicalDrawingStampId;
-  /** Text content & font size for text elements and labeled shapes */
+  /** Text content, font size & font family for text elements and labeled shapes */
   text?: string;
   fontSize?: number;
+  fontFamily?: string;
   /** Data URL for imported images from phone gallery/memory */
   imageDataUrl?: string;
+  /** When true, element is locked into the background so strokes can be drawn/erased freely over it */
+  locked?: boolean;
+}
+
+export interface MedicalNoteEntry {
+  id: string;
+  text: string;
+  fontFamily?: string;
+  fontSize?: number;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface MedicalDrawingDocument {
@@ -111,8 +161,13 @@ export interface MedicalDrawingDocument {
   canvasWidth: number;
   canvasHeight: number;
   elements: DrawingElement[];
-  /** Rich full-page clinical notes & free writing attached to the board */
+  /** Rich full-page clinical notes & free writing attached to the memo */
   writtenNotes: string;
+  writtenFontFamily?: string;
+  /** Conversation-style timestamped and editable note entries inside the memo */
+  noteEntries: MedicalNoteEntry[];
+  /** Optional rendered snapshot preview of the drawing board stored inside the Note hub */
+  snapshotDataUrl?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -147,13 +202,15 @@ export function createBlankMedicalDrawing(options?: {
   const now = new Date().toISOString();
   return {
     id: `draw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    title: options?.title?.trim() || 'لوحة رسم وكتابة طبية جديدة',
+    title: options?.title?.trim() || 'مذكرة جديدة',
     linkedTopicId: options?.linkedTopicId || undefined,
     backgroundMode: options?.backgroundMode || 'dark_grid',
     canvasWidth: 1600,
     canvasHeight: 1100,
     elements: [],
     writtenNotes: '',
+    writtenFontFamily: 'cairo',
+    noteEntries: [],
     createdAt: now,
     updatedAt: now
   };
@@ -196,7 +253,7 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
               : undefined,
           strokeWidth:
             typeof el.strokeWidth === 'number' && Number.isFinite(el.strokeWidth)
-              ? Math.max(1, Math.min(48, el.strokeWidth))
+              ? Math.max(0.5, Math.min(80, el.strokeWidth))
               : 3,
           opacity:
             typeof el.opacity === 'number' && Number.isFinite(el.opacity)
@@ -206,8 +263,9 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
           text: typeof el.text === 'string' ? el.text : undefined,
           fontSize:
             typeof el.fontSize === 'number' && Number.isFinite(el.fontSize)
-              ? Math.max(10, Math.min(72, el.fontSize))
+              ? Math.max(8, Math.min(120, el.fontSize))
               : 20,
+          fontFamily: typeof el.fontFamily === 'string' ? el.fontFamily : 'cairo',
           imageDataUrl: typeof el.imageDataUrl === 'string' ? el.imageDataUrl : undefined
         }))
     : [];
@@ -219,12 +277,51 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
     ? (String(obj.backgroundMode) as MedicalDrawingDocument['backgroundMode'])
     : 'dark_grid';
 
+  const rawWrittenNotes = typeof obj.writtenNotes === 'string' ? obj.writtenNotes : '';
+  const rawFontFamily = typeof obj.writtenFontFamily === 'string' ? obj.writtenFontFamily : 'cairo';
+  const createdAt = typeof obj.createdAt === 'string' ? obj.createdAt : now;
+  const updatedAt = typeof obj.updatedAt === 'string' ? obj.updatedAt : now;
+
+  let noteEntries: MedicalNoteEntry[] = Array.isArray(obj.noteEntries)
+    ? (obj.noteEntries as Array<Record<string, unknown>>)
+        .filter((entry) => entry && typeof entry === 'object' && typeof entry.text === 'string' && entry.text.trim())
+        .map((entry, idx) => ({
+          id: typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : `note-${idx + 1}`,
+          text: String(entry.text),
+          fontFamily: typeof entry.fontFamily === 'string' ? entry.fontFamily : rawFontFamily,
+          fontSize:
+            typeof entry.fontSize === 'number' && Number.isFinite(entry.fontSize)
+              ? Math.max(12, Math.min(64, entry.fontSize))
+              : 18,
+          createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : createdAt,
+          updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : undefined
+        }))
+    : [];
+
+  if (noteEntries.length === 0 && rawWrittenNotes.trim()) {
+    noteEntries = [
+      {
+        id: `note-migrated-${id}`,
+        text: rawWrittenNotes.trim(),
+        fontFamily: rawFontFamily,
+        fontSize: 18,
+        createdAt,
+        updatedAt: updatedAt !== createdAt ? updatedAt : undefined
+      }
+    ];
+  }
+
+  const syncedWrittenNotes =
+    noteEntries.length > 0
+      ? noteEntries.map((e) => e.text).join('\n\n')
+      : rawWrittenNotes;
+
   return {
     id,
     title:
       typeof obj.title === 'string' && obj.title.trim()
         ? obj.title.trim()
-        : 'لوحة رسم وكتابة طبية',
+        : 'مذكرة',
     linkedTopicId:
       typeof obj.linkedTopicId === 'string' && obj.linkedTopicId.trim()
         ? obj.linkedTopicId.trim()
@@ -239,9 +336,12 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
         ? obj.canvasHeight
         : 1100,
     elements,
-    writtenNotes: typeof obj.writtenNotes === 'string' ? obj.writtenNotes : '',
-    createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : now,
-    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : now
+    writtenNotes: syncedWrittenNotes,
+    writtenFontFamily: rawFontFamily,
+    noteEntries,
+    snapshotDataUrl: typeof obj.snapshotDataUrl === 'string' ? obj.snapshotDataUrl : undefined,
+    createdAt,
+    updatedAt
   };
 }
 
