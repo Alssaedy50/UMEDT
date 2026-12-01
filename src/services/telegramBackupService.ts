@@ -43,6 +43,10 @@ import {
 import type { MindMapDocument } from '../types/mindMap';
 import { loadMindMaps } from './mindMapStorageService';
 import {
+  MedicalDrawingDocument,
+  loadMedicalDrawings
+} from './medicalDrawingService';
+import {
   APP_VERSION,
   DB_SCHEMA_VERSION,
   buildDataPackageZipBytes,
@@ -80,6 +84,7 @@ export interface ConciseDataSummary {
   booksCount?: number;
   examsCount?: number;
   mindMapsCount?: number;
+  medicalDrawingsCount?: number;
   favoritesCount: number;
   sizeKB: number;
   timestamp: string;
@@ -748,6 +753,7 @@ export interface FullUnifiedBackupPayload {
     customAffixes?: MorphologicalAffix[];
     customAbbreviations?: ClinicalAbbreviation[];
     mindMaps?: MindMapDocument[];
+    medicalDrawings?: MedicalDrawingDocument[];
     studyStats?: StudyStats;
     versionMetadata: VersionMetadata;
   };
@@ -783,6 +789,7 @@ export function buildConciseDataSummary(params: {
   books?: AcademicBookResource[];
   exams?: AcademicExamPackage[];
   mindMaps?: MindMapDocument[];
+  medicalDrawings?: MedicalDrawingDocument[];
   sourceLabel?: string;
   rawSizeBytes?: number;
 }): ConciseDataSummary {
@@ -795,6 +802,7 @@ export function buildConciseDataSummary(params: {
   const books = params.books ?? loadAcademicBooks();
   const exams = params.exams ?? loadAcademicExams();
   const mindMaps = params.mindMaps ?? loadMindMaps();
+  const medicalDrawings = params.medicalDrawings ?? loadMedicalDrawings();
 
   const favoritesCount =
     terms.filter((t) => t.favorite).length +
@@ -810,7 +818,8 @@ export function buildConciseDataSummary(params: {
         tp: topics.length,
         bk: books.length,
         ex: exams.length,
-        mm: mindMaps.length
+        mm: mindMaps.length,
+        md: medicalDrawings.length
       })
     ]).size;
 
@@ -828,6 +837,7 @@ export function buildConciseDataSummary(params: {
   if (books.length > 0) parts.push(`${books.length} كتاب`);
   if (exams.length > 0) parts.push(`${exams.length} اختبار`);
   if (mindMaps.length > 0) parts.push(`${mindMaps.length} خريطة ذهنية`);
+  if (medicalDrawings.length > 0) parts.push(`${medicalDrawings.length} مذكرة`);
 
   const shortText =
     parts.length > 0 ? parts.join(' · ') : 'لا توجد سجلات مضافة';
@@ -842,6 +852,7 @@ export function buildConciseDataSummary(params: {
     booksCount: books.length,
     examsCount: exams.length,
     mindMapsCount: mindMaps.length,
+    medicalDrawingsCount: medicalDrawings.length,
     favoritesCount,
     sizeKB,
     timestamp,
@@ -891,6 +902,7 @@ export function createUnifiedBackupPackage(
   const quizQuestions = loadQuizQuestions(sanitizedTopics, terms);
   const quizAttempts = loadQuizAttempts();
   const mindMaps = loadMindMaps();
+  const medicalDrawings = loadMedicalDrawings();
   const { customAffixes, customAbbreviations } = readPersistedAffixesAndAbbreviations();
   const resolvedMetadata = versionMetadata || createDefaultVersionMetadata();
 
@@ -909,6 +921,7 @@ export function createUnifiedBackupPackage(
     customAffixes,
     customAbbreviations,
     mindMaps,
+    medicalDrawings,
     studyStats,
     versionMetadata: resolvedMetadata
   };
@@ -924,6 +937,7 @@ export function createUnifiedBackupPackage(
     books: sanitizedBooks,
     exams,
     mindMaps,
+    medicalDrawings,
     sourceLabel,
     rawSizeBytes: new Blob([rawJson]).size
   });
@@ -962,6 +976,7 @@ export function createUnifiedZipBackupBytes(
 
   const meta = payload.data.versionMetadata;
   const mindMaps = payload.data.mindMaps || [];
+  const medicalDrawings = payload.data.medicalDrawings || [];
   const dataPkg: DataPackagePayload = {
     manifest: {
       packageId: meta.packageId || `umedt-tg-zip-${Date.now()}`,
@@ -990,7 +1005,8 @@ export function createUnifiedZipBackupBytes(
         exams: (payload.data.exams || []).length,
         mediaAssets: (payload.data.mediaAssets || []).length,
         userNotes: (payload.data.userNotes || []).length,
-        mindMaps: mindMaps.length
+        mindMaps: mindMaps.length,
+        medicalDrawings: medicalDrawings.length
       }
     },
     terms: payload.data.terms,
@@ -1007,6 +1023,7 @@ export function createUnifiedZipBackupBytes(
     mediaAssets: payload.data.mediaAssets || [],
     userNotes: payload.data.userNotes || [],
     mindMaps,
+    medicalDrawings,
     studyStats: payload.data.studyStats
   };
 
@@ -1734,7 +1751,23 @@ export async function sendBackupToTelegram(
       };
     }
 
-    reportProgress(94, 'جاري تأكيد الحفظ وتنظيف النسخة السابقة...');
+    reportProgress(92, 'جاري تثبيت أحدث نسخة وتنظيف النسخة السابقة...');
+
+    // Automatically pin the newly verified official backup message so freshly installed apps
+    // or other devices can always discover the exact latest backup via getChat.pinned_message.
+    try {
+      await fetchFn(`https://api.telegram.org/bot${cleanToken}/pinChatMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: cleanChatId,
+          message_id: uploadedMessageId,
+          disable_notification: true
+        })
+      });
+    } catch {
+      // Non-fatal if bot does not have pin permission
+    }
 
     // Requirement #2: Only AFTER the new backup is uploaded and verified, delete previous app-created backup(s)
     // while NEVER deleting media messages, change notes, shared interactive files, or other messages in the channel.
@@ -2096,13 +2129,23 @@ function normalizeChatIdMatch(a: string | number | undefined, b: string | number
   return sa === sb;
 }
 
+function isOfficialUmedtBackupFilename(fileName?: string): boolean {
+  const name = (fileName || '').toLowerCase().trim();
+  if (!name) return false;
+  const hasSupportedExt = name.endsWith('.json') || name.endsWith('.zip');
+  if (!hasSupportedExt) return false;
+  return (
+    name.includes('umedt-backup') ||
+    name.includes('umed2-data-package') ||
+    name.includes('dictengine-umd')
+  );
+}
+
 function isUmedtBackupDocument(doc?: { file_name?: string; file_id?: string }): boolean {
   if (!doc || !doc.file_id) return false;
   const name = (doc.file_name || '').toLowerCase();
   return (
-    name.includes('umedt-backup') ||
-    name.includes('umed2-data-package') ||
-    name.includes('dictengine-umd') ||
+    isOfficialUmedtBackupFilename(name) ||
     name.endsWith('.json') ||
     name.endsWith('.zip')
   );
@@ -2110,8 +2153,9 @@ function isUmedtBackupDocument(doc?: { file_name?: string; file_id?: string }): 
 
 /**
  * Discovers the latest importable UMEDT backup (.json or .zip) from the configured Telegram channel
- * (checking pinned message, recent channel updates, and saved file_id) and downloads its bytes directly
- * so it can be imported/merged inside the app without losing user progress.
+ * by inspecting ALL 3 sources — (1) channel pinned_message (persists permanently across reinstalls),
+ * (2) recent channel getUpdates, and (3) locally stored lastBackupFileId — picking the newest
+ * official backup by message_id with automatic fallback if an older reference fails.
  */
 export async function fetchLatestBackupPayloadFromTelegram(
   config?: Partial<TelegramBackupConfig>,
@@ -2127,6 +2171,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
   format?: 'json' | 'zip';
   message: string;
   discoveredMessageId?: number;
+  source?: 'pinned' | 'updates' | 'local';
 }> {
   const reportProgress = (percent: number, stage: string) => {
     try {
@@ -2161,125 +2206,192 @@ export async function fetchLatestBackupPayloadFromTelegram(
   reportProgress(15, 'جاري البحث عن أحدث نسخة في تليجرام...');
 
   const fetchFn = options?.customFetch || fetch;
-  let candidateFileId = config?.lastBackupFileId || latestSaved.lastBackupFileId || '';
-  let candidateFileName =
-    config?.lastBackupFileName || latestSaved.lastBackupFileName || 'UMEDT-Backup.json';
-  let discoveredMessageId =
-    config?.lastBackupMessageId || latestSaved.lastBackupMessageId;
 
-  // 1. Check getUpdates for newest matching backup document in this chat
+  type BackupCandidate = {
+    fileId: string;
+    fileName: string;
+    messageId: number;
+    isOfficial: boolean;
+    source: 'pinned' | 'updates' | 'local';
+  };
+
+  const candidates: BackupCandidate[] = [];
+  const pushCandidate = (c: BackupCandidate) => {
+    if (!c.fileId) return;
+    const existingIdx = candidates.findIndex((item) => item.fileId === c.fileId);
+    if (existingIdx >= 0) {
+      // Keep higher messageId or stronger source/official flag
+      if (c.messageId > candidates[existingIdx].messageId || c.isOfficial) {
+        candidates[existingIdx] = {
+          ...candidates[existingIdx],
+          ...c,
+          messageId: Math.max(candidates[existingIdx].messageId, c.messageId),
+          isOfficial: candidates[existingIdx].isOfficial || c.isOfficial
+        };
+      }
+      return;
+    }
+    candidates.push(c);
+  };
+
+  // Source 0: Local saved reference (from previous backup on this device)
+  const localFileId = config?.lastBackupFileId || latestSaved.lastBackupFileId || '';
+  if (localFileId) {
+    const localName =
+      config?.lastBackupFileName || latestSaved.lastBackupFileName || 'UMEDT-Backup.json';
+    pushCandidate({
+      fileId: localFileId,
+      fileName: localName,
+      messageId: config?.lastBackupMessageId || latestSaved.lastBackupMessageId || 0,
+      isOfficial: isOfficialUmedtBackupFilename(localName),
+      source: 'local'
+    });
+  }
+
+  // Source 1: Always inspect getChat -> pinned_message (survives reinstalls & works across devices!)
+  try {
+    const chatRes = await fetchFn(
+      `https://api.telegram.org/bot${cleanToken}/getChat?chat_id=${encodeURIComponent(cleanChatId)}`
+    );
+    const chatData = await chatRes.json();
+    const pinnedMsg = chatData?.result?.pinned_message;
+    const pinnedDoc = pinnedMsg?.document as { file_id?: string; file_name?: string } | undefined;
+    if (isUmedtBackupDocument(pinnedDoc) && pinnedDoc?.file_id) {
+      const fname = pinnedDoc.file_name || 'UMEDT-Backup.json';
+      pushCandidate({
+        fileId: pinnedDoc.file_id,
+        fileName: fname,
+        messageId: typeof pinnedMsg?.message_id === 'number' ? pinnedMsg.message_id : 0,
+        isOfficial: isOfficialUmedtBackupFilename(fname),
+        source: 'pinned'
+      });
+    }
+  } catch {
+    // Continue to getUpdates
+  }
+
+  // Source 2: Inspect getUpdates for newest matching backup document in this chat
   try {
     const updRes = await fetchFn(
-      `https://api.telegram.org/bot${cleanToken}/getUpdates?limit=50&allowed_updates=${encodeURIComponent(
+      `https://api.telegram.org/bot${cleanToken}/getUpdates?limit=100&allowed_updates=${encodeURIComponent(
         JSON.stringify(['channel_post', 'message', 'edited_channel_post'])
       )}`
     );
     const updData = await updRes.json();
     if (updRes.ok && updData?.ok === true && Array.isArray(updData.result)) {
-      let bestMsgId = -1;
       for (const upd of updData.result) {
         const msg = upd.channel_post || upd.message || upd.edited_channel_post;
         if (!msg) continue;
         if (!normalizeChatIdMatch(msg.chat?.id, cleanChatId)) continue;
         const doc = msg.document as { file_id?: string; file_name?: string } | undefined;
-        if (!isUmedtBackupDocument(doc)) continue;
-        const fname = (doc?.file_name || '').toLowerCase();
-        // Prefer official backup files over standalone shared HTML/topic exports
-        const isBackupFile =
-          fname.includes('umedt-backup') ||
-          fname.includes('umed2-data-package') ||
-          fname.includes('dictengine-umd');
-        if (!isBackupFile) continue;
+        if (!isUmedtBackupDocument(doc) || !doc?.file_id) continue;
+        const fname = doc.file_name || 'UMEDT-Backup.json';
         const msgId = typeof msg.message_id === 'number' ? msg.message_id : 0;
-        if (msgId >= bestMsgId && doc?.file_id) {
-          bestMsgId = msgId;
-          candidateFileId = doc.file_id;
-          candidateFileName = doc.file_name || candidateFileName;
-          discoveredMessageId = msgId;
-        }
+        pushCandidate({
+          fileId: doc.file_id,
+          fileName: fname,
+          messageId: msgId,
+          isOfficial: isOfficialUmedtBackupFilename(fname),
+          source: 'updates'
+        });
       }
     }
   } catch {
-    // Fallback to getChat / saved lastBackupFileId
+    // Fallback to pinned / saved candidates
   }
 
-  // 2. Also inspect getChat pinned_message if no newer backup came from getUpdates
-  if (!candidateFileId) {
-    try {
-      const chatRes = await fetchFn(
-        `https://api.telegram.org/bot${cleanToken}/getChat?chat_id=${encodeURIComponent(cleanChatId)}`
-      );
-      const chatData = await chatRes.json();
-      const pinnedDoc = chatData?.result?.pinned_message?.document as
-        | { file_id?: string; file_name?: string }
-        | undefined;
-      if (isUmedtBackupDocument(pinnedDoc) && pinnedDoc?.file_id) {
-        candidateFileId = pinnedDoc.file_id;
-        candidateFileName = pinnedDoc.file_name || candidateFileName;
-        discoveredMessageId = chatData?.result?.pinned_message?.message_id;
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  if (!candidateFileId) {
+  if (candidates.length === 0) {
     return {
       ok: false,
       message:
-        'لم يتم العثور على ملف نسخة احتياطية حديث في سجل التحديثات. يمكنك تنزيل ملف النسخة (.json أو .zip) من قناة تليجرام واستيراده مباشرة من جهازك.'
+        'لم يتم العثور على ملف نسخة احتياطية في القناة (تأكد من تثبيت رسالة آخر نسخة احتياطية في القناة أو إنشاء نسخة جديدة، أو نزّل الملف من القناة واستورده محلياً).'
     };
   }
 
-  try {
-    reportProgress(45, 'جاري تجهيز رابط تنزيل الملف...');
-    const fileMetaRes = await fetchFn(
-      `https://api.telegram.org/bot${cleanToken}/getFile?file_id=${encodeURIComponent(
-        candidateFileId
-      )}`
-    );
-    const fileMeta = await fileMetaRes.json();
-    const filePath = fileMeta?.result?.file_path;
-    if (!fileMetaRes.ok || !fileMeta?.ok || !filePath) {
+  // Rank candidates:
+  // 1) Official UMEDT backup files first (UMEDT-Backup-*, umed2-data-package-*, dictengine-umd-*)
+  // 2) Highest message_id (newest version in the channel)
+  // 3) Prefer pinned > updates > local on ties
+  const sourceWeight = { pinned: 3, updates: 2, local: 1 };
+  candidates.sort((a, b) => {
+    if (a.isOfficial !== b.isOfficial) return a.isOfficial ? -1 : 1;
+    if (a.messageId !== b.messageId) return b.messageId - a.messageId;
+    return sourceWeight[b.source] - sourceWeight[a.source];
+  });
+
+  let lastErrorMessage = '';
+
+  for (const candidate of candidates) {
+    try {
+      reportProgress(45, `جاري تجهيز رابط تنزيل (${candidate.fileName})...`);
+      const fileMetaRes = await fetchFn(
+        `https://api.telegram.org/bot${cleanToken}/getFile?file_id=${encodeURIComponent(
+          candidate.fileId
+        )}`
+      );
+      const fileMeta = await fileMetaRes.json();
+      const filePath = fileMeta?.result?.file_path;
+      if (!fileMetaRes.ok || !fileMeta?.ok || !filePath) {
+        lastErrorMessage = formatTelegramErrorAr(
+          fileMeta?.description,
+          fileMetaRes.status,
+          cleanToken
+        );
+        continue;
+      }
+
+      reportProgress(65, 'جاري تنزيل ملف النسخة من تليجرام...');
+      const downloadUrl = `https://api.telegram.org/file/bot${cleanToken}/${filePath}`;
+      const bytes = await fetchTelegramBinaryViaNativeOrFetch(downloadUrl, fetchFn);
+      if (!bytes || bytes.byteLength < 2) {
+        lastErrorMessage = 'تم استلام ملف فارغ من تليجرام.';
+        continue;
+      }
+
+      const detectedZip =
+        candidate.fileName.toLowerCase().endsWith('.zip') ||
+        (bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b);
+
+      // Persist discovered reference locally so future restores know the latest message_id
+      try {
+        saveTelegramBackupConfig({
+          ...loadTelegramBackupConfig(),
+          lastBackupFileId: candidate.fileId,
+          lastBackupFileName: candidate.fileName,
+          ...(candidate.messageId > 0 ? { lastBackupMessageId: candidate.messageId } : {})
+        });
+      } catch {
+        // non-fatal
+      }
+
+      reportProgress(82, 'تم التنزيل؛ جاري فحص البيانات...');
       return {
-        ok: false,
-        message: formatTelegramErrorAr(fileMeta?.description, fileMetaRes.status, cleanToken)
+        ok: true,
+        bytes,
+        fileName: candidate.fileName,
+        format: detectedZip ? 'zip' : 'json',
+        discoveredMessageId: candidate.messageId || undefined,
+        source: candidate.source,
+        message: `تم تنزيل النسخة (${candidate.fileName}) من تليجرام بنجاح.`
       };
-    }
-
-    reportProgress(65, 'جاري تنزيل ملف النسخة من تليجرام...');
-    const downloadUrl = `https://api.telegram.org/file/bot${cleanToken}/${filePath}`;
-    const bytes = await fetchTelegramBinaryViaNativeOrFetch(downloadUrl, fetchFn);
-    if (!bytes || bytes.byteLength < 2) {
-      return {
-        ok: false,
-        message: 'تم استلام ملف فارغ من تليجرام.'
-      };
-    }
-
-    const detectedZip =
-      candidateFileName.toLowerCase().endsWith('.zip') ||
-      (bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b);
-
-    reportProgress(82, 'تم التنزيل؛ جاري فحص البيانات...');
-    return {
-      ok: true,
-      bytes,
-      fileName: candidateFileName,
-      format: detectedZip ? 'zip' : 'json',
-      discoveredMessageId,
-      message: `تم تنزيل النسخة (${candidateFileName}) من تليجرام بنجاح.`
-    };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const isCorsOrNetwork = /failed to fetch|cors|network|load failed/i.test(msg);
-    return {
-      ok: false,
-      message: isCorsOrNetwork
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isCorsOrNetwork = /failed to fetch|cors|network|load failed/i.test(msg);
+      lastErrorMessage = isCorsOrNetwork
         ? 'المتصفح يمنع تنزيل ملفات Telegram مباشرة عبر CORS. حمّل ملف النسخة من قناة تليجرام إلى هاتفك ثم استخدم زر «استيراد بيانات أوفلاين» (أو افتح عبر تطبيق أندرويد للتنزيل المباشر).'
-        : redactBotTokenFromText(`تعذر جلب النسخة من تليجرام: ${msg}`, cleanToken)
-    };
+        : redactBotTokenFromText(`تعذر جلب النسخة من تليجرام: ${msg}`, cleanToken);
+      if (isCorsOrNetwork) {
+        break;
+      }
+    }
   }
+
+  return {
+    ok: false,
+    message:
+      lastErrorMessage ||
+      'تعذر تنزيل النسخة الاحتياطية من تليجرام. يمكنك تنزيلها يدوياً من القناة واستيرادها محلياً.'
+  };
 }
 
 /**

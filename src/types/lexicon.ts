@@ -12,6 +12,7 @@ import type {
 } from './learningPlatform';
 
 import type { MindMapDocument } from './mindMap';
+import type { MedicalDrawingDocument } from '../services/medicalDrawingService';
 
 export interface TermExample {
   en: string;
@@ -377,6 +378,7 @@ export interface DataPackagePayload {
   mediaAssets?: MediaAssetRecord[];
   userNotes?: UserStudyNoteRecord[];
   mindMaps?: MindMapDocument[];
+  medicalDrawings?: MedicalDrawingDocument[];
   catalog?: DataCatalogDocument;
   publicDeletions?: PublicContentDeletion[];
   studyStats?: StudyStats;
@@ -422,6 +424,7 @@ export interface AtomicImportResult {
     questionsImported?: number;
     examsImported?: number;
     mindMapsImported?: number;
+    medicalDrawingsImported?: number;
     mediaAssetsImported?: number;
     userNotesImported?: number;
     quizAttemptsImported?: number;

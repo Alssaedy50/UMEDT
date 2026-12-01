@@ -64,6 +64,13 @@ import {
   saveMindMaps
 } from './mindMapStorageService';
 import {
+  MEDICAL_DRAWINGS_STORAGE_KEY,
+  MedicalDrawingDocument,
+  loadMedicalDrawings,
+  mergeMedicalDrawings,
+  saveMedicalDrawings
+} from './medicalDrawingService';
+import {
   LEARNING_STORAGE_KEYS,
   loadMedicalBlocks,
   saveMedicalBlocks,
@@ -2591,6 +2598,16 @@ export async function executeAtomicPackageImport(
       }
       const nextMindMaps = Array.from(nextMindMapsMap.values());
 
+      // Preserve/merge personal Medical Notes & Drawings across imports and restore them on full backups
+      const existingMedicalDrawings = loadMedicalDrawings();
+      const mergedDrawingsRes = mergeMedicalDrawings(
+        existingMedicalDrawings,
+        effectivePayload.medicalDrawings || [],
+        mode
+      );
+      ignoredCount += mergedDrawingsRes.ignoredCount;
+      const nextMedicalDrawings = mergedDrawingsRes.merged;
+
       // Stage 5: Pre-serialize all target collections and verify storage quota BEFORE mutating live keys
       const serializedBatch: Record<string, string> = {
         [STORAGE_KEYS.TERMS]: JSON.stringify(merged.terms),
@@ -2622,6 +2639,9 @@ export async function executeAtomicPackageImport(
           : {}),
         ...((effectivePayload.mindMaps || []).length > 0
           ? { [MIND_MAPS_STORAGE_KEY]: JSON.stringify(nextMindMaps) }
+          : {}),
+        ...((effectivePayload.medicalDrawings || []).length > 0
+          ? { [MEDICAL_DRAWINGS_STORAGE_KEY]: JSON.stringify(nextMedicalDrawings) }
           : {})
       };
 
@@ -2717,6 +2737,9 @@ export async function executeAtomicPackageImport(
       }
       if ((effectivePayload.mindMaps || []).length > 0) {
         saveMindMaps(nextMindMaps);
+      }
+      if ((effectivePayload.medicalDrawings || []).length > 0) {
+        saveMedicalDrawings(nextMedicalDrawings);
       }
 
       // Keep Unified Cloud Mirror synchronized with imported package metadata & extended collections
@@ -2899,6 +2922,8 @@ export async function executeAtomicPackageImport(
             booksImported: (effectivePayload.books || []).length,
             questionsImported: (effectivePayload.questions || []).length,
             examsImported: (effectivePayload.exams || []).length,
+            mindMapsImported: (effectivePayload.mindMaps || []).length,
+            medicalDrawingsImported: (effectivePayload.medicalDrawings || []).length,
             mediaAssetsImported: (effectivePayload.mediaAssets || []).length,
             userNotesImported: (effectivePayload.userNotes || []).length,
             quizAttemptsImported: (effectivePayload.quizAttempts || []).length,
@@ -3000,6 +3025,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
   const customAffixes = state?.customAffixes ?? current.customAffixes;
   const customAbbreviations = state?.customAbbreviations ?? current.customAbbreviations;
   const mindMaps = loadMindMaps();
+  const medicalDrawings = loadMedicalDrawings();
   const versionMeta: VersionMetadata = {
     ...(state?.versionMetadata ?? current.versionMetadata),
     appVersion: APP_VERSION,
@@ -3010,6 +3036,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
     manifest: DataPackagePayload['manifest'];
     exportedAt: string;
     mindMaps: MindMapDocument[];
+    medicalDrawings: MedicalDrawingDocument[];
     totalBuiltInAffixes: number;
     totalBuiltInAbbreviations: number;
   } = {
@@ -3029,7 +3056,14 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
         affixes: customAffixes.length,
         abbreviations: customAbbreviations.length
       },
-      ...(mindMaps.length > 0 ? { extendedCounts: { mindMaps: mindMaps.length } } : {})
+      ...(mindMaps.length > 0 || medicalDrawings.length > 0
+        ? {
+            extendedCounts: {
+              ...(mindMaps.length > 0 ? { mindMaps: mindMaps.length } : {}),
+              ...(medicalDrawings.length > 0 ? { medicalDrawings: medicalDrawings.length } : {})
+            }
+          }
+        : {})
     },
     exportedAt: new Date().toISOString(),
     terms,
@@ -3038,6 +3072,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
     customAffixes,
     customAbbreviations,
     mindMaps,
+    medicalDrawings,
     studyStats: state?.studyStats ?? current.studyStats,
     settings: state?.settings ?? current.settings,
     totalBuiltInAffixes: MORPHOLOGICAL_AFFIXES.length,
@@ -3086,6 +3121,7 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
   const mediaAssets = loadMediaAssetsIndex();
   const userNotes = loadUserStudyNotes();
   const mindMaps = loadMindMaps();
+  const medicalDrawings = loadMedicalDrawings();
 
   const payload: DataPackagePayload = {
     manifest: {
@@ -3114,7 +3150,8 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
         mediaAssets: mediaAssets.length,
         userNotes: userNotes.length,
         quizAttempts: quizAttempts.length,
-        mindMaps: mindMaps.length
+        mindMaps: mindMaps.length,
+        medicalDrawings: medicalDrawings.length
       }
     },
     terms,
@@ -3131,6 +3168,7 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
     mediaAssets,
     userNotes,
     mindMaps,
+    medicalDrawings,
     studyStats: state?.studyStats ?? current.studyStats,
     settings: state?.settings ?? current.settings
   };

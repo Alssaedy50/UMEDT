@@ -36,7 +36,9 @@ import {
   Unlock,
   ChevronDown,
   ChevronUp,
-  Copy
+  Copy,
+  ClipboardPaste,
+  FileDown
 } from 'lucide-react';
 import { TopicArticle } from '../types/lexicon';
 import {
@@ -60,8 +62,13 @@ import {
 import {
   base64ToUint8Array,
   prepareAndDownloadFile,
-  shareFileWithVerification
+  shareFileWithVerification,
+  uint8ArrayToBase64
 } from '../utils/downloadHelper';
+import {
+  renderNoteAsPdfBytes,
+  renderNoteAsPngBytes
+} from '../utils/noteExportHelper';
 import {
   decryptBotTokenFromStorage,
   loadTelegramBackupConfig,
@@ -318,6 +325,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const colorInputRef = useRef<HTMLInputElement | null>(null);
   const noteComposerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const isComposerComposingRef = useRef<boolean>(false);
   const dragHistoryPushedRef = useRef<boolean>(false);
   const [draftElement, setDraftElement] = useState<DrawingElement | null>(null);
   const dragRef = useRef<{
@@ -362,12 +370,14 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     activeDoc?.writtenFontFamily || 'cairo'
   );
   const [writingPaperTheme, setWritingPaperTheme] = useState<'dark' | 'sepia' | 'light'>('dark');
+  const [writingTextColor, setWritingTextColor] = useState<string>('');
   const [expandedNoteEntryIds, setExpandedNoteEntryIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (activeDoc) {
       setWritingDraftTitle(activeDoc.title);
       setWritingDraftBody('');
+      setWritingTextColor('');
       setEditingNoteEntryId(null);
       setActivePopoverId(null);
       setExpandedNoteEntryIds({});
@@ -1116,17 +1126,87 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     setEditingCanvasTextModal(null);
   };
 
-  const resetComposerHeight = () => {
+  const resetComposerHeight = useCallback(() => {
     if (noteComposerInputRef.current) {
       noteComposerInputRef.current.style.height = '40px';
     }
-  };
+  }, []);
 
-  const syncComposerHeight = () => {
+  const syncComposerHeight = useCallback(() => {
     const el = noteComposerInputRef.current;
-    if (!el) return;
-    el.style.height = '40px';
-    el.style.height = `${Math.min(140, Math.max(40, el.scrollHeight))}px`;
+    if (!el || isComposerComposingRef.current) return;
+    const prevHeight = el.style.height;
+    if (!el.value) {
+      if (prevHeight !== '40px') {
+        el.style.height = '40px';
+      }
+      return;
+    }
+    el.style.height = 'auto';
+    const nextH = Math.min(168, Math.max(40, el.scrollHeight));
+    const nextHeightStr = `${nextH}px`;
+    if (nextHeightStr !== prevHeight || el.style.height !== nextHeightStr) {
+      el.style.height = nextHeightStr;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isNoteHubOpen || isComposerComposingRef.current) return;
+    const raf = requestAnimationFrame(() => {
+      syncComposerHeight();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [writingDraftBody, isNoteHubOpen, syncComposerHeight]);
+
+  const insertTextIntoComposer = useCallback(
+    (rawPasted: string) => {
+      const normalized = rawPasted.replace(/\r\n/g, '\n');
+      if (!normalized) return;
+      const el = noteComposerInputRef.current;
+      if (el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        setWritingDraftBody((prev) => {
+          const nextVal = `${prev.slice(0, start)}${normalized}${prev.slice(end)}`;
+          const nextPos = start + normalized.length;
+          requestAnimationFrame(() => {
+            if (noteComposerInputRef.current) {
+              try {
+                noteComposerInputRef.current.setSelectionRange(nextPos, nextPos);
+              } catch {
+                // ignore
+              }
+              syncComposerHeight();
+            }
+          });
+          return nextVal;
+        });
+      } else {
+        setWritingDraftBody((prev) => (prev ? `${prev}\n${normalized}` : normalized));
+        requestAnimationFrame(() => syncComposerHeight());
+      }
+    },
+    [syncComposerHeight]
+  );
+
+  const handlePasteFromClipboardButton = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        const clipText = await navigator.clipboard.readText();
+        if (clipText && clipText.length > 0) {
+          insertTextIntoComposer(clipText);
+          noteComposerInputRef.current?.focus();
+          showToast(`تم لصق النص (${clipText.length} حرف)`);
+          return;
+        }
+        showToast('الحافظة فارغة');
+        return;
+      }
+    } catch {
+      // Clipboard API blocked in WebView; focus textarea so user can use native paste
+    }
+    noteComposerInputRef.current?.focus();
+    showToast('اضغط مطولاً داخل مربع الكتابة لاختيار «لصق»');
   };
 
   const handleCommitNoteComposer = (e?: React.FormEvent) => {
@@ -1146,6 +1226,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               text: cleanText,
               fontFamily: writingFontFamily,
               fontSize: writingFontSize,
+              textColor: writingTextColor || undefined,
               updatedAt: nowIso
             }
           : entry
@@ -1157,6 +1238,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         text: cleanText,
         fontFamily: writingFontFamily,
         fontSize: writingFontSize,
+        textColor: writingTextColor || undefined,
         createdAt: nowIso
       };
       nextEntries = [...currentEntries, newEntry];
@@ -1174,6 +1256,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     setWritingDraftBody(entry.text);
     if (entry.fontFamily) setWritingFontFamily(entry.fontFamily);
     if (entry.fontSize) setWritingFontSize(entry.fontSize);
+    setWritingTextColor(entry.textColor || '');
     setActivePopoverId(null);
     setTimeout(() => {
       syncComposerHeight();
@@ -1236,13 +1319,14 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
     const isDarkCanvas =
       activeDoc.backgroundMode === 'dark_grid' || activeDoc.backgroundMode === 'plain_dark';
-    const lowerColor = activeColor.toLowerCase();
+    const baseColor = entry.textColor || activeColor;
+    const lowerColor = baseColor.toLowerCase();
     const textColor =
       isDarkCanvas && (lowerColor === '#0f172a' || lowerColor === '#000000')
         ? '#f8fafc'
         : !isDarkCanvas && (lowerColor === '#f8fafc' || lowerColor === '#ffffff')
           ? '#0f172a'
-          : activeColor;
+          : baseColor;
 
     const center = getVisibleCanvasCenter();
     const newTextEl: DrawingElement = {
@@ -1285,6 +1369,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                 text: cleanDraft,
                 fontFamily: writingFontFamily,
                 fontSize: writingFontSize,
+                textColor: writingTextColor || undefined,
                 updatedAt: nowIso
               }
             : entry
@@ -1297,6 +1382,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             text: cleanDraft,
             fontFamily: writingFontFamily,
             fontSize: writingFontSize,
+            textColor: writingTextColor || undefined,
             createdAt: nowIso
           }
         ];
@@ -1520,8 +1606,12 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     showToast('تمت إزالة الرسم من النوتة');
   };
 
-  // Save Note to Phone
-  const handleSaveNoteToPhone = async (rawTargetDoc: MedicalDrawingDocument = activeDoc!) => {
+  // Unified Export / Share Note in PDF, PNG Image, or Plain Text
+  const handleExportOrShareNote = async (
+    rawTargetDoc: MedicalDrawingDocument = activeDoc!,
+    format: 'pdf' | 'png' | 'txt',
+    action: 'save' | 'share'
+  ) => {
     if (!rawTargetDoc || isBusySavingOrSending) return;
     setActivePopoverId(null);
     const targetDoc = resolveDocWithFlushedDraft(rawTargetDoc);
@@ -1530,121 +1620,123 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     const hasDrawing = Boolean(targetDoc.snapshotDataUrl);
 
     if (!body && !hasDrawing) {
-      showToast('النوتة فارغة');
+      showToast('النوتة فارغة لا يمكن تصديرها');
       return;
     }
 
     setIsBusySavingOrSending(true);
     try {
-      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 40) || 'memo';
-      let savedAny = false;
+      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 44) || 'memo';
 
-      if (body) {
-        const content = `# ${title}\nالتاريخ: ${formatNoteDateTime(new Date().toISOString())}\n\n${body}\n`;
-        const resTxt = await prepareAndDownloadFile({
-          filename: `${safeName}.txt`,
-          content,
-          mime: 'text/plain;charset=utf-8'
+      if (format === 'pdf') {
+        showToast('جاري تجهيز ملف PDF...');
+        const pdfBytes = await renderNoteAsPdfBytes(targetDoc, {
+          paperTheme: writingPaperTheme,
+          fontFamily: writingFontFamily,
+          fontSize: writingFontSize
         });
-        if (resTxt.initiated) savedAny = true;
+        if (action === 'save') {
+          const res = await prepareAndDownloadFile({
+            filename: `${safeName}.pdf`,
+            content: pdfBytes,
+            mime: 'application/pdf'
+          });
+          showToast(
+            res.initiated
+              ? `تم حفظ النوتة كـ PDF (${res.sizeKB} KB)`
+              : res.error || 'تعذر حفظ ملف PDF'
+          );
+        } else {
+          const res = await shareFileWithVerification({
+            filename: `${safeName}.pdf`,
+            content: pdfBytes,
+            mime: 'application/pdf',
+            title,
+            text: `مذكرة طبية PDF: ${title}`
+          });
+          showToast(res.initiated ? res.messageAr : 'تعذرت مشاركة ملف PDF');
+        }
+        return;
       }
 
-      if (hasDrawing && targetDoc.snapshotDataUrl) {
-        const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
-        if (commaIdx !== -1) {
-          const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
-          const resImg = await prepareAndDownloadFile({
+      if (format === 'png') {
+        showToast('جاري تجهيز صورة النوتة...');
+        const pngBytes = await renderNoteAsPngBytes(targetDoc, {
+          paperTheme: writingPaperTheme,
+          fontFamily: writingFontFamily,
+          fontSize: writingFontSize
+        });
+        if (action === 'save') {
+          const res = await prepareAndDownloadFile({
             filename: `${safeName}.png`,
-            content: bytes,
+            content: pngBytes,
             mime: 'image/png'
           });
-          if (resImg.initiated) savedAny = true;
-        }
-      }
-
-      showToast(savedAny ? 'تم حفظ النوتة في الهاتف' : 'تعذر الحفظ');
-    } finally {
-      setIsBusySavingOrSending(false);
-    }
-  };
-
-  // Direct Share Note to Any App or Contact
-  const handleShareMemo = async (rawTargetDoc: MedicalDrawingDocument = activeDoc!) => {
-    if (!rawTargetDoc || isBusySavingOrSending) return;
-    setActivePopoverId(null);
-    const targetDoc = resolveDocWithFlushedDraft(rawTargetDoc);
-    const title = (targetDoc.title || 'مذكرة').trim();
-    const body = buildFormattedMemoTranscript(targetDoc);
-    const hasDrawing = Boolean(targetDoc.snapshotDataUrl);
-
-    if (!body && !hasDrawing) {
-      showToast('النوتة فارغة');
-      return;
-    }
-
-    setIsBusySavingOrSending(true);
-    try {
-      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 40) || 'memo';
-      const fullText = body ? `📝 ${title}\n\n${body}` : `📝 ${title}`;
-
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        try {
-          if (hasDrawing && targetDoc.snapshotDataUrl) {
-            const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
-            if (commaIdx !== -1) {
-              const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
-              const imgFile = new File([bytes as unknown as BlobPart], `${safeName}.png`, {
-                type: 'image/png'
-              });
-              if (!navigator.canShare || navigator.canShare({ files: [imgFile] })) {
-                await navigator.share({
-                  title,
-                  text: fullText,
-                  files: [imgFile]
-                });
-                return;
-              }
-            }
-          }
-
-          await navigator.share({
-            title,
-            text: fullText
-          });
-          return;
-        } catch (err) {
-          if ((err as Error)?.name === 'AbortError') return;
-        }
-      }
-
-      if (hasDrawing && targetDoc.snapshotDataUrl && !body) {
-        const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
-        if (commaIdx !== -1) {
-          const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
-          await shareFileWithVerification({
+          showToast(
+            res.initiated
+              ? `تم حفظ النوتة كصورة (${res.sizeKB} KB)`
+              : res.error || 'تعذر حفظ الصورة'
+          );
+        } else {
+          const res = await shareFileWithVerification({
             filename: `${safeName}.png`,
-            content: bytes,
+            content: pngBytes,
             mime: 'image/png',
             title,
-            text: title
+            text: `مذكرة طبية: ${title}`
           });
-          return;
+          showToast(res.initiated ? res.messageAr : 'تعذرت مشاركة الصورة');
         }
+        return;
       }
 
-      await shareFileWithVerification({
-        filename: `${safeName}.txt`,
-        content: fullText,
-        mime: 'text/plain;charset=utf-8',
-        title,
-        text: fullText
-      });
+      // Plain text (.txt) + optional drawing PNG
+      const fullContent = `# ${title}\nالتاريخ: ${formatNoteDateTime(
+        targetDoc.updatedAt || new Date().toISOString()
+      )}\n\n${body}\n`;
+
+      if (action === 'save') {
+        let savedAny = false;
+        if (body) {
+          const resTxt = await prepareAndDownloadFile({
+            filename: `${safeName}.txt`,
+            content: fullContent,
+            mime: 'text/plain;charset=utf-8'
+          });
+          if (resTxt.initiated) savedAny = true;
+        }
+        if (hasDrawing && targetDoc.snapshotDataUrl) {
+          const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
+          if (commaIdx !== -1) {
+            const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+            const resImg = await prepareAndDownloadFile({
+              filename: `${safeName}.png`,
+              content: bytes,
+              mime: 'image/png'
+            });
+            if (resImg.initiated) savedAny = true;
+          }
+        }
+        showToast(savedAny ? 'تم حفظ النوتة النصية في الهاتف' : 'تعذر حفظ النوتة');
+      } else {
+        const res = await shareFileWithVerification({
+          filename: `${safeName}.txt`,
+          content: fullContent,
+          mime: 'text/plain;charset=utf-8',
+          title,
+          text: fullContent
+        });
+        showToast(res.initiated ? res.messageAr : 'تعذرت مشاركة النوتة');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تعذر معالجة النوتة';
+      showToast(`خطأ أثناء التصدير: ${msg}`);
     } finally {
       setIsBusySavingOrSending(false);
     }
   };
 
-  // Upload Whole Note to Telegram
+  // Upload Whole Note to Telegram with explicit status notifications & Android native fallback
   const handleUploadMemoToTelegram = async (rawTargetDoc: MedicalDrawingDocument = activeDoc!) => {
     if (!rawTargetDoc || isBusySavingOrSending) return;
     setActivePopoverId(null);
@@ -1652,106 +1744,252 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     const title = (targetDoc.title || 'مذكرة').trim();
     const body = buildFormattedMemoTranscript(targetDoc);
     if (!body && !targetDoc.snapshotDataUrl) {
-      showToast('النوتة فارغة');
+      showToast('النوتة فارغة لا يمكن رفعها');
+      return;
+    }
+
+    const tgConfig = loadTelegramBackupConfig();
+    const cleanToken = decryptBotTokenFromStorage(
+      tgConfig.botToken || tgConfig.encryptedBotToken || ''
+    );
+    const cleanChatId = (tgConfig.chatId || '').trim();
+
+    if (!cleanToken || !cleanChatId) {
+      showToast('يرجى إعداد رمز البوت ومعرف القناة في إعدادات تليجرام أولاً');
       return;
     }
 
     setIsBusySavingOrSending(true);
+    showToast('جاري رفع النوتة إلى تليجرام...');
+
+    const sendDocWithNativeFallback = async (
+      docFilename: string,
+      docMime: string,
+      bytes: Uint8Array,
+      docCaption: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const endpointUrl = `https://api.telegram.org/bot${cleanToken}/sendDocument`;
+      try {
+        const formData = new FormData();
+        formData.append('chat_id', cleanChatId);
+        formData.append(
+          'document',
+          new Blob([bytes as unknown as BlobPart], { type: docMime }),
+          docFilename
+        );
+        formData.append('caption', docCaption.slice(0, 1000));
+        const res = await fetch(endpointUrl, { method: 'POST', body: formData });
+        const data = await res.json();
+        if (res.ok && data?.ok) return { ok: true };
+        return { ok: false, error: data?.description || `HTTP ${res.status}` };
+      } catch (err) {
+        // Fallback to Android native multipart upload bridge if WebView blocks CORS
+        const nativeBridge =
+          typeof window !== 'undefined'
+            ? (
+                window as unknown as {
+                  UMEDNativeDownloader?: {
+                    uploadMultipartDocument?: (
+                      url: string,
+                      chatId: string,
+                      caption: string,
+                      filename: string,
+                      mime: string,
+                      b64: string
+                    ) => string;
+                  };
+                }
+              ).UMEDNativeDownloader
+            : undefined;
+        if (typeof nativeBridge?.uploadMultipartDocument === 'function') {
+          try {
+            const rawResp = nativeBridge.uploadMultipartDocument(
+              endpointUrl,
+              cleanChatId,
+              docCaption.slice(0, 1000),
+              docFilename,
+              docMime,
+              uint8ArrayToBase64(bytes)
+            );
+            const wrapper = JSON.parse(rawResp || '{}') as {
+              ok?: boolean;
+              body?: string;
+              error?: string;
+            };
+            const tgJson = wrapper.body ? JSON.parse(wrapper.body) : null;
+            if (wrapper.ok && tgJson?.ok) return { ok: true };
+            return { ok: false, error: tgJson?.description || wrapper.error || 'فشل الرفع' };
+          } catch (nativeErr) {
+            return {
+              ok: false,
+              error: nativeErr instanceof Error ? nativeErr.message : String(nativeErr)
+            };
+          }
+        }
+        return { ok: false, error: err instanceof Error ? err.message : 'تعذر الاتصال بتليجرام' };
+      }
+    };
+
     try {
-      const tgConfig = loadTelegramBackupConfig();
-      const cleanToken = decryptBotTokenFromStorage(
-        tgConfig.botToken || tgConfig.encryptedBotToken || ''
-      );
-      const cleanChatId = (tgConfig.chatId || '').trim();
-      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 40) || 'memo';
+      const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 44) || 'memo';
       const fullContent = `📝 ${title}\n📅 ${formatNoteDateTime(targetDoc.updatedAt)}\n\n${body}`;
+      let sentAnything = false;
+      let lastError = '';
 
-      if (cleanToken && cleanChatId) {
-        let sentAnything = false;
-
-        if (targetDoc.snapshotDataUrl) {
-          const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
-          if (commaIdx !== -1) {
-            const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
-            const formData = new FormData();
-            formData.append('chat_id', cleanChatId);
-            formData.append(
-              'document',
-              new Blob([bytes as unknown as BlobPart], { type: 'image/png' }),
-              `${safeName}.png`
-            );
-            formData.append(
-              'caption',
-              body && body.length <= 900 ? `🎨 ${title}\n\n${body}` : `🎨 ${title}`
-            );
-            const imgRes = await fetch(
-              `https://api.telegram.org/bot${cleanToken}/sendDocument`,
-              {
-                method: 'POST',
-                body: formData
-              }
-            );
-            const imgData = await imgRes.json();
-            if (imgRes.ok && imgData?.ok) {
-              sentAnything = true;
-            }
+      // Upload attached drawing snapshot if present
+      if (targetDoc.snapshotDataUrl) {
+        const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+          const imgRes = await sendDocWithNativeFallback(
+            `${safeName}.png`,
+            'image/png',
+            bytes,
+            body && body.length <= 900 ? `🎨 ${title}\n\n${body}` : `🎨 ${title}`
+          );
+          if (imgRes.ok) {
+            sentAnything = true;
+          } else if (imgRes.error) {
+            lastError = imgRes.error;
           }
-        }
-
-        if (body && (!sentAnything || body.length > 900)) {
-          if (fullContent.length <= 3800) {
-            const res = await fetch(`https://api.telegram.org/bot${cleanToken}/sendMessage`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                chat_id: cleanChatId,
-                text: fullContent
-              })
-            });
-            const data = await res.json();
-            if (res.ok && data?.ok) {
-              sentAnything = true;
-            }
-          } else {
-            const formData = new FormData();
-            formData.append('chat_id', cleanChatId);
-            formData.append(
-              'document',
-              new Blob([fullContent], { type: 'text/plain;charset=utf-8' }),
-              `${safeName}.txt`
-            );
-            formData.append('caption', `📝 ${title}`);
-            const docRes = await fetch(
-              `https://api.telegram.org/bot${cleanToken}/sendDocument`,
-              {
-                method: 'POST',
-                body: formData
-              }
-            );
-            const docData = await docRes.json();
-            if (docRes.ok && docData?.ok) {
-              sentAnything = true;
-            } else {
-              showToast(
-                redactBotTokenFromText(docData?.description || 'تعذر الرفع', cleanToken)
-              );
-            }
-          }
-        }
-
-        if (sentAnything) {
-          showToast('تم رفع النوتة إلى تليجرام');
-          return;
         }
       }
 
-      await handleShareMemo(targetDoc);
-    } catch {
-      showToast('تعذر الاتصال بتليجرام');
+      // Upload text content (message if short, PDF document if long or rich)
+      if (body && (!sentAnything || body.length > 900)) {
+        if (fullContent.length <= 3800) {
+          const res = await fetch(`https://api.telegram.org/bot${cleanToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: cleanChatId,
+              text: fullContent
+            })
+          });
+          const data = await res.json();
+          if (res.ok && data?.ok) {
+            sentAnything = true;
+          } else {
+            lastError = data?.description || `HTTP ${res.status}`;
+          }
+        } else {
+          const pdfBytes = await renderNoteAsPdfBytes(targetDoc, {
+            paperTheme: writingPaperTheme,
+            fontFamily: writingFontFamily,
+            fontSize: writingFontSize
+          });
+          const docRes = await sendDocWithNativeFallback(
+            `${safeName}.pdf`,
+            'application/pdf',
+            pdfBytes,
+            `📝 ${title}\n📅 ${formatNoteDateTime(targetDoc.updatedAt)}`
+          );
+          if (docRes.ok) {
+            sentAnything = true;
+          } else if (docRes.error) {
+            lastError = docRes.error;
+          }
+        }
+      }
+
+      if (sentAnything) {
+        showToast(`تم رفع النوتة «${title}» إلى تليجرام بنجاح`);
+      } else {
+        showToast(
+          redactBotTokenFromText(
+            lastError ? `فشل رفع النوتة إلى تليجرام: ${lastError}` : 'تعذر رفع النوتة إلى تليجرام',
+            cleanToken
+          )
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تعذر الاتصال بتليجرام';
+      showToast(redactBotTokenFromText(`تعذر الاتصال بتليجرام: ${msg}`, cleanToken));
     } finally {
       setIsBusySavingOrSending(false);
     }
   };
+
+  // Reusable compact action menu for Note Hub header & sidebar items
+  const renderNoteActionMenu = (memo: MedicalDrawingDocument) => (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="absolute left-0 top-9 z-50 w-48 rounded-2xl border border-slate-700 bg-slate-900/98 backdrop-blur-xl p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
+    >
+      <button
+        type="button"
+        disabled={isBusySavingOrSending}
+        onClick={() => void handleExportOrShareNote(memo, 'pdf', 'save')}
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-emerald-300 disabled:opacity-50"
+      >
+        <FileDown className="w-3.5 h-3.5 shrink-0" />
+        <span>حفظ كـ PDF</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isBusySavingOrSending}
+        onClick={() => void handleExportOrShareNote(memo, 'png', 'save')}
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-sky-300 disabled:opacity-50"
+      >
+        <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+        <span>حفظ كـ صورة</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isBusySavingOrSending}
+        onClick={() => void handleExportOrShareNote(memo, 'txt', 'save')}
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-slate-200 disabled:opacity-50"
+      >
+        <Smartphone className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+        <span>حفظ كنص (.txt)</span>
+      </button>
+
+      <div className="h-px bg-slate-800 my-1" />
+
+      <button
+        type="button"
+        disabled={isBusySavingOrSending}
+        onClick={() => void handleExportOrShareNote(memo, 'pdf', 'share')}
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-teal-300 disabled:opacity-50"
+      >
+        <Share2 className="w-3.5 h-3.5 shrink-0" />
+        <span>مشاركة كـ PDF</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isBusySavingOrSending}
+        onClick={() => void handleExportOrShareNote(memo, 'png', 'share')}
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-cyan-300 disabled:opacity-50"
+      >
+        <Share2 className="w-3.5 h-3.5 shrink-0" />
+        <span>مشاركة كـ صورة</span>
+      </button>
+
+      <button
+        type="button"
+        disabled={isBusySavingOrSending}
+        onClick={() => void handleUploadMemoToTelegram(memo)}
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-indigo-300 disabled:opacity-50"
+      >
+        <Send className="w-3.5 h-3.5 shrink-0" />
+        <span>الرفع إلى تليجرام</span>
+      </button>
+
+      <div className="h-px bg-slate-800 my-1" />
+
+      <button
+        type="button"
+        onClick={() => handleDeleteMemoById(memo.id)}
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-right text-rose-400"
+      >
+        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+        <span>حذف النوتة</span>
+      </button>
+    </div>
+  );
 
   // Render 4 generous touch-friendly corner resize handles for selected shapes & images
   const renderResizeHandles = (el: DrawingElement) => {
@@ -3128,6 +3366,11 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               rows={2}
               dir="auto"
               autoFocus
+              autoComplete="on"
+              autoCorrect="on"
+              autoCapitalize="sentences"
+              spellCheck={true}
+              inputMode="text"
               value={editingCanvasTextModal.text}
               onChange={(e) =>
                 setEditingCanvasTextModal({ ...editingCanvasTextModal, text: e.target.value })
@@ -3201,7 +3444,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             if (activePopoverId) setActivePopoverId(null);
             if (isFontPopoverOpen) setIsFontPopoverOpen(false);
           }}
-          className={`fixed inset-0 z-[290] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-colors ${
+          style={{ WebkitUserSelect: 'text', userSelect: 'text', touchAction: 'auto' }}
+          className={`fixed inset-0 z-[290] flex flex-col select-text touch-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-colors ${
             writingPaperTheme === 'light'
               ? 'bg-slate-100 text-slate-900'
               : writingPaperTheme === 'sepia'
@@ -3233,6 +3477,11 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                 <input
                   type="text"
                   dir="auto"
+                  autoComplete="on"
+                  autoCorrect="on"
+                  autoCapitalize="sentences"
+                  spellCheck={true}
+                  inputMode="text"
                   value={writingDraftTitle}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -3244,7 +3493,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     );
                   }}
                   placeholder="عنوان المذكرة..."
-                  className="w-full bg-transparent text-sm font-black text-white focus:outline-none truncate"
+                  className="w-full bg-transparent text-sm font-black text-white focus:outline-none truncate select-text"
                 />
                 <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
                   <Clock className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
@@ -3253,18 +3502,38 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               </div>
             </div>
 
-            {/* Left: Icon-Only Return to Drawing Button */}
-            <button
-              type="button"
-              onClick={() => {
-                resolveDocWithFlushedDraft(activeDoc);
-                setIsNoteHubOpen(false);
-              }}
-              className="w-9 h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0 shadow-sm transition-all"
-              title="لوحة الرسم"
-            >
-              <PenTool className="w-4 h-4" />
-            </button>
+            {/* Left: Current Note Export/Save/Share Menu + Return to Drawing Button */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsFontPopoverOpen(false);
+                    setActivePopoverId((prev) =>
+                      prev === 'header-active-memo' ? null : 'header-active-memo'
+                    );
+                  }}
+                  className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-200 flex items-center justify-center transition-all"
+                  title="حفظ ومشاركة النوتة"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+                {activePopoverId === 'header-active-memo' && renderNoteActionMenu(activeDoc)}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  resolveDocWithFlushedDraft(activeDoc);
+                  setIsNoteHubOpen(false);
+                }}
+                className="w-9 h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0 shadow-sm transition-all"
+                title="لوحة الرسم"
+              >
+                <PenTool className="w-4 h-4" />
+              </button>
+            </div>
           </header>
 
           {/* MAIN WORKSPACE: COLLAPSIBLE SAVED MEMOS SIDEBAR + CONVERSATION NOTE STREAM */}
@@ -3388,53 +3657,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                             <MoreVertical className="w-3.5 h-3.5" />
                           </button>
 
-                          {activePopoverId === popoverKey && (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className="absolute left-0 top-8 z-50 w-44 rounded-2xl border border-slate-700 bg-slate-900/98 p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
-                            >
-                              <button
-                                type="button"
-                                disabled={isBusySavingOrSending}
-                                onClick={() => void handleShareMemo(memo)}
-                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-slate-100 disabled:opacity-50"
-                              >
-                                <Share2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-                                <span>مشاركة</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                disabled={isBusySavingOrSending}
-                                onClick={() => void handleSaveNoteToPhone(memo)}
-                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-sky-300 disabled:opacity-50"
-                              >
-                                <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                                <span>الحفظ إلى الهاتف</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                disabled={isBusySavingOrSending}
-                                onClick={() => void handleUploadMemoToTelegram(memo)}
-                                className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-indigo-300 disabled:opacity-50"
-                              >
-                                <Send className="w-3.5 h-3.5 shrink-0" />
-                                <span>الرفع إلى تليجرام</span>
-                              </button>
-
-                              <div className="h-px bg-slate-800 my-1" />
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteMemoById(memo.id)}
-                                className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-right text-rose-400"
-                              >
-                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>حذف</span>
-                              </button>
-                            </div>
-                          )}
+                          {activePopoverId === popoverKey && renderNoteActionMenu(memo)}
                         </div>
                       </div>
                     </div>
@@ -3567,15 +3790,6 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
                                     <button
                                       type="button"
-                                      onClick={() => void handleCopyNoteEntryText(entry.text)}
-                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-sky-300"
-                                    >
-                                      <Copy className="w-3.5 h-3.5 shrink-0" />
-                                      <span>نسخ</span>
-                                    </button>
-
-                                    <button
-                                      type="button"
                                       onClick={() => handlePasteNoteEntryToCanvas(entry)}
                                       className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-teal-300"
                                     >
@@ -3609,7 +3823,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                 style={{
                                   fontFamily: entryFontCss,
                                   fontSize: `${entryFontSize}px`,
-                                  lineHeight: 1.7
+                                  lineHeight: 1.7,
+                                  color: entry.textColor || undefined
                                 }}
                                 className="whitespace-pre-wrap break-words font-semibold select-text"
                               >
@@ -3627,6 +3842,36 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                   }`}
                                 />
                               )}
+                            </div>
+
+                            {/* Direct Copy Action at Bottom of Message Bubble */}
+                            <div
+                              className={`mt-2.5 pt-1.5 border-t flex items-center justify-end ${
+                                writingPaperTheme === 'dark'
+                                  ? 'border-slate-800/80'
+                                  : writingPaperTheme === 'sepia'
+                                    ? 'border-amber-900/15'
+                                    : 'border-slate-200/80'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleCopyNoteEntryText(entry.text);
+                                }}
+                                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-bold transition-colors active:scale-95 ${
+                                  writingPaperTheme === 'dark'
+                                    ? 'bg-slate-800/80 hover:bg-slate-700 text-sky-300'
+                                    : writingPaperTheme === 'sepia'
+                                      ? 'bg-amber-900/10 hover:bg-amber-900/15 text-amber-950'
+                                      : 'bg-slate-100 hover:bg-slate-200 text-sky-700'
+                                }`}
+                                title="نسخ النص"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>نسخ</span>
+                              </button>
                             </div>
                           </div>
 
@@ -3752,6 +3997,78 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         </div>
                       </div>
 
+                      <div className="bg-slate-950/80 border border-slate-800 rounded-2xl px-2.5 py-2 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
+                          <span className="flex items-center gap-1.5">
+                            <Palette className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>لون النص</span>
+                          </span>
+                          {writingTextColor && (
+                            <button
+                              type="button"
+                              onClick={() => setWritingTextColor('')}
+                              className="text-[10px] text-slate-400 hover:text-white"
+                            >
+                              تلقائي
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => setWritingTextColor('')}
+                            title="اللون التلقائي"
+                            className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[10px] font-black transition-transform ${
+                              !writingTextColor
+                                ? 'border-emerald-400 scale-110 bg-slate-800 text-emerald-300'
+                                : 'border-slate-600 bg-slate-900 text-slate-400'
+                            }`}
+                          >
+                            A
+                          </button>
+                          {[
+                            '#f8fafc',
+                            '#0f172a',
+                            '#10b981',
+                            '#38bdf8',
+                            '#f59e0b',
+                            '#fb7185',
+                            '#a78bfa',
+                            '#2dd4bf',
+                            '#fb923c',
+                            '#facc15'
+                          ].map((swatch) => (
+                            <button
+                              key={swatch}
+                              type="button"
+                              onClick={() => setWritingTextColor(swatch)}
+                              style={{ backgroundColor: swatch }}
+                              title={swatch}
+                              className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                                writingTextColor.toLowerCase() === swatch.toLowerCase()
+                                  ? 'border-emerald-400 scale-110 ring-2 ring-emerald-400/35'
+                                  : 'border-slate-600/80 hover:scale-105'
+                              }`}
+                            />
+                          ))}
+                          <label
+                            title="لون مخصص"
+                            className="relative w-6 h-6 rounded-full border-2 border-slate-500 overflow-hidden cursor-pointer flex items-center justify-center"
+                            style={{
+                              background:
+                                'conic-gradient(#ef4444, #f59e0b, #10b981, #38bdf8, #8b5cf6, #ec4899, #ef4444)'
+                            }}
+                          >
+                            <input
+                              type="color"
+                              value={writingTextColor || '#10b981'}
+                              onChange={(e) => setWritingTextColor(e.target.value)}
+                              className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                            />
+                          </label>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
                         {DRAWING_FONT_FAMILIES.map((f) => {
                           const isSelected = writingFontFamily === f.id;
@@ -3778,31 +4095,70 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     </div>
                   )}
 
-                  <form onSubmit={handleCommitNoteComposer} className="flex items-end gap-2">
+                  <form onSubmit={handleCommitNoteComposer} className="flex items-end gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
                         setActivePopoverId(null);
                         setIsFontPopoverOpen((prev) => !prev);
                       }}
-                      className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-all ${
+                      className={`relative w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-all ${
                         isFontPopoverOpen
                           ? 'bg-emerald-500 text-slate-950 border-emerald-300'
                           : 'bg-slate-900 border-slate-700/90 text-slate-200 hover:bg-slate-800'
                       }`}
-                      title="الخطوط"
+                      title="الخط واللون"
                     >
                       <Type className="w-4 h-4" />
+                      {writingTextColor && (
+                        <span
+                          style={{ backgroundColor: writingTextColor }}
+                          className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full border border-slate-900"
+                        />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handlePasteFromClipboardButton()}
+                      className="w-10 h-10 rounded-2xl border bg-slate-900 border-slate-700/90 text-emerald-300 hover:bg-slate-800 flex items-center justify-center shrink-0 transition-all"
+                      title="لصق من الحافظة"
+                    >
+                      <ClipboardPaste className="w-4 h-4" />
                     </button>
 
                     <textarea
                       ref={noteComposerInputRef}
                       rows={1}
                       dir="auto"
+                      autoComplete="on"
+                      autoCorrect="on"
+                      autoCapitalize="sentences"
+                      spellCheck={true}
+                      inputMode="text"
+                      enterKeyHint="enter"
                       value={writingDraftBody}
+                      onCompositionStart={() => {
+                        isComposerComposingRef.current = true;
+                      }}
+                      onCompositionEnd={() => {
+                        isComposerComposingRef.current = false;
+                        requestAnimationFrame(() => syncComposerHeight());
+                      }}
                       onChange={(e) => {
                         setWritingDraftBody(e.target.value);
-                        syncComposerHeight();
+                      }}
+                      onPaste={(e) => {
+                        const pasted =
+                          e.clipboardData?.getData('text/plain') ||
+                          e.clipboardData?.getData('text') ||
+                          '';
+                        if (pasted) {
+                          e.preventDefault();
+                          insertTextIntoComposer(pasted);
+                        } else {
+                          requestAnimationFrame(() => syncComposerHeight());
+                        }
                       }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -3814,9 +4170,12 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                       style={{
                         fontFamily: resolveDrawingFontCss(writingFontFamily),
                         fontSize: `${Math.min(22, Math.max(14, writingFontSize))}px`,
-                        height: '40px'
+                        color: writingTextColor || undefined,
+                        WebkitUserSelect: 'text',
+                        userSelect: 'text',
+                        touchAction: 'auto'
                       }}
-                      className="flex-1 min-h-[40px] max-h-[140px] overflow-y-auto rounded-2xl border border-slate-700/90 bg-slate-950/90 px-3.5 py-2 text-white placeholder:text-slate-500 font-semibold leading-normal resize-none focus:outline-none focus:border-emerald-400"
+                      className="flex-1 min-h-[40px] max-h-[168px] overflow-y-auto rounded-2xl border border-slate-700/90 bg-slate-950/90 px-3.5 py-2 text-white placeholder:text-slate-500 font-semibold leading-normal resize-none select-text touch-auto focus:outline-none focus:border-emerald-400"
                     />
 
                     <button

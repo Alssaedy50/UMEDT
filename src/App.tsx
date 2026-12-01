@@ -92,6 +92,11 @@ import { registerImportGroup, ImportGroupDomain } from './services/importGroupSe
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { prepareAndDownloadFile, shareFileWithVerification } from './utils/downloadHelper';
 import {
+  loadMedicalDrawings,
+  mergeMedicalDrawings,
+  saveMedicalDrawings
+} from './services/medicalDrawingService';
+import {
   deleteLocalMediaRecordsByTopicId,
   deleteLocalMediaRecordsByKeys
 } from './services/mediaStorageService';
@@ -2703,6 +2708,16 @@ export default function App() {
             }
           }
         }
+        if (Array.isArray(inner.medicalDrawings) && inner.medicalDrawings.length > 0) {
+          const mergedDrawings = mergeMedicalDrawings(
+            loadMedicalDrawings(),
+            inner.medicalDrawings,
+            mode
+          );
+          if (mergedDrawings.importedCount > 0 || mode === 'replace') {
+            saveMedicalDrawings(mergedDrawings.merged);
+          }
+        }
         if (inner.studyStats && typeof inner.studyStats === 'object') {
           setStudyStats((prev) => ({
             gotIt: Math.max(prev.gotIt, Number(inner.studyStats.gotIt) || 0),
@@ -3377,7 +3392,8 @@ export default function App() {
     });
 
     if (!result.success) {
-      const errMsg = result.errors[0] || 'تعذر قراءة ملف النسخة المستلمة من تليجرام.';
+      const baseErr = result.errors[0] || 'تعذر قراءة ملف النسخة المستلمة من تليجرام.';
+      const errMsg = fetchRes.fileName ? `[${fetchRes.fileName}] ${baseErr}` : baseErr;
       showToast(errMsg, 'info');
       return { ok: false, message: errMsg };
     }
@@ -3394,15 +3410,23 @@ export default function App() {
     setBackupHistory(loadBackupHistory());
     setLastBackupTime('استيراد من تليجرام');
 
+    const sourceAr =
+      fetchRes.source === 'pinned'
+        ? 'النسخة المثبتة'
+        : fetchRes.source === 'updates'
+          ? 'أحدث تحديث بالقناة'
+          : 'المرجع المحفوظ';
+
     const summary = buildConciseDataSummary({
       terms: state.terms,
       sentences: state.sentences,
       topics: state.topics,
-      sourceLabel: `مستورد من تليجرام (${fetchRes.fileName || 'Backup'})`,
+      medicalDrawings: loadMedicalDrawings(),
+      sourceLabel: `مستورد من تليجرام (${fetchRes.fileName || 'Backup'} · ${sourceAr})`,
       rawSizeBytes: fetchRes.bytes.byteLength
     });
     setLastImportedOrCopiedSummary(summary);
-    const successMsg = `تم استيراد ودمج النسخة من تليجرام بنجاح (${summary.shortText})`;
+    const successMsg = `تم استيراد ودمج النسخة (${fetchRes.fileName || 'Backup'}) من تليجرام بنجاح (${summary.shortText})`;
     showToast(successMsg);
     return { ok: true, message: successMsg };
   };
@@ -3536,10 +3560,10 @@ export default function App() {
         onExportJsonBackup={handleExportFullBackup}
       />
 
-      {/* Toast Notification — positioned cleanly above bottom nav so it never covers search bars */}
+      {/* Toast Notification — z-[400] ensures visibility above Drawing (z-[260]) and Note Hub (z-[290]) */}
       {toast && (
         <div
-          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 inset-x-4 max-w-md mx-auto z-[60] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border text-white shadow-xl ${
+          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 inset-x-4 max-w-md mx-auto z-[400] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border text-white shadow-2xl ${
             toast.type === 'success'
               ? 'border-emerald-500/45'
               : 'border-amber-500/45'

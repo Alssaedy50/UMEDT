@@ -2189,9 +2189,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     dir="auto"
                     required
                     defaultValue={hTitleEn}
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck={false}
+                    autoComplete="on"
+                    autoCorrect="on"
+                    spellCheck={true}
                     placeholder={
                       hierarchyModalMode === 'block'
                         ? 'Hematology'
@@ -2210,9 +2210,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     type="text"
                     dir="ltr"
                     defaultValue={hCode}
-                    autoComplete="off"
-                    autoCorrect="off"
-                    spellCheck={false}
+                    autoComplete="on"
+                    autoCorrect="on"
+                    spellCheck={true}
                     placeholder={
                       hierarchyModalMode === 'block' ? 'BLK-HEME' : 'HEME-101'
                     }
@@ -2232,9 +2232,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   dir="auto"
                   required
                   defaultValue={hTitleAr}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  spellCheck={false}
+                  autoComplete="on"
+                  autoCorrect="on"
+                  spellCheck={true}
                   placeholder={
                     hierarchyModalMode === 'block'
                       ? 'أمراض الدم'

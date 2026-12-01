@@ -86,10 +86,10 @@ export const MobileSafeInput = forwardRef<HTMLInputElement, MobileSafeInputProps
       onBlur,
       onPaste,
       type = 'text',
-      autoComplete = 'off',
-      autoCorrect = 'off',
-      autoCapitalize = 'off',
-      spellCheck = false,
+      autoComplete = 'on',
+      autoCorrect = 'on',
+      autoCapitalize = 'sentences',
+      spellCheck = true,
       ...rest
     },
     forwardedRef
@@ -188,10 +188,10 @@ export const MobileSafeTextarea = forwardRef<
       onCompositionEnd,
       onBlur,
       onPaste,
-      autoComplete = 'off',
-      autoCorrect = 'off',
-      autoCapitalize = 'off',
-      spellCheck = false,
+      autoComplete = 'on',
+      autoCorrect = 'on',
+      autoCapitalize = 'sentences',
+      spellCheck = true,
       ...rest
     },
     forwardedRef

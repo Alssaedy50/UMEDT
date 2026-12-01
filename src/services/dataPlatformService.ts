@@ -47,6 +47,10 @@ import {
 import type { MindMapDocument } from '../types/mindMap';
 import { normalizeMindMapDocument } from './mindMapStorageService';
 import {
+  MedicalDrawingDocument,
+  normalizeMedicalDrawingDocument
+} from './medicalDrawingService';
+import {
   normalizeAcademicBookResource,
   normalizeAcademicExamPackage,
   normalizeMediaAssetRecord,
@@ -733,16 +737,30 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   const rawEnvelope: Record<string, unknown> = Array.isArray(raw)
     ? { terms: raw }
     : (raw as Record<string, unknown>);
-  const nestedData =
+  const nestedDataCandidate =
     rawEnvelope.data &&
     typeof rawEnvelope.data === 'object' &&
-    !Array.isArray(rawEnvelope.data) &&
-    (rawEnvelope.format === 'umed-unified-backup-v2.3' ||
-      rawEnvelope.format === 'umed-granular-export-v1' ||
-      Array.isArray((rawEnvelope.data as Record<string, unknown>).terms) ||
-      Array.isArray((rawEnvelope.data as Record<string, unknown>).topics) ||
-      Array.isArray((rawEnvelope.data as Record<string, unknown>).blocks))
+    !Array.isArray(rawEnvelope.data)
       ? (rawEnvelope.data as Record<string, unknown>)
+      : null;
+  const rawFormatStr = typeof rawEnvelope.format === 'string' ? rawEnvelope.format.toLowerCase() : '';
+  const nestedData =
+    nestedDataCandidate &&
+    (rawFormatStr.startsWith('umed-unified-backup') ||
+      rawFormatStr.startsWith('umed-granular-export') ||
+      Array.isArray(nestedDataCandidate.terms) ||
+      Array.isArray(nestedDataCandidate.sentences) ||
+      Array.isArray(nestedDataCandidate.topics) ||
+      Array.isArray(nestedDataCandidate.blocks) ||
+      Array.isArray(nestedDataCandidate.subjects) ||
+      Array.isArray(nestedDataCandidate.books) ||
+      Array.isArray(nestedDataCandidate.quizQuestions) ||
+      Array.isArray(nestedDataCandidate.questions) ||
+      Array.isArray(nestedDataCandidate.exams) ||
+      Array.isArray(nestedDataCandidate.mindMaps) ||
+      Array.isArray(nestedDataCandidate.medicalDrawings) ||
+      Array.isArray(nestedDataCandidate.userNotes))
+      ? nestedDataCandidate
       : null;
   const obj: Record<string, unknown> = nestedData
     ? {
@@ -843,6 +861,13 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     : Array.isArray(obj.mind_maps)
     ? obj.mind_maps
     : [];
+  const rawMedicalDrawings = Array.isArray(obj.medicalDrawings)
+    ? obj.medicalDrawings
+    : Array.isArray(obj.medical_drawings)
+    ? obj.medical_drawings
+    : Array.isArray(obj.drawings)
+    ? obj.drawings
+    : [];
   const rawMediaAssets = Array.isArray(obj.mediaAssets)
     ? obj.mediaAssets
     : Array.isArray(obj.mediaIndex)
@@ -866,12 +891,13 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     rawExams.length +
     rawUserNotes.length +
     rawMindMaps.length +
+    rawMedicalDrawings.length +
     rawMediaAssets.length +
     rawPublicDeletions.length;
 
   if (totalItems === 0 && errors.length === 0) {
     errors.push(
-      'حزمة البيانات فارغة ولا تحتوي على أي سجلات طبية (مصطلحات، جمل، مواضيع، جذور صرفية، أو اختصارات).'
+      'حزمة البيانات فارغة ولا تحتوي على أي سجلات طبية (مصطلحات، جمل، مواضيع، مذكرات، خرائط، جذور صرفية، أو اختصارات).'
     );
   }
 
@@ -1101,15 +1127,21 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   const validatedMindMaps: MindMapDocument[] = rawMindMaps
     .map((m) => normalizeMindMapDocument(m))
     .filter((m): m is MindMapDocument => Boolean(m));
+  const validatedMedicalDrawings: MedicalDrawingDocument[] = rawMedicalDrawings
+    .map((d) => normalizeMedicalDrawingDocument(d))
+    .filter((d): d is MedicalDrawingDocument => Boolean(d));
 
-  if (validatedMindMaps.length > 0 && manifest.extendedCounts) {
-    manifest.extendedCounts.mindMaps = validatedMindMaps.length;
-  } else if (validatedMindMaps.length > 0) {
+  if (validatedMindMaps.length > 0 || validatedMedicalDrawings.length > 0) {
     manifest.extendedCounts = {
-      terms: validatedTerms.length,
-      sentences: validatedSentences.length,
-      topics: validatedTopics.length,
-      mindMaps: validatedMindMaps.length
+      ...(manifest.extendedCounts || {
+        terms: validatedTerms.length,
+        sentences: validatedSentences.length,
+        topics: validatedTopics.length
+      }),
+      ...(validatedMindMaps.length > 0 ? { mindMaps: validatedMindMaps.length } : {}),
+      ...(validatedMedicalDrawings.length > 0
+        ? { medicalDrawings: validatedMedicalDrawings.length }
+        : {})
     };
   }
 
@@ -1130,6 +1162,9 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     ...(validatedPublicDeletions.length > 0 ? { publicDeletions: validatedPublicDeletions } : {}),
     ...(validatedUserNotes.length > 0 ? { userNotes: validatedUserNotes } : {}),
     ...(validatedMindMaps.length > 0 ? { mindMaps: validatedMindMaps } : {}),
+    ...(validatedMedicalDrawings.length > 0
+      ? { medicalDrawings: validatedMedicalDrawings }
+      : {}),
     ...(obj.catalog && typeof obj.catalog === 'object' && !Array.isArray(obj.catalog)
       ? { catalog: obj.catalog as DataCatalogDocument }
       : {}),
@@ -2055,6 +2090,16 @@ export function assemblePackageFromZipJsonMap(
       const arr = extractZipJsonArray(content, 'mindMaps');
       if (arr) mergeZipCollectionArray(combined, 'mindMaps', arr);
     } else if (
+      name === 'medical-drawings.json' ||
+      name === 'medicaldrawings.json' ||
+      name === 'drawings.json' ||
+      name === 'memos.json'
+    ) {
+      const arr =
+        extractZipJsonArray(content, 'medicalDrawings') ||
+        extractZipJsonArray(content, 'drawings');
+      if (arr) mergeZipCollectionArray(combined, 'medicalDrawings', arr);
+    } else if (
       name === 'media-index.json' ||
       name === 'mediaassets.json' ||
       name === 'media-assets.json' ||
@@ -2089,6 +2134,7 @@ export function assemblePackageFromZipJsonMap(
     !combined.questions &&
     !combined.exams &&
     !combined.mindMaps &&
+    !combined.medicalDrawings &&
     !combined.mediaAssets
   ) {
     for (const [, content] of sourceEntries) {
@@ -2103,6 +2149,8 @@ export function assemblePackageFromZipJsonMap(
           Array.isArray(candidate.books) ||
           Array.isArray(candidate.questions) ||
           Array.isArray(candidate.exams) ||
+          Array.isArray(candidate.mindMaps) ||
+          Array.isArray(candidate.medicalDrawings) ||
           Array.isArray(candidate.mediaAssets)
         ) {
           Object.assign(combined, candidate);
@@ -2319,6 +2367,9 @@ export function buildDataPackageZipBytes(
       : {}),
     ...(payload.mindMaps && payload.mindMaps.length > 0
       ? { 'mindmaps.json': payload.mindMaps }
+      : {}),
+    ...(payload.medicalDrawings && payload.medicalDrawings.length > 0
+      ? { 'medical-drawings.json': payload.medicalDrawings }
       : {}),
     ...(payload.mediaAssets && payload.mediaAssets.length > 0
       ? { 'media-index.json': payload.mediaAssets }

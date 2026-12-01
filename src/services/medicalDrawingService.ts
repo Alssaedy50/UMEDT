@@ -149,6 +149,7 @@ export interface MedicalNoteEntry {
   text: string;
   fontFamily?: string;
   fontSize?: number;
+  textColor?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -266,7 +267,8 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
               ? Math.max(8, Math.min(120, el.fontSize))
               : 20,
           fontFamily: typeof el.fontFamily === 'string' ? el.fontFamily : 'cairo',
-          imageDataUrl: typeof el.imageDataUrl === 'string' ? el.imageDataUrl : undefined
+          imageDataUrl: typeof el.imageDataUrl === 'string' ? el.imageDataUrl : undefined,
+          locked: Boolean(el.locked)
         }))
     : [];
 
@@ -293,6 +295,10 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
             typeof entry.fontSize === 'number' && Number.isFinite(entry.fontSize)
               ? Math.max(12, Math.min(64, entry.fontSize))
               : 18,
+          textColor:
+            typeof entry.textColor === 'string' && entry.textColor.trim()
+              ? entry.textColor.trim()
+              : undefined,
           createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : createdAt,
           updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : undefined
         }))
@@ -396,6 +402,101 @@ export function deleteMedicalDrawing(id: string): MedicalDrawingDocument[] {
   const updated = current.filter((d) => d.id !== id);
   saveMedicalDrawings(updated);
   return updated;
+}
+
+/**
+ * Smartly merges incoming notes/drawings into the local collection without losing user note entries.
+ */
+export function mergeMedicalDrawings(
+  existing: MedicalDrawingDocument[],
+  incomingRaw: unknown[],
+  mode: 'merge' | 'replace' | 'ignore' = 'merge'
+): { merged: MedicalDrawingDocument[]; importedCount: number; ignoredCount: number } {
+  const normalizedIncoming = (Array.isArray(incomingRaw) ? incomingRaw : [])
+    .map((item) => normalizeMedicalDrawingDocument(item))
+    .filter((item): item is MedicalDrawingDocument => Boolean(item));
+
+  if (normalizedIncoming.length === 0) {
+    return { merged: existing, importedCount: 0, ignoredCount: 0 };
+  }
+
+  if (mode === 'replace') {
+    return {
+      merged: normalizedIncoming,
+      importedCount: normalizedIncoming.length,
+      ignoredCount: 0
+    };
+  }
+
+  const byId = new Map<string, MedicalDrawingDocument>(existing.map((doc) => [doc.id, doc]));
+  let importedCount = 0;
+  let ignoredCount = 0;
+
+  for (const inc of normalizedIncoming) {
+    const prev = byId.get(inc.id);
+    if (!prev) {
+      byId.set(inc.id, inc);
+      importedCount += 1;
+      continue;
+    }
+
+    if (mode === 'ignore') {
+      ignoredCount += 1;
+      continue;
+    }
+
+    // Smart merge: union noteEntries by ID (keeping the newer version if edited on either side)
+    const entryMap = new Map<string, MedicalNoteEntry>();
+    for (const e of prev.noteEntries || []) {
+      entryMap.set(e.id, e);
+    }
+    for (const e of inc.noteEntries || []) {
+      const existingEntry = entryMap.get(e.id);
+      if (!existingEntry) {
+        entryMap.set(e.id, e);
+      } else {
+        const prevTime = existingEntry.updatedAt || existingEntry.createdAt || '';
+        const incTime = e.updatedAt || e.createdAt || '';
+        if (incTime >= prevTime) {
+          entryMap.set(e.id, e);
+        }
+      }
+    }
+    const mergedEntries = Array.from(entryMap.values()).sort((a, b) =>
+      (a.createdAt || '').localeCompare(b.createdAt || '')
+    );
+
+    const incomingIsNewer = (inc.updatedAt || '') >= (prev.updatedAt || '');
+    const mergedWrittenNotes =
+      mergedEntries.length > 0
+        ? mergedEntries.map((e) => e.text.trim()).filter(Boolean).join('\n\n')
+        : incomingIsNewer
+          ? inc.writtenNotes || prev.writtenNotes
+          : prev.writtenNotes || inc.writtenNotes;
+
+    byId.set(inc.id, {
+      ...(incomingIsNewer ? prev : inc),
+      ...(incomingIsNewer ? inc : prev),
+      elements:
+        incomingIsNewer && inc.elements.length > 0
+          ? inc.elements
+          : prev.elements.length > 0
+            ? prev.elements
+            : inc.elements,
+      snapshotDataUrl: incomingIsNewer
+        ? inc.snapshotDataUrl || prev.snapshotDataUrl
+        : prev.snapshotDataUrl || inc.snapshotDataUrl,
+      noteEntries: mergedEntries,
+      writtenNotes: mergedWrittenNotes,
+      updatedAt: incomingIsNewer ? inc.updatedAt : prev.updatedAt
+    });
+    importedCount += 1;
+  }
+
+  const merged = Array.from(byId.values()).sort((a, b) =>
+    (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  );
+  return { merged, importedCount, ignoredCount };
 }
 
 /**

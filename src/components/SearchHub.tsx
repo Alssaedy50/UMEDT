@@ -699,10 +699,10 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               }}
               onKeyDown={handleSearchKeyDown}
               dir="auto"
-              autoComplete="off"
-              autoCorrect="off"
+              autoComplete="on"
+              autoCorrect="on"
               autoCapitalize="none"
-              spellCheck={false}
+              spellCheck={true}
               enterKeyHint="search"
               aria-label="ابحث عن كلمة أو ترجمتها"
               aria-autocomplete="list"
