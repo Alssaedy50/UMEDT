@@ -4,6 +4,7 @@ import React, {
   useImperativeHandle,
   useRef
 } from 'react';
+import { readNativeClipboardTextSync } from '../utils/clipboardHelper';
 
 /**
  * Normalizes Arabic-Indic (٠-٩) and Persian (۰-۹) digits to standard ASCII digits (0-9).
@@ -106,8 +107,10 @@ export const MobileSafeInput = forwardRef<HTMLInputElement, MobileSafeInputProps
       const el = innerRef.current;
       const safeVal = value ?? '';
       if (!el || isComposingRef.current) return;
-      if (safeVal !== lastEmittedRef.current && el.value !== safeVal) {
-        el.value = safeVal;
+      if (safeVal !== lastEmittedRef.current) {
+        if (el.value !== safeVal) {
+          el.value = safeVal;
+        }
         lastEmittedRef.current = safeVal;
       }
     }, [value]);
@@ -143,6 +146,7 @@ export const MobileSafeInput = forwardRef<HTMLInputElement, MobileSafeInputProps
         }}
         onPaste={(e) => {
           onPaste?.(e);
+          if (e.defaultPrevented) return;
           const el = e.currentTarget;
           const syncAfterPaste = () => {
             if (el && el.value !== lastEmittedRef.current) {
@@ -214,8 +218,10 @@ export const MobileSafeTextarea = forwardRef<
       const el = innerRef.current;
       const safeVal = value ?? '';
       if (!el || isComposingRef.current) return;
-      if (safeVal !== lastEmittedRef.current && el.value !== safeVal) {
-        el.value = safeVal;
+      if (safeVal !== lastEmittedRef.current) {
+        if (el.value !== safeVal) {
+          el.value = safeVal;
+        }
         lastEmittedRef.current = safeVal;
       }
     }, [value]);
@@ -250,7 +256,39 @@ export const MobileSafeTextarea = forwardRef<
         }}
         onPaste={(e) => {
           onPaste?.(e);
+          if (e.defaultPrevented) return;
           const el = e.currentTarget;
+          const webPasted =
+            e.clipboardData?.getData('text/plain') ||
+            e.clipboardData?.getData('text') ||
+            '';
+          const nativePasted = readNativeClipboardTextSync() || '';
+          const normWeb = webPasted.replace(/\r\n/g, '\n');
+          const normNative = nativePasted.replace(/\r\n/g, '\n');
+          const prefixLen = Math.min(200, normWeb.length);
+          if (
+            normNative.length > 0 &&
+            (!normWeb ||
+              (normNative.length > normWeb.length &&
+                normNative.startsWith(normWeb.slice(0, prefixLen))))
+          ) {
+            e.preventDefault();
+            const liveVal = el.value ?? '';
+            const start =
+              typeof el.selectionStart === 'number' ? el.selectionStart : liveVal.length;
+            const end =
+              typeof el.selectionEnd === 'number' ? el.selectionEnd : liveVal.length;
+            const nextVal = `${liveVal.slice(0, start)}${normNative}${liveVal.slice(end)}`;
+            const nextPos = start + normNative.length;
+            el.value = nextVal;
+            try {
+              el.setSelectionRange(nextPos, nextPos);
+            } catch {
+              // ignore
+            }
+            emitValue(nextVal);
+            return;
+          }
           const syncAfterPaste = () => {
             if (el && el.value !== lastEmittedRef.current) {
               emitValue(el.value);

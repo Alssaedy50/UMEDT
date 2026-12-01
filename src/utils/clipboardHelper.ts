@@ -21,20 +21,33 @@ function getNativeClipboardBridge(): UmedClipboardBridge | null {
   return win.UMEDAndroidBridge || win.UMEDNativeDownloader || null;
 }
 
-export async function readClipboardTextSafe(): Promise<{
-  text: string;
-  supported: boolean;
-}> {
+/**
+ * Synchronously reads the system clipboard on Android Capacitor APK via
+ * `UMEDAndroidBridge.readClipboardText()`. Returns `null` when not running
+ * inside the Android native bridge (e.g. standard desktop/mobile browser).
+ */
+export function readNativeClipboardTextSync(): string | null {
   const bridge = getNativeClipboardBridge();
   if (bridge && typeof bridge.readClipboardText === 'function') {
     try {
       const nativeText = bridge.readClipboardText();
       if (typeof nativeText === 'string') {
-        return { text: nativeText, supported: true };
+        return nativeText;
       }
     } catch {
-      // Fall through to Web Clipboard API
+      // Ignore bridge error and let caller fall back
     }
+  }
+  return null;
+}
+
+export async function readClipboardTextSafe(): Promise<{
+  text: string;
+  supported: boolean;
+}> {
+  const nativeText = readNativeClipboardTextSync();
+  if (nativeText !== null) {
+    return { text: nativeText, supported: true };
   }
 
   if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {

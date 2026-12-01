@@ -514,11 +514,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const dueFlashcardsCount = useMemo(() => {
     if (libraryMode === 'flashcards') return 0;
     const now = Date.now();
-    const dueCount = terms.filter(
+    const dueTermsCount = terms.filter(
       (t) => t.term?.trim() && t.translation?.trim() && (!t.srsData || t.srsData.nextReviewAt <= now)
     ).length;
-    return dueCount > 0 ? dueCount : terms.length;
-  }, [libraryMode, terms]);
+    const dueSentencesCount = sentences.filter(
+      (s) => s.en?.trim() && s.ar?.trim() && s.srsData && s.srsData.nextReviewAt <= now
+    ).length;
+    const totalDue = dueTermsCount + dueSentencesCount;
+    return totalDue > 0 ? totalDue : terms.length + sentences.length;
+  }, [libraryMode, terms, sentences]);
 
   // Offline auto-assist using local morphology + GC-NMT engine + common vocabulary fallback
   const handleAutoAssistOffline = () => {
@@ -2695,11 +2699,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {libraryMode === 'flashcards' && (
         <FlashcardsStudyStudio
           terms={terms}
+          sentences={sentences}
+          topics={topics}
           onBack={() => setLibraryMode('hub')}
           onTriggerTTS={onTriggerTTS}
           onRecordSm2Review={onRecordSm2Review}
           onToggleFavoriteTerm={onToggleFavoriteTerm}
+          onToggleFavoriteSentence={onToggleFavoriteSentence}
           onOpenTermDetail={onOpenTermDetail}
+          onOpenTopicFromLibrary={onOpenTopicFromLibrary}
+          showToast={showToast}
         />
       )}
 

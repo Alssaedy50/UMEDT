@@ -66,9 +66,16 @@ import {
   uint8ArrayToBase64
 } from '../utils/downloadHelper';
 import {
+  renderHighResDrawingPngBytes,
   renderNoteAsPdfBytes,
   renderNoteAsPngBytes
 } from '../utils/noteExportHelper';
+import {
+  readClipboardTextSafe,
+  readNativeClipboardTextSync,
+  writeClipboardTextSafe
+} from '../utils/clipboardHelper';
+import { MobileSafeTextarea } from './MobileSafeInput';
 import {
   decryptBotTokenFromStorage,
   loadTelegramBackupConfig,
@@ -1163,23 +1170,25 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       const normalized = rawPasted.replace(/\r\n/g, '\n');
       if (!normalized) return;
       const el = noteComposerInputRef.current;
-      if (el && typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
-        const start = el.selectionStart;
-        const end = el.selectionEnd;
-        setWritingDraftBody((prev) => {
-          const nextVal = `${prev.slice(0, start)}${normalized}${prev.slice(end)}`;
-          const nextPos = start + normalized.length;
-          requestAnimationFrame(() => {
-            if (noteComposerInputRef.current) {
-              try {
-                noteComposerInputRef.current.setSelectionRange(nextPos, nextPos);
-              } catch {
-                // ignore
-              }
-              syncComposerHeight();
+      if (el) {
+        const liveVal = el.value ?? '';
+        const start =
+          typeof el.selectionStart === 'number' ? el.selectionStart : liveVal.length;
+        const end =
+          typeof el.selectionEnd === 'number' ? el.selectionEnd : liveVal.length;
+        const nextVal = `${liveVal.slice(0, start)}${normalized}${liveVal.slice(end)}`;
+        const nextPos = start + normalized.length;
+        el.value = nextVal;
+        setWritingDraftBody(nextVal);
+        requestAnimationFrame(() => {
+          if (noteComposerInputRef.current) {
+            try {
+              noteComposerInputRef.current.setSelectionRange(nextPos, nextPos);
+            } catch {
+              // ignore
             }
-          });
-          return nextVal;
+            syncComposerHeight();
+          }
         });
       } else {
         setWritingDraftBody((prev) => (prev ? `${prev}\n${normalized}` : normalized));
@@ -1191,19 +1200,19 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
   const handlePasteFromClipboardButton = async () => {
     try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
-        const clipText = await navigator.clipboard.readText();
-        if (clipText && clipText.length > 0) {
-          insertTextIntoComposer(clipText);
+      const clipResult = await readClipboardTextSafe();
+      if (clipResult.supported) {
+        if (clipResult.text && clipResult.text.length > 0) {
+          insertTextIntoComposer(clipResult.text);
           noteComposerInputRef.current?.focus();
-          showToast(`تم لصق النص (${clipText.length} حرف)`);
+          showToast(`تم لصق النص بالكامل (${clipResult.text.length} حرف)`);
           return;
         }
         showToast('الحافظة فارغة');
         return;
       }
     } catch {
-      // Clipboard API blocked in WebView; focus textarea so user can use native paste
+      // Clipboard API blocked; focus textarea so user can use native paste
     }
     noteComposerInputRef.current?.focus();
     showToast('اضغط مطولاً داخل مربع الكتابة لاختيار «لصق»');
@@ -1212,7 +1221,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
   const handleCommitNoteComposer = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!activeDoc) return;
-    const cleanText = writingDraftBody.trim();
+    const liveBody = noteComposerInputRef.current?.value ?? writingDraftBody;
+    const cleanText = liveBody.trim();
     if (!cleanText) return;
     const nowIso = new Date().toISOString();
     const currentEntries = Array.isArray(activeDoc.noteEntries) ? activeDoc.noteEntries : [];
@@ -1245,6 +1255,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     }
 
     syncMemoEntriesLocally(writingDraftTitle, nextEntries, writingFontFamily);
+    if (noteComposerInputRef.current) {
+      noteComposerInputRef.current.value = '';
+    }
     setWritingDraftBody('');
     setEditingNoteEntryId(null);
     setIsFontPopoverOpen(false);
@@ -1253,6 +1266,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
   const handleStartEditNoteEntry = (entry: MedicalNoteEntry) => {
     setEditingNoteEntryId(entry.id);
+    if (noteComposerInputRef.current) {
+      noteComposerInputRef.current.value = entry.text;
+    }
     setWritingDraftBody(entry.text);
     if (entry.fontFamily) setWritingFontFamily(entry.fontFamily);
     if (entry.fontSize) setWritingFontSize(entry.fontSize);
@@ -1270,6 +1286,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     syncMemoEntriesLocally(writingDraftTitle, nextEntries, writingFontFamily);
     if (editingNoteEntryId === entryId) {
       setEditingNoteEntryId(null);
+      if (noteComposerInputRef.current) {
+        noteComposerInputRef.current.value = '';
+      }
       setWritingDraftBody('');
       setTimeout(resetComposerHeight, 0);
     }
@@ -1281,28 +1300,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     const clean = (rawText || '').trim();
     setActivePopoverId(null);
     if (!clean) return;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(clean);
-        showToast('تم نسخ النص');
-        return;
-      }
-    } catch {
-      // Fallback below
-    }
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = clean;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast('تم نسخ النص');
-    } catch {
-      showToast('تعذر النسخ');
-    }
+    const ok = await writeClipboardTextSafe(clean);
+    showToast(ok ? 'تم نسخ النص بالكامل' : 'تعذر النسخ');
   };
 
   const handlePasteNoteEntryToCanvas = (entry: MedicalNoteEntry) => {
@@ -1356,7 +1355,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
   const resolveDocWithFlushedDraft = (targetDoc: MedicalDrawingDocument): MedicalDrawingDocument => {
     if (!activeDoc || targetDoc.id !== activeDoc.id) return targetDoc;
-    const cleanDraft = writingDraftBody.trim();
+    const liveBody = noteComposerInputRef.current?.value ?? writingDraftBody;
+    const cleanDraft = liveBody.trim();
     const currentEntries = Array.isArray(activeDoc.noteEntries) ? activeDoc.noteEntries : [];
     let nextEntries = currentEntries;
     if (cleanDraft) {
@@ -1386,6 +1386,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             createdAt: nowIso
           }
         ];
+      }
+      if (noteComposerInputRef.current) {
+        noteComposerInputRef.current.value = '';
       }
       setWritingDraftBody('');
       setEditingNoteEntryId(null);
@@ -1516,9 +1519,24 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
   const rasterizeDocumentDrawingPng = useCallback(
     async (
-      doc: MedicalDrawingDocument
+      doc: MedicalDrawingDocument,
+      options?: { scale?: number; maxDimension?: number }
     ): Promise<{ bytes: Uint8Array; dataUrl: string } | null> => {
+      const scale = options?.scale ?? 2;
+      const maxDimension = options?.maxDimension ?? 2400;
+      const highRes = await renderHighResDrawingPngBytes(doc, {
+        scale,
+        maxDimension,
+        requireSnapshot: false
+      });
+      if (highRes) {
+        return { bytes: highRes.bytes, dataUrl: highRes.dataUrl };
+      }
+
       const { svg, width, height } = buildDocumentStandaloneSvg(doc);
+      const safeScale = Math.max(1, Math.min(scale, maxDimension / Math.max(width, height)));
+      const outW = Math.round(width * safeScale);
+      const outH = Math.round(height * safeScale);
       return new Promise((resolve) => {
         const img = new Image();
         const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
@@ -1526,15 +1544,17 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         img.onload = () => {
           try {
             const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
+            canvas.width = outW;
+            canvas.height = outH;
             const ctx = canvas.getContext('2d');
             if (!ctx) {
               URL.revokeObjectURL(url);
               resolve(null);
               return;
             }
-            ctx.drawImage(img, 0, 0, width, height);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, outW, outH);
             URL.revokeObjectURL(url);
             const dataUrl = canvas.toDataURL('image/png');
             const commaIdx = dataUrl.indexOf(',');
@@ -1706,13 +1726,15 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
           if (resTxt.initiated) savedAny = true;
         }
         if (hasDrawing && targetDoc.snapshotDataUrl) {
-          const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
-          if (commaIdx !== -1) {
-            const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+          const highRes = await renderHighResDrawingPngBytes(targetDoc, {
+            scale: 3,
+            maxDimension: 3600
+          });
+          if (highRes) {
             const resImg = await prepareAndDownloadFile({
               filename: `${safeName}.png`,
-              content: bytes,
-              mime: 'image/png'
+              content: highRes.bytes,
+              mime: highRes.mime
             });
             if (resImg.initiated) savedAny = true;
           }
@@ -1836,15 +1858,17 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       let sentAnything = false;
       let lastError = '';
 
-      // Upload attached drawing snapshot if present
+      // Upload attached drawing snapshot at full high resolution if present
       if (targetDoc.snapshotDataUrl) {
-        const commaIdx = targetDoc.snapshotDataUrl.indexOf(',');
-        if (commaIdx !== -1) {
-          const bytes = base64ToUint8Array(targetDoc.snapshotDataUrl.slice(commaIdx + 1));
+        const highRes = await renderHighResDrawingPngBytes(targetDoc, {
+          scale: 3,
+          maxDimension: 3600
+        });
+        if (highRes) {
           const imgRes = await sendDocWithNativeFallback(
             `${safeName}.png`,
-            'image/png',
-            bytes,
+            highRes.mime,
+            highRes.bytes,
             body && body.length <= 900 ? `🎨 ${title}\n\n${body}` : `🎨 ${title}`
           );
           if (imgRes.ok) {
@@ -3942,7 +3966,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   )}
 
                   {isFontPopoverOpen && (
-                    <div className="absolute bottom-full right-3 left-3 sm:left-auto sm:w-80 mb-2 z-50 rounded-3xl border border-slate-700/90 bg-slate-900/98 backdrop-blur-xl p-3 shadow-2xl space-y-2.5">
+                    <div className="absolute bottom-full left-3 right-3 sm:right-auto sm:left-3 sm:w-80 mb-2 z-50 rounded-3xl border border-slate-700/90 bg-slate-900/98 backdrop-blur-xl p-3 shadow-2xl space-y-2.5">
                       <div className="flex items-center justify-between">
                         <Type className="w-4 h-4 text-emerald-300" />
                         <button
@@ -4097,37 +4121,19 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
                   <form onSubmit={handleCommitNoteComposer} className="flex items-end gap-1.5">
                     <button
-                      type="button"
-                      onClick={() => {
-                        setActivePopoverId(null);
-                        setIsFontPopoverOpen((prev) => !prev);
-                      }}
-                      className={`relative w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-all ${
-                        isFontPopoverOpen
-                          ? 'bg-emerald-500 text-slate-950 border-emerald-300'
-                          : 'bg-slate-900 border-slate-700/90 text-slate-200 hover:bg-slate-800'
-                      }`}
-                      title="الخط واللون"
+                      type="submit"
+                      disabled={!writingDraftBody.trim()}
+                      className="w-10 h-10 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-slate-950 flex items-center justify-center shrink-0 shadow-md transition-all"
+                      title={editingNoteEntryId ? 'تأكيد' : 'إرسال'}
                     >
-                      <Type className="w-4 h-4" />
-                      {writingTextColor && (
-                        <span
-                          style={{ backgroundColor: writingTextColor }}
-                          className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full border border-slate-900"
-                        />
+                      {editingNoteEntryId ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <Send className="w-4 h-4" />
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => void handlePasteFromClipboardButton()}
-                      className="w-10 h-10 rounded-2xl border bg-slate-900 border-slate-700/90 text-emerald-300 hover:bg-slate-800 flex items-center justify-center shrink-0 transition-all"
-                      title="لصق من الحافظة"
-                    >
-                      <ClipboardPaste className="w-4 h-4" />
-                    </button>
-
-                    <textarea
+                    <MobileSafeTextarea
                       ref={noteComposerInputRef}
                       rows={1}
                       dir="auto"
@@ -4138,6 +4144,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                       inputMode="text"
                       enterKeyHint="enter"
                       value={writingDraftBody}
+                      onValueChange={(nextVal) => {
+                        setWritingDraftBody(nextVal);
+                      }}
                       onCompositionStart={() => {
                         isComposerComposingRef.current = true;
                       }}
@@ -4145,17 +4154,26 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         isComposerComposingRef.current = false;
                         requestAnimationFrame(() => syncComposerHeight());
                       }}
-                      onChange={(e) => {
-                        setWritingDraftBody(e.target.value);
-                      }}
                       onPaste={(e) => {
-                        const pasted =
+                        const webPasted =
                           e.clipboardData?.getData('text/plain') ||
                           e.clipboardData?.getData('text') ||
                           '';
-                        if (pasted) {
+                        const nativePasted = readNativeClipboardTextSync() || '';
+                        const normalizedWeb = webPasted.replace(/\r\n/g, '\n');
+                        const normalizedNative = nativePasted.replace(/\r\n/g, '\n');
+                        const prefixCheckLen = Math.min(200, normalizedWeb.length);
+                        const shouldUseNativeFull =
+                          normalizedNative.length > 0 &&
+                          (!normalizedWeb ||
+                            (normalizedNative.length > normalizedWeb.length &&
+                              normalizedNative.startsWith(
+                                normalizedWeb.slice(0, prefixCheckLen)
+                              )));
+                        const fullPasted = shouldUseNativeFull ? nativePasted : webPasted;
+                        if (fullPasted) {
                           e.preventDefault();
-                          insertTextIntoComposer(pasted);
+                          insertTextIntoComposer(fullPasted);
                         } else {
                           requestAnimationFrame(() => syncComposerHeight());
                         }
@@ -4179,15 +4197,33 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     />
 
                     <button
-                      type="submit"
-                      disabled={!writingDraftBody.trim()}
-                      className="w-10 h-10 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-slate-950 flex items-center justify-center shrink-0 shadow-md transition-all"
-                      title={editingNoteEntryId ? 'تأكيد' : 'إرسال'}
+                      type="button"
+                      onClick={() => void handlePasteFromClipboardButton()}
+                      className="w-10 h-10 rounded-2xl border bg-slate-900 border-slate-700/90 text-emerald-300 hover:bg-slate-800 flex items-center justify-center shrink-0 transition-all"
+                      title="لصق من الحافظة"
                     >
-                      {editingNoteEntryId ? (
-                        <Check className="w-4 h-4" />
-                      ) : (
-                        <Send className="w-4 h-4" />
+                      <ClipboardPaste className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePopoverId(null);
+                        setIsFontPopoverOpen((prev) => !prev);
+                      }}
+                      className={`relative w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 transition-all ${
+                        isFontPopoverOpen
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                          : 'bg-slate-900 border-slate-700/90 text-slate-200 hover:bg-slate-800'
+                      }`}
+                      title="الخط واللون"
+                    >
+                      <Type className="w-4 h-4" />
+                      {writingTextColor && (
+                        <span
+                          style={{ backgroundColor: writingTextColor }}
+                          className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full border border-slate-900"
+                        />
                       )}
                     </button>
                   </form>
