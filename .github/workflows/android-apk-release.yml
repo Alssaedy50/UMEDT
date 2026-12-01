@@ -65,7 +65,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
 
       - name: Install NPM Dependencies
-        run: npm ci
+        run: |
+          if ! npm ci; then
+            echo "::warning::package-lock.json was out of sync with package.json; falling back to npm install."
+            npm install --no-audit --no-fund
+          fi
 
       - name: Run TypeScript & Lint Checks
         run: npm run lint

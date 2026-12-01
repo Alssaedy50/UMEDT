@@ -533,7 +533,12 @@ export function buildDynamicStudyQueue(params: {
   } = params;
 
   const now = Date.now();
-  const maxItems = sessionSize === 'all' ? 500 : sessionSize;
+  const maxItems =
+    scope === 'custom'
+      ? Math.max(selectedTermIds.length + selectedSentenceIds.length + selectedTopicQuizIds.length, 50)
+      : sessionSize === 'all'
+      ? 500
+      : sessionSize;
 
   const termById = new Map<string, DictionaryTerm>();
   for (const t of terms) termById.set(t.id, t);
