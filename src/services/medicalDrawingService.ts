@@ -150,6 +150,7 @@ export interface MedicalNoteEntry {
   fontFamily?: string;
   fontSize?: number;
   textColor?: string;
+  cardColor?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -298,6 +299,10 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
           textColor:
             typeof entry.textColor === 'string' && entry.textColor.trim()
               ? entry.textColor.trim()
+              : undefined,
+          cardColor:
+            typeof entry.cardColor === 'string' && entry.cardColor.trim()
+              ? entry.cardColor.trim()
               : undefined,
           createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : createdAt,
           updatedAt: typeof entry.updatedAt === 'string' ? entry.updatedAt : undefined

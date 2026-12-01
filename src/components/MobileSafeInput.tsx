@@ -86,6 +86,7 @@ export const MobileSafeInput = forwardRef<HTMLInputElement, MobileSafeInputProps
       onBlur,
       onPaste,
       type = 'text',
+      inputMode = 'text',
       autoComplete = 'on',
       autoCorrect = 'on',
       autoCapitalize = 'sentences',
@@ -104,7 +105,7 @@ export const MobileSafeInput = forwardRef<HTMLInputElement, MobileSafeInputProps
     useEffect(() => {
       const el = innerRef.current;
       const safeVal = value ?? '';
-      if (!el) return;
+      if (!el || isComposingRef.current) return;
       if (safeVal !== lastEmittedRef.current && el.value !== safeVal) {
         el.value = safeVal;
         lastEmittedRef.current = safeVal;
@@ -121,6 +122,7 @@ export const MobileSafeInput = forwardRef<HTMLInputElement, MobileSafeInputProps
         {...rest}
         ref={innerRef}
         type={type}
+        inputMode={inputMode}
         defaultValue={value ?? ''}
         autoComplete={autoComplete}
         autoCorrect={autoCorrect}
@@ -142,11 +144,13 @@ export const MobileSafeInput = forwardRef<HTMLInputElement, MobileSafeInputProps
         onPaste={(e) => {
           onPaste?.(e);
           const el = e.currentTarget;
-          window.setTimeout(() => {
+          const syncAfterPaste = () => {
             if (el && el.value !== lastEmittedRef.current) {
               emitValue(el.value);
             }
-          }, 0);
+          };
+          window.setTimeout(syncAfterPaste, 0);
+          window.setTimeout(syncAfterPaste, 60);
         }}
         onBlur={(e) => {
           isComposingRef.current = false;
@@ -188,6 +192,7 @@ export const MobileSafeTextarea = forwardRef<
       onCompositionEnd,
       onBlur,
       onPaste,
+      inputMode = 'text',
       autoComplete = 'on',
       autoCorrect = 'on',
       autoCapitalize = 'sentences',
@@ -208,7 +213,7 @@ export const MobileSafeTextarea = forwardRef<
     useEffect(() => {
       const el = innerRef.current;
       const safeVal = value ?? '';
-      if (!el) return;
+      if (!el || isComposingRef.current) return;
       if (safeVal !== lastEmittedRef.current && el.value !== safeVal) {
         el.value = safeVal;
         lastEmittedRef.current = safeVal;
@@ -224,6 +229,7 @@ export const MobileSafeTextarea = forwardRef<
       <textarea
         {...rest}
         ref={innerRef}
+        inputMode={inputMode}
         defaultValue={value ?? ''}
         autoComplete={autoComplete}
         autoCorrect={autoCorrect}
@@ -245,11 +251,13 @@ export const MobileSafeTextarea = forwardRef<
         onPaste={(e) => {
           onPaste?.(e);
           const el = e.currentTarget;
-          window.setTimeout(() => {
+          const syncAfterPaste = () => {
             if (el && el.value !== lastEmittedRef.current) {
               emitValue(el.value);
             }
-          }, 0);
+          };
+          window.setTimeout(syncAfterPaste, 0);
+          window.setTimeout(syncAfterPaste, 60);
         }}
         onBlur={(e) => {
           isComposingRef.current = false;

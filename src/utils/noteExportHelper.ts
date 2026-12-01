@@ -21,6 +21,7 @@ interface EntryBlock {
   fontCss: string;
   fontSize: number;
   textColor?: string;
+  cardColor?: string;
 }
 
 const ARABIC_CHAR_REGEX = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
@@ -144,6 +145,53 @@ function getThemePalette(theme: 'dark' | 'sepia' | 'light') {
   };
 }
 
+function resolveExportCardColors(
+  cardColor: string | undefined,
+  theme: 'dark' | 'sepia' | 'light',
+  fallbackBg: string,
+  fallbackBorder: string
+): { bg: string; border: string } {
+  if (!cardColor || cardColor === 'default') {
+    return { bg: fallbackBg, border: fallbackBorder };
+  }
+  const map: Record<
+    string,
+    Record<'dark' | 'sepia' | 'light', { bg: string; border: string }>
+  > = {
+    emerald: {
+      dark: { bg: '#0c2720', border: '#10b981' },
+      sepia: { bg: '#e9f6ee', border: '#34d399' },
+      light: { bg: '#ecfdf5', border: '#34d399' }
+    },
+    sky: {
+      dark: { bg: '#0c2036', border: '#38bdf8' },
+      sepia: { bg: '#eaf3fb', border: '#38bdf8' },
+      light: { bg: '#f0f9ff', border: '#38bdf8' }
+    },
+    amber: {
+      dark: { bg: '#281e0c', border: '#f59e0b' },
+      sepia: { bg: '#fbf1d6', border: '#f59e0b' },
+      light: { bg: '#fffbeb', border: '#f59e0b' }
+    },
+    rose: {
+      dark: { bg: '#2b121c', border: '#fb7185' },
+      sepia: { bg: '#fcedf0', border: '#fb7185' },
+      light: { bg: '#fff1f2', border: '#fb7185' }
+    },
+    violet: {
+      dark: { bg: '#1e1635', border: '#a78bfa' },
+      sepia: { bg: '#f3effd', border: '#a78bfa' },
+      light: { bg: '#f5f3ff', border: '#a78bfa' }
+    },
+    teal: {
+      dark: { bg: '#0c2629', border: '#2dd4bf' },
+      sepia: { bg: '#e9f6f5', border: '#2dd4bf' },
+      light: { bg: '#f0fdfa', border: '#2dd4bf' }
+    }
+  };
+  return map[cardColor]?.[theme] || { bg: fallbackBg, border: fallbackBorder };
+}
+
 function buildEntryBlocks(
   doc: MedicalDrawingDocument,
   defaultFontFamily: string,
@@ -165,7 +213,8 @@ function buildEntryBlocks(
         paragraphs,
         fontCss,
         fontSize,
-        textColor: entry.textColor
+        textColor: entry.textColor,
+        cardColor: entry.cardColor
       };
     });
   }
@@ -346,10 +395,16 @@ export async function renderNoteAsPngBytes(
     if (cursorY + 60 > finalHeight - footerHeight) break;
     const drawH = Math.min(mb.blockHeight, finalHeight - footerHeight - cursorY);
 
+    const cardColors = resolveExportCardColors(
+      mb.block.cardColor,
+      theme,
+      palette.cardBg,
+      palette.cardBorder
+    );
     drawRoundedRect(ctx, padX, cursorY, contentWidth, drawH, 22);
-    ctx.fillStyle = palette.cardBg;
+    ctx.fillStyle = cardColors.bg;
     ctx.fill();
-    ctx.strokeStyle = palette.cardBorder;
+    ctx.strokeStyle = cardColors.border;
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
@@ -631,10 +686,16 @@ export async function renderNoteAsPdfBytes(
       const slice = wrappedLines.slice(lineIdx, lineIdx + linesCapacity);
       const cardH = cardPadY * 2 + headerBandH + Math.max(1, slice.length) * lineHeight;
 
+      const pdfCardColors = resolveExportCardColors(
+        block.cardColor,
+        theme,
+        palette.cardBg,
+        palette.cardBorder
+      );
       drawRoundedRect(ctx, padX, cursorY, contentW, cardH, 20);
-      ctx.fillStyle = palette.cardBg;
+      ctx.fillStyle = pdfCardColors.bg;
       ctx.fill();
-      ctx.strokeStyle = palette.cardBorder;
+      ctx.strokeStyle = pdfCardColors.border;
       ctx.lineWidth = 1.8;
       ctx.stroke();
 

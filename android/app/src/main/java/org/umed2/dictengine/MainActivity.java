@@ -66,8 +66,10 @@ import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -589,6 +591,8 @@ public class MainActivity extends BridgeActivity {
             webView.getSettings().setDatabaseEnabled(true);
             webView.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
             webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            webView.setFocusable(true);
+            webView.setFocusableInTouchMode(true);
 
             if (!nativeBridgeAttached) {
                 UMEDNativeDownloader bridgeInstance = new UMEDNativeDownloader();
@@ -1522,8 +1526,7 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) { return false; }
         }
 
-        @JavascriptInterface
-        public String readClipboardText() {
+        private String readClipboardTextOnMainThread() {
             try {
                 ClipboardManager cm = (ClipboardManager) MainActivity.this.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm == null || !cm.hasPrimaryClip()) {
@@ -1533,10 +1536,78 @@ public class MainActivity extends BridgeActivity {
                 if (clip == null || clip.getItemCount() == 0) {
                     return "";
                 }
-                CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
-                return text != null ? text.toString() : "";
+                StringBuilder sb = new StringBuilder();
+                int count = clip.getItemCount();
+                for (int i = 0; i < count; i++) {
+                    ClipData.Item item = clip.getItemAt(i);
+                    if (item == null) continue;
+                    CharSequence raw = item.getText();
+                    if (raw == null || raw.length() == 0) {
+                        raw = item.coerceToText(MainActivity.this);
+                    }
+                    if (raw != null && raw.length() > 0) {
+                        if (sb.length() > 0) {
+                            sb.append('\n');
+                        }
+                        sb.append(raw);
+                    }
+                }
+                return sb.toString();
             } catch (Exception ignored) {
                 return "";
+            }
+        }
+
+        @JavascriptInterface
+        public String readClipboardText() {
+            try {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    return readClipboardTextOnMainThread();
+                }
+                final String[] resultHolder = new String[]{""};
+                final CountDownLatch latch = new CountDownLatch(1);
+                MainActivity.this.runOnUiThread(() -> {
+                    try {
+                        resultHolder[0] = readClipboardTextOnMainThread();
+                    } finally {
+                        latch.countDown();
+                    }
+                });
+                latch.await(1500, TimeUnit.MILLISECONDS);
+                return resultHolder[0] != null ? resultHolder[0] : "";
+            } catch (Exception ignored) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean writeClipboardText(final String text) {
+            try {
+                final String safeText = text == null ? "" : text;
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    ClipboardManager cm = (ClipboardManager) MainActivity.this.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm == null) return false;
+                    cm.setPrimaryClip(ClipData.newPlainText("UMEDT", safeText));
+                    return true;
+                }
+                final boolean[] okHolder = new boolean[]{false};
+                final CountDownLatch latch = new CountDownLatch(1);
+                MainActivity.this.runOnUiThread(() -> {
+                    try {
+                        ClipboardManager cm = (ClipboardManager) MainActivity.this.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(ClipData.newPlainText("UMEDT", safeText));
+                            okHolder[0] = true;
+                        }
+                    } catch (Exception ignored) {
+                    } finally {
+                        latch.countDown();
+                    }
+                });
+                latch.await(1500, TimeUnit.MILLISECONDS);
+                return okHolder[0];
+            } catch (Exception ignored) {
+                return false;
             }
         }
 

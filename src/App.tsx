@@ -4047,20 +4047,26 @@ export default function App() {
                     return;
                   }
                   try {
-                    if (navigator.clipboard && navigator.clipboard.readText) {
-                      const clipText = (await navigator.clipboard.readText()).trim();
-                      if (!clipText) {
-                        showToast('الحافظة فارغة حاليًا', 'info');
-                        return;
-                      }
-                      const match = findCopiedDictionaryMatch(clipText);
-                      if (match) {
-                        showFloatingCopiedTranslationCard(match);
-                      } else {
-                        showToast(`لم يتم العثور على "${clipText.slice(0, 28)}" في القاموس المحلي`, 'info');
-                      }
+                    const nativeBridge = (window as unknown as {
+                      UMEDAndroidBridge?: { readClipboardText?: () => string };
+                    }).UMEDAndroidBridge;
+                    let clipText = '';
+                    if (typeof nativeBridge?.readClipboardText === 'function') {
+                      clipText = (nativeBridge.readClipboardText() || '').trim();
+                    } else if (navigator.clipboard && navigator.clipboard.readText) {
+                      clipText = (await navigator.clipboard.readText()).trim();
+                    }
+                    if (!clipText) {
+                      showToast('الحافظة فارغة حاليًا', 'info');
                       return;
                     }
+                    const match = findCopiedDictionaryMatch(clipText);
+                    if (match) {
+                      showFloatingCopiedTranslationCard(match);
+                    } else {
+                      showToast(`لم يتم العثور على "${clipText.slice(0, 28)}" في القاموس المحلي`, 'info');
+                    }
+                    return;
                   } catch {
                     // Fallback below
                   }
