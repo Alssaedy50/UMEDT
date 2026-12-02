@@ -1,14 +1,36 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+function excludeDevAssetsPlugin(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'umedt-exclude-dev-assets',
+    configResolved(config) {
+      outDir = config.build.outDir || 'dist';
+    },
+    closeBundle() {
+      const devAssetsDir = path.resolve(process.cwd(), outDir, 'assets', 'aistudio');
+      if (fs.existsSync(devAssetsDir)) {
+        fs.rmSync(devAssetsDir, { recursive: true, force: true });
+      }
+      const parentAssetsDir = path.resolve(process.cwd(), outDir, 'assets');
+      if (fs.existsSync(parentAssetsDir) && fs.readdirSync(parentAssetsDir).length === 0) {
+        fs.rmdirSync(parentAssetsDir);
+      }
+    }
+  };
+}
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      excludeDevAssetsPlugin(),
       VitePWA({
         registerType: 'prompt',
         includeAssets: [

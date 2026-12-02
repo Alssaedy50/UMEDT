@@ -22,9 +22,26 @@ import {
   toggleFavoriteDrug,
   updateDrugPersonalNotes
 } from '../src/services/drugStorageService';
-import { loadAppState } from '../src/services/storageService';
+import {
+  exportFullDatabaseJson,
+  exportFullDatabaseZipBytes,
+  executeAtomicPackageImport,
+  loadAppState
+} from '../src/services/storageService';
 import { buildDrugDataPrompt } from '../src/services/drugPromptService';
 import { deleteImportGroup, loadImportGroups } from '../src/services/importGroupService';
+import {
+  buildDrugLearningChain,
+  classifyDrugBodySystem,
+  detectInnStem,
+  findRelatedDrugs,
+  groupDrugsByStudyMode
+} from '../src/services/drugStudyOrganizerService';
+import { renderDrugsAsPdfBytes } from '../src/utils/drugExportHelper';
+import {
+  createUnifiedBackupPackage,
+  createUnifiedZipBackupBytes
+} from '../src/services/telegramBackupService';
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) {
@@ -515,18 +532,102 @@ async function main() {
   }
   console.log('[PASS] 7. Local external-AI Drug Prompt Generator (JSON/XLSX/ZIP) verified');
 
-  // 8. Selective Import Group Deletion for Drugs
+  // 8. Clinical Pharmacology Study Organizer & Beginner Learning Chain
+  assert(
+    detectInnStem('Atorvastatin')?.stem === '-statin',
+    'INN stem detector must recognize -statin'
+  );
+  assert(
+    classifyDrugBodySystem(amoxV2).id === 'antiinfective',
+    'Body system classifier must classify Amoxicillin as antiinfective'
+  );
+  assert(
+    classifyDrugBodySystem(omeprazole!).id === 'gi_metabolic',
+    'Body system classifier must classify Omeprazole as gi_metabolic'
+  );
+  const byFamily = groupDrugsByStudyMode(allDrugs, 'family');
+  const bySystem = groupDrugsByStudyMode(allDrugs, 'system');
+  const byDisease = groupDrugsByStudyMode(allDrugs, 'disease');
+  assert(byFamily.length >= 4, 'Family grouping should separate distinct drug classes');
+  assert(bySystem.length >= 3, 'System grouping should separate distinct body systems');
+  assert(byDisease.length >= 3, 'Disease grouping should organize by clinical indications');
+  const chain = buildDrugLearningChain(amoxV2);
+  assert(chain.length === 5 && chain[1].subtitleEn === 'Aminopenicillin', '5-step beginner chain failed');
+  const related = findRelatedDrugs(amoxV2, allDrugs);
+  assert(Array.isArray(related.sameFamily) && Array.isArray(related.sameSystem), 'Related drugs lookup failed');
+  console.log('[PASS] 8. Clinical drug study organizer (Families/Systems/Diseases/5-Step Chain) verified');
+
+  // 9. Vector PDF Generation (Single + Multi-Drug, Copyable Text with Arabic + Latin TrueType Fonts)
+  const singlePdf = await renderDrugsAsPdfBytes([amoxV2], { paperTheme: 'sepia' });
+  const singlePdfHeader = new TextDecoder().decode(singlePdf.slice(0, 8));
+  assert(singlePdfHeader.startsWith('%PDF-1.'), `Invalid single drug PDF header: ${singlePdfHeader}`);
+  assert(singlePdf.byteLength > 5000, `Single drug PDF suspiciously small: ${singlePdf.byteLength}`);
+
+  const multiPdf = await renderDrugsAsPdfBytes(allDrugs, {
+    titleAr: 'مراجعة الأدوية الأساسية',
+    paperTheme: 'mint'
+  });
+  const multiPdfHeader = new TextDecoder().decode(multiPdf.slice(0, 8));
+  assert(multiPdfHeader.startsWith('%PDF-1.'), `Invalid group drug PDF header: ${multiPdfHeader}`);
+  assert(multiPdf.byteLength > singlePdf.byteLength, 'Group PDF should exceed single-drug PDF size');
+  console.log('[PASS] 9. Vector PDF export for single & group drugs verified');
+
+  // 10. Local JSON/ZIP + Telegram Backup & Atomic Restore Roundtrip for Drugs
+  const stBeforeBackup = loadAppState();
+  const fullJsonStr = exportFullDatabaseJson(stBeforeBackup);
+  const parsedJsonBackup = JSON.parse(fullJsonStr);
+  assert(
+    Array.isArray(parsedJsonBackup.drugs) && parsedJsonBackup.drugs.length === 4,
+    'exportFullDatabaseJson must include all 4 local drugs'
+  );
+  const fullZipBytes = exportFullDatabaseZipBytes(stBeforeBackup);
+  const tgJson = createUnifiedBackupPackage(
+    stBeforeBackup.terms,
+    stBeforeBackup.sentences,
+    stBeforeBackup.topics,
+    'Test Backup',
+    stBeforeBackup.studyStats,
+    stBeforeBackup.versionMetadata
+  );
+  assert(tgJson.summary.drugsCount === 4, `Telegram summary drugsCount must be 4, got ${tgJson.summary.drugsCount}`);
+  const tgZip = createUnifiedZipBackupBytes(
+    stBeforeBackup.terms,
+    stBeforeBackup.sentences,
+    stBeforeBackup.topics,
+    'Test Zip Backup',
+    stBeforeBackup.studyStats,
+    stBeforeBackup.versionMetadata
+  );
+  assert(tgZip.summary.drugsCount === 4 && tgZip.zipBytes.byteLength > 200, 'Telegram ZIP backup must include drugs');
+
+  // Clear drugs locally, then atomically restore from fullZipBytes
+  await saveDrugs([]);
+  assert(loadDrugs().length === 0, 'Drugs store should be empty before atomic restore test');
+  const restoreRes = await executeAtomicPackageImport(fullZipBytes, { mode: 'merge' });
+  assert(restoreRes.result.success, `Atomic restore from backup ZIP failed: ${restoreRes.result.errors.join(', ')}`);
+  assert(
+    loadDrugs().length === 4 && restoreRes.result.summary.drugsImported === 4,
+    `Atomic restore must recover all 4 drugs (got ${loadDrugs().length}, summary ${restoreRes.result.summary.drugsImported})`
+  );
+  const restoredAmox = loadDrugs().find((d) => d.id === amoxV2.id);
+  assert(
+    restoredAmox?.favorite === true && restoredAmox?.personalNotes === 'High-yield exam pearl: EBV rash',
+    'Restored drugs must preserve favorite and personalNotes'
+  );
+  console.log('[PASS] 10. Local JSON/ZIP + Telegram backup & atomic restore roundtrip for drugs verified');
+
+  // 11. Selective Import Group Deletion for Drugs
   const groups = loadImportGroups();
   const xlsxGroup = groups.find((g) => g.sourceType === 'drugs_xlsx');
   assert(Boolean(xlsxGroup), 'Drug XLSX import group must be registered in ImportGroups');
   const delRes = await deleteImportGroup(xlsxGroup!.id);
   assert(delRes.success, `Selective drug group deletion failed: ${delRes.message}`);
   assert(loadDrugs().length === 2, `Expected 2 drugs remaining after deleting XLSX group, got ${loadDrugs().length}`);
-  console.log('[PASS] 8. Selective import group deletion for drugs verified');
+  console.log('[PASS] 11. Selective import group deletion for drugs verified');
 
   // Clean up test store
   await saveDrugs([]);
-  console.log('\nALL 8/8 DRUG DATABASE INTEGRATION CHECKS PASSED!');
+  console.log('\nALL 11/11 DRUG DATABASE & READER CHECKS PASSED!');
 }
 
 main().catch((err) => {

@@ -240,11 +240,11 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
     >
       {/* Top Bar — clean UMEDT 2-button header */}
       <header className="shrink-0 z-20 flex items-center justify-between gap-2 px-3 py-2.5 bg-[#091920] border-b border-emerald-900/60">
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors"
+            className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 flex items-center justify-center transition-colors"
             title="إغلاق والعودة لصفحة الخرائط"
           >
             <X className="w-4 h-4" />
@@ -252,7 +252,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
           <button
             type="button"
             onClick={() => setToolsDrawerOpen((v) => !v)}
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-emerald-900/50 text-slate-100 border border-emerald-700/50 text-xs font-extrabold flex items-center gap-1.5 transition-colors"
+            className="h-8 px-2.5 rounded-xl bg-slate-800 hover:bg-emerald-900/50 text-slate-100 border border-emerald-700/50 text-[11px] font-extrabold flex items-center gap-1.5 transition-colors"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
             <span>الأدوات</span>
@@ -463,22 +463,32 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
           </div>
         )}
 
-        {/* Side Tools Drawer */}
+        {/* In-Page Floating Tools Popup Card */}
         {toolsDrawerOpen && (
-          <div className="absolute inset-y-0 left-0 z-30 w-[300px] max-w-[88vw] bg-[#0a1b22] border-r border-emerald-800/60 shadow-2xl flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-                <span className="text-xs font-black text-white">أدوات ومعلومات المحاكاة</span>
+          <div
+            onClick={() => setToolsDrawerOpen(false)}
+            className="absolute inset-0 z-30 bg-black/45 backdrop-blur-xs flex items-start justify-start p-3"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              className="w-[min(92vw,330px)] max-h-[calc(100%-0.5rem)] rounded-2xl bg-[#0a1b22] border border-emerald-700/60 shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-800 shrink-0">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs font-black text-white">أدوات ومعلومات المحاكاة</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToolsDrawerOpen(false)}
+                  aria-label="إغلاق"
+                  className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setToolsDrawerOpen(false)}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
 
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
               <div className="space-y-1.5">
@@ -593,7 +603,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                             : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-emerald-500/60'
                         }`}
                       >
-                        {st.nameAr}
+                        {st.nameAr && st.nameAr !== st.nameEn ? st.nameAr : st.nameEn || st.id}
                       </button>
                     ))}
                   </div>
@@ -606,7 +616,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                   التصنيف والتحقق العلمي
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {manifest.scientificValidationNote || manifest.summaryAr}
+                  {manifest.scientificValidationNote || manifest.summaryEn || manifest.summaryAr}
                 </p>
                 {manifest.equations && manifest.equations.length > 0 && (
                   <div className="space-y-1 pt-1 border-t border-slate-800">
@@ -650,6 +660,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                   فتح الموضوع المرتبط: {linkedTopic.title}
                 </button>
               )}
+              </div>
             </div>
           </div>
         )}
@@ -659,10 +670,14 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
           <div className="absolute bottom-20 left-3 right-3 sm:left-auto sm:right-3 sm:w-[360px] z-20 rounded-2xl border border-emerald-500/60 bg-[#091920] p-3.5 shadow-2xl">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs font-black text-white">{selectedStructure.nameAr}</div>
-                <div dir="ltr" className="text-[11px] font-bold text-emerald-400 text-right">
-                  {selectedStructure.nameEn}
+                <div className="text-xs font-black text-white">
+                  {selectedStructure.nameAr || selectedStructure.nameEn}
                 </div>
+                {selectedStructure.nameEn && selectedStructure.nameEn !== selectedStructure.nameAr && (
+                  <div dir="ltr" className="text-[11px] font-bold text-emerald-400 text-right">
+                    {selectedStructure.nameEn}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -674,7 +689,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
             </div>
 
             <p className="text-[11px] text-slate-200 leading-relaxed mt-2">
-              {selectedStructure.physiologicalRoleAr}
+              {selectedStructure.physiologicalRoleAr || selectedStructure.physiologicalRoleEn}
             </p>
             {selectedStructure.clinicalNoteAr && (
               <div className="mt-2 rounded-xl bg-emerald-950/60 border border-emerald-700/40 px-2.5 py-1.5 text-[10px] text-emerald-200">
@@ -819,7 +834,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                           : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-500/60'
                       }`}
                     >
-                      {st.labelAr.split('(')[0].trim()}
+                      {(st.labelAr || st.labelEn || st.id).split('(')[0].trim()}
                     </button>
                   );
                 })}

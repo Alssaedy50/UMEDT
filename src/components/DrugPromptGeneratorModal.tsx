@@ -38,7 +38,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
   const [drugCountText, setDrugCountText] = useState('10');
   const [detailLevel, setDetailLevel] = useState<DrugPromptDetailLevel>('standard');
   const [outputFormat, setOutputFormat] = useState<SupportedDrugImportFormat>('json');
-  const [languageMode, setLanguageMode] = useState<DrugPromptLanguageMode>('bilingual');
+  const [languageMode, setLanguageMode] = useState<DrugPromptLanguageMode>('english');
   const [includeBarcodes, setIncludeBarcodes] = useState(true);
   const [includeClinicalTables, setIncludeClinicalTables] = useState(true);
   const [extraNotes, setExtraNotes] = useState('');
@@ -276,18 +276,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
 
           {/* Language & Optional Toggles */}
           <div className="flex items-center gap-3 flex-wrap pt-0.5">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setLanguageMode('bilingual')}
-                className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold ${
-                  languageMode === 'bilingual'
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                ثنائي اللغة (EN + ملخص عربي)
-              </button>
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => setLanguageMode('english')}
@@ -297,7 +286,18 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                إنجليزي طبي فقط
+                الإنجليزية الطبية (الأساسي)
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguageMode('bilingual')}
+                className={`min-h-[34px] px-3 rounded-xl border text-[11px] font-extrabold ${
+                  languageMode === 'bilingual'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                إنجليزي + شرح عربي ضروري فقط
               </button>
             </div>
 

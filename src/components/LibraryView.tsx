@@ -2263,29 +2263,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {libraryMode === 'favorites' && (
         <div className="space-y-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setLibraryMode('hub')}
-                  className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors"
-                >
-                  <ArrowRight className="w-4 h-4" />
-                  <span>رجوع</span>
-                </button>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  الكلمات والمفضلة ({totalFavoritesCount})
-                </h2>
-              </div>
-
+            <div className="flex flex-wrap items-center justify-start gap-2">
+              <button
+                type="button"
+                onClick={() => setLibraryMode('hub')}
+                className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+                <span>رجوع</span>
+              </button>
               <button
                 type="button"
                 onClick={onOpenCollectionsMenu}
-                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-bold flex items-center gap-1.5"
+                className="h-8 px-2.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[11px] font-bold flex items-center gap-1.5"
               >
-                <Folder className="w-4 h-4" />
+                <Folder className="w-3.5 h-3.5" />
                 <span>المجلد: {activeCollection}</span>
               </button>
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mr-1">
+                الكلمات والمفضلة ({totalFavoritesCount})
+              </h2>
             </div>
 
             {/* Search inside favorites */}

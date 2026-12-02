@@ -70,6 +70,13 @@ import {
   mergeMedicalDrawings,
   saveMedicalDrawings
 } from './medicalDrawingService';
+import type { DrugRecord } from '../types/drug';
+import {
+  DRUGS_STORAGE_KEY,
+  RECENT_DRUGS_STORAGE_KEY,
+  exportDrugsForBackup,
+  mergeRestoredDrugs
+} from './drugStorageService';
 import {
   LEARNING_STORAGE_KEYS,
   loadMedicalBlocks,
@@ -433,6 +440,8 @@ function captureStorageSnapshot(): Map<string, string | null> {
     LEARNING_STORAGE_KEYS.RECENT_LEARNING,
     LEARNING_STORAGE_KEYS.STUDIED_TERMS_LOG,
     MIND_MAPS_STORAGE_KEY,
+    DRUGS_STORAGE_KEY,
+    RECENT_DRUGS_STORAGE_KEY,
     'umed_unified_cloud_mirror_v1'
   ];
   for (const key of allKeys) {
@@ -2741,6 +2750,15 @@ export async function executeAtomicPackageImport(
       if ((effectivePayload.medicalDrawings || []).length > 0) {
         saveMedicalDrawings(nextMedicalDrawings);
       }
+      let drugsImportedCount = 0;
+      if ((effectivePayload.drugs || []).length > 0 || (effectivePayload.drugMedia || []).length > 0) {
+        const mergedDrugsRes = await mergeRestoredDrugs(
+          effectivePayload.drugs || [],
+          effectivePayload.drugMedia || [],
+          mode
+        );
+        drugsImportedCount = mergedDrugsRes.importedCount;
+      }
 
       // Keep Unified Cloud Mirror synchronized with imported package metadata & extended collections
       if (
@@ -2924,6 +2942,7 @@ export async function executeAtomicPackageImport(
             examsImported: (effectivePayload.exams || []).length,
             mindMapsImported: (effectivePayload.mindMaps || []).length,
             medicalDrawingsImported: (effectivePayload.medicalDrawings || []).length,
+            drugsImported: drugsImportedCount,
             mediaAssetsImported: (effectivePayload.mediaAssets || []).length,
             userNotesImported: (effectivePayload.userNotes || []).length,
             quizAttemptsImported: (effectivePayload.quizAttempts || []).length,
@@ -3026,6 +3045,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
   const customAbbreviations = state?.customAbbreviations ?? current.customAbbreviations;
   const mindMaps = loadMindMaps();
   const medicalDrawings = loadMedicalDrawings();
+  const drugs = exportDrugsForBackup();
   const versionMeta: VersionMetadata = {
     ...(state?.versionMetadata ?? current.versionMetadata),
     appVersion: APP_VERSION,
@@ -3037,6 +3057,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
     exportedAt: string;
     mindMaps: MindMapDocument[];
     medicalDrawings: MedicalDrawingDocument[];
+    drugs: DrugRecord[];
     totalBuiltInAffixes: number;
     totalBuiltInAbbreviations: number;
   } = {
@@ -3056,11 +3077,12 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
         affixes: customAffixes.length,
         abbreviations: customAbbreviations.length
       },
-      ...(mindMaps.length > 0 || medicalDrawings.length > 0
+      ...(mindMaps.length > 0 || medicalDrawings.length > 0 || drugs.length > 0
         ? {
             extendedCounts: {
               ...(mindMaps.length > 0 ? { mindMaps: mindMaps.length } : {}),
-              ...(medicalDrawings.length > 0 ? { medicalDrawings: medicalDrawings.length } : {})
+              ...(medicalDrawings.length > 0 ? { medicalDrawings: medicalDrawings.length } : {}),
+              ...(drugs.length > 0 ? { drugs: drugs.length } : {})
             }
           }
         : {})
@@ -3073,6 +3095,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
     customAbbreviations,
     mindMaps,
     medicalDrawings,
+    drugs,
     studyStats: state?.studyStats ?? current.studyStats,
     settings: state?.settings ?? current.settings,
     totalBuiltInAffixes: MORPHOLOGICAL_AFFIXES.length,
@@ -3122,6 +3145,7 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
   const userNotes = loadUserStudyNotes();
   const mindMaps = loadMindMaps();
   const medicalDrawings = loadMedicalDrawings();
+  const drugs = exportDrugsForBackup();
 
   const payload: DataPackagePayload = {
     manifest: {
@@ -3151,7 +3175,8 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
         userNotes: userNotes.length,
         quizAttempts: quizAttempts.length,
         mindMaps: mindMaps.length,
-        medicalDrawings: medicalDrawings.length
+        medicalDrawings: medicalDrawings.length,
+        drugs: drugs.length
       }
     },
     terms,
@@ -3169,6 +3194,7 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
     userNotes,
     mindMaps,
     medicalDrawings,
+    drugs,
     studyStats: state?.studyStats ?? current.studyStats,
     settings: state?.settings ?? current.settings
   };
@@ -4047,6 +4073,7 @@ export async function createDataBackupSnapshot(options?: {
     JSON.stringify(state.customAbbreviations)
   );
   const clonedMindMaps: MindMapDocument[] = JSON.parse(JSON.stringify(loadMindMaps()));
+  const clonedDrugs: DrugRecord[] = JSON.parse(JSON.stringify(exportDrugsForBackup()));
   const clonedVersionMeta: VersionMetadata = JSON.parse(JSON.stringify(state.versionMetadata));
 
   const manifest: DataPackageManifest = {
@@ -4063,7 +4090,14 @@ export async function createDataBackupSnapshot(options?: {
       affixes: clonedAffixes.length,
       abbreviations: clonedAbbreviations.length
     },
-    ...(clonedMindMaps.length > 0 ? { extendedCounts: { mindMaps: clonedMindMaps.length } } : {})
+    ...(clonedMindMaps.length > 0 || clonedDrugs.length > 0
+      ? {
+          extendedCounts: {
+            ...(clonedMindMaps.length > 0 ? { mindMaps: clonedMindMaps.length } : {}),
+            ...(clonedDrugs.length > 0 ? { drugs: clonedDrugs.length } : {})
+          }
+        }
+      : {})
   };
 
   const payload: DataPackagePayload = {
@@ -4073,7 +4107,8 @@ export async function createDataBackupSnapshot(options?: {
     topics: clonedTopics,
     customAffixes: clonedAffixes,
     customAbbreviations: clonedAbbreviations,
-    ...(clonedMindMaps.length > 0 ? { mindMaps: clonedMindMaps } : {})
+    ...(clonedMindMaps.length > 0 ? { mindMaps: clonedMindMaps } : {}),
+    ...(clonedDrugs.length > 0 ? { drugs: clonedDrugs } : {})
   };
 
   const { sha256Hex, sizeKb } = await computeBackupPayloadSha256(payload);
@@ -4426,6 +4461,13 @@ export async function restoreDataBackupById(
         mapById.set(mm.id, mm);
       }
       saveMindMaps(Array.from(mapById.values()));
+    }
+    if (writesOk && Array.isArray(record.payload.drugs) && record.payload.drugs.length > 0) {
+      await mergeRestoredDrugs(
+        record.payload.drugs,
+        record.payload.drugMedia || [],
+        preservePersonal ? 'merge' : 'replace'
+      );
     }
 
     if (!writesOk) {

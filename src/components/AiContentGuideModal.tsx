@@ -310,7 +310,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     if (includeTables) list.push('جداول');
     if (includeClinicalNotes) list.push('ملاحظات سريرية');
     if (includeQuestions) list.push(`أسئلة (${effectiveQuestionCount || 10})`);
-    if (includeArabicTranslation) list.push('ترجمة عربية');
+    if (includeArabicTranslation) list.push('شرح عربي مختصر للضرورة فقط');
     return list;
   }, [
     includeImages,
@@ -329,22 +329,22 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const topicPrompt = useMemo(() => {
     if (!selectedBlock || !selectedSubject) return '';
     const requestedFeatures = [
-      'Use clear, precise academic English throughout. Explanations, mechanisms, clinical correlations, and summaries must be in English.',
+      'Use clear, precise academic English as the PRIMARY language throughout ALL headings, explanations, mechanisms, clinical correlations, tables, questions, and answer options.',
       includeArabicTranslation
-        ? 'Add concise Arabic translations only in the corresponding optional Arabic fields. Do not duplicate or expand the English explanations in Arabic.'
-        : 'English only. Do not generate Arabic translations, Arabic explanations, or bilingual duplicate fields.',
+        ? 'Arabic is strictly for ESSENTIAL concise explanation only (optional topic `titleAr`, concise `textAr` ONLY on key `clinical_note` or core summary `paragraph` blocks, and concise `explanationAr` on questions). Do NOT translate section headings, table headers/rows, block titles, question stems, or MCQ options into Arabic.'
+        : 'English only. Omit ALL Arabic fields (`titleAr`, `headingAr`, `textAr`, `captionAr`, `questionAr`, option `textAr`, `explanationAr`) and write zero Arabic text.',
       'Organize the article into logical sections with concise headings and coherent progression.',
       'Include learning objectives, key concepts, mechanisms, clinical correlations, and a concise high-yield summary.',
-      includeTables ? 'Include clinically useful comparison tables with explicit column headers and complete rows.' : '',
-      includeDiagrams ? 'Include meaningful inline SVG diagrams or flowcharts using block type "diagram" with valid, self-contained responsive diagramSvg (no external scripts or broken URLs).' : '',
-      includeImages ? 'Include structured "image" content blocks where visual anatomy, histology, imaging, or clinical signs reinforce understanding. Use real user-supplied image URLs or relative archive paths (e.g. "media/figure-1.png") when generating a ZIP package, plus descriptive titleEn and caption.' : '',
-      includeAudio ? 'Include structured "audio" content blocks for high-yield audio summaries, heart/lung sound explanations, or pronunciation clips. Use real user-supplied audio URLs or relative archive paths (e.g. "media/audio-1.mp3") when generating a ZIP package, plus titleEn and transcript/caption.' : '',
-      includeLinks ? 'Include a topic-level "links" array and/or "book_reference" / "exam_link" / "video_link" blocks containing only real, verified academic guidelines, textbooks, or user-provided URLs (never fabricate broken links).' : '',
-      includeClinicalNotes ? 'Include clinical pearls, red flags, common exam traps, and practical notes where relevant. Write all notes in English.' : '',
+      includeTables ? 'Include clinically useful English comparison tables with explicit `tableHeaders` and complete `tableRows`.' : '',
+      includeDiagrams ? 'Include meaningful inline SVG diagrams or flowcharts using block type "diagram" with valid, self-contained responsive `diagramSvg` (no external scripts or broken URLs).' : '',
+      includeImages ? 'Include structured "image" content blocks where visual anatomy, histology, imaging, or clinical signs reinforce understanding. Use ONLY real verified/user-supplied image URLs in `mediaUrl` plus descriptive English `titleEn` and `captionEn` (for offline bundled diagrams, prefer inline "diagram" SVG blocks instead of local relative paths).' : '',
+      includeAudio ? 'Include structured "audio" content blocks for high-yield audio summaries or auscultation explanations using ONLY real verified/user-supplied audio URLs in `mediaUrl`, plus English `titleEn` and `captionEn`.' : '',
+      includeLinks ? 'Include a topic-level "links" array and/or "book_reference" / "exam_link" / "video_link" blocks containing only real, verified academic guidelines, textbooks, or user-provided URLs in `externalUrl` (never fabricate broken links).' : '',
+      includeClinicalNotes ? 'Include clinical pearls, red flags, common exam traps, and practical notes in `clinical_note` blocks (primary note in English `text`).' : '',
       includeQuestions && effectiveQuestionCount > 0
         ? includeArabicTranslation
-          ? 'Add ' + effectiveQuestionCount + ' validated assessment questions using supported UMEDT types. Include accurate English questions and explanations plus concise Arabic translations.'
-          : 'Add ' + effectiveQuestionCount + ' validated assessment questions using supported UMEDT types. Use English only; omit all Arabic question, option, and explanation fields.'
+          ? 'Add ' + effectiveQuestionCount + ' validated assessment questions using supported UMEDT types (`single_choice`, `multiple_select`, `true_false`). Keep `questionEn`, `options[].textEn`, and `explanationEn` in English, and add ONLY concise `explanationAr` for essential clinical clarification.'
+          : 'Add ' + effectiveQuestionCount + ' validated assessment questions using supported UMEDT types (`single_choice`, `multiple_select`, `true_false`). Use English only; omit all Arabic question, option, and explanation fields.'
         : ''
     ].filter(Boolean);
 
@@ -354,7 +354,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'paragraph',
         order: 1,
         text: 'English explanation',
-        ...(includeArabicTranslation ? { textAr: 'Optional concise Arabic translation' } : {})
+        ...(includeArabicTranslation ? { textAr: 'Optional brief Arabic clarification only if essential' } : {})
       }
     ];
     let blockOrder = 2;
@@ -364,7 +364,6 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'table',
         order: blockOrder++,
         titleEn: 'Comparison',
-        ...(includeArabicTranslation ? { titleAr: 'Optional Arabic table title' } : {}),
         tableHeaders: ['Feature', 'Finding'],
         tableRows: [['Example', 'Example finding']]
       });
@@ -375,9 +374,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'clinical_note',
         order: blockOrder++,
         titleEn: 'Clinical Pearl',
-        ...(includeArabicTranslation ? { titleAr: 'Optional Arabic clinical note title' } : {}),
         text: 'English clinical note',
-        ...(includeArabicTranslation ? { textAr: 'Optional concise Arabic translation' } : {})
+        ...(includeArabicTranslation ? { textAr: 'Optional concise Arabic clinical takeaway' } : {})
       });
     }
     if (includeDiagrams) {
@@ -386,7 +384,6 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'diagram',
         order: blockOrder++,
         titleEn: 'Mechanism Flowchart',
-        ...(includeArabicTranslation ? { titleAr: 'Optional Arabic diagram title' } : {}),
         diagramSvg: '<svg viewBox="0 0 420 160" xmlns="http://www.w3.org/2000/svg">...</svg>'
       });
     }
@@ -396,9 +393,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'image',
         order: blockOrder++,
         titleEn: 'Clinical Illustration',
-        ...(includeArabicTranslation ? { titleAr: 'Optional Arabic image title' } : {}),
-        mediaUrl: topicOutputFormat === 'zip' ? 'media/illustration-1.png' : 'https://verified-source.example/figure.png',
-        caption: 'Concise figure legend and key visual landmarks'
+        mediaUrl: 'https://verified-source.example/figure.png',
+        captionEn: 'Concise English figure legend and key visual landmarks'
       });
     }
     if (includeAudio) {
@@ -407,9 +403,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'audio',
         order: blockOrder++,
         titleEn: 'High-Yield Audio Recap',
-        ...(includeArabicTranslation ? { titleAr: 'Optional Arabic audio title' } : {}),
-        mediaUrl: topicOutputFormat === 'zip' ? 'media/recap-1.mp3' : 'https://verified-source.example/recap.mp3',
-        caption: 'Audio summary transcript or key auscultation points'
+        mediaUrl: 'https://verified-source.example/recap.mp3',
+        captionEn: 'Concise English audio summary transcript or auscultation notes'
       });
     }
     if (includeLinks) {
@@ -418,7 +413,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'book_reference',
         order: blockOrder++,
         titleEn: 'Recommended Guideline / Reference',
-        url: 'https://verified-guideline.example/reference',
+        externalUrl: 'https://verified-guideline.example/reference',
         text: 'Verified textbook chapter or clinical guideline reference'
       });
     }
@@ -448,7 +443,6 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         {
           id: 'sec-1',
           headingEn: 'Section title',
-          ...(includeArabicTranslation ? { headingAr: 'Optional Arabic section title' } : {}),
           contentBlocks: sampleContentBlocks
         }
       ]
@@ -464,14 +458,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             topicId,
             difficulty: 'medium',
             questionEn: 'Clinical vignette and question?',
-            ...(includeArabicTranslation ? { questionAr: 'Optional Arabic translation of the question' } : {}),
             options: [
-              { key: 'A', textEn: 'Option A', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) },
-              { key: 'B', textEn: 'Option B', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) }
+              { key: 'A', textEn: 'Option A' },
+              { key: 'B', textEn: 'Option B' }
             ],
             correctOptionKeys: ['A'],
             explanationEn: 'Why A is correct and B is incorrect.',
-            ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic explanation' } : {}),
+            ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic summary of the clinical takeaway' } : {}),
             linkedTermIds: []
           }
         ]
@@ -481,7 +474,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       topicOutputFormat === 'zip'
         ? [
             'OUTPUT FORMAT — ZIP ARCHIVE FOR UMEDT:',
-            '- Create a downloadable UTF-8 archive named umedt-topic-' + slugify(deferredTopicTitleEn) + '.zip containing topics.json at the archive root' + (includeImages || includeAudio ? ' plus any bundled media files inside a media/ folder referenced via relative paths.' : '.') + ' If archive creation is unavailable in your environment, output the exact raw valid topics.json object with no Markdown fences.'
+            '- Create a downloadable UTF-8 archive named umedt-topic-' + slugify(deferredTopicTitleEn) + '.zip containing topics.json at the archive root (include inline SVG in "diagram" blocks rather than unlinked binary image files). If archive creation is unavailable in your environment, output the exact raw valid topics.json object with no Markdown fences.'
           ]
         : topicOutputFormat === 'json'
         ? [
@@ -529,14 +522,14 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- The JSON root must contain "topics" and may contain "questions". Do not include "blocks" or "subjects" arrays.',
       '- Use the exact existing blockId and subjectId above. Never create, rename, infer, or modify a Block or Subject.',
       '- Every topic must include id, blockId, subjectId, titleEn, category, and sections[]. titleAr is optional.',
-      '- Every section must include id, headingEn, and contentBlocks[]. headingAr is optional.',
+      '- Every section must include id, headingEn, and contentBlocks[].',
       '- Use only supported content block types: heading, paragraph, table, clinical_note, diagram, image, pdf_viewer, book_reference, exam_link, audio, video, video_link, attachment, question.',
-      '- Put all primary content in English fields such as text, titleEn, headingEn, questionEn, and explanationEn.',
+      '- Put all primary content in English fields such as text, titleEn, headingEn, captionEn, questionEn, and explanationEn.',
       ...(includeArabicTranslation
-        ? ['- Arabic is optional supporting metadata only. Add concise Arabic fields (textAr, titleAr, headingAr, questionAr, textAr for options, explanationAr) only where useful. Never replace the English field.']
-        : ['- Omit all Arabic fields, including titleAr, headingAr, textAr, questionAr, option textAr, and explanationAr. Do not add Arabic prose anywhere in the generated topic.']),
+        ? ['- Arabic is strictly for ESSENTIAL concise explanation only (optional topic titleAr, brief textAr in key clinical notes/summaries, and concise explanationAr on questions). Keep headings, tables, question stems, and options strictly in English.']
+        : ['- Omit all Arabic fields, including titleAr, headingAr, textAr, captionAr, questionAr, option textAr, and explanationAr. Do not add Arabic prose anywhere in the generated topic.']),
       '- If the user supplies a lecture PDF, text, images, audio, or references, use them as the primary source and preserve the teaching sequence. Do not invent fake media URLs, books, citations, files, or checksums; only include real verified resources or user-supplied assets.',
-      '- Every question must use a supported type, have valid options and correctOptionKeys. Include English explanations; Arabic fields are optional only when requested.',
+      '- Every question must use a supported type (`single_choice`, `multiple_select`, `true_false`), valid options, and `correctOptionKeys`. Include English `explanationEn`; concise `explanationAr` is optional only when requested.',
       '- Do not include dictionary terms in this topic package. UMEDT automatically links the global dictionary to topic text after import.',
       '- Preserve the exact selected hierarchy IDs.',
       '',
@@ -574,7 +567,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       'Generate exactly ' + parsedTermCount + ' unique English terms for this domain: ' + deferredTermDomain.trim(),
       '',
       includeArabicTranslation
-        ? 'Include concise, accurate Arabic translations and definitions in the optional Arabic fields.'
+        ? 'English is primary. Include concise Arabic ONLY for brief essential explanation (`translation` short Arabic meaning + concise `definitionAr`). Keep `term`, `definitionEn`, and clinical `examples` in English (omit `exampleAr`).'
         : 'English only. Do not generate Arabic translations, Arabic definitions, or bilingual duplicate examples.'
     ];
     const sharedRules = [
@@ -584,26 +577,25 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Do not include blockId, subjectId, topicId, linkedBlockIds, linkedSubjectIds, linkedTopicIds, specialty, or collection-specific hierarchy fields.',
       '- Do not generate blocks, subjects, topics, sentences, questions, or any other record type.',
       includeTermPhonetics
-        ? '- Include accurate IPA pronunciation for each term.'
-        : '- Pronunciation/IPA field is optional and may be omitted.',
+        ? '- Include accurate IPA pronunciation in `phonetic` for each term.'
+        : '- `phonetic` IPA field is optional and may be omitted.',
       includeTermExamples
-        ? '- Include natural clinical or academic example sentences for each term.'
+        ? '- Include natural English clinical or academic example sentences for each term.'
         : '- Example sentences may be omitted if not needed.',
       includeTermSynonyms
-        ? '- Include verified medical synonyms inside relations.synonyms when applicable.'
+        ? '- Include verified medical synonyms inside `relations.synonyms` when applicable.'
         : '- Do not fabricate unnecessary synonyms.',
       '- Use established terminology and precise context-specific definitions. Do not fabricate IPA, use circular definitions, or add placeholder examples.'
     ];
     if (termsOutputFormat === 'text') {
       const columns = includeArabicTranslation
         ? [
-            'TERM || term || translation || pos || category || definitionAr || definitionEn || exampleEn || exampleAr',
-            '- translation: precise Arabic translation.',
-            '- definitionAr: concise and accurate Arabic definition.',
+            'TERM || term || translation || pos || category || definitionAr || definitionEn || exampleEn',
+            '- translation: brief Arabic meaning (2–4 words).',
+            '- definitionAr: concise Arabic explanation ONLY where needed to clarify the English definition.',
             '- definitionEn: concise and accurate English definition.',
-            '- exampleEn: natural English clinical or academic sentence.',
-            '- exampleAr: accurate Arabic translation of exampleEn.',
-            'TERM || Myocardial infarction || احتشاء عضلة القلب || noun || Medical || تلف وموت غير عكوس في خلايا عضلة القلب نتيجة نقص التروية. || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia. || Early reperfusion reduces myocardial damage after an acute infarction. || تقلل إعادة التروية المبكرة من تلف عضلة القلب بعد الاحتشاء الحاد.'
+            '- exampleEn: natural English clinical or academic sentence (do NOT translate the example sentence into Arabic).',
+            'TERM || Myocardial infarction || احتشاء عضلة القلب || phrase || Medical || موت جزء من عضلة القلب بسبب انقطاع التروية الدموية. || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia. || Early reperfusion reduces myocardial damage after an acute infarction.'
           ]
         : [
             'TERM || term || pos || category || definitionEn || exampleEn',
@@ -620,7 +612,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         '- Every line must start with TERM || and use exactly the column order shown below.',
         '- Use the exact column count shown. Do not insert extra pipe characters inside a field.',
         '- pos: noun, verb, adjective, or phrase.',
-        '- category: Medical, Academic, or General.',
+        '- category: Medical, General, AI, or Programming.',
         ...columns,
         '',
         ...sharedRules
@@ -629,18 +621,15 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     const record: Record<string, unknown> = {
       id: 'term-myocardial-infarction',
       term: 'Myocardial infarction',
-      ...(includeTermPhonetics ? { pronunciation: '/ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/' } : {}),
+      pos: 'phrase',
+      category: 'Medical',
+      ...(includeTermPhonetics ? { phonetic: '/ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/' } : {}),
       definitionEn: 'Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia.',
       ...(includeTermExamples
         ? {
             exampleEn: 'Early reperfusion reduces myocardial damage after an acute infarction.',
             examples: [
-              includeArabicTranslation
-                ? {
-                    en: 'Early reperfusion reduces myocardial damage after an acute infarction.',
-                    ar: 'تقلل إعادة التروية المبكرة من تلف عضلة القلب بعد الاحتشاء الحاد.'
-                  }
-                : { en: 'Early reperfusion reduces myocardial damage after an acute infarction.' }
+              { en: 'Early reperfusion reduces myocardial damage after an acute infarction.' }
             ]
           }
         : {}),
@@ -650,10 +639,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       ...(includeArabicTranslation
         ? {
             translation: 'احتشاء عضلة القلب',
-            definitionAr: 'تلف وموت غير عكوس في خلايا عضلة القلب نتيجة نقص التروية لفترة كافية.',
-            ...(includeTermExamples
-              ? { exampleAr: 'تقلل إعادة التروية المبكرة من تلف عضلة القلب بعد الاحتشاء الحاد.' }
-              : {})
+            definitionAr: 'تلف وموت غير عكوس في عضلة القلب بسبب نقص التروية لفترة كافية.'
           }
         : {})
     };
@@ -668,7 +654,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         ? '- Create a downloadable UTF-8 archive named umedt-terms.zip containing one file named terms.json. If file creation is unavailable, return the exact valid terms.json content.'
         : '- Return exactly one valid UTF-8 JSON object with a single "terms" array, ready to save as umedt-terms.json.',
       '- Do not include Markdown fences, preface, commentary, or trailing text.',
-      '- Use only the fields shown in the example. The Arabic fields are optional and must be omitted when Arabic translation is disabled.',
+      '- Use only the fields shown in the example. Omit all Arabic fields when Arabic explanation is disabled.',
       '',
       ...sharedRules,
       '',
@@ -700,7 +686,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const activeQuestionTypes = useMemo(() => {
     const types: string[] = [];
     if (includeSingleChoice) types.push('single_choice');
-    if (includeMultipleChoice) types.push('multiple_choice');
+    if (includeMultipleChoice) types.push('multiple_select');
     if (includeTrueFalse) types.push('true_false');
     if (types.length === 0) types.push('single_choice');
     return types;
@@ -710,6 +696,24 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     if (!selectedBlock || !selectedSubject || !questionTopicId.trim() || !topicTitleEn.trim() || effectiveQuestionCount < 1) return '';
     const primaryType = activeQuestionTypes[0] || 'single_choice';
     const sampleDifficulty = questionsDifficulty === 'mixed' ? 'medium' : questionsDifficulty;
+    const sampleOptions =
+      primaryType === 'true_false'
+        ? [
+            { key: 'T', textEn: 'True' },
+            { key: 'F', textEn: 'False' }
+          ]
+        : [
+            { key: 'A', textEn: 'Option A' },
+            { key: 'B', textEn: 'Option B' },
+            { key: 'C', textEn: 'Option C' },
+            { key: 'D', textEn: 'Option D' }
+          ];
+    const sampleCorrectKeys =
+      primaryType === 'true_false'
+        ? ['T']
+        : primaryType === 'multiple_select'
+          ? ['A', 'C']
+          : ['A'];
     const question = {
       id: 'q-' + slugify(questionTopicId) + '-1',
       type: primaryType,
@@ -718,16 +722,10 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       topicId: questionTopicId.trim(),
       difficulty: sampleDifficulty,
       questionEn: 'Clinical vignette and question?',
-      ...(includeArabicTranslation ? { questionAr: 'Optional Arabic translation of the question' } : {}),
-      options: [
-        { key: 'A', textEn: 'Option A', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) },
-        { key: 'B', textEn: 'Option B', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) },
-        { key: 'C', textEn: 'Option C', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) },
-        { key: 'D', textEn: 'Option D', ...(includeArabicTranslation ? { textAr: 'Optional Arabic translation' } : {}) }
-      ],
-      correctOptionKeys: ['A'],
+      options: sampleOptions,
+      correctOptionKeys: sampleCorrectKeys,
       explanationEn: 'Explain why the correct option is correct and why each distractor is incorrect.',
-      ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic explanation' } : {}),
+      ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic clinical takeaway explanation' } : {}),
       linkedTermIds: []
     };
 
@@ -755,21 +753,23 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       'QUESTION REQUEST:',
       '- Generate exactly ' + effectiveQuestionCount + ' original, clinically accurate assessment questions.',
       '- Topic focus: ' + topicTitleEn.trim() + '.',
-      '- Allowed question types: ' + activeQuestionTypes.join(', ') + '.',
+      '- Allowed question types (EXACT UMEDT enum values): ' + activeQuestionTypes.join(', ') + '.',
+      ...(includeMultipleChoice ? ['- For `multiple_select` items, include all valid matching option keys in `correctOptionKeys` (e.g., ["A", "C"]).'] : []),
+      ...(includeTrueFalse ? ['- For `true_false` items, use options `[{"key":"T","textEn":"True"},{"key":"F","textEn":"False"}]` and set `correctOptionKeys` to `["T"]` or `["F"]`.'] : []),
       '- Difficulty distribution: ' + (questionsDifficulty === 'mixed' ? 'balanced mix of easy, medium, and hard' : 'all questions set to "' + questionsDifficulty + '" difficulty') + '.',
       includeClinicalVignettes
         ? '- Frame items as realistic clinical vignettes testing diagnosis, pathophysiology, and management.'
         : '- Focus on direct high-yield conceptual and factual recall.',
       '- Each question must have plausible options, valid correctOptionKeys, and a detailed English explanation addressing every distractor.',
       includeArabicTranslation
-        ? '- Add concise Arabic translations only in optional questionAr, option textAr, and explanationAr fields. English fields remain complete.'
-        : '- English only. Omit questionAr, option textAr, and explanationAr fields.',
+        ? '- English MUST be used for ALL question stems (`questionEn`), options (`options[].textEn`), and primary `explanationEn`. Add Arabic ONLY as a brief essential takeaway in `explanationAr` (omit `questionAr` and option `textAr`).'
+        : '- English only. Omit `questionAr`, option `textAr`, and `explanationAr` fields.',
       '',
       'STRICT UMEDT QUESTION IMPORT CONTRACT:',
       outputContract,
       '- No Markdown fences, preface, commentary, or trailing text.',
       '- Use the exact blockId, subjectId, and existing topicId above. Never create or modify blocks, subjects, or topics.',
-      '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; Arabic fields are optional only when requested.',
+      '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; `explanationAr` is optional only when requested.',
       '- Every option must have a unique key and non-empty textEn. correctOptionKeys must contain valid existing option key(s).',
       '- Do not include dictionary terms or any unrelated record type.',
       '',
@@ -1706,7 +1706,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         checked={includeArabicTranslation}
                         onChange={(event) => setIncludeArabicTranslation(event.target.checked)}
                       />
-                      تضمين ترجمة عربية مختصرة (مع بقاء الشرح الأساسي بالإنجليزية)
+                      إضافة شرح عربي مختصر للضرورة فقط (تبقى المصطلحات والأسئلة بالإنجليزية)
                     </label>
                   </>
                 ) : activeOptionsPopup === 'terms' ? (
@@ -1715,7 +1715,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       { label: 'النطق الصوتي (IPA)', value: includeTermPhonetics, set: setIncludeTermPhonetics },
                       { label: 'أمثلة سريرية / جمل تطبيقية', value: includeTermExamples, set: setIncludeTermExamples },
                       { label: 'مترادفات طبية (Synonyms)', value: includeTermSynonyms, set: setIncludeTermSynonyms },
-                      { label: 'الترجمة والتعريف العربي — Include Arabic translations (optional)', value: includeArabicTranslation, set: setIncludeArabicTranslation }
+                      { label: 'شرح عربي مختصر للضرورة فقط (دون ترجمة الأمثلة)', value: includeArabicTranslation, set: setIncludeArabicTranslation }
                     ].map((opt) => (
                       <label
                         key={opt.label}
@@ -1751,10 +1751,10 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       <span className="text-xs font-bold block">أنواع الأسئلة</span>
                       {[
                         { label: 'اختيار واحد صحيح (Single Choice)', value: includeSingleChoice, set: setIncludeSingleChoice },
-                        { label: 'اختيارات متعددة (Multiple Choice)', value: includeMultipleChoice, set: setIncludeMultipleChoice },
+                        { label: 'اختيارات متعددة (Multiple Select)', value: includeMultipleChoice, set: setIncludeMultipleChoice },
                         { label: 'صح أو خطأ (True / False)', value: includeTrueFalse, set: setIncludeTrueFalse },
                         { label: 'صياغة حالات سريرية (Clinical Vignettes)', value: includeClinicalVignettes, set: setIncludeClinicalVignettes },
-                        { label: 'ترجمة عربية مختصرة للأسئلة والشرح', value: includeArabicTranslation, set: setIncludeArabicTranslation }
+                        { label: 'شرح عربي مختصر للإجابة الصحيحة فقط', value: includeArabicTranslation, set: setIncludeArabicTranslation }
                       ].map((opt) => (
                         <label
                           key={opt.label}

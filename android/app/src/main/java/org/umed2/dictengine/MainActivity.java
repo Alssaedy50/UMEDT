@@ -1244,7 +1244,7 @@ public class MainActivity extends BridgeActivity {
                 conn.setReadTimeout(60000);
                 conn.setFixedLengthStreamingMode(bodyBytes.length);
                 conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
-                conn.setRequestProperty("User-Agent", "UMEDT-Android/2.6.9");
+                conn.setRequestProperty("User-Agent", "UMEDT-Android/2.7.0");
 
                 OutputStream os = conn.getOutputStream();
                 int offset = 0;

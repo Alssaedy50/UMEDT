@@ -147,12 +147,13 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
   const [promptConfig, setPromptConfig] = useState<SimulationPromptConfig>(() => ({
     ...DEFAULT_CARDIAC_PROMPT_CONFIG,
     medicalTopic: initialTopic?.titleEn || initialTopic?.title || '',
-    medicalTopicAr: initialTopic?.titleAr || initialTopic?.title || '',
+    medicalTopicAr: '',
     anatomicalStructures: '',
     physiologicalMechanisms: '',
     scientificEquations: '',
     outputFormat: 'html',
-    detailLevel: 'high'
+    detailLevel: 'high',
+    languageMode: 'english'
   }));
   const [showAdvancedPrompt, setShowAdvancedPrompt] = useState(false);
   const [showPromptPreview, setShowPromptPreview] = useState(false);
@@ -1098,24 +1099,39 @@ export const MindMapSimulationsSection: React.FC<MindMapSimulationsSectionProps>
             </div>
           </div>
 
-          {/* ONLY 1 Main Input Field */}
-          <div className="space-y-1.5">
+          {/* ONLY 1 Main Input Field (English primary) */}
+          <div className="space-y-2">
             <label className="block text-xs font-black text-slate-900 dark:text-white">
-              اسم الموضوع الطبي المطلوب محاكاته
+              اسم الموضوع الطبي المطلوب محاكاته (بالإنجليزية — الأساسي)
             </label>
             <input
               type="text"
-              value={promptConfig.medicalTopicAr}
+              dir="ltr"
+              value={promptConfig.medicalTopic}
               onChange={(e) =>
                 setPromptConfig((prev) => ({
                   ...prev,
-                  medicalTopicAr: e.target.value,
-                  medicalTopic: e.target.value
+                  medicalTopic: e.target.value,
+                  medicalTopicAr: ''
                 }))
               }
-              placeholder="مثال: الدورة القلبية، النيفرون الكلوي، تبادل الغازات في الرئة، التشابك العصبي..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-bold outline-none focus:border-emerald-500"
+              placeholder="e.g. Cardiac Cycle, Renal Nephron, Alveolar Gas Exchange, Synaptic Transmission..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-bold text-left outline-none focus:border-emerald-500"
             />
+            <label className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={promptConfig.languageMode === 'english_essential_ar'}
+                onChange={(e) =>
+                  setPromptConfig((prev) => ({
+                    ...prev,
+                    languageMode: e.target.checked ? 'english_essential_ar' : 'english'
+                  }))
+                }
+                className="w-4 h-4 rounded text-emerald-600"
+              />
+              <span>إضافة شرح عربي مختصر للضرورة فقط (تبقى الواجهة والتسميات ثلاثية الأبعاد بالإنجليزية)</span>
+            </label>
           </div>
 
           {/* Clear Visual Choice Chips (No Technical Jargon) */}

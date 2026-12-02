@@ -46,6 +46,8 @@ import {
   MedicalDrawingDocument,
   loadMedicalDrawings
 } from './medicalDrawingService';
+import type { DrugRecord, StoredDrugMediaRecord } from '../types/drug';
+import { exportDrugsForBackup, loadDrugs } from './drugStorageService';
 import {
   APP_VERSION,
   DB_SCHEMA_VERSION,
@@ -85,6 +87,7 @@ export interface ConciseDataSummary {
   examsCount?: number;
   mindMapsCount?: number;
   medicalDrawingsCount?: number;
+  drugsCount?: number;
   favoritesCount: number;
   sizeKB: number;
   timestamp: string;
@@ -754,6 +757,8 @@ export interface FullUnifiedBackupPayload {
     customAbbreviations?: ClinicalAbbreviation[];
     mindMaps?: MindMapDocument[];
     medicalDrawings?: MedicalDrawingDocument[];
+    drugs?: DrugRecord[];
+    drugMedia?: StoredDrugMediaRecord[];
     studyStats?: StudyStats;
     versionMetadata: VersionMetadata;
   };
@@ -790,6 +795,7 @@ export function buildConciseDataSummary(params: {
   exams?: AcademicExamPackage[];
   mindMaps?: MindMapDocument[];
   medicalDrawings?: MedicalDrawingDocument[];
+  drugs?: DrugRecord[];
   sourceLabel?: string;
   rawSizeBytes?: number;
 }): ConciseDataSummary {
@@ -803,11 +809,13 @@ export function buildConciseDataSummary(params: {
   const exams = params.exams ?? loadAcademicExams();
   const mindMaps = params.mindMaps ?? loadMindMaps();
   const medicalDrawings = params.medicalDrawings ?? loadMedicalDrawings();
+  const drugs = params.drugs ?? loadDrugs();
 
   const favoritesCount =
     terms.filter((t) => t.favorite).length +
     sentences.filter((s) => s.favorite).length +
-    topics.filter((t) => t.favorite).length;
+    topics.filter((t) => t.favorite).length +
+    drugs.filter((d) => d.favorite).length;
 
   const estimatedBytes =
     params.rawSizeBytes ??
@@ -819,7 +827,8 @@ export function buildConciseDataSummary(params: {
         bk: books.length,
         ex: exams.length,
         mm: mindMaps.length,
-        md: medicalDrawings.length
+        md: medicalDrawings.length,
+        dr: drugs.length
       })
     ]).size;
 
@@ -829,6 +838,7 @@ export function buildConciseDataSummary(params: {
 
   const parts: string[] = [];
   if (terms.length > 0) parts.push(`${terms.length} مصطلح`);
+  if (drugs.length > 0) parts.push(`${drugs.length} دواء`);
   if (topics.length > 0) parts.push(`${topics.length} موضوع`);
   if (blocks.length > 0) parts.push(`${blocks.length} بلوك`);
   if (subjects.length > 0) parts.push(`${subjects.length} مادة`);
@@ -853,6 +863,7 @@ export function buildConciseDataSummary(params: {
     examsCount: exams.length,
     mindMapsCount: mindMaps.length,
     medicalDrawingsCount: medicalDrawings.length,
+    drugsCount: drugs.length,
     favoritesCount,
     sizeKB,
     timestamp,
@@ -903,6 +914,7 @@ export function createUnifiedBackupPackage(
   const quizAttempts = loadQuizAttempts();
   const mindMaps = loadMindMaps();
   const medicalDrawings = loadMedicalDrawings();
+  const drugs = exportDrugsForBackup();
   const { customAffixes, customAbbreviations } = readPersistedAffixesAndAbbreviations();
   const resolvedMetadata = versionMetadata || createDefaultVersionMetadata();
 
@@ -922,6 +934,7 @@ export function createUnifiedBackupPackage(
     customAbbreviations,
     mindMaps,
     medicalDrawings,
+    drugs,
     studyStats,
     versionMetadata: resolvedMetadata
   };
@@ -938,6 +951,7 @@ export function createUnifiedBackupPackage(
     exams,
     mindMaps,
     medicalDrawings,
+    drugs,
     sourceLabel,
     rawSizeBytes: new Blob([rawJson]).size
   });
@@ -977,6 +991,7 @@ export function createUnifiedZipBackupBytes(
   const meta = payload.data.versionMetadata;
   const mindMaps = payload.data.mindMaps || [];
   const medicalDrawings = payload.data.medicalDrawings || [];
+  const drugs = payload.data.drugs || [];
   const dataPkg: DataPackagePayload = {
     manifest: {
       packageId: meta.packageId || `umedt-tg-zip-${Date.now()}`,
@@ -1006,7 +1021,8 @@ export function createUnifiedZipBackupBytes(
         mediaAssets: (payload.data.mediaAssets || []).length,
         userNotes: (payload.data.userNotes || []).length,
         mindMaps: mindMaps.length,
-        medicalDrawings: medicalDrawings.length
+        medicalDrawings: medicalDrawings.length,
+        drugs: drugs.length
       }
     },
     terms: payload.data.terms,
@@ -1024,6 +1040,7 @@ export function createUnifiedZipBackupBytes(
     userNotes: payload.data.userNotes || [],
     mindMaps,
     medicalDrawings,
+    drugs,
     studyStats: payload.data.studyStats
   };
 

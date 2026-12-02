@@ -29,7 +29,7 @@ assert(optionalCountPrompt.includes('Heart Failure') && optionalCountPrompt.incl
 const englishOnlyPrompt = buildMindMapGenerationPrompt({ topic: 'Atherosclerosis', style: 'hierarchical', outputFormat: 'text' });
 assert(englishOnlyPrompt.includes('English only') && englishOnlyPrompt.includes('Omit the sublabel property') && !englishOnlyPrompt.includes('احتشاء'), 'Mind-map prompts must default to English-only without Arabic translation requirements.');
 const bilingualPrompt = buildMindMapGenerationPrompt({ topic: 'Atherosclerosis', style: 'hierarchical', outputFormat: 'text', includeArabicTranslation: true });
-assert(bilingualPrompt.includes('concise Arabic translation') && bilingualPrompt.includes('English'), 'Arabic translation must be an explicit optional prompt setting.');
+assert((bilingualPrompt.includes('brief Arabic') || bilingualPrompt.includes('concise Arabic')) && bilingualPrompt.includes('optional') && bilingualPrompt.includes('English'), 'Arabic clarification must be an explicit optional prompt setting.');
 
 const longExplanation = Array.from({ length: 120 }, (_, i) => `Paragraph ${i + 1}: detailed medical explanation.`).join('\\n\\n');
 const parsed = parseMindMapInput(JSON.stringify({

@@ -45,6 +45,7 @@ import {
   PublicContentDeletion
 } from '../types/lexicon';
 import type { MindMapDocument } from '../types/mindMap';
+import type { DrugRecord, StoredDrugMediaRecord } from '../types/drug';
 import { normalizeMindMapDocument } from './mindMapStorageService';
 import {
   MedicalDrawingDocument,
@@ -67,7 +68,7 @@ import {
  * 2. DB_SCHEMA_VERSION: Structural storage contract version
  * 3. BUNDLED_DATA_VERSION: Default offline seed lexicon version shipped with the build
  */
-export const APP_VERSION = '2.6.9';
+export const APP_VERSION = '2.7.0';
 export const DB_SCHEMA_VERSION = 2;
 export const BUNDLED_DATA_VERSION = '2026.10.0-umd';
 
@@ -759,6 +760,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
       Array.isArray(nestedDataCandidate.exams) ||
       Array.isArray(nestedDataCandidate.mindMaps) ||
       Array.isArray(nestedDataCandidate.medicalDrawings) ||
+      Array.isArray(nestedDataCandidate.drugs) ||
       Array.isArray(nestedDataCandidate.userNotes))
       ? nestedDataCandidate
       : null;
@@ -868,6 +870,8 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     : Array.isArray(obj.drawings)
     ? obj.drawings
     : [];
+  const rawDrugs = Array.isArray(obj.drugs) ? obj.drugs : [];
+  const rawDrugMedia = Array.isArray(obj.drugMedia) ? obj.drugMedia : [];
   const rawMediaAssets = Array.isArray(obj.mediaAssets)
     ? obj.mediaAssets
     : Array.isArray(obj.mediaIndex)
@@ -892,6 +896,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     rawUserNotes.length +
     rawMindMaps.length +
     rawMedicalDrawings.length +
+    rawDrugs.length +
     rawMediaAssets.length +
     rawPublicDeletions.length;
 
@@ -1130,8 +1135,32 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   const validatedMedicalDrawings: MedicalDrawingDocument[] = rawMedicalDrawings
     .map((d) => normalizeMedicalDrawingDocument(d))
     .filter((d): d is MedicalDrawingDocument => Boolean(d));
+  const validatedDrugs: DrugRecord[] = rawDrugs.filter(
+    (d): d is DrugRecord =>
+      Boolean(
+        d &&
+          typeof d === 'object' &&
+          !Array.isArray(d) &&
+          isNonEmptyString((d as Record<string, unknown>).id) &&
+          isNonEmptyString((d as Record<string, unknown>).genericName)
+      )
+  );
+  const validatedDrugMedia: StoredDrugMediaRecord[] = rawDrugMedia.filter(
+    (m): m is StoredDrugMediaRecord =>
+      Boolean(
+        m &&
+          typeof m === 'object' &&
+          !Array.isArray(m) &&
+          isNonEmptyString((m as Record<string, unknown>).id) &&
+          isNonEmptyString((m as Record<string, unknown>).dataUrl)
+      )
+  );
 
-  if (validatedMindMaps.length > 0 || validatedMedicalDrawings.length > 0) {
+  if (
+    validatedMindMaps.length > 0 ||
+    validatedMedicalDrawings.length > 0 ||
+    validatedDrugs.length > 0
+  ) {
     manifest.extendedCounts = {
       ...(manifest.extendedCounts || {
         terms: validatedTerms.length,
@@ -1141,7 +1170,8 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
       ...(validatedMindMaps.length > 0 ? { mindMaps: validatedMindMaps.length } : {}),
       ...(validatedMedicalDrawings.length > 0
         ? { medicalDrawings: validatedMedicalDrawings.length }
-        : {})
+        : {}),
+      ...(validatedDrugs.length > 0 ? { drugs: validatedDrugs.length } : {})
     };
   }
 
@@ -1165,6 +1195,8 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     ...(validatedMedicalDrawings.length > 0
       ? { medicalDrawings: validatedMedicalDrawings }
       : {}),
+    ...(validatedDrugs.length > 0 ? { drugs: validatedDrugs } : {}),
+    ...(validatedDrugMedia.length > 0 ? { drugMedia: validatedDrugMedia } : {}),
     ...(obj.catalog && typeof obj.catalog === 'object' && !Array.isArray(obj.catalog)
       ? { catalog: obj.catalog as DataCatalogDocument }
       : {}),
@@ -2099,6 +2131,12 @@ export function assemblePackageFromZipJsonMap(
         extractZipJsonArray(content, 'medicalDrawings') ||
         extractZipJsonArray(content, 'drawings');
       if (arr) mergeZipCollectionArray(combined, 'medicalDrawings', arr);
+    } else if (name === 'drugs.json' || catalogMappedType === 'drugs' || catalogMappedType === 'drug') {
+      const arr = extractZipJsonArray(content, 'drugs');
+      if (arr) mergeZipCollectionArray(combined, 'drugs', arr);
+    } else if (name === 'drug-media-index.json' || name === 'drugmedia.json') {
+      const arr = extractZipJsonArray(content, 'drugMedia');
+      if (arr) mergeZipCollectionArray(combined, 'drugMedia', arr);
     } else if (
       name === 'media-index.json' ||
       name === 'mediaassets.json' ||
@@ -2135,6 +2173,7 @@ export function assemblePackageFromZipJsonMap(
     !combined.exams &&
     !combined.mindMaps &&
     !combined.medicalDrawings &&
+    !combined.drugs &&
     !combined.mediaAssets
   ) {
     for (const [, content] of sourceEntries) {
@@ -2151,6 +2190,7 @@ export function assemblePackageFromZipJsonMap(
           Array.isArray(candidate.exams) ||
           Array.isArray(candidate.mindMaps) ||
           Array.isArray(candidate.medicalDrawings) ||
+          Array.isArray(candidate.drugs) ||
           Array.isArray(candidate.mediaAssets)
         ) {
           Object.assign(combined, candidate);
@@ -2370,6 +2410,12 @@ export function buildDataPackageZipBytes(
       : {}),
     ...(payload.medicalDrawings && payload.medicalDrawings.length > 0
       ? { 'medical-drawings.json': payload.medicalDrawings }
+      : {}),
+    ...(payload.drugs && payload.drugs.length > 0
+      ? { 'drugs.json': payload.drugs }
+      : {}),
+    ...(payload.drugMedia && payload.drugMedia.length > 0
+      ? { 'drug-media-index.json': payload.drugMedia }
       : {}),
     ...(payload.mediaAssets && payload.mediaAssets.length > 0
       ? { 'media-index.json': payload.mediaAssets }

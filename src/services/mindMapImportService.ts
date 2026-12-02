@@ -106,14 +106,13 @@ export function buildMindMapGenerationPrompt(options: MindMapPromptOptions): str
     .replace(
       '8. Do not add Arabic translations, bilingual explanations, or duplicate Arabic text. UMEDT displays English content and handles card colors inside the app.',
       includeArabicTranslation
-        ? '8. Keep all explanations in English. Add only concise Arabic translations in optional sublabel fields; never translate or duplicate the explanatory notes.'
+        ? '8. Keep ALL titles, node labels, explanatory notes, and edge labels in English. Add a brief Arabic meaning (<= 42 chars) ONLY in optional node `sublabel` where essential for comprehension; never translate or duplicate notes in Arabic.'
         : '8. Do not add Arabic translations, bilingual explanations, or duplicate Arabic text. UMEDT displays English content and handles card colors inside the app.'
     );
   const languageRules = includeArabicTranslation
     ? [
-        '- Keep all labels, notes, and explanations in English.',
-        '- Add a concise Arabic translation only in the optional sublabel field for nodes where it adds real value.',
-        '- Do not translate or duplicate the explanatory note. Never put Arabic paragraphs inside cards.',
+        '- Keep all titles, labels, explanatory notes, and edge labels in English.',
+        '- Add a brief Arabic clarification (<= 42 characters) ONLY in optional `sublabel` where essential; never write Arabic paragraphs inside notes or cards.'
       ]
     : [
         '- English only: do not generate Arabic translations, Arabic explanations, sublabels, or bilingual duplicates.',

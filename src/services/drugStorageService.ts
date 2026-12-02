@@ -222,6 +222,81 @@ export async function getDrugMediaRecord(mediaRecordId: string): Promise<StoredD
   return null;
 }
 
+export async function getAllDrugMediaRecords(): Promise<StoredDrugMediaRecord[]> {
+  const map = new Map<string, StoredDrugMediaRecord>(memoryMediaStore);
+  if (isIndexedDbSupported()) {
+    try {
+      const fromIdb = await getAllFromStore<StoredDrugMediaRecord>(IDB_STORES.DRUG_MEDIA);
+      for (const rec of fromIdb) {
+        if (rec?.id && rec.dataUrl) {
+          map.set(rec.id, rec);
+        }
+      }
+    } catch {
+      // ignore fallback
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Strips oversized inline binary dataUrls while keeping IndexedDB linkage keys
+ * (`mediaRecordId`, `relativePath`) so backups remain fast and valid.
+ */
+export function exportDrugsForBackup(): DrugRecord[] {
+  return stripInlineMediaForCache(loadDrugs());
+}
+
+export async function mergeRestoredDrugs(
+  incomingDrugs: DrugRecord[],
+  incomingMedia: StoredDrugMediaRecord[] = [],
+  mode: 'merge' | 'replace' | 'ignore' = 'merge'
+): Promise<{ drugs: DrugRecord[]; importedCount: number }> {
+  const existing = loadDrugs();
+  const nextMap = new Map<string, DrugRecord>(
+    mode === 'replace' && incomingDrugs.length > 0 ? [] : existing.map((d) => [d.id, d])
+  );
+  const existingByKey = new Map<string, DrugRecord>(
+    existing.map((d) => [d.productKey || buildDrugProductKey(d), d])
+  );
+
+  let importedCount = 0;
+  for (const rawDrug of incomingDrugs) {
+    if (!rawDrug?.id || !rawDrug.genericName) continue;
+    const pKey = rawDrug.productKey || buildDrugProductKey(rawDrug);
+    const prevById = nextMap.get(rawDrug.id);
+    const prevByKey = existingByKey.get(pKey);
+    const prev = prevById || prevByKey;
+
+    if (mode === 'ignore' && prev) {
+      continue;
+    }
+
+    const merged: DrugRecord = prev
+      ? {
+          ...rawDrug,
+          id: prev.id,
+          productKey: pKey,
+          favorite: prev.favorite ?? rawDrug.favorite,
+          personalNotes: prev.personalNotes ?? rawDrug.personalNotes
+        }
+      : { ...rawDrug, productKey: pKey };
+
+    nextMap.set(merged.id, merged);
+    importedCount++;
+  }
+
+  for (const mediaRec of incomingMedia) {
+    if (mediaRec?.id && mediaRec.dataUrl) {
+      await saveDrugMediaRecord(mediaRec);
+    }
+  }
+
+  const finalList = Array.from(nextMap.values());
+  await saveDrugs(finalList);
+  return { drugs: finalList, importedCount };
+}
+
 export async function deleteDrugMediaForDrug(drugId: string): Promise<void> {
   for (const [key, rec] of Array.from(memoryMediaStore.entries())) {
     if (rec.drugId === drugId) {

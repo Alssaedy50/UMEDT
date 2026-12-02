@@ -792,8 +792,11 @@ function normalizeDictionaryTerm(
     termNormalized: normalizeTermIdentity(termEn),
     translation,
     phonetic: String(raw.phonetic || raw.pronunciation || ''),
-    pos: 'term',
-    category: 'General',
+    pos: typeof raw.pos === 'string' && raw.pos.trim() ? raw.pos.trim() : 'term',
+    category:
+      typeof raw.category === 'string' && raw.category.trim()
+        ? asLexiconCategory(raw.category.trim())
+        : 'General',
     keepEnglish: typeof raw.keepEnglish === 'boolean' ? raw.keepEnglish : true,
     favorite: Boolean(raw.favorite),
     collections: Array.isArray(raw.collections)
@@ -1614,7 +1617,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
 
       if (tag === 'TERM' && cols.length >= 3) {
         const termEn = cols[1] || '';
-        const englishOnly = cols.length < 9;
+        const englishOnly = cols.length <= 6;
         const translation = englishOnly ? '' : (cols[2] || '');
         const pos = englishOnly ? (cols[2] || (termEn.includes(' ') ? 'phrase' : 'noun')) : (cols[3] || (termEn.includes(' ') ? 'phrase' : 'noun'));
         const category = englishOnly ? (cols[3] || 'Medical') : (cols[4] || 'Medical');

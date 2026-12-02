@@ -128,7 +128,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
             {swOfflineReady && !swNeedRefresh && (
               <div
                 dir="rtl"
-                className="fixed bottom-20 lg:bottom-5 right-4 z-50 max-w-sm rounded-2xl bg-emerald-600 text-white px-4 py-3 shadow-xl border border-emerald-400 flex items-center justify-between gap-3 text-xs font-bold"
+                className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-4 z-50 max-w-sm rounded-2xl bg-emerald-600 text-white px-4 py-3 shadow-xl border border-emerald-400 flex items-center justify-between gap-3 text-xs font-bold"
               >
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -148,7 +148,7 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
             {!effectiveOnline && (
               <div
                 dir="rtl"
-                className="fixed bottom-20 lg:bottom-5 left-4 z-50 max-w-sm rounded-2xl bg-amber-500 text-slate-950 px-3.5 py-2.5 shadow-xl border border-amber-400 flex items-center justify-between gap-3 text-xs font-extrabold"
+                className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-4 z-50 max-w-sm rounded-2xl bg-amber-500 text-slate-950 px-3.5 py-2.5 shadow-xl border border-amber-400 flex items-center justify-between gap-3 text-xs font-extrabold"
               >
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-slate-950 animate-pulse shrink-0" />

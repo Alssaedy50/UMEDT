@@ -5480,72 +5480,72 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   // VIEW 1: COMPACT HIERARCHICAL TOPICS HUB (SHORT CODES, ZERO LONG SENTENCES)
   // ============================================================================
   return (
-    <div className="space-y-3.5 pb-24 relative w-full max-w-full overflow-x-clip">
+    <div className="space-y-3.5 pb-16 relative w-full max-w-full overflow-x-clip">
       {renderSharedModals()}
 
-      {/* Floating Action Button (+) Safely Above Mobile Bottom Nav Bar */}
+      {/* Compact Floating Action Button (+) on Right Edge */}
       <button
         type="button"
         onClick={openNewTopicSetupModal}
         aria-label="إضافة موضوع جديد"
         title="إضافة موضوع جديد"
-        className="fixed bottom-24 md:bottom-8 left-4 z-40 w-12 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xl shadow-emerald-600/30 flex items-center justify-center transition-transform active:scale-95"
+        className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-40 w-11 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-lg shadow-emerald-600/25 flex items-center justify-center transition-transform active:scale-95"
       >
         <Plus className="w-5 h-5 stroke-[2.5]" />
       </button>
 
-      {/* Compact Control Surface: Title + Search + Popup Card Filters (Zero Side-Scrolling, Zero Overlap) */}
-      <div className="p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 space-y-3 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Compact Control Surface: Title + Right-Aligned Action Chips + Search + Popup Card Filters */}
+      <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 space-y-2.5 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
               المواضيع
             </h1>
-            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono font-extrabold">
+            <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
               {filteredTopics.length}
             </span>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => openMindMapStudio()}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-colors"
-              title="استوديو الخرائط الذهنية التفاعلية"
-            >
-              <Network className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>الخرائط الذهنية ({mindMaps.length})</span>
-            </button>
+        <div className="flex flex-wrap items-center justify-start gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActivePopup('tools_hub')}
+            className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+            title="الهيكل والأدوات"
+          >
+            <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>الهيكل</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                openQuizForScope({
-                  blockId:
-                    activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
-                  subjectId:
-                    activeSubjectFilter !== 'ALL'
-                      ? activeSubjectFilter
-                      : undefined,
-                  tab: 'runner'
-                })
-              }
-              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-colors"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>الاختبارات ({quizQuestions.length})</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => openMindMapStudio()}
+            className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+            title="استوديو الخرائط الذهنية التفاعلية"
+          >
+            <Network className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>الخرائط ({mindMaps.length})</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setActivePopup('tools_hub')}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-colors"
-              title="الهيكل والأدوات"
-            >
-              <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>الهيكل</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() =>
+              openQuizForScope({
+                blockId:
+                  activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
+                subjectId:
+                  activeSubjectFilter !== 'ALL'
+                    ? activeSubjectFilter
+                    : undefined,
+                tab: 'runner'
+              })
+            }
+            className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+          >
+            <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>الاختبارات ({quizQuestions.length})</span>
+          </button>
         </div>
 
         {/* Search Input + Compact Favorites Toggle */}

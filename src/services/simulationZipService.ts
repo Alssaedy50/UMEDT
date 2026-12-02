@@ -542,7 +542,9 @@ function validateManifestSchema(
     summaryAr:
       typeof obj.summaryAr === 'string' && obj.summaryAr.trim()
         ? obj.summaryAr.trim()
-        : title,
+        : typeof obj.summaryEn === 'string' && obj.summaryEn.trim()
+          ? obj.summaryEn.trim()
+          : title,
     summaryEn: typeof obj.summaryEn === 'string' ? obj.summaryEn.trim() : undefined,
     specialty: typeof obj.specialty === 'string' ? obj.specialty.trim() : undefined,
     tags: Array.isArray(obj.tags) ? obj.tags.map(String).filter(Boolean) : [],
@@ -550,9 +552,44 @@ function validateManifestSchema(
       ? obj.educationalObjectivesAr.map(String).filter(Boolean)
       : [],
     equations: Array.isArray(obj.equations) ? obj.equations.map(String).filter(Boolean) : [],
-    parameters: Array.isArray(obj.parameters) ? (obj.parameters as SimulationManifest['parameters']) : [],
-    stages: Array.isArray(obj.stages) ? (obj.stages as SimulationManifest['stages']) : [],
-    structures: Array.isArray(obj.structures) ? (obj.structures as SimulationManifest['structures']) : [],
+    parameters: Array.isArray(obj.parameters)
+      ? (obj.parameters as Array<Record<string, unknown>>).map((p, idx) => ({
+          id: String(p.id || `param_${idx + 1}`),
+          labelEn: String(p.labelEn || p.labelAr || p.id || `Parameter ${idx + 1}`),
+          labelAr: String(p.labelAr || p.labelEn || p.id || `Parameter ${idx + 1}`),
+          unit: String(p.unit || ''),
+          min: typeof p.min === 'number' ? p.min : 0,
+          max: typeof p.max === 'number' ? p.max : 100,
+          step: typeof p.step === 'number' ? p.step : 1,
+          defaultValue: typeof p.defaultValue === 'number' ? p.defaultValue : 50
+        }))
+      : [],
+    stages: Array.isArray(obj.stages)
+      ? (obj.stages as Array<Record<string, unknown>>).map((s, idx) => ({
+          id: String(s.id || `stage_${idx + 1}`),
+          labelEn: String(s.labelEn || s.labelAr || s.id || `Stage ${idx + 1}`),
+          labelAr: String(s.labelAr || s.labelEn || s.id || `Stage ${idx + 1}`),
+          startNorm: typeof s.startNorm === 'number' ? s.startNorm : 0,
+          endNorm: typeof s.endNorm === 'number' ? s.endNorm : 1,
+          descriptionAr: String(s.descriptionAr || s.descriptionEn || ''),
+          ...(typeof s.descriptionEn === 'string' ? { descriptionEn: s.descriptionEn } : {})
+        }))
+      : [],
+    structures: Array.isArray(obj.structures)
+      ? (obj.structures as Array<Record<string, unknown>>).map((s, idx) => ({
+          id: String(s.id || `struct_${idx + 1}`),
+          nameEn: String(s.nameEn || s.nameAr || s.id || `Structure ${idx + 1}`),
+          nameAr: String(s.nameAr || s.nameEn || s.id || `Structure ${idx + 1}`),
+          category: (s.category as AnatomicalStructureMeta['category']) || 'organ',
+          termLookupKeys: Array.isArray(s.termLookupKeys)
+            ? s.termLookupKeys.map(String)
+            : [String(s.nameEn || '')].filter(Boolean),
+          physiologicalRoleEn: String(s.physiologicalRoleEn || s.physiologicalRoleAr || ''),
+          physiologicalRoleAr: String(s.physiologicalRoleAr || s.physiologicalRoleEn || ''),
+          ...(typeof s.clinicalNoteAr === 'string' ? { clinicalNoteAr: s.clinicalNoteAr } : {}),
+          ...(typeof s.colorHex === 'string' ? { colorHex: s.colorHex } : {})
+        }))
+      : [],
     requiredFiles,
     academicDefaults:
       obj.academicDefaults && typeof obj.academicDefaults === 'object'
@@ -659,7 +696,7 @@ function synthesizeInteractiveHtmlFromJsonManifest(manifest: SimulationManifest)
     var y = ((i % 3) - 1) * 52;
     return {
       id: s.id,
-      label: s.nameAr || s.nameEn || s.id,
+      label: s.nameEn || s.nameAr || s.id,
       color: s.colorHex || ['#10b981','#38bdf8','#f59e0b','#fb7185','#a78bfa','#22d3ee'][i % 6],
       x: Math.cos(a) * r,
       y: y,
@@ -748,9 +785,9 @@ function synthesizeInteractiveHtmlFromJsonManifest(manifest: SimulationManifest)
     });
     if(spec.stages && spec.stages.length){
       var st = spec.stages.find(function(s){ return phase >= s.startNorm && phase <= s.endNorm; }) || spec.stages[0];
-      stageEl.textContent = (st.labelAr || st.labelEn || '') + ' (' + Math.round(phase*100) + '%)';
+      stageEl.textContent = (st.labelEn || st.labelAr || '') + ' (' + Math.round(phase*100) + '%)';
     } else {
-      stageEl.textContent = spec.title + ' • انقر على أي بنية تشريحية';
+      stageEl.textContent = spec.title + ' • Tap a structure';
     }
     requestAnimationFrame(draw);
   }

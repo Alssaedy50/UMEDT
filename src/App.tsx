@@ -18,7 +18,17 @@ import {
   Settings,
   GitFork,
   Copy,
-  Sparkles
+  Sparkles,
+  Pill,
+  Moon,
+  Sun,
+  Download,
+  Archive,
+  Send,
+  Upload,
+  Minus,
+  Plus,
+  Brain
 } from 'lucide-react';
 import {
   EXTRA_LINKABLE_ALIASES,
@@ -122,6 +132,7 @@ import {
   normalizeMindMapDocument,
   MIND_MAPS_UPDATED_EVENT
 } from './services/mindMapStorageService';
+import { loadDrugs, DRUGS_UPDATED_EVENT } from './services/drugStorageService';
 import {
   saveMedicalBlocks,
   saveMedicalSubjects,
@@ -282,7 +293,6 @@ export default function App() {
     subjectId?: string;
     topicId?: string;
   }>({});
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [terms, setTerms] = useState<DictionaryTerm[]>(initialPersisted.terms);
   const [sentences, setSentences] = useState<LinkedSentence[]>(initialPersisted.sentences);
   const [topics, setTopics] = useState<TopicArticle[]>(initialPersisted.topics);
@@ -477,6 +487,26 @@ export default function App() {
 
   // Unified Popover & Side Menu States
   const [openMenu, setOpenMenu] = useState<null | 'searchFilters' | 'collections'>(null);
+  const [isSystemDrawerOpen, setIsSystemDrawerOpen] = useState<boolean>(false);
+  const [drugsTotalCount, setDrugsTotalCount] = useState<number>(() => loadDrugs().length);
+
+  useEffect(() => {
+    const syncDrugsCount = () => setDrugsTotalCount(loadDrugs().length);
+    window.addEventListener(DRUGS_UPDATED_EVENT, syncDrugsCount);
+    return () => window.removeEventListener(DRUGS_UPDATED_EVENT, syncDrugsCount);
+  }, []);
+
+  useEffect(() => {
+    if (!isSystemDrawerOpen && !openMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSystemDrawerOpen(false);
+        setOpenMenu(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSystemDrawerOpen, openMenu]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -486,43 +516,6 @@ export default function App() {
       root.classList.remove('dark');
     }
   }, [isDark]);
-
-  // Keep the mobile tab bar out of the way while the Android/iOS keyboard is open.
-  useEffect(() => {
-    let baselineHeight = window.innerHeight;
-    const updateKeyboardVisibility = () => {
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      const heightDelta = Math.max(
-        0,
-        baselineHeight - window.innerHeight,
-        baselineHeight - viewportHeight,
-        window.innerHeight - viewportHeight
-      );
-      setIsKeyboardVisible(heightDelta > 140);
-    };
-    const handleOrientationChange = () => {
-      window.requestAnimationFrame(() => {
-        baselineHeight = window.innerHeight;
-        updateKeyboardVisibility();
-      });
-    };
-    const viewport = window.visualViewport;
-    viewport?.addEventListener('resize', updateKeyboardVisibility);
-    viewport?.addEventListener('scroll', updateKeyboardVisibility);
-    window.addEventListener('resize', updateKeyboardVisibility);
-    window.addEventListener('orientationchange', handleOrientationChange);
-    document.addEventListener('focusin', updateKeyboardVisibility);
-    document.addEventListener('focusout', updateKeyboardVisibility);
-    updateKeyboardVisibility();
-    return () => {
-      viewport?.removeEventListener('resize', updateKeyboardVisibility);
-      viewport?.removeEventListener('scroll', updateKeyboardVisibility);
-      window.removeEventListener('resize', updateKeyboardVisibility);
-      window.removeEventListener('orientationchange', handleOrientationChange);
-      document.removeEventListener('focusin', updateKeyboardVisibility);
-      document.removeEventListener('focusout', updateKeyboardVisibility);
-    };
-  }, []);
 
   // A short, quiet click tone for interactive controls across the app.
   useEffect(() => {
@@ -797,6 +790,10 @@ export default function App() {
     const handlePopState = () => {
       const overlayWindow = window as Window & { __umedtMindMapStudioOpen?: boolean; __umedtMindMapViewerOpen?: boolean };
       if (overlayWindow.__umedtMindMapStudioOpen || overlayWindow.__umedtMindMapViewerOpen) return;
+      if (isSystemDrawerOpen) {
+        setIsSystemDrawerOpen(false);
+        return;
+      }
       if (openMenu) {
         setOpenMenu(null);
         return;
@@ -827,7 +824,7 @@ export default function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [openMenu, previewTerm, detailTermId, detailHistory, activeTab]);
+  }, [isSystemDrawerOpen, openMenu, previewTerm, detailTermId, detailHistory, activeTab]);
 
   const showToast = (message: string, type = 'success') => {
     setToast({ message, type });
@@ -3565,7 +3562,7 @@ export default function App() {
       {/* Toast Notification — z-[400] ensures visibility above Drawing (z-[260]) and Note Hub (z-[290]) */}
       {toast && (
         <div
-          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 inset-x-4 max-w-md mx-auto z-[400] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border text-white shadow-2xl ${
+          className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:bottom-6 inset-x-4 max-w-md mx-auto z-[400] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border text-white shadow-2xl ${
             toast.type === 'success'
               ? 'border-emerald-500/45'
               : 'border-amber-500/45'
@@ -3592,9 +3589,17 @@ export default function App() {
       {/* ====================================================================
           TOP HEADER BAR (Clean: Side Menu Trigger + Desktop Tabs + Brand)
          ==================================================================== */}
-      <header className={`sticky top-0 z-30 min-h-14 pt-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5 items-center justify-between gap-3 w-full box-border ${activeTab === 'library' ? 'hidden md:flex' : 'flex'}`}>
+      <header className="sticky top-0 z-30 min-h-12 pt-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-3 w-full box-border">
         <div className="flex items-center gap-2 min-w-0">
-          {/* Top-level duplicate dictionary/search menu removed; bottom navigation remains available. */}
+          <button
+            type="button"
+            onClick={() => setIsSystemDrawerOpen(true)}
+            aria-label="فتح القائمة الجانبية للنظام"
+            title="القائمة الجانبية"
+            className="min-h-[36px] min-w-[36px] px-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
 
           {/* Desktop Quick Navigation Pills */}
           <nav className="hidden md:flex items-center gap-1 mr-2">
@@ -3645,7 +3650,7 @@ export default function App() {
       {/* ====================================================================
           MAIN APPLICATION WORKSPACE
          ==================================================================== */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 pt-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pt-4 md:pb-8 box-border">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pt-4 md:pb-8 box-border">
 
         {activeTab === 'home' && (
           <SearchHub
@@ -4329,41 +4334,6 @@ export default function App() {
       )}
 
       {/* ====================================================================
-          MOBILE BOTTOM NAVIGATION BAR (5 CLEAR PAGES)
-         ==================================================================== */}
-      <nav className={`md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-1.5 pb-[env(safe-area-inset-bottom,4px)] pt-1.5 grid-cols-5 gap-1 ${isKeyboardVisible ? 'hidden' : 'grid'}`}>
-        {[
-          { id: 'home' as MainTab, label: 'القاموس', icon: Search },
-          { id: 'topics' as MainTab, label: 'المواضيع', icon: BookOpen },
-          { id: 'mindmaps' as MainTab, label: 'الخرائط', icon: GitFork },
-          { id: 'library' as MainTab, label: 'مكتبتي', icon: Star },
-          { id: 'settings' as MainTab, label: 'الإعدادات', icon: Settings }
-        ].map((item) => {
-          const IconComp = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setDetailTermId(null);
-                if (item.id === 'mindmaps') mindMapReturnTabRef.current = activeTab;
-                setActiveTab(item.id);
-              }}
-              className={`min-h-[48px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold transition-colors ${
-                isActive
-                  ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              <IconComp className="w-4 h-4" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* ====================================================================
           CONTEXTUAL FULL TERM DETAIL SHEET
          ==================================================================== */}
       {detailTermId && activeDetailTerm && (
@@ -4393,101 +4363,434 @@ export default function App() {
       )}
 
       {/* ====================================================================
-          UNIFIED POPOVER / ACTION-SHEET MENUS
+          GLOBAL SYSTEM SLIDE-OVER SIDE DRAWER
+         ==================================================================== */}
+      {isSystemDrawerOpen && (
+        <div
+          onClick={() => setIsSystemDrawerOpen(false)}
+          className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex justify-start"
+        >
+          <aside
+            onClick={(e) => e.stopPropagation()}
+            aria-label="القائمة الجانبية للنظام"
+            className="h-[100dvh] max-h-[100dvh] w-[min(84vw,310px)] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white">
+                  UMEDT
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
+                  {terms.length.toLocaleString()} مصطلح · {drugsTotalCount.toLocaleString()} دواء · {topics.length.toLocaleString()} موضوع
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSystemDrawerOpen(false)}
+                aria-label="إغلاق القائمة الجانبية"
+                className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-[calc(2rem+env(safe-area-inset-bottom,12px))] space-y-4">
+              {/* Main Navigation */}
+              <div className="space-y-1">
+                <div className="px-2 pb-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                  التنقل السريع
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setDictionaryCategory('terms');
+                    setActiveTab('home');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    activeTab === 'home' && dictionaryCategory === 'terms'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Search className="w-4 h-4 shrink-0" />
+                    <span>قاموس المصطلحات الطبية</span>
+                  </span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    {terms.length.toLocaleString()}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setDictionaryCategory('drugs');
+                    setActiveTab('home');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    activeTab === 'home' && dictionaryCategory === 'drugs'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Pill className="w-4 h-4 shrink-0" />
+                    <span>قاعدة الأدوية السريرية</span>
+                  </span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    {drugsTotalCount.toLocaleString()}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setActiveTab('topics');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    activeTab === 'topics'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <BookOpen className="w-4 h-4 shrink-0" />
+                    <span>المواضيع الطبية</span>
+                  </span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    {topics.length.toLocaleString()}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    mindMapReturnTabRef.current = activeTab;
+                    setActiveTab('mindmaps');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    activeTab === 'mindmaps'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <GitFork className="w-4 h-4 shrink-0" />
+                    <span>الخرائط الذهنية</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setLibraryInitialMode('hub');
+                    setActiveTab('library');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    activeTab === 'library'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Star className="w-4 h-4 shrink-0" />
+                    <span>مكتبتي</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setActiveTab('settings');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
+                    activeTab === 'settings'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Settings className="w-4 h-4 shrink-0" />
+                    <span>الإعدادات</span>
+                  </span>
+                </button>
+              </div>
+
+              {/* Hidden Study & Import Shortcuts */}
+              <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-1">
+                <div className="px-2 pb-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                  اختصارات المكتبة والدراسة
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setLibraryInitialMode('favorites');
+                    setActiveTab('library');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
+                >
+                  <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>المفضلة والمحفوظات</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setLibraryInitialMode('flashcards');
+                    setActiveTab('library');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
+                >
+                  <Brain className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>الاستذكار واختبار الحفظ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailTermId(null);
+                    setLibraryInitialMode('add_offline');
+                    setLibraryOpenDrugImport(true);
+                    setActiveTab('library');
+                    setIsSystemDrawerOpen(false);
+                  }}
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>استيراد بيانات الأدوية</span>
+                </button>
+              </div>
+
+              {/* Appearance Controls */}
+              <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+                <div className="px-2 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                  المظهر والقراءة
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsDark((prev) => !prev)}
+                  className="w-full min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between transition-colors hover:border-emerald-400"
+                >
+                  <span className="flex items-center gap-2">
+                    {isDark ? (
+                      <Sun className="w-4 h-4 text-amber-400" />
+                    ) : (
+                      <Moon className="w-4 h-4 text-slate-600" />
+                    )}
+                    <span>{isDark ? 'التبديل للوضع النهاري' : 'التبديل للوضع الليلي'}</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    {isDark ? 'ليلي' : 'نهاري'}
+                  </span>
+                </button>
+
+                <div className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    حجم الخط
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="تصغير الخط"
+                      onClick={() =>
+                        setFontScalePercent((prev) => Math.max(75, prev - 5))
+                      }
+                      className="min-h-[30px] min-w-[30px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span dir="ltr" className="text-xs font-mono font-bold w-10 text-center">
+                      {fontScalePercent}%
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="تكبير الخط"
+                      onClick={() =>
+                        setFontScalePercent((prev) => Math.min(100, prev + 5))
+                      }
+                      className="min-h-[30px] min-w-[30px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Backups */}
+              <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                <div className="px-2 pb-0.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                  النسخ الاحتياطي الشامل (مع الأدوية)
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleExportFullBackup();
+                      setIsSystemDrawerOpen(false);
+                    }}
+                    className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>نسخة JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleExportZipPackage();
+                      setIsSystemDrawerOpen(false);
+                    }}
+                    className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5"
+                  >
+                    <Archive className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>حزمة ZIP</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSystemDrawerOpen(false);
+                    if (!telegramConfig.botToken || !telegramConfig.chatId) {
+                      setActiveTab('settings');
+                      showToast('يرجى ضبط إعدادات بوت تليجرام أولاً من الإعدادات', 'info');
+                      return;
+                    }
+                    void handleTriggerTelegramBackupNow();
+                  }}
+                  className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>نسخ احتياطي فوري إلى تليجرام</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* ====================================================================
+          IN-PAGE COMPACT POPUP CARDS (SEARCH FILTERS & COLLECTIONS)
          ==================================================================== */}
       {openMenu && (
         <div
           onClick={() => setOpenMenu(null)}
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-sm max-h-[80dvh] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
           >
-
-            {/* 1. Search Filters & Scope Popover */}
+            {/* 1. Search Filters & Scope Popup Card */}
             {openMenu === 'searchFilters' && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold">نطاق البحث والتخصصات</h3>
+              <>
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                    نطاق البحث والتخصصات
+                  </h3>
                   <button
                     type="button"
                     onClick={() => setOpenMenu(null)}
-                    className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    aria-label="إغلاق"
+                    className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="space-y-2">
-                  <span className="text-xs text-slate-500 block">نطاق البحث في FTS5:</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['all', 'terms', 'definitions', 'examples'] as const).map((sc) => (
-                      <button
-                        key={sc}
-                        type="button"
-                        onClick={() => setSearchScope(sc)}
-                        className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
-                          searchScope === sc
-                            ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950'
-                            : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                        }`}
-                      >
-                        {SCOPE_LABELS[sc]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <span className="text-xs text-slate-500 block">التخصص المعجمي:</span>
+                <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
                   <div className="space-y-1.5">
-                    {Object.entries(CATEGORY_META).map(([catKey, meta]) => {
-                      const IconComp = meta.icon;
-                      const active = selectedCategory === catKey;
-                      return (
+                    <span className="text-[11px] font-bold text-slate-500 block">
+                      نطاق البحث:
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(['all', 'terms', 'definitions', 'examples'] as const).map((sc) => (
                         <button
-                          key={catKey}
+                          key={sc}
                           type="button"
-                          onClick={() => {
-                            setSelectedCategory(catKey);
-                            setOpenMenu(null);
-                          }}
-                          className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between border transition-colors ${
-                            active
-                              ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                          onClick={() => setSearchScope(sc)}
+                          className={`h-8 px-2.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                            searchScope === sc
+                              ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950'
                               : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                           }`}
                         >
-                          <span className="flex items-center gap-2">
-                            <IconComp className="w-4 h-4" />
-                            <span>{meta.label}</span>
-                          </span>
-                          <span className="font-mono text-[11px]">
-                            {categoryCounts[catKey]}
-                          </span>
+                          {SCOPE_LABELS[sc]}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 pt-2.5 border-t border-slate-200/80 dark:border-slate-800">
+                    <span className="text-[11px] font-bold text-slate-500 block">
+                      التخصص المعجمي:
+                    </span>
+                    <div className="space-y-1">
+                      {Object.entries(CATEGORY_META).map(([catKey, meta]) => {
+                        const IconComp = meta.icon;
+                        const active = selectedCategory === catKey;
+                        return (
+                          <button
+                            key={catKey}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCategory(catKey);
+                              setOpenMenu(null);
+                            }}
+                            className={`w-full h-9 px-3 rounded-lg text-xs font-bold flex items-center justify-between border transition-colors ${
+                              active
+                                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <IconComp className="w-3.5 h-3.5 shrink-0" />
+                              <span>{meta.label}</span>
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums">
+                              {categoryCounts[catKey]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </>
             )}
 
-            {/* 2. Collections Picker Popover */}
+            {/* 2. Collections Picker Popup Card */}
             {openMenu === 'collections' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold">اختر مجموعة المفضلة</h3>
+              <>
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                    اختر مجموعة المفضلة
+                  </h3>
                   <button
                     type="button"
                     onClick={() => setOpenMenu(null)}
-                    className="p-1 text-slate-400"
+                    aria-label="إغلاق"
+                    className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div className="space-y-1.5">
+
+                <div className="flex-1 overflow-y-auto p-3.5 space-y-1.5">
                   {availableCollections.map((col) => (
                     <button
                       key={col}
@@ -4496,7 +4799,7 @@ export default function App() {
                         setActiveCollection(col);
                         setOpenMenu(null);
                       }}
-                      className={`w-full p-3 rounded-xl border text-right text-xs font-bold flex items-center justify-between ${
+                      className={`w-full h-9 px-3 rounded-lg border text-right text-xs font-bold flex items-center justify-between transition-colors ${
                         activeCollection === col
                           ? 'bg-emerald-500/10 border-emerald-500 text-emerald-700 dark:text-emerald-300'
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
@@ -4504,12 +4807,12 @@ export default function App() {
                     >
                       <span>{col}</span>
                       {activeCollection === col && (
-                        <Check className="w-4 h-4 text-emerald-500" />
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
                       )}
                     </button>
                   ))}
                 </div>
-              </div>
+              </>
             )}
           </div>
         </div>

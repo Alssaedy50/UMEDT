@@ -68,7 +68,7 @@ const PDF_FONT_PATHS = {
 
 let cachedPdfFontsPromise: Promise<LoadedPdfFontBundle> | null = null;
 
-function isTextRtl(text: string): boolean {
+export function isTextRtl(text: string): boolean {
   return ARABIC_CHAR_REGEX.test(text);
 }
 
@@ -118,7 +118,7 @@ function parseHexToRgbTuple(hex: string): [number, number, number] | null {
   return null;
 }
 
-function hexToPdfRgb(hex: string, fallbackHex = '#0f172a'): RGB {
+export function hexToPdfRgb(hex: string, fallbackHex = '#0f172a'): RGB {
   const tuple = parseHexToRgbTuple(hex) || parseHexToRgbTuple(fallbackHex) || [0.06, 0.09, 0.16];
   return rgb(tuple[0], tuple[1], tuple[2]);
 }
@@ -143,7 +143,7 @@ function resolveLegibleTextColor(
   return customHex;
 }
 
-function decodeDataUrlBytes(
+export function decodeDataUrlBytes(
   dataUrl: string
 ): { bytes: Uint8Array; mime: 'image/png' | 'image/jpeg' } | null {
   if (!dataUrl || !dataUrl.startsWith('data:')) return null;
@@ -211,7 +211,7 @@ function createGlyphChecker(fontBytes: Uint8Array): (cp: number) => boolean {
   };
 }
 
-async function loadPdfFontBundle(): Promise<LoadedPdfFontBundle> {
+export async function loadPdfFontBundle(): Promise<LoadedPdfFontBundle> {
   if (!cachedPdfFontsPromise) {
     cachedPdfFontsPromise = (async () => {
       const [arRegularBytes, arBoldBytes, latRegularBytes, latBoldBytes] = await Promise.all([
@@ -409,7 +409,7 @@ function measurePdfMixedTextWidth(
   return total;
 }
 
-function wrapPdfTextLines(
+export function wrapPdfTextLines(
   rawText: string,
   baseDir: 'rtl' | 'ltr',
   maxWidth: number,
@@ -477,7 +477,7 @@ function wrapPdfTextLines(
   return out.length > 0 ? out : [''];
 }
 
-function drawPdfMixedTextLine(options: {
+export function drawPdfMixedTextLine(options: {
   page: PDFPage;
   text: string;
   baseDir: 'rtl' | 'ltr';
@@ -558,7 +558,7 @@ function buildRoundedRectSvgPath(w: number, h: number, r: number): string {
   ].join(' ');
 }
 
-function drawPdfRoundedRect(
+export function drawPdfRoundedRect(
   page: PDFPage,
   x: number,
   topYFromTop: number,
@@ -579,7 +579,7 @@ function drawPdfRoundedRect(
   });
 }
 
-function wrapCanvasTextLines(
+export function wrapCanvasTextLines(
   ctx: CanvasRenderingContext2D,
   rawText: string,
   maxWidth: number

@@ -117,7 +117,8 @@ export const DEFAULT_CARDIAC_PROMPT_CONFIG: SimulationPromptConfig = {
     '1. Distinguish all six cardiac cycle phases visually and hemodynamically.\n2. Correlate valve opening/closing and S1/S2 heart sounds with pressure crossovers.\n3. Observe real-time effects of heart rate changes on cardiac output.',
   targetRuntime: 'html-sandbox',
   includeAudioCues: true,
-  includeDataJson: true
+  includeDataJson: true,
+  languageMode: 'english'
 };
 
 /**
@@ -126,7 +127,7 @@ export const DEFAULT_CARDIAC_PROMPT_CONFIG: SimulationPromptConfig = {
  */
 export function buildExternalAiSimulationPrompt(config: SimulationPromptConfig): string {
   const topicEn = config.medicalTopic.trim() || config.medicalTopicAr.trim() || 'Medical 3D Simulation';
-  const topicAr = config.medicalTopicAr.trim() || topicEn;
+  const includeEssentialAr = config.languageMode === 'english_essential_ar';
   const slug =
     topicEn
       .toLowerCase()
@@ -147,7 +148,7 @@ export function buildExternalAiSimulationPrompt(config: SimulationPromptConfig):
 
   const structuresBlock = config.anatomicalStructures.trim()
     ? config.anatomicalStructures.trim()
-    : `Automatically include the 8-12 most clinically important anatomical structures for "${topicEn}" with exact English & Arabic names.`;
+    : `Automatically include the 8-12 most clinically important anatomical structures for "${topicEn}" with exact English anatomical names.`;
 
   const mechanismsBlock = config.physiologicalMechanisms.trim()
     ? config.physiologicalMechanisms.trim()
@@ -157,59 +158,75 @@ export function buildExternalAiSimulationPrompt(config: SimulationPromptConfig):
     ? config.scientificEquations.trim()
     : `Include real textbook physiological equations, normal reference ranges, and live quantitative readouts for "${topicEn}".`;
 
+  const languageRule = includeEssentialAr
+    ? 'English MUST remain the primary language for ALL 3D canvas labels, HUD controls, parameters, stages, equations, and anatomical names. Add concise Arabic ONLY where essential for clinical understanding (`summaryAr` brief overview and `structures[].physiologicalRoleAr` brief explanation; optional `clinicalNoteAr`). Do NOT translate UI buttons, sliders, stage labels, or 3D canvas labels into Arabic.'
+    : 'English ONLY across ALL manifest fields, 3D labels, HUD controls, parameters, stages, equations, and clinical notes. Omit ALL `*Ar` fields.';
+
+  const sampleManifest = {
+    schemaVersion: '1.0',
+    id: `umedt-sim-${slug}`,
+    title: topicEn,
+    version: '1.0.0',
+    classification: config.classification,
+    runtime: outputFormat === 'zip' ? config.targetRuntime : 'html-sandbox',
+    entryHtml: 'index.html',
+    summaryEn: 'Concise scientific & clinical overview in English',
+    ...(includeEssentialAr ? { summaryAr: 'ملخص علمي موجز بالعربية للشرح الأساسي فقط' } : {}),
+    equations: ['...'],
+    ...(outputFormat !== 'html'
+      ? {
+          parameters: [
+            { id: 'rate', labelEn: 'Rate / Parameter', unit: 'units', min: 10, max: 100, step: 1, defaultValue: 50 }
+          ]
+        }
+      : {}),
+    stages: [
+      { id: 'stage_1', labelEn: 'Phase 1', startNorm: 0, endNorm: 0.5, descriptionEn: 'English physiological description' }
+    ],
+    structures: [
+      {
+        id: 'struct_1',
+        nameEn: 'Anatomical Structure',
+        category: 'organ',
+        termLookupKeys: ['Anatomical Structure'],
+        physiologicalRoleEn: 'Concise physiological role in English',
+        ...(includeEssentialAr
+          ? {
+              physiologicalRoleAr: 'شرح فسيولوجي موجز بالعربية عند الضرورة فقط',
+              clinicalNoteAr: 'ملاحظة سريرية موجزة اختيارية'
+            }
+          : {})
+      }
+    ]
+  };
+
   const deliverableSection =
     outputFormat === 'html'
       ? `DELIVERABLE FORMAT: SINGLE SELF-CONTAINED OFFLINE HTML FILE ("${slug}.html")
 - Put ALL CSS, JavaScript, 3D WebGL/Canvas3D rendering engine, procedural textures, audio synthesis, and interactive HUD inside ONE standalone ".html" file.
 - Include an embedded manifest tag inside <head>:
   <script type="application/json" id="umedt-manifest">
-  {
-    "schemaVersion": "1.0",
-    "id": "umedt-sim-${slug}",
-    "title": "${topicEn}",
-    "titleAr": "${topicAr}",
-    "version": "1.0.0",
-    "classification": "${config.classification}",
-    "runtime": "html-sandbox",
-    "entryHtml": "index.html",
-    "summaryAr": "ملخص طبي دقيق بالعربية",
-    "equations": ["..."],
-    "stages": [{ "id": "stage_1", "labelAr": "...", "labelEn": "...", "startNorm": 0, "endNorm": 0.5, "descriptionAr": "..." }],
-    "structures": [{ "id": "struct_1", "nameEn": "...", "nameAr": "...", "category": "organ", "termLookupKeys": ["..."], "physiologicalRoleAr": "...", "physiologicalRoleEn": "...", "clinicalNoteAr": "..." }]
-  }
+${JSON.stringify(sampleManifest, null, 2)}
   </script>
 - ZERO external URLs or CDNs (NO <script src="https://...">, NO Google Fonts, NO external images). Write a crisp self-contained WebGL / 3D Canvas engine inline so the HTML runs 100% offline inside UMEDT immediately after import!`
       : outputFormat === 'json'
         ? `DELIVERABLE FORMAT: SINGLE UMEDT SIMULATION JSON FILE ("${slug}.json")
 - Output ONE valid JSON object containing:
   {
-    "manifest": {
-      "schemaVersion": "1.0",
-      "id": "umedt-sim-${slug}",
-      "title": "${topicEn}",
-      "titleAr": "${topicAr}",
-      "version": "1.0.0",
-      "classification": "${config.classification}",
-      "runtime": "html-sandbox",
-      "entryHtml": "index.html",
-      "summaryAr": "ملخص علمي دقيق بالعربية",
-      "equations": ["..."],
-      "parameters": [{ "id": "rate", "labelAr": "...", "labelEn": "...", "unit": "...", "min": 10, "max": 100, "step": 1, "defaultValue": 50 }],
-      "stages": [{ "id": "stage_1", "labelAr": "...", "labelEn": "...", "startNorm": 0, "endNorm": 0.5, "descriptionAr": "..." }],
-      "structures": [{ "id": "struct_1", "nameEn": "...", "nameAr": "...", "category": "organ", "termLookupKeys": ["..."], "physiologicalRoleAr": "...", "physiologicalRoleEn": "...", "clinicalNoteAr": "..." }]
-    },
+    "manifest": ${JSON.stringify(sampleManifest, null, 2).replace(/\n/g, '\n    ')},
     "html": "<!DOCTYPE html>...complete self-contained offline 3D HTML simulation with ZERO external CDNs..."
   }`
         : `DELIVERABLE FORMAT: OFFLINE ZIP PACKAGE ("${slug}-v1.0.zip")
 - Package at ZIP root: manifest.json, index.html, styles.css, simulation.js, data/physiology_data.json (plus optional local models/scene.glb).
-- manifest.json MUST have schemaVersion "1.0", id "umedt-sim-${slug}", title, titleAr, version "1.0.0", classification "${config.classification}", runtime "${config.targetRuntime}", entryHtml "index.html", requiredFiles, structures, stages, equations, and parameters.
+- manifest.json MUST follow this exact schema (${includeEssentialAr ? 'English primary + optional summaryAr / physiologicalRoleAr only' : 'English fields only, omit *Ar fields'}):
+${JSON.stringify({ ...sampleManifest, requiredFiles: ['manifest.json', 'index.html'] }, null, 2)}
 - ZERO external CDNs, ZERO remote scripts/fonts/fetch calls — 100% offline self-contained assets only.`;
 
   return `Act as a senior medical 3D visualization engineer & physiology specialist. Create a stunning, studio-grade, 100% OFFLINE interactive 3D medical simulation for UMEDT.
 
-=== 1. MEDICAL TOPIC ===
+=== 1. MEDICAL TOPIC & LANGUAGE POLICY ===
 - Title (EN): ${topicEn}
-- Title (AR): ${topicAr}
+- Language Policy: ${languageRule}
 - Mode: ${classificationLine}
 - Visual Quality: ${detailLine}
 
@@ -227,7 +244,7 @@ export function buildExternalAiSimulationPrompt(config: SimulationPromptConfig):
    - Structure clicked: window.parent.postMessage({ type: 'umedt:sim:selectStructure', structureId: '<manifest_structure_id>' }, '*');
    - Live metrics: window.parent.postMessage({ type: 'umedt:sim:telemetry', phase: '<stage_id>', metrics: { ... } }, '*');
    - Listen to host commands: { type: 'umedt:host:control', action: 'play' | 'pause' | 'reset' | 'setParam' | 'setQuality', value?: any }
-4. MOBILE TOUCH & DARK STUDIO LOOK: Deep medical dark canvas (#071318), emerald/amber/crimson scientific accents, responsive full-viewport canvas, crisp Arabic + English labels, pause loop when document.hidden is true.
+4. MOBILE TOUCH & DARK STUDIO LOOK: Deep medical dark canvas (#071318), emerald/amber/crimson scientific accents, responsive full-viewport canvas, ${includeEssentialAr ? 'crisp English 3D labels & HUD (Arabic only in optional summaryAr / physiologicalRoleAr notes)' : 'crisp medical English labels and HUD'}, pause loop when document.hidden is true.
 
 === 4. ${deliverableSection}
 

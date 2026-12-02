@@ -5,7 +5,6 @@ import {
   Shuffle,
   X,
   AlertCircle,
-  ClipboardPaste,
   SlidersHorizontal,
   ChevronDown,
   Clock,
@@ -486,49 +485,6 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       .filter((t): t is DictionaryTerm => Boolean(t));
   }, [terms, recentTermIds]);
 
-  const handlePasteFromClipboard = async () => {
-    searchInputRef.current?.focus();
-    const applyClipText = (clipText: string) => {
-      const normalizedClip = clipText ? clipText.replace(/[\r\n]+/g, ' ').trim() : '';
-      if (normalizedClip) {
-        isComposingRef.current = false;
-        lastPushedQueryRef.current = normalizedClip;
-        setDraftQuery(normalizedClip);
-        onSearchQueryChange(normalizedClip);
-        setIsSearchFocused(true);
-        setActiveSuggestionIndex(-1);
-        showToast('تم لصق الكلمة وعرض النتائج');
-        return true;
-      }
-      return false;
-    };
-
-    try {
-      const nativeBridge = (
-        window as Window & {
-          UMEDAndroidBridge?: { readClipboardText?: () => string };
-        }
-      ).UMEDAndroidBridge;
-      if (typeof nativeBridge?.readClipboardText === 'function') {
-        const nativeClip = nativeBridge.readClipboardText();
-        if (applyClipText(nativeClip)) return;
-        showToast('الحافظة فارغة حالياً', 'info');
-        return;
-      }
-
-      if (!navigator.clipboard?.readText) {
-        showToast('اضغط مطولاً داخل حقل البحث واختر «لصق» من لوحة الهاتف', 'info');
-        return;
-      }
-      const clipText = await navigator.clipboard.readText();
-      if (!applyClipText(clipText)) {
-        showToast('الحافظة فارغة حالياً', 'info');
-      }
-    } catch {
-      showToast('تعذر الوصول المباشر للحافظة. اضغط مطولاً داخل الحقل واختر «لصق»', 'info');
-    }
-  };
-
   const suggestedTerms = useMemo(() => {
     const query = deferredDraftQuery.trim().toLowerCase();
     if (!query) return [];
@@ -657,25 +613,25 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4 w-full overflow-x-clip box-border">
+    <div className="max-w-4xl mx-auto space-y-3 w-full overflow-x-clip box-border">
       {/* Two Completely Separated Dictionary Categories: Medical Terms vs Drugs */}
       <div
         role="tablist"
         aria-label="فئات القاموس"
-        className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
       >
         <button
           type="button"
           role="tab"
           aria-selected={activeDictionaryCategory === 'terms'}
           onClick={() => setActiveDictionaryCategory('terms')}
-          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+          className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
             activeDictionaryCategory === 'terms'
               ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
               : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <BookOpen className="w-4 h-4 shrink-0" />
+          <BookOpen className="w-3.5 h-3.5 shrink-0" />
           <span>المصطلحات الطبية</span>
           {terms.length > 0 && (
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
@@ -689,13 +645,13 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           role="tab"
           aria-selected={activeDictionaryCategory === 'drugs'}
           onClick={() => setActiveDictionaryCategory('drugs')}
-          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+          className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
             activeDictionaryCategory === 'drugs'
               ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
               : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          <Pill className="w-4 h-4 shrink-0" />
+          <Pill className="w-3.5 h-3.5 shrink-0" />
           <span>الأدوية</span>
           {drugsCount > 0 && (
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
@@ -802,24 +758,10 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               aria-controls="dictionary-search-suggestions"
               aria-expanded={isSearchFocused && suggestedTerms.length > 0}
               placeholder="ابحث بالإنجليزية أو العربية أو انطق الكلمة..."
-              className="w-full min-h-[50px] pr-10 pl-32 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-sm [user-select:text] [-webkit-user-select:text]"
+              className="w-full min-h-[46px] pr-10 pl-20 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-sm [user-select:text] [-webkit-user-select:text]"
             />
             <div className="absolute left-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleToggleVoiceSearch}
-                className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl transition-all ${
-                  isVoiceListening
-                    ? 'bg-rose-600 text-white animate-pulse shadow-sm'
-                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                }`}
-                title={isVoiceListening ? 'إيقاف الإدخال الصوتي' : 'بحث صوتي (نطق الكلمة)'}
-                aria-label={isVoiceListening ? 'إيقاف الإدخال الصوتي' : 'إدخال الكلمة صوتياً'}
-              >
-                {isVoiceListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              </button>
-
-              {draftQuery ? (
+              {draftQuery && (
                 <button
                   type="button"
                   onClick={() => {
@@ -830,23 +772,27 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                     setActiveSuggestionIndex(-1);
                     searchInputRef.current?.focus();
                   }}
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  className="h-8 w-8 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
                   title="مسح"
                   aria-label="مسح البحث"
                 >
                   <X className="w-4 h-4" />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handlePasteFromClipboard}
-                  className="min-h-[34px] flex items-center gap-1 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors whitespace-nowrap"
-                  title="لصق من الحافظة"
-                >
-                  <ClipboardPaste className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>لصق</span>
-                </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleToggleVoiceSearch}
+                className={`h-8 w-8 flex items-center justify-center rounded-xl transition-all ${
+                  isVoiceListening
+                    ? 'bg-rose-600 text-white animate-pulse shadow-sm'
+                    : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                }`}
+                title={isVoiceListening ? 'إيقاف الإدخال الصوتي' : 'بحث صوتي (نطق الكلمة)'}
+                aria-label={isVoiceListening ? 'إيقاف الإدخال الصوتي' : 'إدخال الكلمة صوتياً'}
+              >
+                {isVoiceListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
             </div>
 
             {isSearchFocused && suggestedTerms.length > 0 && (
@@ -933,38 +879,32 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onOpenFilterMenu}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors ${
-                selectedCategory !== 'All' || searchScope !== 'all'
-                  ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-400'
-                  : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40'
-              }`}
-              aria-label="تصفية نطاق البحث"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span className="whitespace-nowrap">{activeFilterSummary}</span>
-              <ChevronDown className="w-3.5 h-3.5 shrink-0 opacity-75" />
-            </button>
+        <div className="flex items-center justify-start gap-1.5 pt-0.5 flex-wrap">
+          <button
+            type="button"
+            onClick={onOpenFilterMenu}
+            className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors ${
+              selectedCategory !== 'All' || searchScope !== 'all'
+                ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-400'
+                : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40'
+            }`}
+            aria-label="تصفية نطاق البحث"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>{activeFilterSummary}</span>
+            <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setVoiceLang((prev) => (prev === 'en-US' ? 'ar-SA' : 'en-US'))}
-              className="min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/40 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shrink-0 transition-colors"
-              title="تبديل لغة الإدخال الصوتي بين الإنجليزية والعربية"
-              aria-label="لغة الإدخال الصوتي"
-            >
-              <Mic className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>صوت: {voiceLang === 'en-US' ? 'EN' : 'عربي'}</span>
-            </button>
-          </div>
-
-          <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            اكتب أو الصق أو انطق أي مصطلح طبي لعرض ترجمته فوراً
-          </p>
+          <button
+            type="button"
+            onClick={() => setVoiceLang((prev) => (prev === 'en-US' ? 'ar-SA' : 'en-US'))}
+            className="h-8 px-2.5 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/40 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
+            title="تبديل لغة الإدخال الصوتي بين الإنجليزية والعربية"
+            aria-label="لغة الإدخال الصوتي"
+          >
+            <Mic className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>صوت: {voiceLang === 'en-US' ? 'EN' : 'عربي'}</span>
+          </button>
         </div>
       </div>
 

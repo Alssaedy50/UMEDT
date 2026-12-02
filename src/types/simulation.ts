@@ -53,6 +53,7 @@ export interface SimulationAnimationStage {
   startNorm: number; // 0..1
   endNorm: number;   // 0..1
   descriptionAr: string;
+  descriptionEn?: string;
 }
 
 export interface SimulationManifest {
@@ -166,6 +167,7 @@ export interface SimulationPromptConfig {
   targetRuntime: 'html-sandbox' | 'threejs-glb';
   includeAudioCues: boolean;
   includeDataJson: boolean;
+  languageMode?: 'english' | 'english_essential_ar';
 }
 
 export interface UmedtDataSimulationCatalogEntry {

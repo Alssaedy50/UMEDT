@@ -381,9 +381,9 @@ async function main() {
   );
   assertCondition(
     aiGeneratorContent.includes('English only. Do not generate Arabic translations') &&
-      aiGeneratorContent.includes('Include Arabic translations (optional)') &&
+      aiGeneratorContent.includes('Arabic is strictly for ESSENTIAL concise explanation only') &&
       aiGeneratorContent.includes('Omit all Arabic fields') &&
-      aiImporterContent.includes('const englishOnly = cols.length < 9') &&
+      aiImporterContent.includes('const englishOnly = cols.length <= 6') &&
       aiImporterContent.includes('if (translation &&'),
     'AI topic and term prompts must be English-first with optional Arabic fields, and the importer must accept English-only terms'
   );
