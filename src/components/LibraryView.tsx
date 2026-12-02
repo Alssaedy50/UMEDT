@@ -27,7 +27,8 @@ import {
   GraduationCap,
   Star,
   ExternalLink,
-  Network
+  Network,
+  Pill
 } from 'lucide-react';
 import {
   DictionaryTerm,
@@ -96,6 +97,8 @@ import {
 } from '../services/aiUniversalImportService';
 import { AiContentGuideModal } from './AiContentGuideModal';
 import { QuizCenterModal } from './QuizCenterModal';
+import { DrugImportWorkflowModal } from './DrugImportWorkflowModal';
+import { DrugPromptGeneratorModal } from './DrugPromptGeneratorModal';
 import { loadMindMaps, MIND_MAPS_UPDATED_EVENT } from '../services/mindMapStorageService';
 
 export interface StagedTermItem {
@@ -134,7 +137,9 @@ interface LibraryViewProps {
   activeCollection: string;
   initialMode?: LibrarySubMode;
   initialDraftTerm?: string;
+  initialOpenDrugImport?: boolean;
   onInitialModeConsumed?: () => void;
+  onOpenDrugsDictionary?: () => void;
   onOpenCollectionsMenu: () => void;
   onRecordSm2Review: (
     kind: 'term' | 'sentence',
@@ -189,7 +194,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   activeCollection,
   initialMode,
   initialDraftTerm,
+  initialOpenDrugImport,
   onInitialModeConsumed,
+  onOpenDrugsDictionary,
   onOpenCollectionsMenu,
   onRecordSm2Review,
   onOpenTermDetail,
@@ -351,7 +358,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [activeIngestModal, setActiveIngestModal] = useState<
     'manual_term' | 'file_upload' | 'paste_text' | 'permanent_delete' | null
   >(null);
+  const [isDrugImportModalOpen, setIsDrugImportModalOpen] = useState(false);
+  const [isDrugPromptModalOpen, setIsDrugPromptModalOpen] = useState(false);
   const [showImportCapabilities, setShowImportCapabilities] = useState(false);
+
+  useEffect(() => {
+    if (initialOpenDrugImport) {
+      setLibraryMode('add_offline');
+      setIsDrugImportModalOpen(true);
+      onInitialModeConsumed?.();
+    }
+  }, [initialOpenDrugImport, onInitialModeConsumed]);
   const [pendingDeleteTarget, setPendingDeleteTarget] = useState<{
     targetType: 'block' | 'subject' | 'topic' | 'book' | 'exam' | 'all_data';
     targetId: string;
@@ -2689,6 +2706,65 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
               </button>
             </div>
+
+            {/* Dedicated Drug Database Workflow (Strictly Isolated from Medical Terms) */}
+            <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                    <Pill className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      قاعدة بيانات الأدوية (Drug Database)
+                    </h3>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      مسار مخصص للأدوية منفصل عن المصطلحات · الصيغ المدعومة: JSON · XLSX · ZIP
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Operation 1: Import Drug Data */}
+                <button
+                  type="button"
+                  onClick={() => setIsDrugImportModalOpen(true)}
+                  className="group p-4 rounded-2xl border-2 border-emerald-500/35 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-right transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      استيراد بيانات الأدوية
+                    </h4>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      رفع ملفات .json أو .xlsx أو حزمة .zip مع الصور
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <Upload className="w-5 h-5" />
+                  </div>
+                </button>
+
+                {/* Operation 2: Generate Drug Data Prompt (Local Only) */}
+                <button
+                  type="button"
+                  onClick={() => setIsDrugPromptModalOpen(true)}
+                  className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500/60 bg-slate-50/80 dark:bg-slate-950/70 text-right transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      توليد برومبت بيانات الأدوية
+                    </h4>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      إنشاء برومبت جاهز للنسخ في ChatGPT و Gemini
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -3452,6 +3528,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           setActiveIngestModal('file_upload');
         }}
         showToast={showToast}
+      />
+
+      <DrugImportWorkflowModal
+        isOpen={isDrugImportModalOpen}
+        onClose={() => setIsDrugImportModalOpen(false)}
+        onOpenDrugPromptGenerator={() => setIsDrugPromptModalOpen(true)}
+        onNavigateToDrugsDictionary={onOpenDrugsDictionary}
+        showToast={(msg, type) => showToast?.(msg, type)}
+      />
+
+      <DrugPromptGeneratorModal
+        isOpen={isDrugPromptModalOpen}
+        onClose={() => setIsDrugPromptModalOpen(false)}
+        onOpenDrugImport={() => setIsDrugImportModalOpen(true)}
+        showToast={(msg, type) => showToast?.(msg, type)}
       />
 
       {activeExamModal && (

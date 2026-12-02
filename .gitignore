@@ -15,3 +15,6 @@ keys/
 artifacts/
 releases/
 public/assets/aistudio/
+.aistudio/
+android/app/src/main/assets/public/
+bun.lock

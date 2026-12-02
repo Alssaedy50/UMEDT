@@ -12,9 +12,13 @@ import {
   Trash2,
   Mic,
   MicOff,
-  Volume2
+  Volume2,
+  BookOpen,
+  Pill
 } from 'lucide-react';
 import { DictionaryTerm, LinkedSentence } from '../types/lexicon';
+import { DrugsDictionaryView } from './DrugsDictionaryView';
+import { DRUGS_UPDATED_EVENT, hydrateDrugsFromIndexedDb, loadDrugs } from '../services/drugStorageService';
 
 interface SpeechRecognitionAlternativeLike {
   transcript?: string;
@@ -79,6 +83,9 @@ interface SearchHubProps {
   onGraphChipClick: (label: string) => void;
   onInspectMorphologyForQuery: (word: string) => void;
   onAddNewTermFromQuery: (queryText: string) => void;
+  dictionaryCategory?: 'terms' | 'drugs';
+  onDictionaryCategoryChange?: (cat: 'terms' | 'drugs') => void;
+  onOpenDrugImport?: () => void;
   showToast: (message: string, type?: string) => void;
 }
 
@@ -100,10 +107,38 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   onToggleFavoriteTerm,
   onTriggerTTS,
   speakingKey = null,
+  onCopyToClipboard,
+  copiedId = null,
   onInspectMorphologyForQuery,
   onAddNewTermFromQuery,
+  dictionaryCategory,
+  onDictionaryCategoryChange,
+  onOpenDrugImport,
   showToast
 }) => {
+  const [internalDictionaryCategory, setInternalDictionaryCategory] = React.useState<'terms' | 'drugs'>(
+    dictionaryCategory || 'terms'
+  );
+  const activeDictionaryCategory = dictionaryCategory ?? internalDictionaryCategory;
+  const setActiveDictionaryCategory = (next: 'terms' | 'drugs') => {
+    setInternalDictionaryCategory(next);
+    onDictionaryCategoryChange?.(next);
+  };
+  const [drugsCount, setDrugsCount] = React.useState<number>(() => loadDrugs().length);
+
+  React.useEffect(() => {
+    let mounted = true;
+    void hydrateDrugsFromIndexedDb().then((list) => {
+      if (mounted) setDrugsCount(list.length);
+    });
+    const refreshCount = () => setDrugsCount(loadDrugs().length);
+    window.addEventListener(DRUGS_UPDATED_EVENT, refreshCount);
+    return () => {
+      mounted = false;
+      window.removeEventListener(DRUGS_UPDATED_EVENT, refreshCount);
+    };
+  }, []);
+
   const [visibleLimit, setVisibleLimit] = React.useState<number>(60);
   const [draftQuery, setDraftQuery] = React.useState(searchQuery);
   const deferredDraftQuery = React.useDeferredValue(draftQuery);
@@ -622,7 +657,65 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5 w-full overflow-x-clip box-border">
+    <div className="max-w-4xl mx-auto space-y-4 w-full overflow-x-clip box-border">
+      {/* Two Completely Separated Dictionary Categories: Medical Terms vs Drugs */}
+      <div
+        role="tablist"
+        aria-label="فئات القاموس"
+        className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeDictionaryCategory === 'terms'}
+          onClick={() => setActiveDictionaryCategory('terms')}
+          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+            activeDictionaryCategory === 'terms'
+              ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <BookOpen className="w-4 h-4 shrink-0" />
+          <span>المصطلحات الطبية</span>
+          {terms.length > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              {terms.length.toLocaleString()}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeDictionaryCategory === 'drugs'}
+          onClick={() => setActiveDictionaryCategory('drugs')}
+          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+            activeDictionaryCategory === 'drugs'
+              ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Pill className="w-4 h-4 shrink-0" />
+          <span>الأدوية</span>
+          {drugsCount > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+              {drugsCount.toLocaleString()}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeDictionaryCategory === 'drugs' ? (
+        <DrugsDictionaryView
+          onTriggerTTS={onTriggerTTS}
+          speakingKey={speakingKey}
+          onCopyToClipboard={onCopyToClipboard}
+          copiedId={copiedId}
+          onOpenDrugImport={onOpenDrugImport}
+          showToast={showToast}
+        />
+      ) : (
+        <div className="space-y-5 w-full">
       {/* Search Bar, Submit Action, and Live Suggestions */}
       <div className="space-y-2 w-full">
         <form
@@ -1149,6 +1242,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               )}
             </>
           )}
+        </div>
+      )}
         </div>
       )}
     </div>

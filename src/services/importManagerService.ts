@@ -38,6 +38,11 @@ import {
   resolveIncomingTermMatch,
   mergeMatchedTermRecord
 } from '../utils/termIdentity';
+import type { DrugImportReport } from '../types/drug';
+import {
+  commitParsedDrugBatch,
+  parseDrugImportBytes
+} from './drugImportService';
 
 export const IMPORT_HISTORY_STORAGE_KEY = 'umed2_import_history_v1';
 
@@ -445,3 +450,96 @@ export async function rollbackImportByHistoryId(historyId: string): Promise<{
     };
   }
 }
+
+/**
+ * Dedicated Drug Database import pipeline integrated into UMEDT's Import Manager.
+ * Strictly identifies contentType = 'drugs', supports ONLY JSON, XLSX, and ZIP,
+ * validates against the Drug Schema, detects duplicates by ID + productKey,
+ * updates newer versions, persists linked offline media, and NEVER writes to medical terms.
+ */
+export async function executeAtomicDrugImport(params: {
+  fileName: string;
+  bytes: Uint8Array;
+  updatePolicy?: 'newer_version' | 'overwrite_existing' | 'skip_duplicates';
+}): Promise<DrugImportReport> {
+  const { batch, fatalReport } = await parseDrugImportBytes({
+    fileName: params.fileName,
+    bytes: params.bytes
+  });
+
+  if (fatalReport || !batch) {
+    return (
+      fatalReport || {
+        success: false,
+        contentType: 'drugs',
+        format: 'unsupported',
+        sourceName: params.fileName,
+        totalProcessed: 0,
+        addedCount: 0,
+        updatedCount: 0,
+        skippedCount: 0,
+        rejectedCount: 0,
+        mediaStoredCount: 0,
+        importedDrugIds: [],
+        updatedDrugIds: [],
+        errors: [
+          {
+            severity: 'error',
+            code: 'DRUG_PARSE_FAILED',
+            message: 'تعذر تحليل ملف بيانات الأدوية.'
+          }
+        ],
+        warnings: [],
+        summaryMessage: 'تعذر تحليل ملف بيانات الأدوية.'
+      }
+    );
+  }
+
+  const { report, addedRecords, updatedRecords } = await commitParsedDrugBatch({
+    batch,
+    updatePolicy: params.updatePolicy || 'newer_version'
+  });
+
+  const groupId = `import-drugs-${Date.now().toString(36)}`;
+
+  if (addedRecords.length > 0 || updatedRecords.length > 0) {
+    const drugFingerprints: Record<string, string> = {};
+    for (const rec of addedRecords) {
+      drugFingerprints[rec.id] = JSON.stringify(rec);
+    }
+
+    registerImportGroup({
+      id: groupId,
+      name:
+        batch.manifest?.packageName?.trim() ||
+        `أدوية: ${params.fileName.replace(/\.[^.]+$/, '')}`,
+      sourceName: params.fileName,
+      sourceType: `drugs_${batch.format}`,
+      packageId: batch.manifest?.packageId,
+      createdAt: new Date().toISOString(),
+      ids: addedRecords.length > 0 ? { drugs: addedRecords.map((d) => d.id) } : {},
+      fingerprints: addedRecords.length > 0 ? { drugs: drugFingerprints } : {},
+      counts: { drugs: addedRecords.length + updatedRecords.length },
+      ignoredDuplicates: report.skippedCount,
+      requiresReview: updatedRecords.length > 0,
+      reviewReason:
+        updatedRecords.length > 0
+          ? 'تضمنت العملية تحديث إصدارات أحدث لأدوية موجودة مسبقاً.'
+          : undefined
+    });
+
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(new Event('umed:import-groups-updated'));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return {
+    ...report,
+    groupId: addedRecords.length > 0 || updatedRecords.length > 0 ? groupId : undefined
+  };
+}
+

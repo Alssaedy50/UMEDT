@@ -10,10 +10,15 @@ import {
   loadQuizQuestions,
   saveQuizQuestions
 } from './quizEngineService';
+import {
+  deleteDrugMediaForDrug,
+  loadDrugs,
+  saveDrugs
+} from './drugStorageService';
 
 export type ImportGroupDomain =
   | 'terms' | 'sentences' | 'topics' | 'questions'
-  | 'clinicalCases' | 'affixes' | 'abbreviations';
+  | 'clinicalCases' | 'affixes' | 'abbreviations' | 'drugs';
 
 export interface ImportGroupRecord {
   id: string;
@@ -190,7 +195,8 @@ export async function deleteImportGroup(id: string): Promise<{success:boolean; m
     const currentRows: Partial<Record<ImportGroupDomain, Array<{id:string}>>> = {
       terms: state.terms, sentences: state.sentences, topics: state.topics,
       affixes: state.customAffixes || [], abbreviations: state.customAbbreviations || [],
-      questions: combinedQuestionRows, clinicalCases: loadStoredClinicalCases()
+      questions: combinedQuestionRows, clinicalCases: loadStoredClinicalCases(),
+      drugs: loadDrugs()
     };
     for (const domain of Object.keys(group.ids) as ImportGroupDomain[]) {
       const ids = group.ids[domain] || [];
@@ -236,6 +242,17 @@ export async function deleteImportGroup(id: string): Promise<{success:boolean; m
     if (group.ids.clinicalCases?.length) {
       saveStoredClinicalCases(remove('clinicalCases', loadStoredClinicalCases()));
       if (loadStoredClinicalCases().some(item => group.ids.clinicalCases?.includes(item.id))) throw new Error('تعذر التحقق من حذف الحالات السريرية.');
+    }
+    if (group.ids.drugs?.length) {
+      const targetDrugIds = new Set(group.ids.drugs);
+      for (const drugId of targetDrugIds) {
+        await deleteDrugMediaForDrug(drugId);
+      }
+      const nextDrugs = loadDrugs().filter((d) => !targetDrugIds.has(d.id));
+      await saveDrugs(nextDrugs);
+      if (loadDrugs().some((d) => targetDrugIds.has(d.id))) {
+        throw new Error('تعذر التحقق من حذف سجلات الأدوية.');
+      }
     }
     if (!writeGroups(groups.filter(g => g.id !== id))) throw new Error('تعذر تحديث سجل المجموعات في التخزين المحلي؛ ستتم استعادة نسخة الأمان.');
     notifyImportDataMutated('import-group-delete', id);

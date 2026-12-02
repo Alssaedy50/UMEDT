@@ -30,7 +30,8 @@ const LABELS: Record<string, string> = {
   subjects: 'مواد',
   books: 'كتب',
   exams: 'اختبارات',
-  mediaAssets: 'وسائط'
+  mediaAssets: 'وسائط',
+  drugs: 'أدوية'
 };
 
 export const ImportGroupsPanel: React.FC = () => {
@@ -58,6 +59,7 @@ export const ImportGroupsPanel: React.FC = () => {
       const record = raw ? JSON.parse(raw) : null;
       if (!record) return id;
       return (
+        record.genericName ||
         record.term ||
         record.questionEn ||
         record.title ||

@@ -639,11 +639,13 @@ export default function App() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewTerm, setPreviewTerm] = useState<(DictionaryTerm & { aliasName?: string }) | null>(null);
 
-  // Navigation handoff states for Library & Topics
+  // Navigation handoff states for Library, Topics & Dictionary Drugs
   const [libraryInitialMode, setLibraryInitialMode] = useState<LibrarySubMode | undefined>(
     undefined
   );
   const [libraryDraftTerm, setLibraryDraftTerm] = useState<string>('');
+  const [libraryOpenDrugImport, setLibraryOpenDrugImport] = useState<boolean>(false);
+  const [dictionaryCategory, setDictionaryCategory] = useState<'terms' | 'drugs'>('terms');
   const [topicsInitialTopicId, setTopicsInitialTopicId] = useState<string | null>(null);
 
   // Conflict Policy State
@@ -3689,6 +3691,13 @@ export default function App() {
               setLibraryInitialMode('add_offline');
               setActiveTab('library');
             }}
+            dictionaryCategory={dictionaryCategory}
+            onDictionaryCategoryChange={setDictionaryCategory}
+            onOpenDrugImport={() => {
+              setLibraryInitialMode('add_offline');
+              setLibraryOpenDrugImport(true);
+              setActiveTab('library');
+            }}
             showToast={showToast}
           />
         )}
@@ -3784,9 +3793,15 @@ export default function App() {
             activeCollection={activeCollection}
             initialMode={libraryInitialMode}
             initialDraftTerm={libraryDraftTerm}
+            initialOpenDrugImport={libraryOpenDrugImport}
             onInitialModeConsumed={() => {
               setLibraryInitialMode(undefined);
               setLibraryDraftTerm('');
+              setLibraryOpenDrugImport(false);
+            }}
+            onOpenDrugsDictionary={() => {
+              setDictionaryCategory('drugs');
+              setActiveTab('home');
             }}
             onOpenCollectionsMenu={() =>
               setOpenMenu(openMenu === 'collections' ? null : 'collections')

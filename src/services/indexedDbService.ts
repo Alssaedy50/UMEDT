@@ -22,7 +22,7 @@ import type {
 } from '../types/lexicon';
 
 export const IDB_DATABASE_NAME = 'umedt_medical_db_v2';
-export const IDB_DATABASE_VERSION = 2;
+export const IDB_DATABASE_VERSION = 3;
 
 export const IDB_STORES = {
   TERMS: 'terms',
@@ -31,7 +31,9 @@ export const IDB_STORES = {
   AFFIXES: 'affixes',
   ABBREVIATIONS: 'abbreviations',
   BACKUPS: 'backups',
-  META: 'meta'
+  META: 'meta',
+  DRUGS: 'drugs',
+  DRUG_MEDIA: 'drug_media'
 } as const;
 
 export interface IndexedDbMigrationReport {
@@ -84,11 +86,11 @@ export async function openUmedIndexedDb(): Promise<IDBDatabase | null> {
   if (dbInstance) return dbInstance;
   if (dbInitPromise) return dbInitPromise;
 
-  dbInitPromise = new Promise<IDBDatabase | null>((resolve, reject) => {
+  dbInitPromise = new Promise<IDBDatabase | null>((resolve) => {
     try {
       const request = window.indexedDB.open(IDB_DATABASE_NAME, IDB_DATABASE_VERSION);
 
-      request.onupgradeneeded = (event) => {
+      request.onupgradeneeded = () => {
         const db = request.result;
 
         // 1. Terms Store
@@ -137,6 +139,20 @@ export async function openUmedIndexedDb(): Promise<IDBDatabase | null> {
         if (!db.objectStoreNames.contains(IDB_STORES.META)) {
           db.createObjectStore(IDB_STORES.META, { keyPath: 'key' });
         }
+
+        // 8. Dedicated Drugs Store (strictly isolated from medical terms)
+        if (!db.objectStoreNames.contains(IDB_STORES.DRUGS)) {
+          const store = db.createObjectStore(IDB_STORES.DRUGS, { keyPath: 'id' });
+          store.createIndex('productKey', 'productKey', { unique: false });
+          store.createIndex('drugClass', 'drugClass', { unique: false });
+          store.createIndex('barcodes', 'barcodes', { unique: false, multiEntry: true });
+        }
+
+        // 9. Dedicated Drug Media Store (offline binary images/diagrams linked by drugId)
+        if (!db.objectStoreNames.contains(IDB_STORES.DRUG_MEDIA)) {
+          const store = db.createObjectStore(IDB_STORES.DRUG_MEDIA, { keyPath: 'id' });
+          store.createIndex('drugId', 'drugId', { unique: false });
+        }
       };
 
       request.onsuccess = () => {
@@ -179,6 +195,81 @@ export async function putAllInStore<T>(storeName: string, items: T[]): Promise<b
       };
     } catch (err) {
       console.warn(`[IndexedDB] Failed to put items into ${storeName}:`, err);
+      resolve(false);
+    }
+  });
+}
+
+export async function replaceAllInStore<T>(storeName: string, items: T[]): Promise<boolean> {
+  const db = await openUmedIndexedDb();
+  if (!db) return false;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      store.clear();
+      for (const item of items) {
+        store.put(item);
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => {
+        console.warn(`[IndexedDB] Replace error in ${storeName}:`, tx.error);
+        resolve(false);
+      };
+    } catch (err) {
+      console.warn(`[IndexedDB] Failed to replace items in ${storeName}:`, err);
+      resolve(false);
+    }
+  });
+}
+
+export async function putOneInStore<T>(storeName: string, item: T): Promise<boolean> {
+  const db = await openUmedIndexedDb();
+  if (!db) return false;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      store.put(item);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function getOneFromStore<T>(storeName: string, key: IDBValidKey): Promise<T | null> {
+  const db = await openUmedIndexedDb();
+  if (!db) return null;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readonly');
+      const store = tx.objectStore(storeName);
+      const req = store.get(key);
+      req.onsuccess = () => resolve((req.result as T) ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function deleteOneFromStore(storeName: string, key: IDBValidKey): Promise<boolean> {
+  const db = await openUmedIndexedDb();
+  if (!db) return false;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      store.delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
       resolve(false);
     }
   });
