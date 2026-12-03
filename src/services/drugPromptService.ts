@@ -36,11 +36,11 @@ export const CURATED_THERAPEUTIC_CLASSES: Array<{ labelAr: string; valueEn: stri
 
 const DETAIL_INSTRUCTIONS: Record<DrugPromptDetailLevel, string> = {
   concise:
-    'Concise high-yield medical reference: clear mechanism of action, essential ADME metrics, primary indications, standard adult/pediatric dosing, major contraindications, key adverse effects, and top major interactions.',
+    'Concise practical drug reference (recommended): essential mechanism of action, key PK metrics (half-life, route, elimination), primary clinical indications, standard adult/pediatric/renal dosing, major contraindications, high-yield adverse effects, top clinically significant interactions, and optional relatedTopicIds for deep Pharmacology topics. Do NOT write long textbook essays, quizzes, or flashcards.',
   standard:
-    'Medical student & clinician standard monograph: structured pharmacodynamics, complete ADME breakdown (Absorption, Distribution, Metabolism, Elimination + half-life/bioavailability), clinical indications, adult/pediatric/renal/hepatic dosing, contraindications, precautions, categorized adverse effects (common/serious), structured drug interactions with severity and management, special populations (pregnancy/lactation/elderly), monitoring parameters, and verified references.',
+    'Practical clinical formulary monograph: concise pharmacodynamics/MOA, key ADME parameters, primary indications, structured adult/pediatric/renal/hepatic dosing, contraindications, precautions, categorized adverse effects (common/serious), structured drug interactions with severity and management, special populations, monitoring parameters, and verified references. Keep explanations concise—deep study belongs in Topics.',
   comprehensive:
-    'Comprehensive specialist formulary monograph: in-depth pharmacodynamics & receptor pharmacology, exhaustive ADME pharmacokinetic parameters, full dosing regimens with max daily doses & administration pearls, boxed warnings, categorized adverse effects (common/serious/rare), detailed drug-drug interactions (mechanism + clinical effect + management), toxicity/overdose & antidote protocols, monitoring checklists, rich medical explanation blocks, comparative dosing/clinical tables, and authoritative textbook/guideline references (BNF, Lexicomp, Katzung, Goodman & Gilman, FDA Labels).'
+    'Extended formulary reference: detailed MOA/pharmacodynamics, full ADME pharmacokinetic parameters, complete dosing regimens with max daily doses & administration notes, boxed warnings, categorized adverse effects (common/serious/rare), structured drug-drug interactions (mechanism + effect + management), toxicity/antidote protocols, monitoring checklists, compact comparative tables, and authoritative textbook/guideline references (BNF, Lexicomp, Katzung, Goodman & Gilman, FDA Labels).'
 };
 
 export function buildDrugDataPrompt(config: DrugPromptConfig): string {
@@ -60,10 +60,10 @@ export function buildDrugDataPrompt(config: DrugPromptConfig): string {
     : 'Set `"barcodes": []` unless exact manufacturer GTIN/EAN-13 product barcodes are provided.';
 
   const tableRule = config.includeClinicalTables
-    ? 'Include at least 1 structured English clinical table in `tables` (e.g., renal dosing adjustments, spectrum of activity, or comparative pharmacokinetic parameters) and structured `medicalExplanations` callouts/pearls per drug.'
-    : 'Include `tables` and `medicalExplanations` where clinically useful.';
+    ? 'Include at least 1 compact English clinical reference table in `tables` (e.g., renal dosing adjustments or spectrum of activity) where clinically helpful.'
+    : 'Keep entries concise and scannable; omit verbose essays, quizzes, or flashcards (deep Pharmacology study lives in Topics).';
 
-  const commonHeader = `You are a clinical pharmacology data author preparing an offline-ready drug dataset strictly formatted for the UMEDT Drug Database Importer.
+  const commonHeader = `You are a clinical pharmacology data author preparing an offline-ready concise drug reference dataset strictly formatted for the UMEDT Drug Library Importer.
 
 === REQUESTED DATASET ===
 - Therapeutic Class / Drug Category: ${category}
@@ -72,14 +72,15 @@ export function buildDrugDataPrompt(config: DrugPromptConfig): string {
   ${detailGuide}
 - Language Rule: ${langGuide}
 - Barcodes Rule: ${barcodeRule}
-- Rich Content Rule: ${tableRule}
+- Structure Rule: ${tableRule}
 ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.trim()}\n` : ''}
 === MANDATORY VALIDATION & IDENTITY RULES ===
-1. Content Type MUST be strictly Drugs (NEVER medical dictionary terms).
-2. Every drug record MUST include non-empty English \`genericName\`, \`drugClass\`, and clinical pharmacology content (\`mechanismOfAction\`, \`indications\`, \`dosageAndAdministration\`).
+1. Content Type MUST be strictly Drugs (NEVER medical dictionary terms, full textbook topics, quizzes, or flashcards).
+2. Every drug record MUST include non-empty English \`genericName\`, \`drugClass\`, and concise practical pharmacology content (\`mechanismOfAction\`, \`indications\`, \`dosageAndAdministration\`).
 3. Stable ID format: lowercase slug combining generic + primary strength + dosage form + manufacturer (e.g., "drug-amoxicillin-500mg-capsule-gsk").
 4. Version format: semantic version string (e.g., "1.0.0") so future updates cleanly replace older local versions without duplicating entries.
-5. Medical accuracy: Use evidence-based pharmacology references (BNF, FDA Labeling, Goodman & Gilman, Katzung, WHO EML). Set \`verificationStatus\` honestly ("peer_reviewed" or "draft") and \`lastReviewDate\` to YYYY-MM-DD.`;
+5. Optional Topic Linkage: include \`relatedTopicIds\` (array of UMEDT Topic IDs) only if exact Topic IDs are provided; otherwise omit or leave empty.
+6. Medical accuracy: Use evidence-based pharmacology references (BNF, FDA Labeling, Goodman & Gilman, Katzung, WHO EML). Set \`verificationStatus\` honestly ("peer_reviewed" or "draft") and \`lastReviewDate\` to YYYY-MM-DD.`;
 
   if (config.outputFormat === 'json') {
     const samplePayload = {
@@ -102,6 +103,7 @@ ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.tr
           routesOfAdministration: ['Oral'],
           manufacturers: ['GSK'],
           barcodes: config.includeBarcodes ? ['6281001001012'] : [],
+          relatedTopicIds: [],
           overview:
             'Broad-spectrum aminopenicillin active against susceptible Gram-positive and select Gram-negative bacteria.',
           ...(includeEssentialAr

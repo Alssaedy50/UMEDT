@@ -14,6 +14,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { executeAtomicDrugImport } from '../src/services/importManagerService';
 import {
+  clearAllDrugs,
   getDrugMediaRecord,
   loadDrugs,
   lookupDrugByBarcode,
@@ -28,6 +29,13 @@ import {
   executeAtomicPackageImport,
   loadAppState
 } from '../src/services/storageService';
+import {
+  reconcileBidirectionalDrugTopicLinks,
+  resolveLinkedDrugsForTopic,
+  resolveLinkedTopicsForDrug,
+  toggleBidirectionalDrugTopicLink
+} from '../src/services/pharmacologyLinkService';
+import type { TopicArticle } from '../src/types/lexicon';
 import { buildDrugDataPrompt } from '../src/services/drugPromptService';
 import { deleteImportGroup, loadImportGroups } from '../src/services/importGroupService';
 import {
@@ -529,6 +537,11 @@ async function main() {
     });
     assert(prompt.includes('Beta-Blockers') && prompt.includes('15'), `Prompt (${fmt}) missing user config`);
     assert(prompt.includes('UMEDT'), `Prompt (${fmt}) missing UMEDT schema rules`);
+    assert(
+      prompt.includes('NEVER medical dictionary terms, full textbook topics, quizzes, or flashcards') &&
+        prompt.includes('relatedTopicIds'),
+      `Prompt (${fmt}) must enforce concise practical drug records without essays/quizzes/flashcards`
+    );
   }
   console.log('[PASS] 7. Local external-AI Drug Prompt Generator (JSON/XLSX/ZIP) verified');
 
@@ -625,9 +638,77 @@ async function main() {
   assert(loadDrugs().length === 2, `Expected 2 drugs remaining after deleting XLSX group, got ${loadDrugs().length}`);
   console.log('[PASS] 11. Selective import group deletion for drugs verified');
 
-  // Clean up test store
-  await saveDrugs([]);
-  console.log('\nALL 11/11 DRUG DATABASE & READER CHECKS PASSED!');
+  // 12. Bidirectional Drug <-> Topic Linking, Backup Reconciliation & Reset Wipe
+  const sampleTopic: TopicArticle = {
+    id: 'topic-pharma-beta-lactams',
+    title: 'Beta-Lactam Pharmacology',
+    titleEn: 'Beta-Lactam Pharmacology',
+    titleAr: 'فارماكولوجي البيتا لاكتام',
+    category: 'Medical',
+    author: 'Clinical Pharmacology Team',
+    publishedAt: '2025-05-01',
+    readingTimeMinutes: 10,
+    favorite: false,
+    subtitle: 'Mechanism, spectrum, resistance, and clinical pearls of penicillins and cephalosporins.',
+    sections: [],
+    images: [],
+    links: [],
+    attachments: []
+  };
+  let savedTopicState: TopicArticle = { ...sampleTopic };
+
+  await toggleBidirectionalDrugTopicLink({
+    drugId: amoxV2.id,
+    topicId: sampleTopic.id,
+    topics: [savedTopicState],
+    onSaveTopic: (nextTopic) => {
+      savedTopicState = nextTopic;
+    }
+  });
+
+  const linkedDrugsAfterOn = resolveLinkedDrugsForTopic(savedTopicState, loadDrugs());
+  const linkedTopicsAfterOn = resolveLinkedTopicsForDrug(
+    loadDrugs().find((d) => d.id === amoxV2.id)!,
+    [savedTopicState]
+  );
+  assert(
+    linkedDrugsAfterOn.some((item) => item.drug.id === amoxV2.id && item.isExplicit) &&
+      linkedTopicsAfterOn.some((item) => item.topic.id === sampleTopic.id && item.isExplicit),
+    'Bidirectional link toggle ON must connect drug and topic from both sides'
+  );
+
+  // Reconcile one-sided link imported from external source
+  const orphanTopic: TopicArticle = {
+    ...savedTopicState,
+    relatedDrugIds: []
+  };
+  const reconciled = reconcileBidirectionalDrugTopicLinks(loadDrugs(), [orphanTopic]);
+  assert(
+    reconciled.changed && reconciled.topics[0].relatedDrugIds?.includes(amoxV2.id),
+    'reconcileBidirectionalDrugTopicLinks must backfill missing topic.relatedDrugIds from drug.relatedTopicIds'
+  );
+
+  // Toggle OFF removes both sides
+  await toggleBidirectionalDrugTopicLink({
+    drugId: amoxV2.id,
+    topicId: sampleTopic.id,
+    topics: reconciled.topics,
+    onSaveTopic: (nextTopic) => {
+      savedTopicState = nextTopic;
+    }
+  });
+  assert(
+    resolveLinkedDrugsForTopic(savedTopicState, loadDrugs()).length === 0 &&
+      resolveLinkedTopicsForDrug(loadDrugs().find((d) => d.id === amoxV2.id)!, [savedTopicState]).length === 0,
+    'Bidirectional link toggle OFF must unlink both sides cleanly'
+  );
+
+  // clearAllDrugs wipes store completely (for Reset to Defaults)
+  await clearAllDrugs();
+  assert(loadDrugs().length === 0, 'clearAllDrugs must wipe all local drug records');
+  console.log('[PASS] 12. Bidirectional Drug<->Topic integration & clearAllDrugs reset wipe verified');
+
+  console.log('\nALL 12/12 DRUG DATABASE & READER CHECKS PASSED!');
 }
 
 main().catch((err) => {

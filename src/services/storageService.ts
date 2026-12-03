@@ -74,9 +74,13 @@ import type { DrugRecord } from '../types/drug';
 import {
   DRUGS_STORAGE_KEY,
   RECENT_DRUGS_STORAGE_KEY,
+  clearAllDrugs,
   exportDrugsForBackup,
-  mergeRestoredDrugs
+  loadDrugs,
+  mergeRestoredDrugs,
+  saveDrugs
 } from './drugStorageService';
+import { reconcileBidirectionalDrugTopicLinks } from './pharmacologyLinkService';
 import {
   LEARNING_STORAGE_KEYS,
   loadMedicalBlocks,
@@ -2760,6 +2764,13 @@ export async function executeAtomicPackageImport(
         drugsImportedCount = mergedDrugsRes.importedCount;
       }
 
+      // Reconcile bidirectional Drug <-> Topic links across imported packages & backups
+      const reconciledLinks = reconcileBidirectionalDrugTopicLinks(loadDrugs(), merged.topics);
+      if (reconciledLinks.changed) {
+        await saveDrugs(reconciledLinks.drugs);
+        saveTopics(reconciledLinks.topics);
+      }
+
       // Keep Unified Cloud Mirror synchronized with imported package metadata & extended collections
       if (
         effectivePayload.catalog ||
@@ -3476,6 +3487,7 @@ export function resetToDefaults(): PersistedAppState {
   saveStudyStats(defaults.studyStats);
   saveSettings(defaults.settings);
   saveVersionMetadata(defaultVersionMeta);
+  void clearAllDrugs();
 
   return defaults;
 }

@@ -133,6 +133,7 @@ import {
   MIND_MAPS_UPDATED_EVENT
 } from './services/mindMapStorageService';
 import { loadDrugs, DRUGS_UPDATED_EVENT } from './services/drugStorageService';
+import { toggleBidirectionalDrugTopicLink } from './services/pharmacologyLinkService';
 import {
   saveMedicalBlocks,
   saveMedicalSubjects,
@@ -238,18 +239,18 @@ const CATEGORY_META: Record<
   string,
   { label: string; icon: React.ComponentType<{ className?: string }> }
 > = {
-  All: { label: 'جميع التخصصات', icon: Layers },
-  Medical: { label: 'الطب السريري', icon: Stethoscope },
-  AI: { label: 'الذكاء الاصطناعي', icon: Cpu },
-  Programming: { label: 'هندسة البرمجيات', icon: Code2 },
-  General: { label: 'معرفي وعام', icon: Globe }
+  All: { label: 'All', icon: Layers },
+  Medical: { label: 'Medical', icon: Stethoscope },
+  AI: { label: 'AI', icon: Cpu },
+  Programming: { label: 'Code', icon: Code2 },
+  General: { label: 'General', icon: Globe }
 };
 
 const SCOPE_LABELS: Record<'all' | 'terms' | 'definitions' | 'examples', string> = {
-  all: 'كل الحقول',
-  terms: 'المصطلحات فقط',
-  definitions: 'التعريفات فقط',
-  examples: 'الأمثلة السياقية'
+  all: 'All',
+  terms: 'Terms',
+  definitions: 'Definitions',
+  examples: 'Examples'
 };
 
 export default function App() {
@@ -640,6 +641,7 @@ export default function App() {
   const [libraryOpenDrugImport, setLibraryOpenDrugImport] = useState<boolean>(false);
   const [dictionaryCategory, setDictionaryCategory] = useState<'terms' | 'drugs'>('terms');
   const [topicsInitialTopicId, setTopicsInitialTopicId] = useState<string | null>(null);
+  const [initialSelectedDrugId, setInitialSelectedDrugId] = useState<string | null>(null);
 
   // Conflict Policy State
   const [conflictPolicy, setConflictPolicy] = useState<'ignore' | 'overwrite' | 'merge'>(
@@ -3540,9 +3542,18 @@ export default function App() {
     handleExportFullBackup();
   };
 
+  const handleToggleDrugTopicLink = async (drugId: string, topicId: string) => {
+    await toggleBidirectionalDrugTopicLink({
+      drugId,
+      topicId,
+      topics,
+      onSaveTopic: handleSaveTopic
+    });
+  };
+
   const activeFilterSummary =
     selectedCategory === 'All' && searchScope === 'all'
-      ? 'الفلترة والنطاق'
+      ? 'Filter'
       : `${CATEGORY_META[selectedCategory]?.label} · ${SCOPE_LABELS[searchScope]}`;
 
   return (
@@ -3587,53 +3598,18 @@ export default function App() {
       )}
 
       {/* ====================================================================
-          TOP HEADER BAR (Clean: Side Menu Trigger + Desktop Tabs + Brand)
+          TOP HEADER BAR (Clean: Unified System Drawer Trigger + Brand)
          ==================================================================== */}
       <header className="sticky top-0 z-30 min-h-12 pt-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-3 w-full box-border">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setIsSystemDrawerOpen(true)}
-            aria-label="فتح القائمة الجانبية للنظام"
-            title="القائمة الجانبية"
-            className="min-h-[36px] min-w-[36px] px-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-
-          {/* Desktop Quick Navigation Pills */}
-          <nav className="hidden md:flex items-center gap-1 mr-2">
-            {[
-              { id: 'home' as MainTab, label: 'القاموس', icon: Search },
-              { id: 'topics' as MainTab, label: 'المواضيع', icon: BookOpen },
-              { id: 'mindmaps' as MainTab, label: 'الخرائط الذهنية', icon: GitFork },
-              { id: 'library' as MainTab, label: 'مكتبتي', icon: Star },
-              { id: 'settings' as MainTab, label: 'الإعدادات', icon: Settings }
-            ].map((tabItem) => {
-              const IconComp = tabItem.icon;
-              const isActive = activeTab === tabItem.id;
-              return (
-                <button
-                  key={tabItem.id}
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    if (tabItem.id === 'mindmaps') mindMapReturnTabRef.current = activeTab;
-                    setActiveTab(tabItem.id);
-                  }}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all ${
-                    isActive
-                      ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <IconComp className="w-3.5 h-3.5" />
-                  <span>{tabItem.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsSystemDrawerOpen(true)}
+          aria-label="Menu"
+          title="Menu"
+          className="min-h-[36px] min-w-[36px] px-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
+        >
+          <Menu className="w-4 h-4" />
+        </button>
 
         <a
           href="#home"
@@ -3698,6 +3674,14 @@ export default function App() {
             }}
             dictionaryCategory={dictionaryCategory}
             onDictionaryCategoryChange={setDictionaryCategory}
+            topics={topics}
+            initialSelectedDrugId={initialSelectedDrugId}
+            onInitialDrugConsumed={() => setInitialSelectedDrugId(null)}
+            onOpenTopic={(topicId) => {
+              setTopicsInitialTopicId(topicId);
+              setActiveTab('topics');
+            }}
+            onToggleDrugTopicLink={handleToggleDrugTopicLink}
             onOpenDrugImport={() => {
               setLibraryInitialMode('add_offline');
               setLibraryOpenDrugImport(true);
@@ -3730,6 +3714,15 @@ export default function App() {
               setMindMapContext(ctx || {});
               if (ctx?.topicId) setTopicsInitialTopicId(ctx.topicId);
               setActiveTab('mindmaps');
+            }}
+            onOpenDrug={(drugId) => {
+              setDictionaryCategory('drugs');
+              setInitialSelectedDrugId(drugId);
+              setActiveTab('home');
+            }}
+            onOpenFlashcards={() => {
+              setLibraryInitialMode('flashcards');
+              setActiveTab('library');
             }}
             showToast={showToast}
           />
@@ -4220,6 +4213,9 @@ export default function App() {
               setStudyStats(defaults.studyStats);
               setVersionMetadata(defaults.versionMetadata);
               setBackupHistory(loadBackupHistory());
+              setInitialSelectedDrugId(null);
+              setTopicsInitialTopicId(null);
+              setDataRevision((prev) => prev + 1);
               showToast('تمت استعادة البيانات الافتراضية الكاملة');
             }}
             lastBackupTime={lastBackupTime}
@@ -4398,7 +4394,7 @@ export default function App() {
               {/* Main Navigation */}
               <div className="space-y-1">
                 <div className="px-2 pb-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  التنقل السريع
+                  Navigation
                 </div>
                 <button
                   type="button"
@@ -4416,7 +4412,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <Search className="w-4 h-4 shrink-0" />
-                    <span>قاموس المصطلحات الطبية</span>
+                    <span>Terms</span>
                   </span>
                   <span className="font-mono text-[10px] opacity-80">
                     {terms.length.toLocaleString()}
@@ -4439,7 +4435,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <Pill className="w-4 h-4 shrink-0" />
-                    <span>قاعدة الأدوية السريرية</span>
+                    <span>Drugs</span>
                   </span>
                   <span className="font-mono text-[10px] opacity-80">
                     {drugsTotalCount.toLocaleString()}
@@ -4461,7 +4457,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <BookOpen className="w-4 h-4 shrink-0" />
-                    <span>المواضيع الطبية</span>
+                    <span>Topics</span>
                   </span>
                   <span className="font-mono text-[10px] opacity-80">
                     {topics.length.toLocaleString()}
@@ -4484,7 +4480,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <GitFork className="w-4 h-4 shrink-0" />
-                    <span>الخرائط الذهنية</span>
+                    <span>Maps</span>
                   </span>
                 </button>
 
@@ -4504,7 +4500,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <Star className="w-4 h-4 shrink-0" />
-                    <span>مكتبتي</span>
+                    <span>Library</span>
                   </span>
                 </button>
 
@@ -4523,7 +4519,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <Settings className="w-4 h-4 shrink-0" />
-                    <span>الإعدادات</span>
+                    <span>Settings</span>
                   </span>
                 </button>
               </div>
@@ -4531,7 +4527,7 @@ export default function App() {
               {/* Hidden Study & Import Shortcuts */}
               <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-1">
                 <div className="px-2 pb-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  اختصارات المكتبة والدراسة
+                  Study
                 </div>
                 <button
                   type="button"
@@ -4544,7 +4540,7 @@ export default function App() {
                   className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
                 >
                   <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>المفضلة والمحفوظات</span>
+                  <span>Favorites</span>
                 </button>
                 <button
                   type="button"
@@ -4557,7 +4553,7 @@ export default function App() {
                   className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
                 >
                   <Brain className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>الاستذكار واختبار الحفظ</span>
+                  <span>Flashcards</span>
                 </button>
                 <button
                   type="button"
@@ -4571,14 +4567,14 @@ export default function App() {
                   className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>استيراد بيانات الأدوية</span>
+                  <span>Import</span>
                 </button>
               </div>
 
               {/* Appearance Controls */}
               <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
                 <div className="px-2 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  المظهر والقراءة
+                  Display
                 </div>
                 <button
                   type="button"
@@ -4591,21 +4587,21 @@ export default function App() {
                     ) : (
                       <Moon className="w-4 h-4 text-slate-600" />
                     )}
-                    <span>{isDark ? 'التبديل للوضع النهاري' : 'التبديل للوضع الليلي'}</span>
+                    <span>Theme</span>
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    {isDark ? 'ليلي' : 'نهاري'}
+                    {isDark ? 'Dark' : 'Light'}
                   </span>
                 </button>
 
                 <div className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                    حجم الخط
+                    Size
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      aria-label="تصغير الخط"
+                      aria-label="Decrease font size"
                       onClick={() =>
                         setFontScalePercent((prev) => Math.max(75, prev - 5))
                       }
@@ -4618,7 +4614,7 @@ export default function App() {
                     </span>
                     <button
                       type="button"
-                      aria-label="تكبير الخط"
+                      aria-label="Increase font size"
                       onClick={() =>
                         setFontScalePercent((prev) => Math.min(100, prev + 5))
                       }
@@ -4633,7 +4629,7 @@ export default function App() {
               {/* Quick Backups */}
               <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
                 <div className="px-2 pb-0.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  النسخ الاحتياطي الشامل (مع الأدوية)
+                  Backup
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -4645,7 +4641,7 @@ export default function App() {
                     className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>نسخة JSON</span>
+                    <span>JSON</span>
                   </button>
                   <button
                     type="button"
@@ -4656,7 +4652,7 @@ export default function App() {
                     className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5"
                   >
                     <Archive className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>حزمة ZIP</span>
+                    <span>ZIP</span>
                   </button>
                 </div>
                 <button
@@ -4673,7 +4669,7 @@ export default function App() {
                   className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>نسخ احتياطي فوري إلى تليجرام</span>
+                  <span>Telegram</span>
                 </button>
               </div>
             </div>

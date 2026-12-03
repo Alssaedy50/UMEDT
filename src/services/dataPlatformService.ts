@@ -568,6 +568,9 @@ function validateTopicEntry(raw: unknown, index: number, errors: string[]): Topi
     ...(Array.isArray(item.relatedTopicIds)
       ? { relatedTopicIds: item.relatedTopicIds.map(String) }
       : {}),
+    ...(Array.isArray(item.relatedDrugIds)
+      ? { relatedDrugIds: item.relatedDrugIds.map(String) }
+      : {}),
     ...(isNonEmptyString(item.lastOpenedAt)
       ? { lastOpenedAt: String(item.lastOpenedAt).trim() }
       : {}),

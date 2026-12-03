@@ -272,11 +272,19 @@ export async function mergeRestoredDrugs(
       continue;
     }
 
+    const mergedRelatedTopicIds = prev
+      ? Array.from(new Set([...(prev.relatedTopicIds || []), ...(rawDrug.relatedTopicIds || [])]))
+      : rawDrug.relatedTopicIds;
+
     const merged: DrugRecord = prev
       ? {
           ...rawDrug,
           id: prev.id,
           productKey: pKey,
+          relatedTopicIds:
+            mergedRelatedTopicIds && mergedRelatedTopicIds.length > 0
+              ? mergedRelatedTopicIds
+              : undefined,
           favorite: prev.favorite ?? rawDrug.favorite,
           personalNotes: prev.personalNotes ?? rawDrug.personalNotes
         }
@@ -424,6 +432,45 @@ export async function deleteDrugById(drugId: string): Promise<DrugRecord[]> {
   await deleteDrugMediaForDrug(drugId);
   await saveDrugs(next);
   return next;
+}
+
+/**
+ * Completely wipes all local Drugs, Recent Drug IDs, and Drug Media (localStorage + IndexedDB).
+ * Used when the user triggers a full Reset to Defaults.
+ */
+export async function clearAllDrugs(): Promise<void> {
+  memoryDrugsCache.clear();
+  memoryMediaStore.clear();
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(DRUGS_STORAGE_KEY);
+      window.localStorage.removeItem(RECENT_DRUGS_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  if (isIndexedDbSupported()) {
+    await replaceAllInStore<DrugRecord>(IDB_STORES.DRUGS, []);
+    await replaceAllInStore<StoredDrugMediaRecord>(IDB_STORES.DRUG_MEDIA, []);
+  }
+  notifyDrugsUpdated();
+}
+
+export async function updateDrugRelatedTopicIds(
+  drugId: string,
+  relatedTopicIds: string[]
+): Promise<DrugRecord | null> {
+  const drugs = loadDrugs();
+  const target = drugs.find((d) => d.id === drugId);
+  if (!target) return null;
+  const cleaned = Array.from(new Set(relatedTopicIds.map((id) => id.trim()).filter(Boolean)));
+  const updated: DrugRecord = {
+    ...target,
+    relatedTopicIds: cleaned.length > 0 ? cleaned : undefined,
+    updatedAt: new Date().toISOString()
+  };
+  await saveDrugs(drugs.map((d) => (d.id === drugId ? updated : d)));
+  return updated;
 }
 
 export function loadRecentDrugIds(): string[] {

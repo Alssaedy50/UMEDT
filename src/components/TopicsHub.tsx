@@ -32,7 +32,8 @@ import {
   MoreHorizontal,
   ChevronDown,
   Check,
-  Network
+  Network,
+  Pill
 } from 'lucide-react';
 import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
 import {
@@ -127,6 +128,16 @@ import {
   prepareAndDownloadFile,
   base64ToUint8Array
 } from '../utils/downloadHelper';
+import type { DrugRecord } from '../types/drug';
+import {
+  DRUGS_UPDATED_EVENT,
+  hydrateDrugsFromIndexedDb,
+  loadDrugs
+} from '../services/drugStorageService';
+import {
+  resolveLinkedDrugsForTopic,
+  toggleBidirectionalDrugTopicLink
+} from '../services/pharmacologyLinkService';
 
 interface TopicsHubProps {
   topics: TopicArticle[];
@@ -151,6 +162,8 @@ interface TopicsHubProps {
     subjectId?: string;
     topicId?: string;
   }) => void;
+  onOpenDrug?: (drugId: string) => void;
+  onOpenFlashcards?: () => void;
   showToast: (message: string, type?: string) => void;
 }
 
@@ -242,6 +255,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   onAddSentenceToExistingTerm,
   onTriggerTTS,
   onHierarchyChanged,
+  onOpenDrug,
+  onOpenFlashcards,
   showToast
 }) => {
   // 1. Hierarchical Platform State
@@ -311,15 +326,29 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const refreshMindMapsOnly = () => {
       setMindMaps(loadMindMaps());
     };
+    const refreshDrugs = () => {
+      setDrugs(loadDrugs());
+    };
+    let activeMounted = true;
+    void hydrateDrugsFromIndexedDb().then((loadedDrugs) => {
+      if (activeMounted) setDrugs(loadedDrugs);
+    });
     const unsubscribeCloud = subscribeToCloudLibraryChanges(refreshHierarchyAndQuizzes);
     window.addEventListener('umed:data-mutated', refreshHierarchyAndQuizzes);
     window.addEventListener(MIND_MAPS_UPDATED_EVENT, refreshMindMapsOnly);
+    window.addEventListener(DRUGS_UPDATED_EVENT, refreshDrugs);
     return () => {
+      activeMounted = false;
       unsubscribeCloud();
       window.removeEventListener('umed:data-mutated', refreshHierarchyAndQuizzes);
       window.removeEventListener(MIND_MAPS_UPDATED_EVENT, refreshMindMapsOnly);
+      window.removeEventListener(DRUGS_UPDATED_EVENT, refreshDrugs);
     };
   }, [rawTopics, terms]);
+
+  const [drugs, setDrugs] = useState<DrugRecord[]>(() => loadDrugs());
+  const [isDrugLinkPopupOpen, setIsDrugLinkPopupOpen] = useState<boolean>(false);
+  const [drugLinkSearch, setDrugLinkSearch] = useState<string>('');
 
   // 2. Navigation & Clean Popup Card States
   const [viewMode, setViewMode] = useState<'list' | 'reader' | 'editor'>('list');
@@ -3993,6 +4022,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         ((activeTopic.relatedTopicIds || []).includes(t.id) ||
           (activeTopic.subjectId && t.subjectId === activeTopic.subjectId))
     );
+    const linkedDrugs = resolveLinkedDrugsForTopic(activeTopic, drugs);
 
     const navPool =
       filteredTopics.some((t) => t.id === activeTopic.id) &&
@@ -4029,7 +4059,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors"
           >
             <ArrowRight className="w-4 h-4" />
-            <span>المواضيع</span>
+            <span>Topics</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -4039,7 +4069,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
             >
               <ListFilter className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>الأقسام ({activeTopic.sections.length})</span>
+              <span>Sections ({activeTopic.sections.length})</span>
             </button>
 
             <button
@@ -4048,7 +4078,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
             >
               <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>المصطلحات ({detectedTerms.length})</span>
+              <span>Terms ({detectedTerms.length})</span>
             </button>
 
             <button
@@ -4058,12 +4088,23 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             >
               <Network className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>
-                خريطة ذهنية
+                Map
                 {getMindMapsForTopic(activeTopic, mindMaps).length > 0
                   ? ` (${getMindMapsForTopic(activeTopic, mindMaps).length})`
                   : ''}
               </span>
             </button>
+
+            {onOpenFlashcards && (
+              <button
+                type="button"
+                onClick={onOpenFlashcards}
+                className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
+              >
+                <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>Flashcards</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -4078,14 +4119,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
             >
               <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-              <span>اختبار ({topicQuizQuestions.length})</span>
+              <span>Quiz ({topicQuizQuestions.length})</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsReaderOptionsPopupOpen(true)}
               className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
-              title="خيارات الموضوع"
+              title="Options"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -4681,6 +4722,53 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   </div>
                 )}
 
+                {/* Linked Clinical Drugs (Bidirectional Integration) */}
+                {(linkedDrugs.length > 0 || drugs.length > 0) && (
+                  <div className="space-y-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <Pill className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span>Drugs ({linkedDrugs.length})</span>
+                      </h3>
+                      {drugs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrugLinkSearch('');
+                            setIsDrugLinkPopupOpen(true);
+                          }}
+                          className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-500/50 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1"
+                        >
+                          <Link2 className="w-3 h-3" />
+                          <span>Link</span>
+                        </button>
+                      )}
+                    </div>
+                    {linkedDrugs.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {linkedDrugs.map((ld) => (
+                          <button
+                            key={ld.drug.id}
+                            type="button"
+                            onClick={() => onOpenDrug?.(ld.drug.id)}
+                            dir="ltr"
+                            className="min-h-[32px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-500 text-left flex items-center gap-1.5 transition-colors"
+                          >
+                            <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                              {ld.drug.genericName}
+                            </span>
+                            {ld.drug.drugClass && (
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
+                                · {ld.drug.drugClass}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* User Personal Study Notes (Preserved Across All Updates/Sync) */}
                 <div className="space-y-2.5">
                   <button
@@ -4690,7 +4778,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   >
                     <span className="flex items-center gap-1.5">
                       <BookmarkCheck className="w-4 h-4 text-emerald-500" />
-                      <span>ملاحظاتي الدراسية ({topicNotes.length})</span>
+                      <span>Notes ({topicNotes.length})</span>
                     </span>
                     <ChevronDown
                       className={`w-4 h-4 text-slate-400 transition-transform ${
@@ -4823,6 +4911,87 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             </footer>
           )}
         </article>
+
+        {/* READER POPUP CARD 0: Link Drugs Bidirectionally */}
+        {isDrugLinkPopupOpen && (
+          <div
+            onClick={() => setIsDrugLinkPopupOpen(false)}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md max-h-[82dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Pill className="w-4 h-4 text-emerald-500" />
+                  <span>Drugs</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsDrugLinkPopupOpen(false)}
+                  className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <MobileSafeInput
+                type="text"
+                dir="auto"
+                value={drugLinkSearch}
+                onValueChange={setDrugLinkSearch}
+                placeholder="Search drugs..."
+                className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs outline-none focus:border-emerald-500"
+              />
+              <div className="space-y-1.5 max-h-[52dvh] overflow-y-auto">
+                {drugs
+                  .filter((d) => {
+                    const q = drugLinkSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      d.genericName.toLowerCase().includes(q) ||
+                      (d.drugClass || '').toLowerCase().includes(q) ||
+                      d.brandNames.some((b) => b.toLowerCase().includes(q))
+                    );
+                  })
+                  .slice(0, 60)
+                  .map((d) => {
+                    const isExplicit =
+                      (activeTopic.relatedDrugIds || []).includes(d.id) ||
+                      (d.relatedTopicIds || []).includes(activeTopic.id);
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={async () => {
+                          await toggleBidirectionalDrugTopicLink({
+                            drugId: d.id,
+                            topicId: activeTopic.id,
+                            topics,
+                            onSaveTopic
+                          });
+                          setDrugs(loadDrugs());
+                        }}
+                        className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                          isExplicit
+                            ? 'bg-emerald-500/10 border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
+                            : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        <div dir="ltr" className="min-w-0 flex-1">
+                          <div className="text-xs font-extrabold truncate">{d.genericName}</div>
+                          {d.drugClass && (
+                            <div className="text-[10px] opacity-75 truncate">{d.drugClass}</div>
+                          )}
+                        </div>
+                        {isExplicit && <Check className="w-4 h-4 text-emerald-500 shrink-0" />}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* READER POPUP CARD 1: Table of Contents & Related Topics */}
         {isTocSheetOpen && (

@@ -1525,29 +1525,31 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         </div>
       )}
 
-      {/* Unified Popup Drawer for All Setup, Coloring, Writing, Editing, Linking & Deletion Options */}
+      {/* Unified Centered In-Page Popup Card for All Mind-Map Controls */}
       {isControlPanelOpen && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-[190] flex justify-end bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-[190] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setIsControlPanelOpen(false)}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <aside
+          <div
+            role="dialog"
+            aria-modal="true"
             onClick={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
-            className="flex h-full w-[min(420px,94vw)] flex-col overflow-hidden border-r border-slate-700 bg-white dark:bg-[#0b1624] pt-[calc(env(safe-area-inset-top)+10px)] pb-[calc(env(safe-area-inset-bottom)+10px)] text-slate-900 dark:text-white shadow-2xl"
+            className="flex w-full max-w-md max-h-[86dvh] flex-col overflow-hidden rounded-3xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0b1624] text-slate-900 dark:text-white shadow-2xl"
           >
             {/* Header */}
             <div className="flex shrink-0 items-center justify-between border-b border-slate-200 dark:border-slate-800 px-4 py-3">
               <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">
-                لوحة الإعداد والتلوين والكتابة والتعديل
+                Controls
               </span>
               <button
                 type="button"
                 onClick={() => setIsControlPanelOpen(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5"
-                aria-label="إغلاق اللوحة"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2319,7 +2321,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 )}
               </section>
             </div>
-          </aside>
+          </div>
         </div>
       )}
 

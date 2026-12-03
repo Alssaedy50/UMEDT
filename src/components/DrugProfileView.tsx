@@ -37,9 +37,13 @@ import {
   ChevronDown,
   ChevronUp,
   Info,
-  ListTree
+  ListTree,
+  Link2,
+  ExternalLink
 } from 'lucide-react';
 import type { DrugMediaAsset, DrugRecord } from '../types/drug';
+import type { TopicArticle } from '../types/lexicon';
+import { resolveLinkedTopicsForDrug } from '../services/pharmacologyLinkService';
 import {
   attachMediaToDrug,
   getDrugMediaRecord,
@@ -68,7 +72,10 @@ import { MobileSafeTextarea } from './MobileSafeInput';
 interface DrugProfileViewProps {
   drug: DrugRecord;
   allDrugs?: DrugRecord[];
+  topics?: TopicArticle[];
   onSelectDrug?: (drug: DrugRecord) => void;
+  onOpenTopic?: (topicId: string) => void;
+  onToggleTopicLink?: (drugId: string, topicId: string) => Promise<void> | void;
   onBack: () => void;
   onToggleFavorite: (drugId: string) => void;
   onDeleteDrug: (drugId: string) => void;
@@ -204,7 +211,10 @@ function buildSafeFileSlug(name: string): string {
 export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
   drug,
   allDrugs = [],
+  topics = [],
   onSelectDrug,
+  onOpenTopic,
+  onToggleTopicLink,
   onBack,
   onToggleFavorite,
   onDeleteDrug,
@@ -224,23 +234,45 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isAttachingMedia, setIsAttachingMedia] = useState(false);
 
-  // Fullscreen Clinical Reader & Side Drawer State
+  // Fullscreen Clinical Reader & Compact Popup State
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [zoomPercent, setZoomPercent] = useState(100);
   const [readerTheme, setReaderTheme] = useState<DrugReaderTheme>('light');
   const [showLearningChain, setShowLearningChain] = useState(false);
+  const [showExtendedDetails, setShowExtendedDetails] = useState(false);
   const [isProfileDrawerOpen, setIsProfileDrawerOpen] = useState(false);
+  const [isTopicLinkModalOpen, setIsTopicLinkModalOpen] = useState(false);
+  const [topicLinkQuery, setTopicLinkQuery] = useState('');
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [exportBusy, setExportBusy] = useState<string | null>(null);
 
   const mediaUploadInputRef = useRef<HTMLInputElement | null>(null);
   const shareMenuRef = useRef<HTMLDivElement | null>(null);
 
+  const linkedTopics = useMemo(
+    () => resolveLinkedTopicsForDrug(drug, topics),
+    [drug, topics]
+  );
+
+  const filteredLinkableTopics = useMemo(() => {
+    const q = topicLinkQuery.trim().toLowerCase();
+    if (!q) return topics.slice(0, 40);
+    return topics
+      .filter((t) =>
+        `${t.title} ${t.titleEn || ''} ${t.titleAr || ''} ${t.subtitle || ''}`
+          .toLowerCase()
+          .includes(q)
+      )
+      .slice(0, 40);
+  }, [topics, topicLinkQuery]);
+
   useEffect(() => {
     setNotesDraft(drug.personalNotes || '');
     setConfirmDelete(false);
     setShowShareMenu(false);
     setIsProfileDrawerOpen(false);
+    setIsTopicLinkModalOpen(false);
+    setShowExtendedDetails(false);
   }, [drug.id, drug.personalNotes]);
 
   useEffect(() => {
@@ -606,17 +638,17 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
                 >
                   <ArrowRight className="w-3.5 h-3.5" />
-                  <span>رجوع</span>
+                  <span>Back</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setIsProfileDrawerOpen(true)}
                   className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
-                  title="فهرس الأقسام وإعدادات القراءة"
+                  title="Index & Display"
                 >
                   <ListTree className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>الفهرس</span>
+                  <span>Index</span>
                 </button>
               </div>
 
@@ -649,10 +681,10 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   type="button"
                   onClick={() => setIsFullscreen(true)}
                   className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center justify-center gap-1 transition-colors"
-                  title="توسيع الشاشة للقراءة والتكبير وتغيير الخلفية"
+                  title="Expand"
                 >
                   <Maximize2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="hidden sm:inline">توسيع</span>
+                  <span className="hidden sm:inline">Expand</span>
                 </button>
 
                 {renderShareDropdown()}
@@ -798,6 +830,59 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             {drug.boxedWarning}
           </p>
         </div>
+      )}
+
+      {/* Bidirectional Pharmacology Topics Link Card (Deep Study, Quiz Center & Flashcards) */}
+      {(linkedTopics.length > 0 || (onToggleTopicLink && topics.length > 0)) && (
+        <section id="sec-topics" className={`${surfaceCard} scroll-mt-20 space-y-2.5`}>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 min-w-0">
+              <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-extrabold">
+                Topics ({linkedTopics.length})
+              </h2>
+            </div>
+            {onToggleTopicLink && topics.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTopicLinkQuery('');
+                  setIsTopicLinkModalOpen(true);
+                }}
+                className="h-7 px-2.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
+              >
+                <Link2 className="w-3 h-3" />
+                <span>Link</span>
+              </button>
+            )}
+          </div>
+
+          {linkedTopics.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {linkedTopics.map(({ topic, isExplicit }) => (
+                <button
+                  key={topic.id}
+                  type="button"
+                  onClick={() => onOpenTopic?.(topic.id)}
+                  className={`h-8 px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 transition-colors max-w-full ${
+                    isExplicit
+                      ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40'
+                  }`}
+                >
+                  <span dir="auto" className="truncate max-w-[220px]">
+                    {topic.titleEn || topic.title}
+                  </span>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className={`text-[11px] ${mutedText}`}>
+              Link related Pharmacology Topics for deep study, Quiz Center, and Flashcards.
+            </p>
+          )}
+        </section>
       )}
 
       {/* Collapsible 5-Step Clinical Understanding Sequence (Collapsed by Default for Clean Reading) */}
@@ -1297,14 +1382,29 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         </section>
       )}
 
-      {/* 7. Rich Medical Explanations & Clinical Tables */}
+      {/* 7. Extended Notes & Reference Tables (Collapsed by default to keep Drug Library concise) */}
       {(drug.medicalExplanations.length > 0 || drug.tables.length > 0) && (
-        <section className={`${surfaceCard} space-y-4`}>
-          <h2 className="text-sm font-extrabold flex items-center gap-2">
-            <Table2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>الشروحات الطبية والجداول السريرية</span>
-          </h2>
+        <section className={`${surfaceCard} space-y-3`}>
+          <button
+            type="button"
+            onClick={() => setShowExtendedDetails((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 text-right"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Table2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h2 className="text-xs sm:text-sm font-extrabold">
+                Tables & Notes ({drug.tables.length + drug.medicalExplanations.length})
+              </h2>
+            </div>
+            {showExtendedDetails ? (
+              <ChevronUp className="w-4 h-4 opacity-60 shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 opacity-60 shrink-0" />
+            )}
+          </button>
 
+          {showExtendedDetails && (
+            <div className="space-y-4 pt-2 border-t border-slate-200/60 dark:border-slate-800">
           {drug.medicalExplanations.map((block) => (
             <div
               key={block.id}
@@ -1381,6 +1481,8 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {tbl.caption && <div className={`text-[11px] ${mutedText}`}>{tbl.caption}</div>}
             </div>
           ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -1857,6 +1959,71 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 {lightboxMedia.asset.captionAr || lightboxMedia.asset.caption}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Bidirectional Topic Linker Popup Card */}
+      {isTopicLinkModalOpen && onToggleTopicLink && (
+        <div
+          onClick={() => setIsTopicLinkModalOpen(false)}
+          className="fixed inset-0 z-[135] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm max-h-[80dvh] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
+                <Link2 className="w-4 h-4 text-emerald-600" />
+                <span>Topics</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsTopicLinkModalOpen(false)}
+                className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="p-3 border-b border-slate-100 dark:border-slate-800">
+              <input
+                type="text"
+                dir="auto"
+                value={topicLinkQuery}
+                onChange={(e) => setTopicLinkQuery(e.target.value)}
+                placeholder="Search topics..."
+                className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+              {filteredLinkableTopics.length === 0 ? (
+                <div className="text-center py-6 text-xs text-slate-400">No topics</div>
+              ) : (
+                filteredLinkableTopics.map((topic) => {
+                  const isExplicitlyLinked =
+                    (drug.relatedTopicIds || []).includes(topic.id) ||
+                    (topic.relatedDrugIds || []).includes(drug.id);
+                  return (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      onClick={() => void onToggleTopicLink(drug.id, topic.id)}
+                      className={`w-full px-3 py-2 rounded-lg border text-right text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+                        isExplicitlyLinked
+                          ? 'bg-emerald-500/10 border-emerald-500 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      <span dir="auto" className="truncate">
+                        {topic.titleEn || topic.title}
+                      </span>
+                      {isExplicitlyLinked && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       )}

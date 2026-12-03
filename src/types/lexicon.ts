@@ -232,6 +232,7 @@ export interface TopicArticle {
   blockId?: string;
   subjectId?: string;
   relatedTopicIds?: string[];
+  relatedDrugIds?: string[];
   author: string;
   publishedAt: string;
   readingTimeMinutes: number;

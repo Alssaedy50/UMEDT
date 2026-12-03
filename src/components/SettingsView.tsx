@@ -194,11 +194,11 @@ const FONT_SIZE_OPTIONS: Array<{
   percent: number;
   pxLabel: string;
 }> = [
-  { id: 'auto', label: 'تلقائي', percent: 85, pxLabel: 'خط الهاتف' },
-  { id: 'sm', label: 'صغير', percent: 75, pxLabel: '75%' },
-  { id: 'md', label: 'متوسط', percent: 85, pxLabel: '85%' },
-  { id: 'lg', label: 'مريح', percent: 95, pxLabel: '95%' },
-  { id: 'xl', label: 'كامل', percent: 100, pxLabel: '100%' }
+  { id: 'auto', label: 'Auto', percent: 85, pxLabel: 'Phone' },
+  { id: 'sm', label: 'Small', percent: 75, pxLabel: '75%' },
+  { id: 'md', label: 'Medium', percent: 85, pxLabel: '85%' },
+  { id: 'lg', label: 'Large', percent: 95, pxLabel: '95%' },
+  { id: 'xl', label: 'Full', percent: 100, pxLabel: '100%' }
 ];
 
 const COLOR_THEME_OPTIONS: Array<{
@@ -209,52 +209,52 @@ const COLOR_THEME_OPTIONS: Array<{
 }> = [
   {
     id: 'emerald',
-    label: 'زمردي',
+    label: 'Emerald',
     swatchClass: 'bg-emerald-500',
     surfacePreviewClass: 'bg-[#0c211b] border-emerald-500/40'
   },
   {
     id: 'blue',
-    label: 'أزرق',
+    label: 'Blue',
     swatchClass: 'bg-blue-500',
     surfacePreviewClass: 'bg-[#0b192e] border-blue-500/40'
   },
   {
     id: 'indigo',
-    label: 'نيلي',
+    label: 'Indigo',
     swatchClass: 'bg-indigo-500',
     surfacePreviewClass: 'bg-[#12132e] border-indigo-500/40'
   },
   {
     id: 'teal',
-    label: 'تركوازي',
+    label: 'Teal',
     swatchClass: 'bg-teal-500',
     surfacePreviewClass: 'bg-[#0a2124] border-teal-500/40'
   },
   {
     id: 'violet',
-    label: 'بنفسجي',
+    label: 'Violet',
     swatchClass: 'bg-violet-500',
     surfacePreviewClass: 'bg-[#1a112e] border-violet-500/40'
   },
   {
     id: 'amber',
-    label: 'كهرماني',
+    label: 'Amber',
     swatchClass: 'bg-amber-500',
     surfacePreviewClass: 'bg-[#241a0b] border-amber-500/40'
   },
   {
     id: 'rose',
-    label: 'وردي',
+    label: 'Rose',
     swatchClass: 'bg-rose-500',
     surfacePreviewClass: 'bg-[#260e16] border-rose-500/40'
   }
 ];
 
 const CONFLICT_LABELS: Record<'merge' | 'overwrite' | 'ignore', string> = {
-  merge: 'دمج',
-  overwrite: 'استبدال',
-  ignore: 'تجاهل'
+  merge: 'Merge',
+  overwrite: 'Overwrite',
+  ignore: 'Ignore'
 };
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -592,7 +592,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     telegramConfig?.lastBackupSummary;
 
   return (
-    <div className="max-w-lg mx-auto w-full pb-6 space-y-3">
+    <div className="max-w-3xl mx-auto w-full pb-6 space-y-3">
       <input
         ref={fileInputRef}
         type="file"
@@ -605,12 +605,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-            البيانات المحلية
+            Storage
           </div>
           <div className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-0.5 leading-relaxed break-words">
             {summaryToShow
               ? summaryToShow.shortText
-              : `${dbMetrics.totalTerms} مصطلح · ${dbMetrics.totalTopics || 0} موضوع · ${dbMetrics.totalSentences} جملة`}
+              : `${dbMetrics.totalTerms} Terms · ${dbMetrics.totalTopics || 0} Topics · ${dbMetrics.totalSentences} Sentences`}
           </div>
         </div>
         <span className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300 shrink-0">
@@ -620,7 +620,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <ImportGroupsPanel />
 
-      {/* Single Compact List Card (1-2 Word Labels) */}
+      {/* Single Compact List Card (Single-Word English Labels) */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
         {/* 1. Dark / Light Appearance */}
         <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -630,15 +630,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : (
               <Sun className="w-4 h-4 text-amber-500 shrink-0" />
             )}
-            <span>المظهر</span>
+            <span>Theme</span>
           </div>
 
           <button
             type="button"
             onClick={() => onToggleDark(!isDark)}
-            className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 transition-colors"
+            className="min-h-[34px] px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 transition-colors"
           >
-            {isDark ? 'ليلي' : 'نهاري'}
+            {isDark ? 'Dark' : 'Light'}
           </button>
         </div>
 
@@ -650,13 +650,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Type className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>الخط</span>
+            <span>Font</span>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 min-w-0">
             <span className="truncate font-mono">
               {FONT_FAMILY_OPTIONS.find((f) => f.id === fontFamily)?.label || 'Cairo'} ·{' '}
-              {isAutoFontScale ? 'تلقائي' : `${effectiveScalePercent}%`}
+              {isAutoFontScale ? 'Auto' : `${effectiveScalePercent}%`}
             </span>
             <ChevronLeft className="w-4 h-4 shrink-0" />
           </div>
@@ -670,7 +670,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Palette className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>اللون</span>
+            <span>Color</span>
           </div>
 
           <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
@@ -680,7 +680,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }`}
             />
             <span>
-              {COLOR_THEME_OPTIONS.find((t) => t.id === colorTheme)?.label || 'زمردي'}
+              {COLOR_THEME_OPTIONS.find((t) => t.id === colorTheme)?.label || 'Emerald'}
             </span>
             <ChevronLeft className="w-4 h-4 shrink-0" />
           </div>
@@ -694,19 +694,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ) : (
               <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
             )}
-            <span>الاتصال</span>
+            <span>Network</span>
           </div>
 
           <button
             type="button"
             onClick={onToggleSimulatedOffline}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+            className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold transition-colors ${
               effectiveOnline
                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                 : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
             }`}
           >
-            {effectiveOnline ? 'متصل' : 'أوفلاين'}
+            {effectiveOnline ? 'Online' : 'Offline'}
           </button>
         </div>
 
@@ -728,7 +728,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Send className="w-4 h-4 text-sky-500 shrink-0" />
-            <span>تليجرام</span>
+            <span>Telegram</span>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
@@ -743,7 +743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {(telegramConfig?.botToken || draftBotToken).trim() &&
               (telegramConfig?.chatId || draftChatId).trim()
                 ? SCHEDULE_LABELS_AR[telegramConfig?.schedule || 'daily']
-                : 'إعداد'}
+                : 'Setup'}
             </span>
             <ChevronLeft className="w-4 h-4" />
           </div>
@@ -757,7 +757,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <FolderSync className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>النسخ</span>
+            <span>Backup</span>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
@@ -774,7 +774,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Layers className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>التكرار</span>
+            <span>Duplicates</span>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
@@ -787,16 +787,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Trash2 className="w-4 h-4 text-slate-400 shrink-0" />
-            <span>سجل البحث</span>
+            <span>History</span>
           </div>
 
           <button
             type="button"
             disabled={recentTermsCount === 0}
             onClick={onClearRecentTerms}
-            className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
+            className="min-h-[34px] px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
           >
-            مسح ({recentTermsCount})
+            Clear ({recentTermsCount})
           </button>
         </div>
 
@@ -805,7 +805,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
               <Smartphone className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span>التثبيت</span>
+              <span>Install</span>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -813,25 +813,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void install()}
-                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-bold"
+                  className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-bold"
                 >
-                  تثبيت
+                  Install
                 </button>
               )}
               <button
                 type="button"
                 onClick={handleCopyAppUrl}
-                className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1"
+                className="min-h-[34px] px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1"
               >
                 {copiedLink ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>تم</span>
+                    <span>Copied</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>الرابط</span>
+                    <span>Link</span>
                   </>
                 )}
               </button>
@@ -847,7 +847,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-rose-600 dark:text-rose-400">
             <RotateCcw className="w-4 h-4 shrink-0" />
-            <span>إعادة الضبط</span>
+            <span>Reset</span>
           </div>
 
           <ChevronLeft className="w-4 h-4 text-rose-400" />
@@ -876,7 +876,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Type className="w-4 h-4 text-emerald-500" />
                     <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      الخط
+                      Font
                     </span>
                   </div>
                   <button
@@ -893,11 +893,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-extrabold text-slate-800 dark:text-slate-100">
-                        حجم النص
+                        Size
                       </span>
                       <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-extrabold">
                         {isAutoFontScale
-                          ? 'تلقائي'
+                          ? 'Auto'
                           : `${effectiveScalePercent}% (${Math.round((16 * effectiveScalePercent) / 100)}px)`}
                       </span>
                     </div>
@@ -907,7 +907,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => applyDynamicScalePercent(effectiveScalePercent - 5)}
                         className="min-h-[38px] min-w-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-extrabold text-sm flex items-center justify-center hover:border-emerald-500"
-                        aria-label="تصغير الخط"
+                        aria-label="Decrease"
                       >
                         A-
                       </button>
@@ -926,7 +926,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => applyDynamicScalePercent(effectiveScalePercent + 5)}
                         className="min-h-[38px] min-w-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-extrabold text-base flex items-center justify-center hover:border-emerald-500"
-                        aria-label="تكبير الخط"
+                        aria-label="Increase"
                       >
                         A+
                       </button>
@@ -964,10 +964,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Font Family (Clean Grid Without Filler Descriptions) */}
+                  {/* Font Family */}
                   <div className="space-y-2">
                     <span className="font-extrabold text-slate-700 dark:text-slate-200 block">
-                      نوع الخط
+                      Typeface
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {FONT_FAMILY_OPTIONS.map((fontOpt) => {
@@ -978,7 +978,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             onClick={() => onChangeFontFamily(fontOpt.id)}
                             style={{ fontFamily: fontOpt.cssFamily }}
-                            className={`min-h-[40px] px-3 py-2 rounded-xl border text-right flex items-center justify-between gap-1.5 transition-colors ${
+                            className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-right flex items-center justify-between gap-1.5 transition-colors ${
                               active
                                 ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
                                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
@@ -1002,7 +1002,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Palette className="w-4 h-4 text-emerald-500" />
                     <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      الألوان
+                      Color
                     </span>
                   </div>
                   <button
@@ -1054,7 +1054,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Send className="w-4 h-4 text-sky-500" />
                     <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      تليجرام
+                      Telegram
                     </span>
                   </div>
                   <button
@@ -1316,12 +1316,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         isRestoringTelegram
                       }
                       onClick={() => void handleTestTelegram()}
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 ${isTestingTelegram ? 'animate-spin' : ''}`}
                       />
-                      <span>فحص</span>
+                      <span>Test</span>
                     </button>
 
                     <button
@@ -1333,10 +1333,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         isRestoringTelegram
                       }
                       onClick={() => void handleSendTelegramNow()}
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      <span>{isSendingTelegram ? 'جاري الإرسال...' : 'نسخ الآن'}</span>
+                      <span>{isSendingTelegram ? 'Sending...' : 'Sync'}</span>
                     </button>
                   </div>
 
@@ -1350,15 +1350,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         isSyncingTelegramMedia
                       }
                       onClick={() => void handleRestoreTelegramNow()}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       <Download
                         className={`w-3.5 h-3.5 ${isRestoringTelegram ? 'animate-bounce' : ''}`}
                       />
                       <span>
                         {isRestoringTelegram
-                          ? 'جاري الجلب والدمج من تليجرام...'
-                          : 'استعادة'}
+                          ? 'Restoring...'
+                          : 'Restore'}
                       </span>
                     </button>
                   )}
@@ -1394,7 +1394,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <>
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    التكرار
+                    Duplicates
                   </span>
                   <button
                     type="button"
@@ -1414,7 +1414,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChangeConflictPolicy(opt);
                         setActiveModal(null);
                       }}
-                      className={`w-full min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-between border ${
+                      className={`w-full min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center justify-between border ${
                         conflictPolicy === opt
                           ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -1435,7 +1435,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <>
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    النسخ والاستعادة أوفلاين
+                    Backup
                   </span>
                   <button
                     type="button"
@@ -1450,7 +1450,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {currentDataSummary && (
                   <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1 text-xs">
                     <div className="flex items-center justify-between font-bold text-emerald-600 dark:text-emerald-400">
-                      <span>البيانات:</span>
+                      <span>Data</span>
                       <span className="font-mono">{currentDataSummary.sizeKB} KB</span>
                     </div>
                     <div className="text-slate-700 dark:text-slate-300 font-bold">
@@ -1477,10 +1477,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }
                       }, 300);
                     }}
-                    className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-extrabold flex items-center justify-center gap-1.5"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-extrabold flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>تصدير JSON</span>
+                    <span>JSON</span>
                   </button>
 
                   <button
@@ -1500,19 +1500,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }
                       }, 300);
                     }}
-                    className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 text-white dark:bg-slate-800 font-bold flex items-center justify-center gap-1.5"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 font-bold flex items-center justify-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>تصدير ZIP</span>
+                    <span>ZIP</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center justify-center gap-1.5"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center justify-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>استيراد</span>
+                    <span>Import</span>
                   </button>
 
                   <button
@@ -1523,10 +1523,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setDownloadedFilesList(getDownloadedFilesHistory());
                       }, 300);
                     }}
-                    className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center justify-center gap-1.5"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold flex items-center justify-center gap-1.5"
                   >
                     <Share2 className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>مشاركة النسخة</span>
+                    <span>Share</span>
                   </button>
                 </div>
 
@@ -1548,10 +1548,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         : 'تعذر الوصول إلى التخزين المحلي في المتصفح.'
                     );
                   }}
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>فحص التخزين</span>
+                  <span>Verify</span>
                 </button>
 
                 {localVerifyFeedback && (
@@ -1756,7 +1756,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <>
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                   <span className="text-sm font-extrabold text-rose-600 dark:text-rose-400">
-                    إعادة الضبط
+                    Reset
                   </span>
                   <button
                     type="button"
@@ -1774,16 +1774,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onResetDefaults();
                       setActiveModal(null);
                     }}
-                    className="min-h-[42px] px-3 py-2 rounded-xl bg-rose-600 text-white font-extrabold"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold"
                   >
-                    تأكيد
+                    Confirm
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveModal(null)}
-                    className="min-h-[42px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold"
                   >
-                    إلغاء
+                    Cancel
                   </button>
                 </div>
               </>

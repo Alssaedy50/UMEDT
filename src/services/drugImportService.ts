@@ -726,6 +726,14 @@ function validateAndNormalizeDrugRecord(
       safeString(raw.dataSource ?? raw.data_source) || options.defaultDataSource || 'UMEDT Drug Import',
     verificationStatus: parseVerificationStatus(raw.verificationStatus ?? raw.verification_status),
     lastReviewDate,
+    relatedTopicIds: (() => {
+      const ids = Array.from(
+        new Set(
+          splitListValue(raw.relatedTopicIds ?? raw.related_topic_ids ?? raw.topicIds ?? raw.topic_ids)
+        )
+      );
+      return ids.length > 0 ? ids : undefined;
+    })(),
     createdAt: nowIso,
     updatedAt: nowIso
   };
@@ -828,7 +836,8 @@ function mapXlsxRowToRawDrug(headers: string[], row: string[]): Record<string, u
     references: getCell('references', 'المراجع'),
     dataSource: getCell('data_source', 'source', 'المصدر'),
     verificationStatus: getCell('verification_status', 'status', 'حالة_التوثيق'),
-    lastReviewDate: getCell('last_review_date', 'review_date', 'تاريخ_المراجعة')
+    lastReviewDate: getCell('last_review_date', 'review_date', 'تاريخ_المراجعة'),
+    relatedTopicIds: getCell('related_topic_ids', 'relatedtopicids', 'topic_ids', 'المواضيع_المرتبطة')
   };
 }
 
@@ -1246,11 +1255,16 @@ export async function commitParsedDrugBatch(params: {
       const finalMedia =
         remappedMedia.length > 0 ? remappedMedia : existing.media || [];
 
+      const mergedRelatedTopicIds = Array.from(
+        new Set([...(existing.relatedTopicIds || []), ...(incoming.relatedTopicIds || [])])
+      );
+
       const updatedDrug: DrugRecord = {
         ...incoming,
         id: preservedId,
         barcodes: mergedBarcodes,
         media: finalMedia,
+        relatedTopicIds: mergedRelatedTopicIds.length > 0 ? mergedRelatedTopicIds : undefined,
         favorite: existing.favorite,
         personalNotes: existing.personalNotes,
         createdAt: existing.createdAt,

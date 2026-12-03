@@ -15,7 +15,7 @@ import {
   BookOpen,
   Pill
 } from 'lucide-react';
-import { DictionaryTerm, LinkedSentence } from '../types/lexicon';
+import { DictionaryTerm, LinkedSentence, TopicArticle } from '../types/lexicon';
 import { DrugsDictionaryView } from './DrugsDictionaryView';
 import { DRUGS_UPDATED_EVENT, hydrateDrugsFromIndexedDb, loadDrugs } from '../services/drugStorageService';
 
@@ -84,6 +84,11 @@ interface SearchHubProps {
   onAddNewTermFromQuery: (queryText: string) => void;
   dictionaryCategory?: 'terms' | 'drugs';
   onDictionaryCategoryChange?: (cat: 'terms' | 'drugs') => void;
+  topics?: TopicArticle[];
+  initialSelectedDrugId?: string | null;
+  onInitialDrugConsumed?: () => void;
+  onOpenTopic?: (topicId: string) => void;
+  onToggleDrugTopicLink?: (drugId: string, topicId: string) => Promise<void> | void;
   onOpenDrugImport?: () => void;
   showToast: (message: string, type?: string) => void;
 }
@@ -112,6 +117,11 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   onAddNewTermFromQuery,
   dictionaryCategory,
   onDictionaryCategoryChange,
+  topics = [],
+  initialSelectedDrugId = null,
+  onInitialDrugConsumed,
+  onOpenTopic,
+  onToggleDrugTopicLink,
   onOpenDrugImport,
   showToast
 }) => {
@@ -632,7 +642,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           }`}
         >
           <BookOpen className="w-3.5 h-3.5 shrink-0" />
-          <span>المصطلحات الطبية</span>
+          <span>Terms</span>
           {terms.length > 0 && (
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
               {terms.length.toLocaleString()}
@@ -652,7 +662,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           }`}
         >
           <Pill className="w-3.5 h-3.5 shrink-0" />
-          <span>الأدوية</span>
+          <span>Drugs</span>
           {drugsCount > 0 && (
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
               {drugsCount.toLocaleString()}
@@ -663,6 +673,11 @@ export const SearchHub: React.FC<SearchHubProps> = ({
 
       {activeDictionaryCategory === 'drugs' ? (
         <DrugsDictionaryView
+          topics={topics}
+          initialSelectedDrugId={initialSelectedDrugId}
+          onInitialDrugConsumed={onInitialDrugConsumed}
+          onOpenTopic={onOpenTopic}
+          onToggleDrugTopicLink={onToggleDrugTopicLink}
           onTriggerTTS={onTriggerTTS}
           speakingKey={speakingKey}
           onCopyToClipboard={onCopyToClipboard}
@@ -753,11 +768,11 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               autoCapitalize="none"
               spellCheck={true}
               enterKeyHint="search"
-              aria-label="ابحث عن كلمة أو ترجمتها"
+              aria-label="Search terms"
               aria-autocomplete="list"
               aria-controls="dictionary-search-suggestions"
               aria-expanded={isSearchFocused && suggestedTerms.length > 0}
-              placeholder="ابحث بالإنجليزية أو العربية أو انطق الكلمة..."
+              placeholder="Search terms..."
               className="w-full min-h-[46px] pr-10 pl-20 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-sm [user-select:text] [-webkit-user-select:text]"
             />
             <div className="absolute left-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -888,10 +903,10 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                 ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-400'
                 : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40'
             }`}
-            aria-label="تصفية نطاق البحث"
+            aria-label="Filter"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>{activeFilterSummary}</span>
+            <span>{selectedCategory === 'All' && searchScope === 'all' ? 'Filter' : activeFilterSummary}</span>
             <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
           </button>
 
@@ -899,11 +914,11 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             type="button"
             onClick={() => setVoiceLang((prev) => (prev === 'en-US' ? 'ar-SA' : 'en-US'))}
             className="h-8 px-2.5 rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500/40 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
-            title="تبديل لغة الإدخال الصوتي بين الإنجليزية والعربية"
-            aria-label="لغة الإدخال الصوتي"
+            title="Voice language"
+            aria-label="Voice"
           >
             <Mic className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>صوت: {voiceLang === 'en-US' ? 'EN' : 'عربي'}</span>
+            <span>Voice: {voiceLang === 'en-US' ? 'EN' : 'AR'}</span>
           </button>
         </div>
       </div>
@@ -916,7 +931,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                  مصطلح اليوم:
+                  Featured:
                 </span>
                 <button
                   type="button"
@@ -971,7 +986,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             <div className="flex items-center justify-between gap-2 px-1">
               <h3 className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 min-w-0">
                 <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="truncate">آخر عمليات البحث</span>
+                <span className="truncate">Recent</span>
                 <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono tabular-nums shrink-0">
                   {recentTerms.length}
                 </span>

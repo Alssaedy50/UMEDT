@@ -201,6 +201,9 @@ export interface DrugRecord {
   verificationStatus: DrugVerificationStatus;
   lastReviewDate: string;
 
+  // Bidirectional Pharmacology Topic Links
+  relatedTopicIds?: string[];
+
   // Local User State (preserved across versioned updates)
   favorite?: boolean;
   personalNotes?: string;

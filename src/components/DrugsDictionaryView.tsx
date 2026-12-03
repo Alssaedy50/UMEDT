@@ -64,8 +64,14 @@ import {
 import { sendInteractiveFileToTelegram } from '../services/telegramBackupService';
 import { DrugProfileView } from './DrugProfileView';
 import { DrugBarcodeScannerModal } from './DrugBarcodeScannerModal';
+import type { TopicArticle } from '../types/lexicon';
 
 interface DrugsDictionaryViewProps {
+  topics?: TopicArticle[];
+  initialSelectedDrugId?: string | null;
+  onInitialDrugConsumed?: () => void;
+  onOpenTopic?: (topicId: string) => void;
+  onToggleDrugTopicLink?: (drugId: string, topicId: string) => Promise<void> | void;
   onTriggerTTS: (text: string, key: string, lang?: string) => void;
   speakingKey?: string | null;
   onCopyToClipboard: (text: string, key: string, label?: string) => void;
@@ -79,13 +85,18 @@ const GROUP_MODE_OPTIONS: Array<{
   labelAr: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'all', labelAr: 'الكل', icon: LayoutList },
-  { id: 'family', labelAr: 'العوائل', icon: Layers },
-  { id: 'system', labelAr: 'الأجهزة', icon: HeartPulse },
-  { id: 'disease', labelAr: 'الأمراض', icon: Stethoscope }
+  { id: 'all', labelAr: 'All', icon: LayoutList },
+  { id: 'family', labelAr: 'Class', icon: Layers },
+  { id: 'system', labelAr: 'System', icon: HeartPulse },
+  { id: 'disease', labelAr: 'Disease', icon: Stethoscope }
 ];
 
 export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
+  topics = [],
+  initialSelectedDrugId = null,
+  onInitialDrugConsumed,
+  onOpenTopic,
+  onToggleDrugTopicLink,
   onTriggerTTS,
   speakingKey = null,
   onCopyToClipboard,
@@ -117,7 +128,15 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
   } | null>(null);
   const [groupExportBusy, setGroupExportBusy] = useState<string | null>(null);
 
-  const [selectedDrugId, setSelectedDrugId] = useState<string | null>(null);
+  const [selectedDrugId, setSelectedDrugId] = useState<string | null>(initialSelectedDrugId);
+
+  useEffect(() => {
+    if (initialSelectedDrugId) {
+      setSelectedDrugId(initialSelectedDrugId);
+      setRecentIds(recordRecentDrugId(initialSelectedDrugId));
+      onInitialDrugConsumed?.();
+    }
+  }, [initialSelectedDrugId, onInitialDrugConsumed]);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -336,7 +355,10 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
       <DrugProfileView
         drug={activeDrug}
         allDrugs={drugs}
+        topics={topics}
         onSelectDrug={handleOpenDrug}
+        onOpenTopic={onOpenTopic}
+        onToggleTopicLink={onToggleDrugTopicLink}
         onBack={() => setSelectedDrugId(null)}
         onToggleFavorite={(id) => void handleToggleFav(id)}
         onDeleteDrug={(id) => void handleDelete(id)}
@@ -509,7 +531,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               aria-label="فتح بطاقة تصفية وأدوات الأدوية"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span>التصفية والأدوات</span>
+              <span>Filter</span>
               {activeFiltersCount > 0 && (
                 <span className="px-1 py-0 rounded-md bg-white/20 text-[10px] font-mono font-black tabular-nums">
                   {activeFiltersCount}
@@ -522,11 +544,11 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             type="button"
             onClick={() => setIsScannerOpen(true)}
             className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap shadow-xs transition-colors"
-            title="مسح أو إدخال باركود الدواء"
-            aria-label="مسح باركود الدواء"
+            title="Barcode"
+            aria-label="Barcode"
           >
             <ScanBarcode className="w-3.5 h-3.5 shrink-0" />
-            <span>باركود</span>
+            <span>Barcode</span>
           </button>
         </div>
 

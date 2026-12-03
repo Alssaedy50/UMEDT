@@ -3560,24 +3560,19 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             </div>
           </header>
 
-          {/* MAIN WORKSPACE: COLLAPSIBLE SAVED MEMOS SIDEBAR + CONVERSATION NOTE STREAM */}
+          {/* MAIN WORKSPACE: IN-PAGE SAVED MEMOS POPUP + CONVERSATION NOTE STREAM */}
           <div className="relative flex-1 flex overflow-hidden">
             {isMemosSidebarOpen && (
               <div
                 onClick={() => setIsMemosSidebarOpen(false)}
-                className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[1px] lg:hidden"
-              />
-            )}
-
-            <aside
-              onClick={(e) => e.stopPropagation()}
-              className={`
-                ${isMemosSidebarOpen ? 'translate-x-0' : 'translate-x-full lg:hidden'}
-                fixed lg:static top-[calc(env(safe-area-inset-top)+53px)] bottom-[env(safe-area-inset-bottom)] right-0
-                z-40 w-72 sm:w-80 bg-[#0b1523] text-white border-l border-slate-800/90
-                flex flex-col shadow-2xl transition-transform duration-200 ease-out
-              `}
-            >
+                className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-md max-h-[82dvh] rounded-3xl bg-[#0b1523] text-white border border-slate-700 shadow-2xl flex flex-col overflow-hidden"
+                >
               <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-slate-800">
                 <div className="flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-emerald-400" />
@@ -3688,7 +3683,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   );
                 })}
               </div>
-            </aside>
+                </div>
+              </div>
+            )}
 
             {/* MAIN CONVERSATION-STYLE NOTE STREAM & COMPOSER */}
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden">

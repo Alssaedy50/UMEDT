@@ -94,6 +94,17 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/three')) return 'vendor-three';
+            if (id.includes('node_modules/pdf-lib') || id.includes('node_modules/@pdf-lib')) return 'vendor-pdf';
+            if (id.includes('node_modules/lucide-react') || id.includes('node_modules/bidi-js')) return 'vendor-ui';
+          }
+        }
+      }
+    },
     server: {
       host: '0.0.0.0',
       port: 3000,

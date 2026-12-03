@@ -723,6 +723,12 @@ function normalizeTopicArticle(
     category: asTopicCategory(raw.category),
     blockId: typeof raw.blockId === 'string' ? raw.blockId : undefined,
     subjectId: typeof raw.subjectId === 'string' ? raw.subjectId : undefined,
+    ...(Array.isArray(raw.relatedTopicIds)
+      ? { relatedTopicIds: raw.relatedTopicIds.map(String).filter(Boolean) }
+      : {}),
+    ...(Array.isArray(raw.relatedDrugIds)
+      ? { relatedDrugIds: raw.relatedDrugIds.map(String).filter(Boolean) }
+      : {}),
     author: String(raw.author || 'استيراد UMEDT'),
     publishedAt: String(raw.publishedAt || new Date().toISOString().slice(0, 10)),
     readingTimeMinutes: Math.max(1, Number(raw.readingTimeMinutes) || 5),

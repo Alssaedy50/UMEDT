@@ -1731,30 +1731,32 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         })()}
       </main>
 
-      {/* Unified Side Drawer Popup Page (صفحة جانبية منبثقة موحدة تضم جميع الخيارات بدون استثناء وبدون تكرار) */}
+      {/* Unified Centered In-Page Popup Card for Viewer Options */}
       {showToolsMenu && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-[190] flex justify-end bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-[190] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setShowToolsMenu(false)}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <aside
+          <div
+            role="dialog"
+            aria-modal="true"
             onClick={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
-            className="flex h-full w-[min(380px,92vw)] flex-col overflow-hidden border-r border-slate-700 bg-[#0b1624] pt-[calc(env(safe-area-inset-top)+10px)] pb-[calc(env(safe-area-inset-bottom)+10px)] text-white shadow-2xl"
+            className="flex w-full max-w-md max-h-[86dvh] flex-col overflow-hidden rounded-3xl border border-slate-700 bg-[#0b1624] text-white shadow-2xl"
           >
-            {/* Drawer Header */}
+            {/* Popup Header */}
             <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-4 py-3">
               <div className="flex items-center gap-2">
                 <Layers className="h-4 w-4 text-emerald-400" />
-                <span className="text-sm font-black text-emerald-300">جميع خيارات العرض والتحكم</span>
+                <span className="text-sm font-black text-emerald-300">Options</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowToolsMenu(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 hover:bg-white/10"
-                aria-label="إغلاق القائمة الجانبية"
+                aria-label="Close"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2349,7 +2351,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 </button>
               </section>
             </div>
-          </aside>
+          </div>
         </div>
       )}
     </div>
