@@ -145,6 +145,102 @@ export interface DrugReferenceItem {
   citation?: string;
 }
 
+export type DrugClassificationDimension = 'therapeutic' | 'pharmacological' | 'chemical';
+
+export interface DrugClassificationNode {
+  id: string;
+  name: string;
+  nameAr?: string;
+  dimension: DrugClassificationDimension;
+  parentId?: string;
+  level: number;
+  isPrimary?: boolean;
+}
+
+export interface DrugClassificationHierarchy {
+  dimension: DrugClassificationDimension;
+  /** Ordered levels from broadest parent class to most specific child class */
+  levels: string[];
+  levelsAr?: string[];
+  isPrimary?: boolean;
+}
+
+export interface DrugClassifications {
+  /** Clinical uses / organ-system therapeutic classes (e.g., ["Antihypertensive", "Heart Failure Agent"]) */
+  therapeuticClasses?: string[];
+  /** Mechanism / receptor-level pharmacological classes (e.g., ["ACE Inhibitor"]) */
+  pharmacologicalClasses?: string[];
+  /** Structural / chemical classes (e.g., ["Beta-lactam", "Aminopenicillin"]) */
+  chemicalClasses?: string[];
+  /** Ordered parent-to-child classification paths across any dimension */
+  hierarchies?: DrugClassificationHierarchy[];
+  /** Optional explicit parent/child node graph for tree navigation */
+  nodes?: DrugClassificationNode[];
+}
+
+export interface DrugAtcLevel {
+  code: string;
+  name: string;
+  nameAr?: string;
+}
+
+export interface DrugAtcClassification {
+  /** Full 7-character WHO ATC code (e.g., "J01CA04") */
+  code: string;
+  /** Level 1: Anatomical main group (1st character, e.g., "J") */
+  level1Anatomical?: DrugAtcLevel;
+  /** Level 2: Therapeutic subgroup (characters 1-3, e.g., "J01") */
+  level2Therapeutic?: DrugAtcLevel;
+  /** Level 3: Pharmacological subgroup (characters 1-4, e.g., "J01C") */
+  level3Pharmacological?: DrugAtcLevel;
+  /** Level 4: Chemical subgroup (characters 1-5, e.g., "J01CA") */
+  level4Chemical?: DrugAtcLevel;
+  /** Level 5: Chemical substance (characters 1-7, e.g., "J01CA04") */
+  level5Substance?: DrugAtcLevel;
+}
+
+export type DrugQtRiskLevel = 'none' | 'low' | 'moderate' | 'high' | 'unknown';
+
+export interface DrugPharmacokineticProperties {
+  bcsClass?: 'I' | 'II' | 'III' | 'IV' | string;
+  cypSubstrates?: string[];
+  cypInhibitors?: string[];
+  cypInducers?: string[];
+  activeMetabolites?: string[];
+  narrowTherapeuticIndex?: boolean;
+  dialyzable?: boolean;
+  prodrug?: boolean;
+  timeDependentActivity?: boolean;
+  concentrationDependentActivity?: boolean;
+}
+
+export interface DrugSafetyProperties {
+  pregnancyCategory?: string;
+  lactationSafety?: string;
+  highAlertMedication?: boolean;
+  lookAlikeSoundAlike?: boolean;
+  beersCriteriaFlag?: boolean;
+  controlledSubstanceSchedule?: string;
+  qtProlongationRisk?: DrugQtRiskLevel;
+  teratogenicRisk?: boolean;
+}
+
+export interface DrugClinicalProperties {
+  prescriptionStatus?: 'Rx' | 'OTC' | 'Controlled' | 'Hospital-Only' | string;
+  whoEssentialMedicine?: boolean;
+  onsetCategory?: 'immediate' | 'rapid' | 'intermediate' | 'delayed' | string;
+  spectrumOfActivity?: string[];
+  targetReceptors?: string[];
+  storageRequirements?: string;
+  lightSensitive?: boolean;
+}
+
+export interface DrugProperties {
+  pharmacokinetic?: DrugPharmacokineticProperties;
+  safety?: DrugSafetyProperties;
+  clinical?: DrugClinicalProperties;
+}
+
 export interface DrugRecord {
   id: string;
   /** Composite normalized key: genericName|primaryStrength|primaryDosageForm|primaryManufacturer */
@@ -165,6 +261,11 @@ export interface DrugRecord {
   routesOfAdministration?: string[];
   manufacturers: string[];
   barcodes: string[];
+
+  // Structured Multi-Axis Classifications, WHO ATC Hierarchy & Drug Properties
+  classifications?: DrugClassifications;
+  atcClassification?: DrugAtcClassification;
+  drugProperties?: DrugProperties;
 
   // Clinical Pharmacology Content
   overview?: string;

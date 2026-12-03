@@ -281,6 +281,9 @@ export async function mergeRestoredDrugs(
           ...rawDrug,
           id: prev.id,
           productKey: pKey,
+          classifications: rawDrug.classifications ?? prev.classifications,
+          atcClassification: rawDrug.atcClassification ?? prev.atcClassification,
+          drugProperties: rawDrug.drugProperties ?? prev.drugProperties,
           relatedTopicIds:
             mergedRelatedTopicIds && mergedRelatedTopicIds.length > 0
               ? mergedRelatedTopicIds
@@ -514,7 +517,17 @@ export function searchDrugs(drugs: DrugRecord[], options: DrugSearchOptions = {}
 
   for (const drug of drugs) {
     if (favoritesOnly && !drug.favorite) continue;
-    if (classFilter && classFilter !== 'All' && drug.drugClass !== classFilter) continue;
+    if (classFilter && classFilter !== 'All') {
+      const allDrugClasses = [
+        drug.drugClass,
+        drug.therapeuticCategory,
+        ...(drug.classifications?.therapeuticClasses || []),
+        ...(drug.classifications?.pharmacologicalClasses || []),
+        ...(drug.classifications?.chemicalClasses || []),
+        ...((drug.classifications?.hierarchies || []).flatMap((h) => h.levels || []))
+      ].filter(Boolean);
+      if (!allDrugClasses.includes(classFilter)) continue;
+    }
 
     if (!q) {
       scored.push({ drug, score: drug.favorite ? 2 : 1 });
@@ -526,7 +539,40 @@ export function searchDrugs(drugs: DrugRecord[], options: DrugSearchOptions = {}
     const classNorm = normalizeDrugToken(drug.drugClass);
     const classArNorm = normalizeDrugToken(drug.drugClassAr);
     const catNorm = normalizeDrugToken(drug.therapeuticCategory);
-    const atcNorm = normalizeDrugToken(drug.atcCode);
+    const atcNorm = normalizeDrugToken(drug.atcCode || drug.atcClassification?.code);
+    const multiClassNorms = [
+      ...(drug.classifications?.therapeuticClasses || []),
+      ...(drug.classifications?.pharmacologicalClasses || []),
+      ...(drug.classifications?.chemicalClasses || []),
+      ...((drug.classifications?.hierarchies || []).flatMap((h) => [
+        ...(h.levels || []),
+        ...(h.levelsAr || [])
+      ]))
+    ].map(normalizeDrugToken);
+    const atcLevelNorms = [
+      drug.atcClassification?.level1Anatomical?.code,
+      drug.atcClassification?.level1Anatomical?.name,
+      drug.atcClassification?.level2Therapeutic?.code,
+      drug.atcClassification?.level2Therapeutic?.name,
+      drug.atcClassification?.level3Pharmacological?.code,
+      drug.atcClassification?.level3Pharmacological?.name,
+      drug.atcClassification?.level4Chemical?.code,
+      drug.atcClassification?.level4Chemical?.name,
+      drug.atcClassification?.level5Substance?.code,
+      drug.atcClassification?.level5Substance?.name
+    ]
+      .filter(Boolean)
+      .map(normalizeDrugToken);
+    const propertyNorms = [
+      ...(drug.drugProperties?.clinical?.targetReceptors || []),
+      ...(drug.drugProperties?.clinical?.spectrumOfActivity || []),
+      ...(drug.drugProperties?.pharmacokinetic?.cypSubstrates || []),
+      ...(drug.drugProperties?.pharmacokinetic?.cypInhibitors || []),
+      ...(drug.drugProperties?.pharmacokinetic?.cypInducers || []),
+      drug.drugProperties?.safety?.pregnancyCategory
+    ]
+      .filter(Boolean)
+      .map(normalizeDrugToken);
     const brandNorms = (drug.brandNames || []).map(normalizeDrugToken);
     const strengthNorms = (drug.strengths || []).map(normalizeDrugToken);
     const formNorms = (drug.dosageForms || []).map(normalizeDrugToken);
@@ -545,15 +591,25 @@ export function searchDrugs(drugs: DrugRecord[], options: DrugSearchOptions = {}
     else if (genericNorm.includes(q) || genericArNorm.includes(q)) score = 80;
     else if (brandNorms.some((b) => b.includes(q))) score = 75;
     else if (atcNorm && atcNorm === q) score = 70;
-    else if (classNorm.includes(q) || classArNorm.includes(q) || catNorm.includes(q)) score = 60;
-    else if (indicationNorms.some((ind) => ind.includes(q))) score = 50;
+    else if (
+      classNorm.includes(q) ||
+      classArNorm.includes(q) ||
+      catNorm.includes(q) ||
+      multiClassNorms.some((c) => c.includes(q)) ||
+      atcLevelNorms.some((a) => a.includes(q))
+    ) {
+      score = 60;
+    } else if (indicationNorms.some((ind) => ind.includes(q))) score = 50;
     else if (
       strengthNorms.some((s) => s.includes(q)) ||
       formNorms.some((f) => f.includes(q)) ||
       mfgNorms.some((m) => m.includes(q))
     ) {
       score = 40;
-    } else if (normalizeDrugToken(drug.mechanismOfAction).includes(q)) {
+    } else if (
+      normalizeDrugToken(drug.mechanismOfAction).includes(q) ||
+      propertyNorms.some((p) => p.includes(q))
+    ) {
       score = 30;
     }
 

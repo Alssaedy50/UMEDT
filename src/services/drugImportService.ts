@@ -12,6 +12,13 @@
 
 import type {
   DrugAdverseEffects,
+  DrugAtcClassification,
+  DrugAtcLevel,
+  DrugClassificationDimension,
+  DrugClassificationHierarchy,
+  DrugClassificationNode,
+  DrugClassifications,
+  DrugClinicalProperties,
   DrugDosageAndAdministration,
   DrugImportIssue,
   DrugImportReport,
@@ -19,10 +26,14 @@ import type {
   DrugInteractionSeverity,
   DrugMediaAsset,
   DrugMediaKind,
+  DrugPharmacokineticProperties,
   DrugPharmacokinetics,
+  DrugProperties,
+  DrugQtRiskLevel,
   DrugRecord,
   DrugReferenceItem,
   DrugRichContentBlock,
+  DrugSafetyProperties,
   DrugSpecialPopulations,
   DrugTableBlock,
   DrugVerificationStatus,
@@ -304,6 +315,408 @@ function parseRichExplanations(raw: unknown): DrugRichContentBlock[] {
   return blocks;
 }
 
+function parseBooleanFlag(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  const norm = safeString(value).toLowerCase();
+  if (!norm) return undefined;
+  if (['true', '1', 'yes', 'y', 'نعم'].includes(norm)) return true;
+  if (['false', '0', 'no', 'n', 'لا'].includes(norm)) return false;
+  return undefined;
+}
+
+function parseQtRiskLevel(value: unknown): DrugQtRiskLevel | undefined {
+  const norm = safeString(value).toLowerCase();
+  if (!norm) return undefined;
+  if (norm === 'none' || norm === 'no') return 'none';
+  if (norm === 'low' || norm === 'mild') return 'low';
+  if (norm === 'moderate' || norm === 'mod') return 'moderate';
+  if (norm === 'high' || norm === 'severe' || norm === 'known') return 'high';
+  if (norm === 'unknown') return 'unknown';
+  return undefined;
+}
+
+function parseClassificationDimension(value: unknown): DrugClassificationDimension {
+  const norm = safeString(value).toLowerCase();
+  if (norm.startsWith('pharm')) return 'pharmacological';
+  if (norm.startsWith('chem') || norm.startsWith('struct')) return 'chemical';
+  return 'therapeutic';
+}
+
+function parseClassifications(raw: Record<string, unknown>): DrugClassifications | undefined {
+  const rawObj =
+    raw.classifications && typeof raw.classifications === 'object' && !Array.isArray(raw.classifications)
+      ? (raw.classifications as Record<string, unknown>)
+      : {};
+
+  const therapeuticClasses = splitListValue(
+    rawObj.therapeuticClasses ??
+      rawObj.therapeutic_classes ??
+      raw.therapeuticClasses ??
+      raw.therapeutic_classes
+  );
+  const pharmacologicalClasses = splitListValue(
+    rawObj.pharmacologicalClasses ??
+      rawObj.pharmacological_classes ??
+      raw.pharmacologicalClasses ??
+      raw.pharmacological_classes
+  );
+  const chemicalClasses = splitListValue(
+    rawObj.chemicalClasses ??
+      rawObj.chemical_classes ??
+      raw.chemicalClasses ??
+      raw.chemical_classes
+  );
+
+  const hierarchies: DrugClassificationHierarchy[] = [];
+  const rawHierarchies = rawObj.hierarchies ?? raw.classificationHierarchies ?? raw.classification_hierarchies;
+  if (Array.isArray(rawHierarchies)) {
+    for (const item of rawHierarchies) {
+      if (typeof item === 'string' && item.trim()) {
+        const levels = item
+          .split(/\s*(?:>|->|\/)\s*/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (levels.length > 0) {
+          hierarchies.push({ dimension: 'therapeutic', levels });
+        }
+      } else if (item && typeof item === 'object') {
+        const hObj = item as Record<string, unknown>;
+        const levels = Array.isArray(hObj.levels)
+          ? hObj.levels.map((l) => safeString(l)).filter(Boolean)
+          : safeString(hObj.path ?? hObj.levels)
+              .split(/\s*(?:>|->)\s*/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+        if (levels.length === 0) continue;
+        const levelsAr = Array.isArray(hObj.levelsAr)
+          ? hObj.levelsAr.map((l) => safeString(l)).filter(Boolean)
+          : undefined;
+        hierarchies.push({
+          dimension: parseClassificationDimension(hObj.dimension ?? hObj.type),
+          levels,
+          levelsAr: levelsAr && levelsAr.length > 0 ? levelsAr : undefined,
+          isPrimary: parseBooleanFlag(hObj.isPrimary)
+        });
+      }
+    }
+  } else if (typeof rawHierarchies === 'string' && rawHierarchies.trim()) {
+    for (const pathStr of rawHierarchies.split(/[;\n]+/)) {
+      const levels = pathStr
+        .split(/\s*(?:>|->)\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (levels.length > 0) {
+        hierarchies.push({ dimension: 'therapeutic', levels });
+      }
+    }
+  }
+
+  const nodes: DrugClassificationNode[] = [];
+  if (Array.isArray(rawObj.nodes)) {
+    rawObj.nodes.forEach((nodeItem, idx) => {
+      if (!nodeItem || typeof nodeItem !== 'object') return;
+      const nObj = nodeItem as Record<string, unknown>;
+      const name = safeString(nObj.name);
+      if (!name) return;
+      nodes.push({
+        id: safeString(nObj.id) || `cls-node-${idx + 1}`,
+        name,
+        nameAr: safeString(nObj.nameAr) || undefined,
+        dimension: parseClassificationDimension(nObj.dimension),
+        parentId: safeString(nObj.parentId) || undefined,
+        level: typeof nObj.level === 'number' && Number.isFinite(nObj.level) ? nObj.level : idx + 1,
+        isPrimary: parseBooleanFlag(nObj.isPrimary)
+      });
+    });
+  }
+
+  if (
+    therapeuticClasses.length === 0 &&
+    pharmacologicalClasses.length === 0 &&
+    chemicalClasses.length === 0 &&
+    hierarchies.length === 0 &&
+    nodes.length === 0
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(therapeuticClasses.length > 0 ? { therapeuticClasses } : {}),
+    ...(pharmacologicalClasses.length > 0 ? { pharmacologicalClasses } : {}),
+    ...(chemicalClasses.length > 0 ? { chemicalClasses } : {}),
+    ...(hierarchies.length > 0 ? { hierarchies } : {}),
+    ...(nodes.length > 0 ? { nodes } : {})
+  };
+}
+
+function parseAtcLevelEntry(rawValue: unknown, fallbackCode?: string): DrugAtcLevel | undefined {
+  if (rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)) {
+    const obj = rawValue as Record<string, unknown>;
+    const code = safeString(obj.code).toUpperCase() || fallbackCode || '';
+    const name = safeString(obj.name ?? obj.label ?? obj.title);
+    const nameAr = safeString(obj.nameAr ?? obj.name_ar) || undefined;
+    if (!code && !name) return undefined;
+    return {
+      code,
+      name: name || code,
+      ...(nameAr ? { nameAr } : {})
+    };
+  }
+  const text = safeString(rawValue);
+  if (!text) return undefined;
+  const splitMatch = /^([A-Za-z0-9]{1,7})\s*[-–:]\s*(.+)$/.exec(text);
+  if (splitMatch) {
+    return {
+      code: splitMatch[1].toUpperCase(),
+      name: splitMatch[2].trim()
+    };
+  }
+  return {
+    code: fallbackCode || '',
+    name: text
+  };
+}
+
+function parseAtcClassification(
+  raw: Record<string, unknown>,
+  fallbackAtcCode: string
+): DrugAtcClassification | undefined {
+  const rawAtc =
+    raw.atcClassification && typeof raw.atcClassification === 'object' && !Array.isArray(raw.atcClassification)
+      ? (raw.atcClassification as Record<string, unknown>)
+      : raw.atc_classification && typeof raw.atc_classification === 'object' && !Array.isArray(raw.atc_classification)
+        ? (raw.atc_classification as Record<string, unknown>)
+        : {};
+
+  const fullCode = (safeString(rawAtc.code) || fallbackAtcCode).toUpperCase();
+  const level1 = parseAtcLevelEntry(
+    rawAtc.level1Anatomical ?? rawAtc.level1 ?? raw.atcLevel1 ?? raw.atc_level1,
+    fullCode.length >= 1 ? fullCode.slice(0, 1) : undefined
+  );
+  const level2 = parseAtcLevelEntry(
+    rawAtc.level2Therapeutic ?? rawAtc.level2 ?? raw.atcLevel2 ?? raw.atc_level2,
+    fullCode.length >= 3 ? fullCode.slice(0, 3) : undefined
+  );
+  const level3 = parseAtcLevelEntry(
+    rawAtc.level3Pharmacological ?? rawAtc.level3 ?? raw.atcLevel3 ?? raw.atc_level3,
+    fullCode.length >= 4 ? fullCode.slice(0, 4) : undefined
+  );
+  const level4 = parseAtcLevelEntry(
+    rawAtc.level4Chemical ?? rawAtc.level4 ?? raw.atcLevel4 ?? raw.atc_level4,
+    fullCode.length >= 5 ? fullCode.slice(0, 5) : undefined
+  );
+  const level5 = parseAtcLevelEntry(
+    rawAtc.level5Substance ?? rawAtc.level5 ?? raw.atcLevel5 ?? raw.atc_level5,
+    fullCode.length >= 7 ? fullCode.slice(0, 7) : fullCode || undefined
+  );
+
+  if (!level1 && !level2 && !level3 && !level4 && !level5 && Object.keys(rawAtc).length === 0) {
+    return undefined;
+  }
+
+  const resolvedCode = fullCode || level5?.code || level4?.code || level3?.code || level2?.code || level1?.code || '';
+  if (!resolvedCode && !level1 && !level2 && !level3 && !level4 && !level5) {
+    return undefined;
+  }
+
+  return {
+    code: resolvedCode,
+    ...(level1 ? { level1Anatomical: level1 } : {}),
+    ...(level2 ? { level2Therapeutic: level2 } : {}),
+    ...(level3 ? { level3Pharmacological: level3 } : {}),
+    ...(level4 ? { level4Chemical: level4 } : {}),
+    ...(level5 ? { level5Substance: level5 } : {})
+  };
+}
+
+function parseDrugProperties(raw: Record<string, unknown>): DrugProperties | undefined {
+  const rawProps =
+    raw.drugProperties && typeof raw.drugProperties === 'object' && !Array.isArray(raw.drugProperties)
+      ? (raw.drugProperties as Record<string, unknown>)
+      : raw.drug_properties && typeof raw.drug_properties === 'object' && !Array.isArray(raw.drug_properties)
+        ? (raw.drug_properties as Record<string, unknown>)
+        : {};
+
+  const rawPkProps =
+    rawProps.pharmacokinetic && typeof rawProps.pharmacokinetic === 'object'
+      ? (rawProps.pharmacokinetic as Record<string, unknown>)
+      : {};
+  const pkProps: DrugPharmacokineticProperties = {
+    bcsClass: safeString(rawPkProps.bcsClass ?? raw.bcsClass ?? raw.bcs_class) || undefined,
+    cypSubstrates: splitListValue(rawPkProps.cypSubstrates ?? raw.cypSubstrates ?? raw.cyp_substrates),
+    cypInhibitors: splitListValue(rawPkProps.cypInhibitors ?? raw.cypInhibitors ?? raw.cyp_inhibitors),
+    cypInducers: splitListValue(rawPkProps.cypInducers ?? raw.cypInducers ?? raw.cyp_inducers),
+    activeMetabolites: splitListValue(
+      rawPkProps.activeMetabolites ?? raw.activeMetabolites ?? raw.active_metabolites
+    ),
+    narrowTherapeuticIndex: parseBooleanFlag(
+      rawPkProps.narrowTherapeuticIndex ?? raw.narrowTherapeuticIndex ?? raw.narrow_therapeutic_index
+    ),
+    dialyzable: parseBooleanFlag(rawPkProps.dialyzable ?? raw.dialyzable),
+    prodrug: parseBooleanFlag(rawPkProps.prodrug ?? raw.prodrug),
+    timeDependentActivity: parseBooleanFlag(rawPkProps.timeDependentActivity ?? raw.timeDependentActivity),
+    concentrationDependentActivity: parseBooleanFlag(
+      rawPkProps.concentrationDependentActivity ?? raw.concentrationDependentActivity
+    )
+  };
+  const cleanPk: DrugPharmacokineticProperties = {
+    ...(pkProps.bcsClass ? { bcsClass: pkProps.bcsClass } : {}),
+    ...(pkProps.cypSubstrates && pkProps.cypSubstrates.length > 0 ? { cypSubstrates: pkProps.cypSubstrates } : {}),
+    ...(pkProps.cypInhibitors && pkProps.cypInhibitors.length > 0 ? { cypInhibitors: pkProps.cypInhibitors } : {}),
+    ...(pkProps.cypInducers && pkProps.cypInducers.length > 0 ? { cypInducers: pkProps.cypInducers } : {}),
+    ...(pkProps.activeMetabolites && pkProps.activeMetabolites.length > 0
+      ? { activeMetabolites: pkProps.activeMetabolites }
+      : {}),
+    ...(pkProps.narrowTherapeuticIndex !== undefined
+      ? { narrowTherapeuticIndex: pkProps.narrowTherapeuticIndex }
+      : {}),
+    ...(pkProps.dialyzable !== undefined ? { dialyzable: pkProps.dialyzable } : {}),
+    ...(pkProps.prodrug !== undefined ? { prodrug: pkProps.prodrug } : {}),
+    ...(pkProps.timeDependentActivity !== undefined
+      ? { timeDependentActivity: pkProps.timeDependentActivity }
+      : {}),
+    ...(pkProps.concentrationDependentActivity !== undefined
+      ? { concentrationDependentActivity: pkProps.concentrationDependentActivity }
+      : {})
+  };
+
+  const rawSafetyProps =
+    rawProps.safety && typeof rawProps.safety === 'object'
+      ? (rawProps.safety as Record<string, unknown>)
+      : {};
+  const qtRisk = parseQtRiskLevel(
+    rawSafetyProps.qtProlongationRisk ?? raw.qtProlongationRisk ?? raw.qt_risk
+  );
+  const cleanSafety: DrugSafetyProperties = {
+    ...(safeString(rawSafetyProps.pregnancyCategory ?? raw.pregnancyCategory ?? raw.pregnancy_category)
+      ? {
+          pregnancyCategory: safeString(
+            rawSafetyProps.pregnancyCategory ?? raw.pregnancyCategory ?? raw.pregnancy_category
+          )
+        }
+      : {}),
+    ...(safeString(rawSafetyProps.lactationSafety ?? raw.lactationSafety ?? raw.lactation_safety)
+      ? {
+          lactationSafety: safeString(
+            rawSafetyProps.lactationSafety ?? raw.lactationSafety ?? raw.lactation_safety
+          )
+        }
+      : {}),
+    ...(parseBooleanFlag(rawSafetyProps.highAlertMedication ?? raw.highAlertMedication ?? raw.high_alert) !==
+    undefined
+      ? {
+          highAlertMedication: parseBooleanFlag(
+            rawSafetyProps.highAlertMedication ?? raw.highAlertMedication ?? raw.high_alert
+          )
+        }
+      : {}),
+    ...(parseBooleanFlag(rawSafetyProps.lookAlikeSoundAlike ?? raw.lookAlikeSoundAlike ?? raw.lasa) !==
+    undefined
+      ? {
+          lookAlikeSoundAlike: parseBooleanFlag(
+            rawSafetyProps.lookAlikeSoundAlike ?? raw.lookAlikeSoundAlike ?? raw.lasa
+          )
+        }
+      : {}),
+    ...(parseBooleanFlag(rawSafetyProps.beersCriteriaFlag ?? raw.beersCriteriaFlag ?? raw.beers_criteria) !==
+    undefined
+      ? {
+          beersCriteriaFlag: parseBooleanFlag(
+            rawSafetyProps.beersCriteriaFlag ?? raw.beersCriteriaFlag ?? raw.beers_criteria
+          )
+        }
+      : {}),
+    ...(safeString(
+      rawSafetyProps.controlledSubstanceSchedule ??
+        raw.controlledSubstanceSchedule ??
+        raw.controlled_schedule
+    )
+      ? {
+          controlledSubstanceSchedule: safeString(
+            rawSafetyProps.controlledSubstanceSchedule ??
+              raw.controlledSubstanceSchedule ??
+              raw.controlled_schedule
+          )
+        }
+      : {}),
+    ...(qtRisk ? { qtProlongationRisk: qtRisk } : {}),
+    ...(parseBooleanFlag(rawSafetyProps.teratogenicRisk ?? raw.teratogenicRisk ?? raw.teratogenic_risk) !==
+    undefined
+      ? {
+          teratogenicRisk: parseBooleanFlag(
+            rawSafetyProps.teratogenicRisk ?? raw.teratogenicRisk ?? raw.teratogenic_risk
+          )
+        }
+      : {})
+  };
+
+  const rawClinicalProps =
+    rawProps.clinical && typeof rawProps.clinical === 'object'
+      ? (rawProps.clinical as Record<string, unknown>)
+      : {};
+  const spectrumOfActivity = splitListValue(
+    rawClinicalProps.spectrumOfActivity ?? raw.spectrumOfActivity ?? raw.spectrum_of_activity
+  );
+  const targetReceptors = splitListValue(
+    rawClinicalProps.targetReceptors ?? raw.targetReceptors ?? raw.target_receptors
+  );
+  const cleanClinical: DrugClinicalProperties = {
+    ...(safeString(rawClinicalProps.prescriptionStatus ?? raw.prescriptionStatus ?? raw.prescription_status)
+      ? {
+          prescriptionStatus: safeString(
+            rawClinicalProps.prescriptionStatus ?? raw.prescriptionStatus ?? raw.prescription_status
+          )
+        }
+      : {}),
+    ...(parseBooleanFlag(
+      rawClinicalProps.whoEssentialMedicine ?? raw.whoEssentialMedicine ?? raw.who_essential
+    ) !== undefined
+      ? {
+          whoEssentialMedicine: parseBooleanFlag(
+            rawClinicalProps.whoEssentialMedicine ?? raw.whoEssentialMedicine ?? raw.who_essential
+          )
+        }
+      : {}),
+    ...(safeString(rawClinicalProps.onsetCategory ?? raw.onsetCategory ?? raw.onset_category)
+      ? {
+          onsetCategory: safeString(
+            rawClinicalProps.onsetCategory ?? raw.onsetCategory ?? raw.onset_category
+          )
+        }
+      : {}),
+    ...(spectrumOfActivity.length > 0 ? { spectrumOfActivity } : {}),
+    ...(targetReceptors.length > 0 ? { targetReceptors } : {}),
+    ...(safeString(
+      rawClinicalProps.storageRequirements ?? raw.storageRequirements ?? raw.storage_requirements
+    )
+      ? {
+          storageRequirements: safeString(
+            rawClinicalProps.storageRequirements ?? raw.storageRequirements ?? raw.storage_requirements
+          )
+        }
+      : {}),
+    ...(parseBooleanFlag(rawClinicalProps.lightSensitive ?? raw.lightSensitive ?? raw.light_sensitive) !==
+    undefined
+      ? {
+          lightSensitive: parseBooleanFlag(
+            rawClinicalProps.lightSensitive ?? raw.lightSensitive ?? raw.light_sensitive
+          )
+        }
+      : {})
+  };
+
+  const hasPk = Object.keys(cleanPk).length > 0;
+  const hasSafety = Object.keys(cleanSafety).length > 0;
+  const hasClinical = Object.keys(cleanClinical).length > 0;
+  if (!hasPk && !hasSafety && !hasClinical) return undefined;
+
+  return {
+    ...(hasPk ? { pharmacokinetic: cleanPk } : {}),
+    ...(hasSafety ? { safety: cleanSafety } : {}),
+    ...(hasClinical ? { clinical: cleanClinical } : {})
+  };
+}
+
 /**
  * Compares two version strings (semver like "2.1.0" vs "1.9.5" or ISO dates).
  * Returns > 0 if incoming is newer than existing, 0 if equal, < 0 if older.
@@ -388,7 +801,13 @@ function validateAndNormalizeDrugRecord(
   }
 
   const genericName = safeString(raw.genericName ?? raw.generic_name);
-  const drugClass = safeString(raw.drugClass ?? raw.drug_class ?? raw.pharmacologicClass);
+  const classifications = parseClassifications(raw);
+  const drugClass =
+    safeString(raw.drugClass ?? raw.drug_class ?? raw.pharmacologicClass) ||
+    classifications?.pharmacologicalClasses?.[0] ||
+    classifications?.therapeuticClasses?.[0] ||
+    classifications?.chemicalClasses?.[0] ||
+    '';
 
   if (genericName.length < 2) {
     return {
@@ -672,6 +1091,11 @@ function validateAndNormalizeDrugRecord(
     });
   });
 
+  const rawAtcCode = safeString(raw.atcCode ?? raw.atc_code).toUpperCase();
+  const atcClassification = parseAtcClassification(raw, rawAtcCode);
+  const resolvedAtcCode = rawAtcCode || atcClassification?.code || '';
+  const drugProperties = parseDrugProperties(raw);
+
   const record: DrugRecord = {
     id: stableId,
     productKey,
@@ -683,8 +1107,13 @@ function validateAndNormalizeDrugRecord(
     drugClass,
     drugClassAr: safeString(raw.drugClassAr ?? raw.drug_class_ar) || undefined,
     therapeuticCategory:
-      safeString(raw.therapeuticCategory ?? raw.therapeutic_category) || undefined,
-    atcCode: safeString(raw.atcCode ?? raw.atc_code).toUpperCase() || undefined,
+      safeString(raw.therapeuticCategory ?? raw.therapeutic_category) ||
+      classifications?.therapeuticClasses?.[0] ||
+      undefined,
+    atcCode: resolvedAtcCode || undefined,
+    classifications,
+    atcClassification,
+    drugProperties,
     strengths,
     dosageForms,
     routesOfAdministration: routesOfAdministration.length > 0 ? routesOfAdministration : undefined,
@@ -837,7 +1266,37 @@ function mapXlsxRowToRawDrug(headers: string[], row: string[]): Record<string, u
     dataSource: getCell('data_source', 'source', 'المصدر'),
     verificationStatus: getCell('verification_status', 'status', 'حالة_التوثيق'),
     lastReviewDate: getCell('last_review_date', 'review_date', 'تاريخ_المراجعة'),
-    relatedTopicIds: getCell('related_topic_ids', 'relatedtopicids', 'topic_ids', 'المواضيع_المرتبطة')
+    relatedTopicIds: getCell('related_topic_ids', 'relatedtopicids', 'topic_ids', 'المواضيع_المرتبطة'),
+    therapeuticClasses: getCell('therapeutic_classes', 'therapeuticclasses', 'التصنيفات_العلاجية'),
+    pharmacologicalClasses: getCell(
+      'pharmacological_classes',
+      'pharmacologicalclasses',
+      'التصنيفات_الدوائية'
+    ),
+    chemicalClasses: getCell('chemical_classes', 'chemicalclasses', 'التصنيفات_الكيميائية'),
+    classificationHierarchies: getCell(
+      'classification_hierarchies',
+      'classification_hierarchy',
+      'التسلسل_التصنيفي'
+    ),
+    atcLevel1: getCell('atc_level_1', 'atc_level1', 'atc_anatomical'),
+    atcLevel2: getCell('atc_level_2', 'atc_level2', 'atc_therapeutic'),
+    atcLevel3: getCell('atc_level_3', 'atc_level3', 'atc_pharmacological'),
+    atcLevel4: getCell('atc_level_4', 'atc_level4', 'atc_chemical'),
+    atcLevel5: getCell('atc_level_5', 'atc_level5', 'atc_substance'),
+    bcsClass: getCell('bcs_class', 'bcs'),
+    cypSubstrates: getCell('cyp_substrates', 'cyp450_substrates'),
+    cypInhibitors: getCell('cyp_inhibitors', 'cyp450_inhibitors'),
+    cypInducers: getCell('cyp_inducers', 'cyp450_inducers'),
+    narrowTherapeuticIndex: getCell('narrow_therapeutic_index', 'nti'),
+    pregnancyCategory: getCell('pregnancy_category', 'fda_pregnancy'),
+    highAlertMedication: getCell('high_alert', 'high_alert_medication'),
+    qtProlongationRisk: getCell('qt_risk', 'qt_prolongation_risk'),
+    prescriptionStatus: getCell('prescription_status', 'rx_status'),
+    whoEssentialMedicine: getCell('who_essential', 'who_essential_medicine'),
+    targetReceptors: getCell('target_receptors', 'receptors'),
+    spectrumOfActivity: getCell('spectrum_of_activity', 'spectrum'),
+    storageRequirements: getCell('storage_requirements', 'storage')
   };
 }
 

@@ -36,11 +36,11 @@ export const CURATED_THERAPEUTIC_CLASSES: Array<{ labelAr: string; valueEn: stri
 
 const DETAIL_INSTRUCTIONS: Record<DrugPromptDetailLevel, string> = {
   concise:
-    'Concise practical drug reference (recommended): essential mechanism of action, key PK metrics (half-life, route, elimination), primary clinical indications, standard adult/pediatric/renal dosing, major contraindications, high-yield adverse effects, top clinically significant interactions, and optional relatedTopicIds for deep Pharmacology topics. Do NOT write long textbook essays, quizzes, or flashcards.',
+    'Concise practical drug reference (recommended): verified multi-axis classifications (therapeutic/pharmacological/chemical + hierarchy), official 5-level WHO ATC classification when available, separated drug properties, accurate mechanism of action, key PK metrics (half-life, route, elimination), primary clinical indications, standard adult/pediatric/renal dosing, major contraindications, high-yield adverse effects, top clinically significant interactions, and optional relatedTopicIds. Do NOT write long textbook essays, quizzes, or flashcards.',
   standard:
-    'Practical clinical formulary monograph: concise pharmacodynamics/MOA, key ADME parameters, primary indications, structured adult/pediatric/renal/hepatic dosing, contraindications, precautions, categorized adverse effects (common/serious), structured drug interactions with severity and management, special populations, monitoring parameters, and verified references. Keep explanations concise—deep study belongs in Topics.',
+    'Practical clinical formulary monograph: verified hierarchical classifications (therapeutic, pharmacological, chemical), official 5-level WHO ATC reference, separated PK/safety/clinical properties, concise pharmacodynamics/MOA, key ADME parameters, primary indications, structured adult/pediatric/renal/hepatic dosing, contraindications, precautions, categorized adverse effects (common/serious), structured drug interactions with severity and management, special populations, monitoring parameters, and verified references. Keep explanations concise—deep study belongs in Topics.',
   comprehensive:
-    'Extended formulary reference: detailed MOA/pharmacodynamics, full ADME pharmacokinetic parameters, complete dosing regimens with max daily doses & administration notes, boxed warnings, categorized adverse effects (common/serious/rare), structured drug-drug interactions (mechanism + effect + management), toxicity/antidote protocols, monitoring checklists, compact comparative tables, and authoritative textbook/guideline references (BNF, Lexicomp, Katzung, Goodman & Gilman, FDA Labels).'
+    'Extended formulary reference: complete multi-axis hierarchical classifications, official 5-level WHO ATC hierarchy, full separated drugProperties (PK/safety/clinical), detailed MOA/pharmacodynamics, full ADME pharmacokinetic parameters, complete dosing regimens with max daily doses & administration notes, boxed warnings, categorized adverse effects (common/serious/rare), structured drug-drug interactions (mechanism + effect + management), toxicity/antidote protocols, monitoring checklists, compact comparative tables, and authoritative textbook/guideline references (BNF, Lexicomp, Katzung, Goodman & Gilman, FDA Labels, WHO ATC/DDD).'
 };
 
 export function buildDrugDataPrompt(config: DrugPromptConfig): string {
@@ -52,7 +52,7 @@ export function buildDrugDataPrompt(config: DrugPromptConfig): string {
   const packSlug = category.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24) || 'pack';
 
   const langGuide = includeEssentialAr
-    ? 'English MUST remain the primary language across ALL clinical fields, drug classes, brand names, indications, dosing regimens, pharmacokinetics, contraindications, adverse effects, interactions, tables, and references. Request concise Arabic ONLY where essential to explain core meaning (`genericNameAr`, `overviewAr`, `mechanismOfActionAr`, `dosageAndAdministration.notesAr`, `medicalExplanations[].contentAr`). Do NOT translate lists (`indications`, `contraindications`, `adverseEffects`), `drugClass`, or table headers/rows into Arabic.'
+    ? 'English MUST remain the primary language across ALL clinical fields, drug classes, brand names, indications, dosing regimens, pharmacokinetics, contraindications, adverse effects, interactions, tables, and references. Request concise Arabic ONLY where essential to explain core meaning (`genericNameAr`, `overviewAr`, `mechanismOfActionAr`, `dosageAndAdministration.notesAr`, `medicalExplanations[].contentAr`). Do NOT translate lists (`indications`, `contraindications`, `adverseEffects`), `drugClass`, `classifications`, or table headers/rows into Arabic.'
     : 'English ONLY. Write ALL fields, explanations, clinical tables, and references in authoritative medical English. Omit ALL `*Ar` fields and produce zero Arabic text.';
 
   const barcodeRule = config.includeBarcodes
@@ -63,7 +63,7 @@ export function buildDrugDataPrompt(config: DrugPromptConfig): string {
     ? 'Include at least 1 compact English clinical reference table in `tables` (e.g., renal dosing adjustments or spectrum of activity) where clinically helpful.'
     : 'Keep entries concise and scannable; omit verbose essays, quizzes, or flashcards (deep Pharmacology study lives in Topics).';
 
-  const commonHeader = `You are a clinical pharmacology data author preparing an offline-ready concise drug reference dataset strictly formatted for the UMEDT Drug Library Importer.
+  const commonHeader = `You are a clinical pharmacology data author preparing an offline-ready, scientifically standardized drug reference dataset strictly formatted for the UMEDT Drug Library Importer.
 
 === REQUESTED DATASET ===
 - Therapeutic Class / Drug Category: ${category}
@@ -74,13 +74,23 @@ export function buildDrugDataPrompt(config: DrugPromptConfig): string {
 - Barcodes Rule: ${barcodeRule}
 - Structure Rule: ${tableRule}
 ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.trim()}\n` : ''}
-=== MANDATORY VALIDATION & IDENTITY RULES ===
+=== MANDATORY VALIDATION, CLASSIFICATION & IDENTITY RULES ===
 1. Content Type MUST be strictly Drugs (NEVER medical dictionary terms, full textbook topics, quizzes, or flashcards).
 2. Every drug record MUST include non-empty English \`genericName\`, \`drugClass\`, and concise practical pharmacology content (\`mechanismOfAction\`, \`indications\`, \`dosageAndAdministration\`).
-3. Stable ID format: lowercase slug combining generic + primary strength + dosage form + manufacturer (e.g., "drug-amoxicillin-500mg-capsule-gsk").
-4. Version format: semantic version string (e.g., "1.0.0") so future updates cleanly replace older local versions without duplicating entries.
-5. Optional Topic Linkage: include \`relatedTopicIds\` (array of UMEDT Topic IDs) only if exact Topic IDs are provided; otherwise omit or leave empty.
-6. Medical accuracy: Use evidence-based pharmacology references (BNF, FDA Labeling, Goodman & Gilman, Katzung, WHO EML). Set \`verificationStatus\` honestly ("peer_reviewed" or "draft") and \`lastReviewDate\` to YYYY-MM-DD.`;
+3. Strict Classification vs. Property Separation (CRITICAL):
+   - Use \`classifications\` to hold arrays of valid classes across three distinct dimensions (NO duplicate/synonym clutter):
+     * \`therapeuticClasses\`: Clinical/organ-system therapeutic roles (e.g., ["Antibiotic", "Upper Respiratory Tract Infection Agent"]).
+     * \`pharmacologicalClasses\`: Mechanism/receptor-level classes (e.g., ["Aminopenicillin", "Cell Wall Synthesis Inhibitor"]).
+     * \`chemicalClasses\`: Chemical/structural classes (e.g., ["Beta-lactam", "Penam"]).
+     * \`hierarchies\`: Ordered parent-to-child class chains per dimension (\`dimension\`, \`levels\` from broad parent to specific child).
+   - Keep backward-compatible \`drugClass\` (primary pharmacological class) and \`therapeuticCategory\` (primary therapeutic category) aligned with \`classifications\`.
+   - NEVER place drug properties (e.g., route "Oral", dosage form "Capsule", "Narrow Therapeutic Index", "High-Alert", "Prodrug", "CYP3A4 substrate", "Rx/OTC", "Pregnancy Category") inside \`drugClass\` or \`classifications\` — place them strictly inside \`drugProperties\` (\`pharmacokinetic\`, \`safety\`, \`clinical\`).
+4. Official WHO ATC 5-Level Classification:
+   - Populate \`atcCode\` AND the structured \`atcClassification\` object (\`code\`, \`level1Anatomical\`, \`level2Therapeutic\`, \`level3Pharmacological\`, \`level4Chemical\`, \`level5Substance\`) whenever the official WHO ATC code is verified. Never fabricate an ATC code; omit \`atcClassification\` if unverified.
+5. Stable ID format: lowercase slug combining generic + primary strength + dosage form + manufacturer (e.g., "drug-amoxicillin-500mg-capsule-gsk").
+6. Version format: semantic version string (e.g., "1.0.0") so future updates cleanly replace older local versions without duplicating entries.
+7. Optional Topic Linkage: include \`relatedTopicIds\` (array of UMEDT Topic IDs) only if exact Topic IDs are provided; otherwise omit or leave empty.
+8. Medical accuracy: Use evidence-based pharmacology references (BNF, FDA Labeling, Goodman & Gilman, Katzung, WHO EML, WHO ATC/DDD Index). Set \`verificationStatus\` honestly ("peer_reviewed" or "draft") and \`lastReviewDate\` to YYYY-MM-DD.`;
 
   if (config.outputFormat === 'json') {
     const samplePayload = {
@@ -95,9 +105,56 @@ ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.tr
           genericName: 'Amoxicillin',
           ...(includeEssentialAr ? { genericNameAr: 'أموكسيسيلين' } : {}),
           brandNames: ['Amoxil', 'Moxilin'],
-          drugClass: 'Aminopenicillin (Beta-lactam Antibiotic)',
+          drugClass: 'Aminopenicillin',
           therapeuticCategory: category,
           atcCode: 'J01CA04',
+          classifications: {
+            therapeuticClasses: ['Antibacterial Agent', 'Respiratory Tract Infection Agent'],
+            pharmacologicalClasses: ['Aminopenicillin', 'Cell Wall Synthesis Inhibitor'],
+            chemicalClasses: ['Beta-lactam', 'Penam'],
+            hierarchies: [
+              {
+                dimension: 'pharmacological',
+                levels: ['Anti-infectives', 'Beta-lactam Antibiotics', 'Penicillins', 'Aminopenicillins'],
+                isPrimary: true
+              },
+              {
+                dimension: 'chemical',
+                levels: ['Beta-lactams', 'Penams'],
+                isPrimary: false
+              }
+            ]
+          },
+          atcClassification: {
+            code: 'J01CA04',
+            level1Anatomical: { code: 'J', name: 'Antiinfectives for systemic use' },
+            level2Therapeutic: { code: 'J01', name: 'Antibacterials for systemic use' },
+            level3Pharmacological: { code: 'J01C', name: 'Beta-lactam antibacterials, penicillins' },
+            level4Chemical: { code: 'J01CA', name: 'Penicillins with extended spectrum' },
+            level5Substance: { code: 'J01CA04', name: 'Amoxicillin' }
+          },
+          drugProperties: {
+            pharmacokinetic: {
+              bcsClass: 'I',
+              narrowTherapeuticIndex: false,
+              dialyzable: true,
+              prodrug: false,
+              timeDependentActivity: true
+            },
+            safety: {
+              pregnancyCategory: 'Compatible (Human data support low risk)',
+              highAlertMedication: false,
+              qtProlongationRisk: 'none',
+              teratogenicRisk: false
+            },
+            clinical: {
+              prescriptionStatus: 'Rx',
+              whoEssentialMedicine: true,
+              onsetCategory: 'rapid',
+              targetReceptors: ['Penicillin-binding proteins (PBPs)'],
+              spectrumOfActivity: ['Streptococcus spp.', 'Enterococcus faecalis', 'Susceptible H. influenzae']
+            }
+          },
           strengths: ['500 mg', '250 mg'],
           dosageForms: ['Capsule', 'Oral Suspension'],
           routesOfAdministration: ['Oral'],
@@ -224,9 +281,9 @@ ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.tr
               year: '2025'
             },
             {
-              title: 'FDA Prescribing Information — Amoxicillin',
-              source: 'U.S. FDA',
-              year: '2024'
+              title: 'WHO ATC/DDD Index — J01CA04',
+              source: 'WHO Collaborating Centre for Drug Statistics Methodology',
+              year: '2025'
             }
           ],
           dataSource: `UMEDT Clinical Formulary — ${category}`,
@@ -257,7 +314,29 @@ Generate ALL ${drugCount} drugs completely inside the \`drugs\` array without tr
       'brand_names',
       'drug_class',
       'therapeutic_category',
+      'therapeutic_classes',
+      'pharmacological_classes',
+      'chemical_classes',
+      'classification_hierarchies',
       'atc_code',
+      'atc_level_1',
+      'atc_level_2',
+      'atc_level_3',
+      'atc_level_4',
+      'atc_level_5',
+      'bcs_class',
+      'cyp_substrates',
+      'cyp_inhibitors',
+      'cyp_inducers',
+      'narrow_therapeutic_index',
+      'pregnancy_category',
+      'high_alert',
+      'qt_risk',
+      'prescription_status',
+      'who_essential',
+      'target_receptors',
+      'spectrum_of_activity',
+      'storage_requirements',
       'strengths',
       'dosage_forms',
       'routes',
@@ -316,11 +395,13 @@ Exact Column Headers (Row 1):
 ${xlsxColumns.join(' | ')}
 
 Formatting rules inside XLSX cells:
-1. Separate multiple items in list columns (\`brand_names\`, \`strengths\`, \`dosage_forms\`, \`routes\`, \`manufacturers\`, \`barcodes\`, \`indications\`, \`contraindications\`, \`precautions\`, \`adverse_effects_common\`, \`adverse_effects_serious\`, \`monitoring\`, \`references\`) with a semicolon \`; \`.
-2. Format \`barcodes\` as TEXT cells (never scientific notation like 6.28E+12).
-3. Format \`drug_interactions\` entries separated by \`; \` using: \`InteractingDrug [severity]: Clinical effect -> Management\` (severity: contraindicated | major | moderate | minor).
-4. Write a concise single plain-text English clinical pearl in \`medical_explanations\`.
-5. Populate ALL ${drugCount} rows completely in authoritative English${includeEssentialAr ? ' (with concise Arabic explanation ONLY in generic_name_ar, overview_ar, and mechanism_of_action_ar)' : ''}, with zero empty required columns (\`generic_name\`, \`drug_class\`, \`mechanism_of_action\`, \`indications\`).`;
+1. Separate multiple items in list columns (\`brand_names\`, \`therapeutic_classes\`, \`pharmacological_classes\`, \`chemical_classes\`, \`cyp_substrates\`, \`cyp_inhibitors\`, \`cyp_inducers\`, \`target_receptors\`, \`spectrum_of_activity\`, \`strengths\`, \`dosage_forms\`, \`routes\`, \`manufacturers\`, \`barcodes\`, \`indications\`, \`contraindications\`, \`precautions\`, \`adverse_effects_common\`, \`adverse_effects_serious\`, \`monitoring\`, \`references\`) with a semicolon \`; \`.
+2. Format \`classification_hierarchies\` using \`Parent > Child > Subclass\` (separate multiple hierarchy paths with \`; \`).
+3. Format \`atc_level_1\` through \`atc_level_5\` using \`CODE - Official Name\` (e.g., \`J - Antiinfectives for systemic use\`, \`J01CA04 - Amoxicillin\`) when verified.
+4. Format \`barcodes\` as TEXT cells (never scientific notation like 6.28E+12).
+5. Format \`drug_interactions\` entries separated by \`; \` using: \`InteractingDrug [severity]: Clinical effect -> Management\` (severity: contraindicated | major | moderate | minor).
+6. Write a concise single plain-text English clinical pearl in \`medical_explanations\`.
+7. Populate ALL ${drugCount} rows completely in authoritative English${includeEssentialAr ? ' (with concise Arabic explanation ONLY in generic_name_ar, overview_ar, and mechanism_of_action_ar)' : ''}, with zero empty required columns (\`generic_name\`, \`drug_class\`, \`mechanism_of_action\`, \`indications\`).`;
   }
 
   // ZIP complete drug package with manifest.json + data/drugs.json + media/<drug-slug>/...
@@ -333,6 +414,9 @@ Formatting rules inside XLSX cells:
     '`drugClass`',
     '`therapeuticCategory`',
     '`atcCode`',
+    '`classifications` (`therapeuticClasses`, `pharmacologicalClasses`, `chemicalClasses`, `hierarchies`)',
+    '`atcClassification` (5-level WHO ATC: `code`, `level1Anatomical`..`level5Substance`)',
+    '`drugProperties` (`pharmacokinetic`, `safety`, `clinical`)',
     '`strengths`',
     '`dosageForms`',
     '`routesOfAdministration`',

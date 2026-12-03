@@ -39,7 +39,10 @@ import {
   Info,
   ListTree,
   Link2,
-  ExternalLink
+  ExternalLink,
+  Layers,
+  Globe,
+  SlidersHorizontal
 } from 'lucide-react';
 import type { DrugMediaAsset, DrugRecord } from '../types/drug';
 import type { TopicArticle } from '../types/lexicon';
@@ -54,8 +57,11 @@ import {
   buildDrugLearningChain,
   classifyDrugBodySystem,
   detectInnStem,
+  extractDrugPropertiesSummary,
+  extractOfficialAtcReference,
   findRelatedDrugs,
-  PACKAGING_IMAGES_GUIDANCE_AR
+  PACKAGING_IMAGES_GUIDANCE_AR,
+  resolveDrugClassificationAxes
 } from '../services/drugStudyOrganizerService';
 import {
   DrugReaderTheme,
@@ -336,6 +342,9 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
 
   const bodySystem = useMemo(() => classifyDrugBodySystem(drug), [drug]);
   const innStem = useMemo(() => detectInnStem(drug.genericName), [drug.genericName]);
+  const classificationAxes = useMemo(() => resolveDrugClassificationAxes(drug), [drug]);
+  const atcReference = useMemo(() => extractOfficialAtcReference(drug), [drug]);
+  const drugPropertiesSummary = useMemo(() => extractDrugPropertiesSummary(drug), [drug]);
   const learningChain = useMemo(() => buildDrugLearningChain(drug), [drug]);
   const related = useMemo(() => findRelatedDrugs(drug, allDrugs), [drug, allDrugs]);
 
@@ -494,9 +503,15 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
     (drug.adverseEffects?.rare?.length || 0) > 0 ||
     Boolean(drug.adverseEffects?.summary);
 
+  const hasSeparatedProperties =
+    drugPropertiesSummary.hasAny || Boolean(drug.drugProperties?.clinical?.storageRequirements);
+
   const sectionIndexItems = useMemo(
     () =>
       [
+        { id: 'sec-classifications', label: 'Classifications', visible: true },
+        { id: 'sec-properties', label: 'Properties', visible: hasSeparatedProperties },
+        { id: 'sec-atc', label: 'WHO ATC', visible: Boolean(atcReference) },
         { id: 'sec-chain', label: 'خريطة الفهم (5 خطوات)', visible: true },
         { id: 'sec-pd', label: 'آلية العمل والديناميكا (MOA)', visible: true },
         { id: 'sec-pk', label: 'الحركية الدوائية (ADME)', visible: hasPk },
@@ -528,7 +543,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         { id: 'sec-notes', label: 'ملاحظاتي الدراسية', visible: true },
         { id: 'sec-refs', label: 'المراجع والتوثيق', visible: true }
       ].filter((item) => item.visible),
-    [drug, hasPk, hasAdverse, hasSpecialPopulations]
+    [drug, hasPk, hasAdverse, hasSpecialPopulations, hasSeparatedProperties, atcReference]
   );
 
   const scrollToSection = (id: string) => {
@@ -1000,6 +1015,201 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {drug.overviewAr}
             </p>
           )}
+        </section>
+      )}
+
+      {/* Separated Multi-Axis Classifications & Hierarchy */}
+      <section id="sec-classifications" className={`${surfaceCard} scroll-mt-20 space-y-3`}>
+        <h2 className="text-sm font-extrabold flex items-center gap-2">
+          <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span>Classifications</span>
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className={subCard}>
+            <div className="text-[10px] font-extrabold text-sky-700 dark:text-sky-300 mb-1">
+              Therapeutic
+            </div>
+            {classificationAxes.therapeuticClasses.length > 0 ? (
+              <div dir="ltr" className="flex flex-wrap gap-1">
+                {classificationAxes.therapeuticClasses.map((cls) => (
+                  <span
+                    key={cls}
+                    className="px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20 text-[11px] font-bold text-left"
+                  >
+                    {cls}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className={`text-xs ${mutedText}`}>—</span>
+            )}
+          </div>
+
+          <div className={subCard}>
+            <div className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 mb-1">
+              Pharmacological
+            </div>
+            {classificationAxes.pharmacologicalClasses.length > 0 ? (
+              <div dir="ltr" className="flex flex-wrap gap-1">
+                {classificationAxes.pharmacologicalClasses.map((cls) => (
+                  <span
+                    key={cls}
+                    className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-bold text-left"
+                  >
+                    {cls}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span dir="ltr" className="text-xs font-bold">
+                {drug.drugClass}
+              </span>
+            )}
+          </div>
+
+          <div className={subCard}>
+            <div className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300 mb-1">
+              Chemical
+            </div>
+            {classificationAxes.chemicalClasses.length > 0 ? (
+              <div dir="ltr" className="flex flex-wrap gap-1">
+                {classificationAxes.chemicalClasses.map((cls) => (
+                  <span
+                    key={cls}
+                    className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-[11px] font-bold text-left"
+                  >
+                    {cls}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className={`text-xs ${mutedText}`}>—</span>
+            )}
+          </div>
+        </div>
+
+        {classificationAxes.hierarchies.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            <div className={`text-[10px] font-extrabold ${mutedText}`}>Hierarchy</div>
+            <div className="space-y-1.5">
+              {classificationAxes.hierarchies.map((h, idx) => (
+                <div
+                  key={`${h.dimension}-${idx}`}
+                  dir="ltr"
+                  className={`${subCard} py-2 flex items-center justify-between gap-2 flex-wrap`}
+                >
+                  <span className="text-xs font-bold text-left">
+                    {h.levels.join(' › ')}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-800 text-[10px] font-mono font-bold capitalize">
+                    {h.dimension}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Separated Drug Properties (Pharmacokinetic, Safety, Clinical) */}
+      {hasSeparatedProperties && (
+        <section id="sec-properties" className={`${surfaceCard} scroll-mt-20 space-y-3`}>
+          <h2 className="text-sm font-extrabold flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <span>Properties</span>
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {drugPropertiesSummary.pharmacokinetic.length > 0 && (
+              <div className={subCard}>
+                <div className="text-[10px] font-extrabold text-sky-700 dark:text-sky-300 mb-1">
+                  Pharmacokinetic
+                </div>
+                <ul dir="ltr" className="space-y-1 text-xs text-left">
+                  {drugPropertiesSummary.pharmacokinetic.map((item) => (
+                    <li key={item}>• {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {drugPropertiesSummary.safety.length > 0 && (
+              <div className={subCard}>
+                <div className="text-[10px] font-extrabold text-rose-700 dark:text-rose-300 mb-1">
+                  Safety
+                </div>
+                <ul dir="ltr" className="space-y-1 text-xs text-left">
+                  {drugPropertiesSummary.safety.map((item) => (
+                    <li key={item}>• {item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {(drugPropertiesSummary.clinical.length > 0 ||
+              drug.drugProperties?.clinical?.storageRequirements) && (
+              <div className={subCard}>
+                <div className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 mb-1">
+                  Clinical
+                </div>
+                <ul dir="ltr" className="space-y-1 text-xs text-left">
+                  {drugPropertiesSummary.clinical.map((item) => (
+                    <li key={item}>• {item}</li>
+                  ))}
+                  {drug.drugProperties?.clinical?.storageRequirements && (
+                    <li>• Storage: {drug.drugProperties.clinical.storageRequirements}</li>
+                  )}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Official 5-Level WHO ATC Reference */}
+      {atcReference && (
+        <section id="sec-atc" className={`${surfaceCard} scroll-mt-20 space-y-2.5`}>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-sm font-extrabold flex items-center gap-2">
+              <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>WHO ATC</span>
+            </h2>
+            <span
+              dir="ltr"
+              className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-xs font-mono font-black text-emerald-700 dark:text-emerald-300"
+            >
+              {atcReference.code}
+            </span>
+          </div>
+
+          <div className="space-y-1.5" dir="ltr">
+            {[
+              { label: 'L1 Anatomical', entry: atcReference.level1 },
+              { label: 'L2 Therapeutic', entry: atcReference.level2 },
+              { label: 'L3 Pharmacological', entry: atcReference.level3 },
+              { label: 'L4 Chemical', entry: atcReference.level4 },
+              { label: 'L5 Substance', entry: atcReference.level5 }
+            ]
+              .filter(
+                (row): row is { label: string; entry: { code: string; name: string; nameAr?: string } } =>
+                  Boolean(row.entry && (row.entry.code || row.entry.name))
+              )
+              .map((row) => (
+                <div
+                  key={row.label}
+                  className={`${subCard} py-2 flex items-center justify-between gap-2 text-left`}
+                >
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className="font-mono text-[11px] font-black text-emerald-700 dark:text-emerald-400 shrink-0 min-w-[58px]">
+                      {row.entry.code || '—'}
+                    </span>
+                    <span className="text-xs font-bold truncate">{row.entry.name}</span>
+                  </div>
+                  <span className={`text-[10px] font-bold shrink-0 ${mutedText}`}>{row.label}</span>
+                </div>
+              ))}
+          </div>
         </section>
       )}
 

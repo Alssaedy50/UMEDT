@@ -49,7 +49,8 @@ import {
   DrugSectionGroup,
   DrugStudyGroupingMode,
   groupDrugsByStudyMode,
-  PACKAGING_IMAGES_GUIDANCE_AR
+  PACKAGING_IMAGES_GUIDANCE_AR,
+  resolveDrugClassificationAxes
 } from '../services/drugStudyOrganizerService';
 import {
   renderDrugGroupImagesZipBytes,
@@ -174,9 +175,22 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
   const drugClassCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const d of drugs) {
-      const cls = (d.drugClass || '').trim();
-      if (!cls) continue;
-      counts.set(cls, (counts.get(cls) || 0) + 1);
+      const axes = resolveDrugClassificationAxes(d);
+      const uniqueForDrug = new Set(
+        [
+          ...axes.pharmacologicalClasses,
+          ...axes.therapeuticClasses,
+          ...axes.chemicalClasses
+        ]
+          .map((c) => c.trim())
+          .filter(Boolean)
+      );
+      if (uniqueForDrug.size === 0 && d.drugClass?.trim()) {
+        uniqueForDrug.add(d.drugClass.trim());
+      }
+      for (const cls of uniqueForDrug) {
+        counts.set(cls, (counts.get(cls) || 0) + 1);
+      }
     }
     return Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
@@ -437,12 +451,26 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             )}
           </div>
 
-          {/* Row 2: Clean LTR Drug Class (Never truncates from left!) */}
-          {groupingMode !== 'family' && item.drugClass && (
-            <div dir="ltr" className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate text-left">
-              {item.drugClass}
-            </div>
-          )}
+          {/* Row 2: Clean LTR Multi-Axis Drug Classes */}
+          {(() => {
+            const axes = resolveDrugClassificationAxes(item);
+            const summaryClasses =
+              groupingMode === 'family'
+                ? axes.therapeuticClasses.slice(0, 2)
+                : [
+                    ...axes.pharmacologicalClasses.slice(0, 2),
+                    ...axes.therapeuticClasses.slice(0, 1)
+                  ];
+            const displayClasses = Array.from(new Set(summaryClasses)).filter(Boolean);
+            const fallbackClass = groupingMode !== 'family' ? item.drugClass : '';
+            const classLine = displayClasses.length > 0 ? displayClasses.join(' · ') : fallbackClass;
+            if (!classLine) return null;
+            return (
+              <div dir="ltr" className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate text-left">
+                {classLine}
+              </div>
+            );
+          })()}
 
           {/* Row 3: Brands · Strengths · Dosage Form + Clean Icons */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -811,6 +839,15 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                         </span>
 
                         <div className="min-w-0 flex-1 space-y-0.5">
+                          {group.hierarchyLevels && group.hierarchyLevels.length > 1 && (
+                            <div
+                              dir="ltr"
+                              className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 truncate text-left"
+                            >
+                              {group.hierarchyLevels.slice(0, -1).join(' › ')}
+                            </div>
+                          )}
+
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
                               {group.titleAr}
@@ -821,7 +858,13 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                             {group.clueBadge && (
                               <span
                                 dir="ltr"
-                                className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400"
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+                                  group.dimension === 'chemical'
+                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                    : group.dimension === 'therapeutic'
+                                      ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                }`}
                               >
                                 {group.clueBadge}
                               </span>
