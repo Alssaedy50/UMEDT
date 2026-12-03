@@ -4,9 +4,13 @@ import {
   SpacedRepetitionData,
   TopicArticle,
   UnifiedQuizQuestion,
-  QuizAttemptRecord
+  QuizAttemptRecord,
+  VocabularyCategory,
+  VocabularyCategoryWeights,
+  VocabularyStudyPlanState,
+  VocabularyWeeklyCycleDayIndex
 } from '../types/lexicon';
-import { normalizeMedicalTermKey } from './termIdentity';
+import { normalizeMedicalTermKey, normalizeVocabularyCategory } from './termIdentity';
 
 export type MemorizationMode = 'flashcards' | 'mcq' | 'spelling' | 'adaptive';
 export type MemorizationScope = 'due' | 'favorites' | 'custom' | 'all';
@@ -111,46 +115,170 @@ export function saveStudyStudioPrefs(prefs: StudyStudioPersistedPrefs): void {
   }
 }
 
+export const VOCABULARY_CATEGORIES: VocabularyCategory[] = [
+  'Medical',
+  'General',
+  'Academic',
+  'Scientific'
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function getLocalDateKeyFromNow(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Resolves a dictionary term's canonical vocabulary category ('Medical' | 'General' | 'Academic' | 'Scientific')
+ * while remaining 100% backward-compatible with legacy records that only specify `category` or `specialty`.
+ */
+export function resolveTermVocabCategory(term: DictionaryTerm): VocabularyCategory {
+  const explicit = normalizeVocabularyCategory(term.vocabCategory);
+  if (explicit) return explicit;
+
+  if (term.category === 'Medical') return 'Medical';
+  if (term.category === 'AI' || term.category === 'Programming') return 'Scientific';
+
+  const spec = (term.specialty || '').trim().toLowerCase();
+  if (spec) {
+    if (/(medical|clinical|cardio|neuro|anat|pharm|path|surg|pediat|intern|طب|سرير|تشريح|دواء)/i.test(spec)) {
+      return 'Medical';
+    }
+    if (/(academic|research|journal|exam|study|method|thesis|أكاديم|بحث|منهج)/i.test(spec)) {
+      return 'Academic';
+    }
+    if (/(science|scientific|bio|chem|physic|data|tech|lab|math|علم|كيمياء|فيزياء|أحياء)/i.test(spec)) {
+      return 'Scientific';
+    }
+  }
+
+  return 'General';
+}
+
+/**
+ * Computes an adaptive SRS priority score for a term:
+ * - Previously failed / lapsed items (repetitions === 0 with existing srsData) get top urgency
+ * - Overdue items scale higher with overdue days and lower easeFactor
+ * - Weak items (easeFactor < 2.25 or repetitions <= 1 or lapsed history) follow
+ */
+export function computeTermSrsPriorityScore(
+  term: DictionaryTerm,
+  now: number = Date.now()
+): number {
+  const srs = term.srsData;
+  if (!srs) {
+    return term.favorite ? 10 : 0;
+  }
+
+  const nextAt = srs.nextReviewAt ?? 0;
+  const overdueDays = nextAt <= now ? Math.max(0, (now - nextAt) / DAY_MS) : 0;
+  const daysUntilDue = nextAt > now ? Math.max(0, (nextAt - now) / DAY_MS) : 0;
+  const easePenalty = Math.max(0, 2.8 - (srs.easeFactor ?? 2.5)) * 120;
+  const hasLapseHistory =
+    srs.repetitions === 0 || ((term.studyCount ?? 0) > srs.repetitions && srs.easeFactor < 2.4);
+
+  if (srs.repetitions === 0) {
+    return 2400 + Math.min(600, overdueDays * 30) + easePenalty;
+  }
+  if (nextAt <= now) {
+    return (
+      1200 +
+      Math.min(600, overdueDays * 24) +
+      easePenalty +
+      (hasLapseHistory ? 180 : 0)
+    );
+  }
+  if (srs.easeFactor < 2.25 || srs.repetitions <= 1 || hasLapseHistory) {
+    return 500 + easePenalty - Math.min(200, daysUntilDue * 5);
+  }
+  return Math.max(20, 250 - Math.min(220, daysUntilDue * 4) + easePenalty * 0.25);
+}
+
+export function sortTermsByAdaptivePriority(
+  terms: DictionaryTerm[],
+  now: number = Date.now()
+): DictionaryTerm[] {
+  return [...terms].sort((a, b) => {
+    const scoreDiff = computeTermSrsPriorityScore(b, now) - computeTermSrsPriorityScore(a, now);
+    if (Math.abs(scoreDiff) > 0.01) return scoreDiff;
+    return (a.srsData?.nextReviewAt ?? Number.MAX_SAFE_INTEGER) -
+      (b.srsData?.nextReviewAt ?? Number.MAX_SAFE_INTEGER);
+  });
+}
+
+export interface AdaptiveSm2Options {
+  studyCount?: number;
+  overdueDays?: number;
+  dailyReviewLoadRatio?: number;
+}
+
 export function computeNextSm2Rated(
   current: SpacedRepetitionData | undefined,
-  grade: Sm2RatingGrade
+  grade: Sm2RatingGrade,
+  options?: AdaptiveSm2Options
 ): SpacedRepetitionData {
+  const now = Date.now();
   const prevInterval = Math.max(1, current?.interval ?? 1);
   const prevEase = current?.easeFactor ?? 2.5;
   const prevReps = current?.repetitions ?? 0;
+  const overdueDays =
+    options?.overdueDays !== undefined
+      ? Math.max(0, options.overdueDays)
+      : current && current.nextReviewAt < now
+        ? (now - current.nextReviewAt) / DAY_MS
+        : 0;
 
   if (grade === 'again') {
+    // Dynamically shorten re-queue delay for repeated misses and reset repetitions to 0
+    const isRepeatedMiss = prevEase < 2.0 || (prevReps === 0 && (options?.studyCount ?? 0) >= 2);
+    const delayMs = isRepeatedMiss ? 5 * 60 * 1000 : 10 * 60 * 1000;
+    const easeDrop = isRepeatedMiss ? 0.25 : 0.2;
     return {
       interval: 1,
-      easeFactor: Math.max(1.3, Number((prevEase - 0.2).toFixed(2))),
+      easeFactor: Math.max(1.3, Number((prevEase - easeDrop).toFixed(2))),
       repetitions: 0,
-      nextReviewAt: Date.now() + 10 * 60 * 1000
+      nextReviewAt: now + delayMs
     };
   }
 
   if (grade === 'hard') {
-    const nextInterval = prevReps === 0 ? 1 : Math.max(1, Math.round(prevInterval * 1.25));
+    const growthScale = prevEase < 1.85 ? 1.1 : 1.25;
+    const nextInterval = prevReps === 0 ? 1 : Math.max(1, Math.round(prevInterval * growthScale));
     return {
       interval: nextInterval,
       easeFactor: Math.max(1.3, Number((prevEase - 0.1).toFixed(2))),
       repetitions: Math.max(1, prevReps),
-      nextReviewAt: Date.now() + nextInterval * 24 * 60 * 60 * 1000
+      nextReviewAt: now + nextInterval * DAY_MS
     };
   }
 
-  // mastered
+  // mastered — extend interval dynamically using ease factor, overdue recall resilience, and load-balancing stagger
   const nextReps = prevReps + 1;
   let nextInterval = 1;
-  if (nextReps === 1) nextInterval = 2;
-  else if (nextReps === 2) nextInterval = 6;
-  else nextInterval = Math.max(3, Math.round(prevInterval * prevEase));
+  if (nextReps === 1) {
+    nextInterval = prevEase >= 2.45 ? 2 : 1;
+  } else if (nextReps === 2) {
+    nextInterval = prevEase >= 2.35 ? 6 : 4;
+  } else {
+    const overdueBonus = overdueDays > 1 ? Math.min(4, Math.floor(overdueDays * 0.25)) : 0;
+    nextInterval = Math.max(3, Math.round((prevInterval + overdueBonus) * prevEase));
+  }
+
+  // Anti-accumulation spacing: stagger future intervals by +1 day when daily review load is elevated
+  if ((options?.dailyReviewLoadRatio ?? 0) >= 0.85 && nextInterval >= 5) {
+    const staggerOffset = ((options?.studyCount ?? nextReps) % 3) - 1; // -1, 0, or +1
+    nextInterval = Math.max(4, nextInterval + staggerOffset);
+  }
 
   const nextEase = Math.min(2.8, Number((prevEase + 0.1).toFixed(2)));
   return {
     interval: nextInterval,
     easeFactor: nextEase,
     repetitions: nextReps,
-    nextReviewAt: Date.now() + nextInterval * 24 * 60 * 60 * 1000
+    nextReviewAt: now + nextInterval * DAY_MS
   };
 }
 
@@ -602,18 +730,25 @@ export function buildDynamicStudyQueue(params: {
     const filteredTerms = terms.filter(filterTermByFacets);
     const filteredSentences = sentences.filter(filterSentenceByFacets);
 
-    const dueTerms = filteredTerms
-      .filter((t) => t.srsData && (t.srsData.nextReviewAt ?? 0) <= now)
-      .sort((a, b) => (a.srsData?.nextReviewAt ?? 0) - (b.srsData?.nextReviewAt ?? 0));
-    const weakTerms = filteredTerms.filter(
-      (t) =>
-        t.srsData &&
-        (t.srsData.nextReviewAt ?? 0) > now &&
-        (t.srsData.easeFactor < 2.2 || t.srsData.repetitions === 0)
+    const dueTerms = sortTermsByAdaptivePriority(
+      filteredTerms.filter((t) => t.srsData && (t.srsData.nextReviewAt ?? 0) <= now),
+      now
     );
-    const favUnstudiedTerms = filteredTerms.filter((t) => !t.srsData && t.favorite);
+    const weakTerms = sortTermsByAdaptivePriority(
+      filteredTerms.filter(
+        (t) =>
+          t.srsData &&
+          (t.srsData.nextReviewAt ?? 0) > now &&
+          (t.srsData.easeFactor < 2.25 || t.srsData.repetitions === 0)
+      ),
+      now
+    );
+    // Exclude alreadyKnown terms from new-learning queue without marking them mastered
+    const favUnstudiedTerms = filteredTerms.filter(
+      (t) => !t.srsData && !t.alreadyKnown && t.favorite
+    );
     const otherTerms = shuffleCopy(
-      filteredTerms.filter((t) => !t.srsData && !t.favorite)
+      filteredTerms.filter((t) => !t.srsData && !t.alreadyKnown && !t.favorite)
     );
 
     pickedTerms = [...dueTerms, ...weakTerms, ...favUnstudiedTerms, ...otherTerms];
@@ -836,4 +971,536 @@ export function getTopicTitleForQuestion(
     if (topic) return topic.titleAr || topic.title || topic.titleEn || 'موضوع طبي';
   }
   return q.sourceLabel || 'مركز اختبارات المواضيع';
+}
+
+/**
+ * Synchronizes dailyProgress and weekly 7-day cycle (6 learning days + Day 7 review-only)
+ * to `dateKey` without EVER resetting accumulated SRS or study progress.
+ */
+export function syncWeeklyCycleForDate(
+  plan: VocabularyStudyPlanState,
+  dateKey: string = getLocalDateKeyFromNow()
+): VocabularyStudyPlanState {
+  const prevCycle = plan.weeklyCycle;
+  const activeDays = Array.isArray(prevCycle.activeDayKeys) ? [...prevCycle.activeDayKeys] : [];
+  const isNewDayProgress = plan.dailyProgress.dateKey !== dateKey;
+
+  let nextCycleStart = prevCycle.cycleStartDateKey || dateKey;
+  let nextActiveDays = activeDays;
+  let nextDayIndex: VocabularyWeeklyCycleDayIndex = prevCycle.currentDayIndex || 1;
+  let nextCompletedCycles = prevCycle.completedCyclesCount || 0;
+
+  const isDifferentCalendarDay = prevCycle.lastActiveDateKey !== dateKey;
+  if (isDifferentCalendarDay) {
+    if (activeDays.length >= 7) {
+      // Completed Day 7 previously -> roll forward cleanly into the next 7-day cycle (never reset learning progress)
+      nextCompletedCycles += 1;
+      nextCycleStart = dateKey;
+      nextActiveDays = [];
+      nextDayIndex = 1;
+    } else if (activeDays.length === 6) {
+      // After 6 normal learning days, Day 7 is review-only
+      nextDayIndex = 7;
+    } else {
+      nextDayIndex = Math.min(6, activeDays.length + 1) as VocabularyWeeklyCycleDayIndex;
+    }
+  } else {
+    nextDayIndex = (
+      activeDays.length >= 7 ? 7 : Math.max(1, Math.min(7, activeDays.length || prevCycle.currentDayIndex || 1))
+    ) as VocabularyWeeklyCycleDayIndex;
+  }
+
+  const nextDailyProgress = isNewDayProgress
+    ? {
+        dateKey,
+        newCompleted: 0,
+        reviewCompleted: 0,
+        completedByCategory: {}
+      }
+    : plan.dailyProgress;
+
+  if (
+    !isNewDayProgress &&
+    nextCycleStart === prevCycle.cycleStartDateKey &&
+    nextDayIndex === prevCycle.currentDayIndex &&
+    nextCompletedCycles === prevCycle.completedCyclesCount &&
+    nextActiveDays.length === activeDays.length
+  ) {
+    return plan;
+  }
+
+  return {
+    ...plan,
+    dailyReviewTarget: Math.max(80, plan.dailyReviewTarget || 80),
+    weeklyCycle: {
+      ...prevCycle,
+      cycleStartDateKey: nextCycleStart,
+      currentDayIndex: nextDayIndex,
+      activeDayKeys: nextActiveDays,
+      completedCyclesCount: nextCompletedCycles
+    },
+    dailyProgress: nextDailyProgress,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Records a completed new-term or review-term study event into daily/weekly plan state.
+ */
+export function recordVocabularyPlanActivity(
+  plan: VocabularyStudyPlanState,
+  event: {
+    kind: 'new' | 'review';
+    category?: VocabularyCategory;
+    dateKey?: string;
+  }
+): VocabularyStudyPlanState {
+  const todayKey = event.dateKey || getLocalDateKeyFromNow();
+  const synced = syncWeeklyCycleForDate(plan, todayKey);
+  const prevCycle = synced.weeklyCycle;
+  const activeDays = [...prevCycle.activeDayKeys];
+  let totalStudyDays = prevCycle.totalStudyDays || 0;
+  let currentDayIndex = prevCycle.currentDayIndex;
+
+  if (!activeDays.includes(todayKey)) {
+    activeDays.push(todayKey);
+    totalStudyDays += 1;
+    currentDayIndex = Math.min(7, activeDays.length) as VocabularyWeeklyCycleDayIndex;
+  }
+
+  const prevByCat = { ...(synced.dailyProgress.completedByCategory || {}) };
+  if (event.category) {
+    prevByCat[event.category] = (prevByCat[event.category] || 0) + 1;
+  }
+
+  return {
+    ...synced,
+    weeklyCycle: {
+      ...prevCycle,
+      activeDayKeys: activeDays.slice(-7),
+      totalStudyDays,
+      currentDayIndex,
+      lastActiveDateKey: todayKey
+    },
+    dailyProgress: {
+      dateKey: todayKey,
+      newCompleted: synced.dailyProgress.newCompleted + (event.kind === 'new' ? 1 : 0),
+      reviewCompleted: synced.dailyProgress.reviewCompleted + (event.kind === 'review' ? 1 : 0),
+      completedByCategory: prevByCat
+    },
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export interface WorkloadControlDecision {
+  requestedNewTarget: number;
+  remainingDailyNew: number;
+  effectiveNewQuota: number;
+  dailyReviewTarget: number;
+  remainingReviewQuota: number;
+  newCompletedToday: number;
+  reviewCompletedToday: number;
+  dueCount: number;
+  weakOrFailedCount: number;
+  backlogCount: number;
+  backlogRatio: number;
+  isReviewOnlyDay: boolean;
+  pacingStatus: 'normal' | 'paced' | 'throttled-backlog' | 'review-only-day';
+}
+
+/**
+ * Anti-accumulation workload controller:
+ * - Forces 0 new terms on Day 7 (review-only day)
+ * - Throttles/paces new term introductions when due/weak backlog accumulates
+ *   or when high dailyNewTarget settings would cause unsustainable review spikes
+ */
+export function computeWorkloadControlDecision(params: {
+  terms: DictionaryTerm[];
+  plan: VocabularyStudyPlanState;
+  now?: number;
+  dateKey?: string;
+}): WorkloadControlDecision {
+  const now = params.now ?? Date.now();
+  const syncedPlan = syncWeeklyCycleForDate(params.plan, params.dateKey);
+  const dailyNewTarget = Math.max(1, Math.round(syncedPlan.dailyNewTarget || 20));
+  const dailyReviewTarget = Math.max(80, Math.round(syncedPlan.dailyReviewTarget || 80));
+  const newCompletedToday = syncedPlan.dailyProgress.newCompleted || 0;
+  const reviewCompletedToday = syncedPlan.dailyProgress.reviewCompleted || 0;
+  const remainingDailyNew = Math.max(0, dailyNewTarget - newCompletedToday);
+  const remainingReviewQuota = Math.max(0, dailyReviewTarget - reviewCompletedToday);
+  const isReviewOnlyDay = syncedPlan.weeklyCycle.currentDayIndex === 7;
+
+  let dueCount = 0;
+  let weakOrFailedCount = 0;
+  for (const t of params.terms) {
+    if (!t.srsData || t.alreadyKnown) continue;
+    const isDue = (t.srsData.nextReviewAt ?? 0) <= now;
+    if (isDue) {
+      dueCount += 1;
+    } else if (t.srsData.repetitions === 0 || t.srsData.easeFactor < 2.2) {
+      weakOrFailedCount += 1;
+    }
+  }
+
+  const backlogCount = dueCount + weakOrFailedCount;
+  const backlogRatio = Number((dueCount / Math.max(1, dailyReviewTarget)).toFixed(2));
+
+  if (isReviewOnlyDay) {
+    return {
+      requestedNewTarget: dailyNewTarget,
+      remainingDailyNew,
+      effectiveNewQuota: 0,
+      dailyReviewTarget,
+      remainingReviewQuota,
+      newCompletedToday,
+      reviewCompletedToday,
+      dueCount,
+      weakOrFailedCount,
+      backlogCount,
+      backlogRatio,
+      isReviewOnlyDay: true,
+      pacingStatus: 'review-only-day'
+    };
+  }
+
+  let effectiveNewQuota = remainingDailyNew;
+  let pacingStatus: WorkloadControlDecision['pacingStatus'] = 'normal';
+
+  if (backlogRatio >= 1.5) {
+    // Severe review accumulation (>150% of daily review capacity): heavily throttle new introductions
+    effectiveNewQuota = Math.min(
+      remainingDailyNew,
+      Math.max(0, Math.floor(dailyNewTarget * 0.25))
+    );
+    pacingStatus = 'throttled-backlog';
+  } else if (
+    backlogRatio >= 1.0 ||
+    (dailyNewTarget >= 30 && dueCount >= Math.round(dailyReviewTarget * 0.65))
+  ) {
+    // Moderate accumulation or aggressive new-term target colliding with existing due load
+    const maxSafeTotal = dailyReviewTarget + Math.ceil(dailyNewTarget * 0.6);
+    const headroom = Math.max(1, maxSafeTotal - dueCount);
+    effectiveNewQuota = Math.min(
+      remainingDailyNew,
+      Math.max(1, Math.min(headroom, Math.ceil(dailyNewTarget * 0.55)))
+    );
+    pacingStatus = 'paced';
+  }
+
+  return {
+    requestedNewTarget: dailyNewTarget,
+    remainingDailyNew,
+    effectiveNewQuota,
+    dailyReviewTarget,
+    remainingReviewQuota,
+    newCompletedToday,
+    reviewCompletedToday,
+    dueCount,
+    weakOrFailedCount,
+    backlogCount,
+    backlogRatio,
+    isReviewOnlyDay: false,
+    pacingStatus
+  };
+}
+
+export interface CategoryAllocationSummary {
+  category: VocabularyCategory;
+  weight: number;
+  targetCount: number;
+  availableCount: number;
+  allocatedCount: number;
+  shortfallCount: number;
+}
+
+export interface UnifiedVocabularyDailyPlanResult {
+  dateKey: string;
+  isReviewOnlyDay: boolean;
+  cycleDayIndex: VocabularyWeeklyCycleDayIndex;
+  completedCyclesCount: number;
+  totalStudyDays: number;
+  newTerms: DictionaryTerm[];
+  reviewTerms: DictionaryTerm[];
+  queue: StudyQueueItem[];
+  requestedNewTarget: number;
+  effectiveNewQuota: number;
+  allocatedNewCount: number;
+  newShortfallCount: number;
+  requestedReviewTarget: number;
+  allocatedReviewCount: number;
+  reviewShortfallCount: number;
+  excludedAlreadyKnownCount: number;
+  categoryBreakdown: Record<VocabularyCategory, CategoryAllocationSummary>;
+  workloadControl: WorkloadControlDecision;
+}
+
+function allocateProportionalTargets(
+  totalQuota: number,
+  weights: VocabularyCategoryWeights
+): Record<VocabularyCategory, number> {
+  const result: Record<VocabularyCategory, number> = {
+    Medical: 0,
+    General: 0,
+    Academic: 0,
+    Scientific: 0
+  };
+  if (totalQuota <= 0) return result;
+
+  const weightValues = VOCABULARY_CATEGORIES.map((c) => Math.max(0, Number(weights[c] || 0)));
+  const totalWeight = weightValues.reduce((sum, w) => sum + w, 0);
+
+  if (totalWeight <= 0) {
+    const evenBase = Math.floor(totalQuota / VOCABULARY_CATEGORIES.length);
+    let rem = totalQuota - evenBase * VOCABULARY_CATEGORIES.length;
+    for (const c of VOCABULARY_CATEGORIES) {
+      result[c] = evenBase + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem -= 1;
+    }
+    return result;
+  }
+
+  // Largest-remainder (Hamilton) proportional allocation
+  const exactShares = VOCABULARY_CATEGORIES.map((cat, idx) => {
+    const exact = (totalQuota * weightValues[idx]) / totalWeight;
+    const floorVal = Math.floor(exact);
+    return { cat, floorVal, remainder: exact - floorVal };
+  });
+
+  let assigned = 0;
+  for (const item of exactShares) {
+    result[item.cat] = item.floorVal;
+    assigned += item.floorVal;
+  }
+
+  const remaining = totalQuota - assigned;
+  exactShares
+    .slice()
+    .sort((a, b) => b.remainder - a.remainder)
+    .slice(0, Math.max(0, remaining))
+    .forEach((item) => {
+      result[item.cat] += 1;
+    });
+
+  return result;
+}
+
+/**
+ * Builds the Unified Daily & Weekly Vocabulary Plan Queue:
+ * - Respects Day 7 review-only rule (0 new terms on day 7, never resets progress)
+ * - Excludes `alreadyKnown === true` from new-learning queue without marking them mastered
+ * - Distributes `dailyNewTarget` proportionally across Medical, General, Academic, Scientific
+ *   without inventing or duplicating entries, adapting to available terms & reporting shortfall
+ * - Allocates up to `dailyReviewTarget` (>= 80) previously learned terms prioritized by
+ *   overdue, previously failed, and weak SRS history
+ */
+export function buildUnifiedVocabularyDailyPlanQueue(params: {
+  terms: DictionaryTerm[];
+  plan: VocabularyStudyPlanState;
+  now?: number;
+  dateKey?: string;
+  selectedCategory?: VocabularyCategory | 'All';
+  selectedSpecialty?: string;
+}): UnifiedVocabularyDailyPlanResult {
+  const now = params.now ?? Date.now();
+  const dateKey = params.dateKey || getLocalDateKeyFromNow();
+  const syncedPlan = syncWeeklyCycleForDate(params.plan, dateKey);
+  const workloadControl = computeWorkloadControlDecision({
+    terms: params.terms,
+    plan: syncedPlan,
+    now,
+    dateKey
+  });
+
+  const filterSpecialty =
+    params.selectedSpecialty && params.selectedSpecialty !== 'الكل' && params.selectedSpecialty !== 'All'
+      ? params.selectedSpecialty.trim()
+      : '';
+  const filterCategory =
+    params.selectedCategory && params.selectedCategory !== 'All' ? params.selectedCategory : null;
+
+  const matchesFilters = (t: DictionaryTerm): boolean => {
+    if (!t || !t.id || !t.term?.trim()) return false;
+    if (filterSpecialty && (t.specialty || '').trim() !== filterSpecialty) return false;
+    if (filterCategory && resolveTermVocabCategory(t) !== filterCategory) return false;
+    return true;
+  };
+
+  let excludedAlreadyKnownCount = 0;
+  const newBuckets: Record<VocabularyCategory, DictionaryTerm[]> = {
+    Medical: [],
+    General: [],
+    Academic: [],
+    Scientific: []
+  };
+  const learnedCandidates: DictionaryTerm[] = [];
+
+  for (const t of params.terms) {
+    if (!matchesFilters(t)) continue;
+    if (!t.srsData) {
+      if (t.alreadyKnown === true) {
+        excludedAlreadyKnownCount += 1;
+        continue;
+      }
+      newBuckets[resolveTermVocabCategory(t)].push(t);
+    } else if (!t.alreadyKnown) {
+      learnedCandidates.push(t);
+    }
+  }
+
+  // Order unstudied terms within each bucket: favorites first, then stable richness
+  for (const cat of VOCABULARY_CATEGORIES) {
+    newBuckets[cat].sort((a, b) => {
+      if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
+      const aRich = (a.definitionEn ? 1 : 0) + (a.examples?.length ? 1 : 0);
+      const bRich = (b.definitionEn ? 1 : 0) + (b.examples?.length ? 1 : 0);
+      return bRich - aRich;
+    });
+  }
+
+  // 1. Build proportionally distributed New-Learning Queue (0 on Day 7 review-only)
+  const effectiveNewQuota = workloadControl.effectiveNewQuota;
+  const targetWeights: VocabularyCategoryWeights = filterCategory
+    ? {
+        Medical: filterCategory === 'Medical' ? 100 : 0,
+        General: filterCategory === 'General' ? 100 : 0,
+        Academic: filterCategory === 'Academic' ? 100 : 0,
+        Scientific: filterCategory === 'Scientific' ? 100 : 0
+      }
+    : syncedPlan.categoryWeights;
+
+  const targetShares = allocateProportionalTargets(effectiveNewQuota, targetWeights);
+  const chosenNewIds = new Set<string>();
+  const allocatedByCat: Record<VocabularyCategory, DictionaryTerm[]> = {
+    Medical: [],
+    General: [],
+    Academic: [],
+    Scientific: []
+  };
+
+  // First pass: satisfy each category up to its proportional target without duplicating
+  let unfilledSlots = 0;
+  for (const cat of VOCABULARY_CATEGORIES) {
+    const share = targetShares[cat];
+    const pool = newBuckets[cat];
+    const takeCount = Math.min(share, pool.length);
+    for (let i = 0; i < takeCount; i += 1) {
+      const candidate = pool[i];
+      if (!chosenNewIds.has(candidate.id)) {
+        chosenNewIds.add(candidate.id);
+        allocatedByCat[cat].push(candidate);
+      }
+    }
+    if (takeCount < share) {
+      unfilledSlots += share - takeCount;
+    }
+  }
+
+  // Second pass: adaptively redistribute unfilled slots across categories that still have unused terms
+  if (unfilledSlots > 0) {
+    const cursors: Record<VocabularyCategory, number> = {
+      Medical: allocatedByCat.Medical.length,
+      General: allocatedByCat.General.length,
+      Academic: allocatedByCat.Academic.length,
+      Scientific: allocatedByCat.Scientific.length
+    };
+    const orderedCats = [...VOCABULARY_CATEGORIES].sort(
+      (a, b) => (targetWeights[b] || 0) - (targetWeights[a] || 0)
+    );
+    let progressed = true;
+    while (unfilledSlots > 0 && progressed) {
+      progressed = false;
+      for (const cat of orderedCats) {
+        if (unfilledSlots <= 0) break;
+        const pool = newBuckets[cat];
+        while (cursors[cat] < pool.length) {
+          const candidate = pool[cursors[cat]];
+          cursors[cat] += 1;
+          if (!chosenNewIds.has(candidate.id)) {
+            chosenNewIds.add(candidate.id);
+            allocatedByCat[cat].push(candidate);
+            unfilledSlots -= 1;
+            progressed = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // Interleave allocated new terms across categories so session feels balanced
+  const newTerms: DictionaryTerm[] = [];
+  const maxBucketLen = Math.max(
+    ...VOCABULARY_CATEGORIES.map((c) => allocatedByCat[c].length),
+    0
+  );
+  for (let row = 0; row < maxBucketLen; row += 1) {
+    for (const cat of VOCABULARY_CATEGORIES) {
+      if (row < allocatedByCat[cat].length) {
+        newTerms.push(allocatedByCat[cat][row]);
+      }
+    }
+  }
+
+  const categoryBreakdown = {} as Record<VocabularyCategory, CategoryAllocationSummary>;
+  for (const cat of VOCABULARY_CATEGORIES) {
+    const targetCount = targetShares[cat];
+    const availableCount = newBuckets[cat].length;
+    const allocatedCount = allocatedByCat[cat].length;
+    categoryBreakdown[cat] = {
+      category: cat,
+      weight: targetWeights[cat] || 0,
+      targetCount,
+      availableCount,
+      allocatedCount,
+      shortfallCount: Math.max(0, targetCount - allocatedCount)
+    };
+  }
+
+  // 2. Build Prioritized Review Queue (overdue -> previously failed -> weak -> remaining learned terms)
+  const prioritizedLearned = sortTermsByAdaptivePriority(learnedCandidates, now);
+  const reviewTerms = prioritizedLearned.slice(0, workloadControl.remainingReviewQuota);
+
+  // 3. Interleave Review & New Terms (front-load highest priority overdue/failed items first)
+  const reviewQueueItems: StudyQueueItem[] = reviewTerms.map((t) => ({
+    key: makeStudyItemKey('term', t.id),
+    kind: 'term',
+    id: t.id
+  }));
+  const newQueueItems: StudyQueueItem[] = newTerms.map((t) => ({
+    key: makeStudyItemKey('term', t.id),
+    kind: 'term',
+    id: t.id
+  }));
+
+  const frontUrgentReviewsCount = Math.min(
+    reviewQueueItems.length,
+    Math.max(5, Math.min(15, Math.ceil(reviewQueueItems.length * 0.2)))
+  );
+  const frontReviews = reviewQueueItems.slice(0, frontUrgentReviewsCount);
+  const restReviews = reviewQueueItems.slice(frontUrgentReviewsCount);
+  const queue =
+    newQueueItems.length === 0
+      ? reviewQueueItems
+      : [...frontReviews, ...interleaveStudyItems(restReviews, newQueueItems)];
+
+  return {
+    dateKey,
+    isReviewOnlyDay: workloadControl.isReviewOnlyDay,
+    cycleDayIndex: syncedPlan.weeklyCycle.currentDayIndex,
+    completedCyclesCount: syncedPlan.weeklyCycle.completedCyclesCount,
+    totalStudyDays: syncedPlan.weeklyCycle.totalStudyDays,
+    newTerms,
+    reviewTerms,
+    queue,
+    requestedNewTarget: workloadControl.requestedNewTarget,
+    effectiveNewQuota,
+    allocatedNewCount: newTerms.length,
+    newShortfallCount: Math.max(0, effectiveNewQuota - newTerms.length),
+    requestedReviewTarget: workloadControl.remainingReviewQuota,
+    allocatedReviewCount: reviewTerms.length,
+    reviewShortfallCount: Math.max(0, workloadControl.remainingReviewQuota - reviewTerms.length),
+    excludedAlreadyKnownCount,
+    categoryBreakdown,
+    workloadControl
+  };
 }

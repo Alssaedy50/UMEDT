@@ -55,7 +55,11 @@ import {
   UserStudyNoteRecord,
   ExtractedZipMediaFile,
   LocalMediaRecord,
-  PublicContentDeletion
+  PublicContentDeletion,
+  VocabularyCategory,
+  VocabularyCategoryWeights,
+  VocabularyStudyPlanState,
+  VocabularyWeeklyCycleDayIndex
 } from '../types/lexicon';
 import type { MindMapDocument } from '../types/mindMap';
 import {
@@ -131,7 +135,8 @@ import {
   createTermLookupIndex,
   registerTermInIndex,
   resolveIncomingTermMatch,
-  mergeMatchedTermRecord
+  mergeMatchedTermRecord,
+  normalizeVocabularyCategory
 } from '../utils/termIdentity';
 import {
   runHybridGcNmtPipeline,
@@ -206,7 +211,8 @@ export const STORAGE_KEYS = {
   CUSTOM_ABBREVIATIONS: 'dictengine_umd_custom_abbreviations_v2',
   PUBLIC_DELETIONS: 'umedt_public_content_deletions_v1',
   STUDY_STATS: 'dictengine_umd_study_stats_v2',
-  SETTINGS: 'dictengine_umd_settings_v2'
+  SETTINGS: 'dictengine_umd_settings_v2',
+  VOCABULARY_PLAN: 'dictengine_umd_vocabulary_plan_v1'
 } as const;
 
 export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
@@ -331,6 +337,248 @@ export const DEFAULT_STUDY_STATS: StudyStats = {
   needsReview: 0
 };
 
+export const DEFAULT_VOCABULARY_CATEGORY_WEIGHTS: VocabularyCategoryWeights = {
+  Medical: 40,
+  General: 25,
+  Academic: 20,
+  Scientific: 15
+};
+
+export function getLocalCalendarDateKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function createDefaultVocabularyPlan(dateKey: string = getLocalCalendarDateKey()): VocabularyStudyPlanState {
+  return {
+    dailyNewTarget: 20,
+    dailyReviewTarget: 80,
+    categoryWeights: { ...DEFAULT_VOCABULARY_CATEGORY_WEIGHTS },
+    weeklyCycle: {
+      cycleStartDateKey: dateKey,
+      currentDayIndex: 1,
+      activeDayKeys: [],
+      totalStudyDays: 0,
+      completedCyclesCount: 0
+    },
+    dailyProgress: {
+      dateKey,
+      newCompleted: 0,
+      reviewCompleted: 0,
+      completedByCategory: {}
+    },
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export const DEFAULT_VOCABULARY_PLAN: VocabularyStudyPlanState = createDefaultVocabularyPlan('1970-01-01');
+
+function normalizeCategoryWeights(raw?: Partial<VocabularyCategoryWeights> | null): VocabularyCategoryWeights {
+  const categories: VocabularyCategory[] = ['Medical', 'General', 'Academic', 'Scientific'];
+  const next: VocabularyCategoryWeights = { ...DEFAULT_VOCABULARY_CATEGORY_WEIGHTS };
+  if (raw && typeof raw === 'object') {
+    for (const cat of categories) {
+      const val = Number(raw[cat]);
+      if (Number.isFinite(val) && val >= 0) {
+        next[cat] = Math.round(val);
+      }
+    }
+  }
+  const sum = categories.reduce((acc, cat) => acc + next[cat], 0);
+  if (sum <= 0) {
+    return { ...DEFAULT_VOCABULARY_CATEGORY_WEIGHTS };
+  }
+  return next;
+}
+
+function clampWeeklyDayIndex(value: unknown): VocabularyWeeklyCycleDayIndex {
+  const num = Math.round(Number(value));
+  if (num >= 1 && num <= 7) {
+    return num as VocabularyWeeklyCycleDayIndex;
+  }
+  return 1;
+}
+
+export function normalizeVocabularyPlanState(
+  raw?: Partial<VocabularyStudyPlanState> | null
+): VocabularyStudyPlanState {
+  const todayKey = getLocalCalendarDateKey();
+  const fallback = createDefaultVocabularyPlan(todayKey);
+  if (!raw || typeof raw !== 'object') {
+    return fallback;
+  }
+
+  const rawNew = Number(raw.dailyNewTarget);
+  const dailyNewTarget =
+    Number.isFinite(rawNew) && rawNew >= 1 ? Math.round(rawNew) : fallback.dailyNewTarget;
+
+  const rawReview = Number(raw.dailyReviewTarget);
+  const dailyReviewTarget =
+    Number.isFinite(rawReview) && rawReview >= 80
+      ? Math.round(rawReview)
+      : Math.max(80, fallback.dailyReviewTarget);
+
+  const rawCycle = raw.weeklyCycle;
+  const activeDayKeys = Array.isArray(rawCycle?.activeDayKeys)
+    ? Array.from(
+        new Set(
+          rawCycle.activeDayKeys
+            .filter((k): k is string => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k))
+        )
+      ).slice(-7)
+    : [];
+
+  const totalStudyDays =
+    Number.isFinite(Number(rawCycle?.totalStudyDays)) && Number(rawCycle?.totalStudyDays) >= 0
+      ? Math.round(Number(rawCycle?.totalStudyDays))
+      : 0;
+  const completedCyclesCount =
+    Number.isFinite(Number(rawCycle?.completedCyclesCount)) && Number(rawCycle?.completedCyclesCount) >= 0
+      ? Math.round(Number(rawCycle?.completedCyclesCount))
+      : 0;
+
+  const rawDaily = raw.dailyProgress;
+  const isSameDay = rawDaily?.dateKey === todayKey;
+  const completedByCategory: Partial<Record<VocabularyCategory, number>> = {};
+  if (isSameDay && rawDaily?.completedByCategory && typeof rawDaily.completedByCategory === 'object') {
+    for (const cat of ['Medical', 'General', 'Academic', 'Scientific'] as VocabularyCategory[]) {
+      const val = Number(rawDaily.completedByCategory[cat]);
+      if (Number.isFinite(val) && val > 0) {
+        completedByCategory[cat] = Math.round(val);
+      }
+    }
+  }
+
+  return {
+    dailyNewTarget,
+    dailyReviewTarget,
+    categoryWeights: normalizeCategoryWeights(raw.categoryWeights),
+    weeklyCycle: {
+      cycleStartDateKey:
+        typeof rawCycle?.cycleStartDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawCycle.cycleStartDateKey)
+          ? rawCycle.cycleStartDateKey
+          : todayKey,
+      currentDayIndex: clampWeeklyDayIndex(rawCycle?.currentDayIndex),
+      activeDayKeys,
+      totalStudyDays,
+      completedCyclesCount,
+      ...(typeof rawCycle?.lastActiveDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawCycle.lastActiveDateKey)
+        ? { lastActiveDateKey: rawCycle.lastActiveDateKey }
+        : {})
+    },
+    dailyProgress: {
+      dateKey: todayKey,
+      newCompleted:
+        isSameDay && Number.isFinite(Number(rawDaily?.newCompleted)) && Number(rawDaily?.newCompleted) >= 0
+          ? Math.round(Number(rawDaily?.newCompleted))
+          : 0,
+      reviewCompleted:
+        isSameDay && Number.isFinite(Number(rawDaily?.reviewCompleted)) && Number(rawDaily?.reviewCompleted) >= 0
+          ? Math.round(Number(rawDaily?.reviewCompleted))
+          : 0,
+      completedByCategory
+    },
+    updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : new Date().toISOString()
+  };
+}
+
+export function mergeVocabularyPlanState(
+  current: VocabularyStudyPlanState,
+  incoming?: Partial<VocabularyStudyPlanState> | null,
+  preferCurrentPersonal = true
+): VocabularyStudyPlanState {
+  const normCurrent = normalizeVocabularyPlanState(current);
+  if (!incoming || typeof incoming !== 'object') {
+    return normCurrent;
+  }
+  const normIncoming = normalizeVocabularyPlanState(incoming);
+  const todayKey = getLocalCalendarDateKey();
+
+  const mergedActiveDays = Array.from(
+    new Set([...normCurrent.weeklyCycle.activeDayKeys, ...normIncoming.weeklyCycle.activeDayKeys])
+  )
+    .sort()
+    .slice(-7);
+
+  const lastActiveDateKey = [normCurrent.weeklyCycle.lastActiveDateKey, normIncoming.weeklyCycle.lastActiveDateKey]
+    .filter((d): d is string => Boolean(d))
+    .sort()
+    .pop();
+
+  const useCurrentDay = normCurrent.dailyProgress.dateKey === todayKey;
+  const useIncomingDay = normIncoming.dailyProgress.dateKey === todayKey;
+  const mergedByCategory: Partial<Record<VocabularyCategory, number>> = {};
+  for (const cat of ['Medical', 'General', 'Academic', 'Scientific'] as VocabularyCategory[]) {
+    const val = Math.max(
+      useCurrentDay ? normCurrent.dailyProgress.completedByCategory?.[cat] ?? 0 : 0,
+      useIncomingDay ? normIncoming.dailyProgress.completedByCategory?.[cat] ?? 0 : 0
+    );
+    if (val > 0) mergedByCategory[cat] = val;
+  }
+
+  return normalizeVocabularyPlanState({
+    dailyNewTarget: preferCurrentPersonal ? normCurrent.dailyNewTarget : normIncoming.dailyNewTarget,
+    dailyReviewTarget: Math.max(
+      80,
+      preferCurrentPersonal ? normCurrent.dailyReviewTarget : normIncoming.dailyReviewTarget
+    ),
+    categoryWeights: preferCurrentPersonal ? normCurrent.categoryWeights : normIncoming.categoryWeights,
+    weeklyCycle: {
+      cycleStartDateKey:
+        normCurrent.weeklyCycle.completedCyclesCount > normIncoming.weeklyCycle.completedCyclesCount
+          ? normCurrent.weeklyCycle.cycleStartDateKey
+          : normIncoming.weeklyCycle.completedCyclesCount > normCurrent.weeklyCycle.completedCyclesCount
+            ? normIncoming.weeklyCycle.cycleStartDateKey
+            : normCurrent.weeklyCycle.cycleStartDateKey <= normIncoming.weeklyCycle.cycleStartDateKey
+              ? normCurrent.weeklyCycle.cycleStartDateKey
+              : normIncoming.weeklyCycle.cycleStartDateKey,
+      currentDayIndex:
+        normCurrent.weeklyCycle.completedCyclesCount > normIncoming.weeklyCycle.completedCyclesCount
+          ? normCurrent.weeklyCycle.currentDayIndex
+          : normIncoming.weeklyCycle.completedCyclesCount > normCurrent.weeklyCycle.completedCyclesCount
+            ? normIncoming.weeklyCycle.currentDayIndex
+            : (Math.max(
+                normCurrent.weeklyCycle.currentDayIndex,
+                normIncoming.weeklyCycle.currentDayIndex
+              ) as VocabularyWeeklyCycleDayIndex),
+      activeDayKeys: mergedActiveDays,
+      totalStudyDays: Math.max(normCurrent.weeklyCycle.totalStudyDays, normIncoming.weeklyCycle.totalStudyDays),
+      completedCyclesCount: Math.max(
+        normCurrent.weeklyCycle.completedCyclesCount,
+        normIncoming.weeklyCycle.completedCyclesCount
+      ),
+      lastActiveDateKey
+    },
+    dailyProgress: {
+      dateKey: todayKey,
+      newCompleted: Math.max(
+        useCurrentDay ? normCurrent.dailyProgress.newCompleted : 0,
+        useIncomingDay ? normIncoming.dailyProgress.newCompleted : 0
+      ),
+      reviewCompleted: Math.max(
+        useCurrentDay ? normCurrent.dailyProgress.reviewCompleted : 0,
+        useIncomingDay ? normIncoming.dailyProgress.reviewCompleted : 0
+      ),
+      completedByCategory: mergedByCategory
+    },
+    updatedAt: new Date().toISOString()
+  });
+}
+
+export function loadVocabularyPlan(): VocabularyStudyPlanState {
+  const stored = safeReadJson<Partial<VocabularyStudyPlanState> | null>(
+    STORAGE_KEYS.VOCABULARY_PLAN,
+    null
+  );
+  return normalizeVocabularyPlanState(stored);
+}
+
+export function saveVocabularyPlan(plan: VocabularyStudyPlanState): boolean {
+  return safeWriteJson(STORAGE_KEYS.VOCABULARY_PLAN, normalizeVocabularyPlanState(plan));
+}
+
 // Fallback in-memory store for non-browser test runners (Node.js) when window.localStorage is absent
 const memoryFallbackStore = ((
   globalThis as unknown as { __UMED_SHARED_MEMORY_STORAGE__?: Map<string, string> }
@@ -423,7 +671,8 @@ const LIVE_DATA_TRANSACTION_KEYS = [
   STORAGE_KEYS.CUSTOM_ABBREVIATIONS,
   STORAGE_KEYS.PUBLIC_DELETIONS,
   STORAGE_KEYS.STUDY_STATS,
-  STORAGE_KEYS.SETTINGS
+  STORAGE_KEYS.SETTINGS,
+  STORAGE_KEYS.VOCABULARY_PLAN
 ] as const;
 
 /**
@@ -1021,7 +1270,8 @@ export function runSafeVersionedStorageMigration(options?: {
           []
         ),
         studyStats: safeReadJson<StudyStats>(STORAGE_KEYS.STUDY_STATS, DEFAULT_STUDY_STATS),
-        settings: safeReadJson<AppSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS)
+        settings: safeReadJson<AppSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS),
+        vocabularyPlan: loadVocabularyPlan()
       }
     };
     safeWriteJson(STORAGE_KEYS.BACKUP_HISTORY, [preMigrationBackup, ...existingBackups].slice(0, 5));
@@ -1045,19 +1295,47 @@ export function runSafeVersionedStorageMigration(options?: {
       const key = (t.termNormalized || t.term).trim().toLowerCase();
       const prev = mergedTermsMap.get(key);
       if (!prev) {
+        const normVocabCat = normalizeVocabularyCategory(t.vocabCategory);
         mergedTermsMap.set(key, {
           ...t,
           termNormalized: key,
+          pos: typeof t.pos === 'string' && t.pos.trim() ? t.pos : 'noun',
+          ...(normVocabCat ? { vocabCategory: normVocabCat } : {}),
+          ...(typeof t.specialty === 'string' && t.specialty.trim() ? { specialty: t.specialty.trim() } : {}),
+          ...(typeof t.umdCode === 'string' && t.umdCode.trim() ? { umdCode: t.umdCode.trim() } : {}),
+          ...(typeof t.alreadyKnown === 'boolean' ? { alreadyKnown: t.alreadyKnown } : {}),
           favorite: Boolean(t.favorite),
           collections: Array.isArray(t.collections) ? t.collections : [],
           examples: Array.isArray(t.examples) ? t.examples : [],
           relations: t.relations || { synonyms: [], broader: [], related: [] }
         });
       } else {
+        const mergedVocabCat =
+          normalizeVocabularyCategory(t.vocabCategory) ||
+          normalizeVocabularyCategory(prev.vocabCategory);
+        const mergedAlreadyKnown =
+          typeof prev.alreadyKnown === 'boolean'
+            ? prev.alreadyKnown
+            : typeof t.alreadyKnown === 'boolean'
+              ? t.alreadyKnown
+              : undefined;
         mergedTermsMap.set(key, {
           ...prev,
           ...t,
           termNormalized: key,
+          pos:
+            (typeof t.pos === 'string' && t.pos.trim() ? t.pos : '') ||
+            (typeof prev.pos === 'string' && prev.pos.trim() ? prev.pos : 'noun'),
+          ...(mergedVocabCat ? { vocabCategory: mergedVocabCat } : {}),
+          specialty:
+            (typeof t.specialty === 'string' && t.specialty.trim() ? t.specialty.trim() : '') ||
+            (typeof prev.specialty === 'string' && prev.specialty.trim() ? prev.specialty.trim() : '') ||
+            undefined,
+          umdCode:
+            (typeof t.umdCode === 'string' && t.umdCode.trim() ? t.umdCode.trim() : '') ||
+            (typeof prev.umdCode === 'string' && prev.umdCode.trim() ? prev.umdCode.trim() : '') ||
+            undefined,
+          ...(mergedAlreadyKnown !== undefined ? { alreadyKnown: mergedAlreadyKnown } : {}),
           favorite: Boolean(prev.favorite || t.favorite),
           collections: Array.from(new Set([...(prev.collections || []), ...(t.collections || [])])),
           srsData: t.srsData || prev.srsData
@@ -1295,23 +1573,34 @@ export function loadAppState(): PersistedAppState {
 
   const sanitizedRawTerms = rawTerms
     .filter((t): t is DictionaryTerm => Boolean(t && t.id && t.term))
-    .map((t) => ({
-      ...t,
-      translation: typeof t.translation === 'string' ? t.translation : '',
-      phonetic: typeof t.phonetic === 'string' ? t.phonetic : '',
-      pos: typeof t.pos === 'string' ? t.pos : 'noun',
-      definitionAr: typeof t.definitionAr === 'string' ? t.definitionAr : '',
-      definitionEn: typeof t.definitionEn === 'string' ? t.definitionEn : '',
-      collections: Array.isArray(t.collections) ? t.collections : [],
-      examples: Array.isArray(t.examples)
-        ? t.examples.filter((ex) => Boolean(ex && typeof ex.en === 'string'))
-        : [],
-      relations: {
-        synonyms: Array.isArray(t.relations?.synonyms) ? t.relations.synonyms : [],
-        broader: Array.isArray(t.relations?.broader) ? t.relations.broader : [],
-        related: Array.isArray(t.relations?.related) ? t.relations.related : []
-      }
-    }));
+    .map((t) => {
+      const normalizedVocabCat = normalizeVocabularyCategory(t.vocabCategory);
+      const cleanSpecialty =
+        typeof t.specialty === 'string' && t.specialty.trim() ? t.specialty.trim() : undefined;
+      const cleanUmdCode =
+        typeof t.umdCode === 'string' && t.umdCode.trim() ? t.umdCode.trim() : undefined;
+      return {
+        ...t,
+        translation: typeof t.translation === 'string' ? t.translation : '',
+        phonetic: typeof t.phonetic === 'string' ? t.phonetic : '',
+        pos: typeof t.pos === 'string' && t.pos.trim() ? t.pos : 'noun',
+        ...(normalizedVocabCat ? { vocabCategory: normalizedVocabCat } : {}),
+        ...(cleanSpecialty ? { specialty: cleanSpecialty } : {}),
+        ...(cleanUmdCode ? { umdCode: cleanUmdCode } : {}),
+        ...(typeof t.alreadyKnown === 'boolean' ? { alreadyKnown: t.alreadyKnown } : {}),
+        definitionAr: typeof t.definitionAr === 'string' ? t.definitionAr : '',
+        definitionEn: typeof t.definitionEn === 'string' ? t.definitionEn : '',
+        collections: Array.isArray(t.collections) ? t.collections : [],
+        examples: Array.isArray(t.examples)
+          ? t.examples.filter((ex) => Boolean(ex && typeof ex.en === 'string'))
+          : [],
+        relations: {
+          synonyms: Array.isArray(t.relations?.synonyms) ? t.relations.synonyms : [],
+          broader: Array.isArray(t.relations?.broader) ? t.relations.broader : [],
+          related: Array.isArray(t.relations?.related) ? t.relations.related : []
+        }
+      };
+    });
 
   // In browser/Android runtime, terms & sentences are already enriched when saved/imported;
   // skipping synchronous O(N) relation/sentence re-scanning on boot eliminates startup black-screen freezes.
@@ -1346,6 +1635,8 @@ export function loadAppState(): PersistedAppState {
     ? sentences
     : syncBidirectionalLinks(terms, sentences).updatedSentences;
 
+  const vocabularyPlan = loadVocabularyPlan();
+
   return {
     version: DB_SCHEMA_VERSION,
     versionMetadata,
@@ -1355,7 +1646,8 @@ export function loadAppState(): PersistedAppState {
     customAffixes,
     customAbbreviations,
     studyStats: { ...DEFAULT_STUDY_STATS, ...studyStats },
-    settings: { ...DEFAULT_SETTINGS, ...settings }
+    settings: { ...DEFAULT_SETTINGS, ...settings },
+    vocabularyPlan
   };
 }
 
@@ -1549,10 +1841,14 @@ function mergeValidatedCollections(
         { preferIncomingContent: true }
       );
     } else {
+      const incVocabCat = normalizeVocabularyCategory(inc.vocabCategory);
       const newRecord: DictionaryTerm = {
         ...inc,
         id: resolution.safeId,
-        termNormalized: resolution.normKey || inc.termNormalized
+        termNormalized: resolution.normKey || inc.termNormalized,
+        pos: typeof inc.pos === 'string' && inc.pos.trim() ? inc.pos : 'noun',
+        ...(incVocabCat ? { vocabCategory: incVocabCat } : {}),
+        ...(typeof inc.alreadyKnown === 'boolean' ? { alreadyKnown: inc.alreadyKnown } : {})
       };
       const nextIdx = nextTerms.length;
       nextTerms.push(newRecord);
@@ -2390,6 +2686,11 @@ export async function executeAtomicPackageImport(
       const nextSettings: AppSettings = effectivePayload.settings
         ? { ...currentState.settings, ...effectivePayload.settings }
         : currentState.settings;
+      const nextVocabularyPlan: VocabularyStudyPlanState = mergeVocabularyPlanState(
+        currentState.vocabularyPlan ?? loadVocabularyPlan(),
+        effectivePayload.vocabularyPlan,
+        mode !== 'replace'
+      );
 
       // Merge extended UMEDT-DATA collections while preserving user-protected fields
       let ignoredCount = 0;
@@ -2630,6 +2931,7 @@ export async function executeAtomicPackageImport(
         [STORAGE_KEYS.CUSTOM_ABBREVIATIONS]: JSON.stringify(merged.customAbbreviations),
         [STORAGE_KEYS.STUDY_STATS]: JSON.stringify(nextStats),
         [STORAGE_KEYS.SETTINGS]: JSON.stringify(nextSettings),
+        [STORAGE_KEYS.VOCABULARY_PLAN]: JSON.stringify(nextVocabularyPlan),
         [STORAGE_KEYS.VERSION_META]: JSON.stringify(nextVersionMeta),
         [STORAGE_KEYS.PUBLIC_DELETIONS]: JSON.stringify(allPublicDeletions),
         ...((effectivePayload.blocks || []).length > 0 || hasPublicDeletionFor('blocks')
@@ -2722,6 +3024,7 @@ export async function executeAtomicPackageImport(
         saveCustomAbbreviations(merged.customAbbreviations) &&
         saveStudyStats(nextStats) &&
         saveSettings(nextSettings) &&
+        saveVocabularyPlan(nextVocabularyPlan) &&
         safeWriteJson(STORAGE_KEYS.PUBLIC_DELETIONS, allPublicDeletions);
 
       if (!primaryWritesOk) {
@@ -2931,7 +3234,8 @@ export async function executeAtomicPackageImport(
         customAffixes: merged.customAffixes,
         customAbbreviations: merged.customAbbreviations,
         studyStats: nextStats,
-        settings: nextSettings
+        settings: nextSettings,
+        vocabularyPlan: nextVocabularyPlan
       };
 
       return {
@@ -3109,6 +3413,7 @@ export function exportFullDatabaseJson(state?: Partial<PersistedAppState>): stri
     drugs,
     studyStats: state?.studyStats ?? current.studyStats,
     settings: state?.settings ?? current.settings,
+    vocabularyPlan: state?.vocabularyPlan ?? current.vocabularyPlan ?? loadVocabularyPlan(),
     totalBuiltInAffixes: MORPHOLOGICAL_AFFIXES.length,
     totalBuiltInAbbreviations: CLINICAL_ABBREVIATIONS.length
   };
@@ -3207,7 +3512,8 @@ export function exportFullDatabaseZipBytes(state?: Partial<PersistedAppState>): 
     medicalDrawings,
     drugs,
     studyStats: state?.studyStats ?? current.studyStats,
-    settings: state?.settings ?? current.settings
+    settings: state?.settings ?? current.settings,
+    vocabularyPlan: state?.vocabularyPlan ?? current.vocabularyPlan ?? loadVocabularyPlan()
   };
 
   return buildDataPackageZipBytes(payload);
@@ -3382,6 +3688,12 @@ export function importFullDatabaseJson(
         remoteChannel: payload.manifest.channel
       };
 
+      const nextVocabularyPlan = mergeVocabularyPlanState(
+        current.vocabularyPlan ?? loadVocabularyPlan(),
+        payload.vocabularyPlan,
+        mode !== 'replace'
+      );
+
       const nextState: PersistedAppState = {
         version: DB_SCHEMA_VERSION,
         versionMetadata: nextVersionMeta,
@@ -3395,7 +3707,8 @@ export function importFullDatabaseJson(
           : current.studyStats,
         settings: payload.settings
           ? { ...current.settings, ...payload.settings }
-          : current.settings
+          : current.settings,
+        vocabularyPlan: nextVocabularyPlan
       };
 
       const writesOk =
@@ -3406,6 +3719,7 @@ export function importFullDatabaseJson(
         saveCustomAbbreviations(nextState.customAbbreviations) &&
         saveStudyStats(nextState.studyStats) &&
         saveSettings(nextState.settings) &&
+        saveVocabularyPlan(nextVocabularyPlan) &&
         saveVersionMetadata(nextVersionMeta);
 
       if (!writesOk) {
@@ -3469,6 +3783,7 @@ export function resetToDefaults(): PersistedAppState {
 
   const defaultVersionMeta = createDefaultVersionMetadata();
 
+  const defaultVocabPlan = createDefaultVocabularyPlan();
   const defaults: PersistedAppState = {
     version: DB_SCHEMA_VERSION,
     versionMetadata: defaultVersionMeta,
@@ -3478,7 +3793,8 @@ export function resetToDefaults(): PersistedAppState {
     customAffixes: [],
     customAbbreviations: [],
     studyStats: { ...DEFAULT_STUDY_STATS },
-    settings: { ...DEFAULT_SETTINGS }
+    settings: { ...DEFAULT_SETTINGS },
+    vocabularyPlan: defaultVocabPlan
   };
 
   saveTerms(defaults.terms);
@@ -3486,6 +3802,7 @@ export function resetToDefaults(): PersistedAppState {
   saveTopics(defaults.topics);
   saveStudyStats(defaults.studyStats);
   saveSettings(defaults.settings);
+  saveVocabularyPlan(defaultVocabPlan);
   saveVersionMetadata(defaultVersionMeta);
   void clearAllDrugs();
 
@@ -4087,6 +4404,9 @@ export async function createDataBackupSnapshot(options?: {
   const clonedMindMaps: MindMapDocument[] = JSON.parse(JSON.stringify(loadMindMaps()));
   const clonedDrugs: DrugRecord[] = JSON.parse(JSON.stringify(exportDrugsForBackup()));
   const clonedVersionMeta: VersionMetadata = JSON.parse(JSON.stringify(state.versionMetadata));
+  const clonedVocabularyPlan: VocabularyStudyPlanState = JSON.parse(
+    JSON.stringify(state.vocabularyPlan ?? loadVocabularyPlan())
+  );
 
   const manifest: DataPackageManifest = {
     packageId: clonedVersionMeta.packageId || `umed2-bkp-${clonedVersionMeta.dataVersion}`,
@@ -4119,6 +4439,7 @@ export async function createDataBackupSnapshot(options?: {
     topics: clonedTopics,
     customAffixes: clonedAffixes,
     customAbbreviations: clonedAbbreviations,
+    vocabularyPlan: clonedVocabularyPlan,
     ...(clonedMindMaps.length > 0 ? { mindMaps: clonedMindMaps } : {}),
     ...(clonedDrugs.length > 0 ? { drugs: clonedDrugs } : {})
   };
@@ -4218,6 +4539,7 @@ function mergePersonalDataIntoRestoredPayload(
   preservedFavoritesCount: number;
   preservedSrsCount: number;
   preservedPersonalTermsCount: number;
+  vocabularyPlan: VocabularyStudyPlanState;
 } {
   const restoredTerms: DictionaryTerm[] = JSON.parse(JSON.stringify(backupPayload.terms));
   const restoredSentences: LinkedSentence[] = JSON.parse(JSON.stringify(backupPayload.sentences));
@@ -4270,8 +4592,30 @@ function mergePersonalDataIntoRestoredPayload(
         if (nextFav) preservedFavoritesCount += 1;
         if (nextSrs) preservedSrsCount += 1;
 
+        const mergedVocabCat =
+          normalizeVocabularyCategory(rt.vocabCategory) ||
+          normalizeVocabularyCategory(match.vocabCategory);
+        const mergedAlreadyKnown =
+          typeof match.alreadyKnown === 'boolean'
+            ? match.alreadyKnown
+            : typeof rt.alreadyKnown === 'boolean'
+              ? rt.alreadyKnown
+              : undefined;
         restoredTerms[i] = {
           ...rt,
+          pos:
+            (typeof rt.pos === 'string' && rt.pos.trim() ? rt.pos : '') ||
+            (typeof match.pos === 'string' && match.pos.trim() ? match.pos : 'noun'),
+          ...(mergedVocabCat ? { vocabCategory: mergedVocabCat } : {}),
+          specialty:
+            (typeof rt.specialty === 'string' && rt.specialty.trim() ? rt.specialty.trim() : '') ||
+            (typeof match.specialty === 'string' && match.specialty.trim() ? match.specialty.trim() : '') ||
+            undefined,
+          umdCode:
+            (typeof rt.umdCode === 'string' && rt.umdCode.trim() ? rt.umdCode.trim() : '') ||
+            (typeof match.umdCode === 'string' && match.umdCode.trim() ? match.umdCode.trim() : '') ||
+            undefined,
+          ...(mergedAlreadyKnown !== undefined ? { alreadyKnown: mergedAlreadyKnown } : {}),
           favorite: nextFav,
           collections: nextCols,
           srsData: nextSrs,
@@ -4347,6 +4691,11 @@ function mergePersonalDataIntoRestoredPayload(
 
   const enrichedTerms = autoEnrichAllTermsRelations(restoredTerms);
   const syncedSentences = syncTermExamplesToSentences(enrichedTerms, restoredSentences);
+  const mergedVocabularyPlan = mergeVocabularyPlanState(
+    currentState.vocabularyPlan ?? loadVocabularyPlan(),
+    backupPayload.vocabularyPlan,
+    preservePersonalData
+  );
 
   return {
     terms: enrichedTerms,
@@ -4356,7 +4705,8 @@ function mergePersonalDataIntoRestoredPayload(
     customAbbreviations: restoredAbbreviations,
     preservedFavoritesCount,
     preservedSrsCount,
-    preservedPersonalTermsCount
+    preservedPersonalTermsCount,
+    vocabularyPlan: mergedVocabularyPlan
   };
 }
 
@@ -4462,6 +4812,7 @@ export async function restoreDataBackupById(
       saveCustomAbbreviations(merged.customAbbreviations) &&
       saveStudyStats(currentState.studyStats) &&
       saveSettings(nextSettings) &&
+      saveVocabularyPlan(merged.vocabularyPlan) &&
       saveVersionMetadata(restoredVersionMeta);
 
     if (writesOk && Array.isArray(record.payload.mindMaps) && record.payload.mindMaps.length > 0) {
@@ -4514,7 +4865,8 @@ export async function restoreDataBackupById(
       customAffixes: merged.customAffixes,
       customAbbreviations: merged.customAbbreviations,
       studyStats: currentState.studyStats,
-      settings: nextSettings
+      settings: nextSettings,
+      vocabularyPlan: merged.vocabularyPlan
     };
 
     return {

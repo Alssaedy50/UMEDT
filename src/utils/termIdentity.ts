@@ -1,4 +1,20 @@
-import { DictionaryTerm, TermExample } from '../types/lexicon';
+import { DictionaryTerm, TermExample, VocabularyCategory } from '../types/lexicon';
+
+const VALID_VOCAB_CATEGORIES: ReadonlySet<VocabularyCategory> = new Set([
+  'Medical',
+  'General',
+  'Academic',
+  'Scientific'
+]);
+
+export function normalizeVocabularyCategory(value: unknown): VocabularyCategory | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (VALID_VOCAB_CATEGORIES.has(trimmed as VocabularyCategory)) {
+    return trimmed as VocabularyCategory;
+  }
+  return undefined;
+}
 
 /**
  * ============================================================================
@@ -12,9 +28,10 @@ import { DictionaryTerm, TermExample } from '../types/lexicon';
  *  2. `id` is strictly AUXILIARY (never overwrites an existing different term
  *     when an incoming ID collides with an unrelated local term).
  *  3. Existing local term IDs (`existing.id`) are NEVER mutated or replaced.
- *  4. User study state (`favorite`, `collections`, `srsData`, `studyCount`,
- *     `lastStudiedAt`, `clinicalNote`, `linkedTopicIds`, `linkedSubjectIds`,
- *     `linkedBlockIds`) and rich non-empty term properties are ALWAYS preserved.
+ *  4. User study state (`favorite`, `alreadyKnown`, `collections`, `srsData`,
+ *     `studyCount`, `lastStudiedAt`, `clinicalNote`, `linkedTopicIds`,
+ *     `linkedSubjectIds`, `linkedBlockIds`) and rich non-empty term properties
+ *     (`vocabCategory`, `specialty`, `pos`, `umdCode`) are ALWAYS preserved.
  */
 
 export type TermConflictPolicy = 'ignore' | 'merge' | 'overwrite';
@@ -260,9 +277,11 @@ export interface MergeMatchedTermOptions {
  * Non-destructively merges a matched incoming term into an existing local term.
  * GUARANTEES:
  *  - `existing.id` is NEVER changed.
- *  - `favorite`, `collections`, `srsData`, `lastStudiedAt`, `studyCount`,
- *    `linkedTopicIds`, `linkedSubjectIds`, `linkedBlockIds` are ALWAYS preserved/merged.
- *  - Non-empty fields on `existing` are NEVER wiped by blank fields on `incoming`.
+ *  - `favorite`, `alreadyKnown`, `collections`, `srsData`, `lastStudiedAt`,
+ *    `studyCount`, `linkedTopicIds`, `linkedSubjectIds`, `linkedBlockIds` are
+ *    ALWAYS preserved/merged.
+ *  - `vocabCategory`, `specialty`, `pos`, `umdCode` and non-empty fields on
+ *    `existing` are NEVER wiped by blank fields on `incoming`.
  */
 export function mergeMatchedTermRecord(
   existing: DictionaryTerm,
@@ -319,6 +338,19 @@ export function mergeMatchedTermRecord(
       ? Math.max(existing.studyCount ?? 0, incoming.studyCount ?? 0)
       : undefined;
 
+  const existingVocabCategory = normalizeVocabularyCategory(existing.vocabCategory);
+  const incomingVocabCategory = normalizeVocabularyCategory(incoming.vocabCategory);
+  const mergedVocabCategory = preferIncoming
+    ? incomingVocabCategory || existingVocabCategory
+    : existingVocabCategory || incomingVocabCategory;
+
+  const mergedAlreadyKnown =
+    typeof existing.alreadyKnown === 'boolean'
+      ? existing.alreadyKnown
+      : typeof incoming.alreadyKnown === 'boolean'
+        ? incoming.alreadyKnown
+        : undefined;
+
   return {
     ...existing,
     id: existing.id, // STRICT: never alter existing local term ID
@@ -333,8 +365,10 @@ export function mergeMatchedTermRecord(
         : existing.category && existing.category !== 'General'
           ? existing.category
           : incoming.category || existing.category || 'Medical',
+    ...(mergedVocabCategory ? { vocabCategory: mergedVocabCategory } : {}),
     umdCode: pickField(existing.umdCode, incoming.umdCode, preferIncoming) || undefined,
     specialty: pickField(existing.specialty, incoming.specialty, preferIncoming) || undefined,
+    ...(mergedAlreadyKnown !== undefined ? { alreadyKnown: mergedAlreadyKnown } : {}),
     keepEnglish: existing.keepEnglish ?? incoming.keepEnglish ?? true,
     favorite: Boolean(existing.favorite || incoming.favorite),
     collections: mergedCollections.length > 0 ? mergedCollections : existing.collections || [],

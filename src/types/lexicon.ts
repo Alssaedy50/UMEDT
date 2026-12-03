@@ -46,6 +46,8 @@ export interface SpacedRepetitionData {
 
 export type LexiconCategory = 'Medical' | 'AI' | 'Programming' | 'General';
 
+export type VocabularyCategory = 'Medical' | 'General' | 'Academic' | 'Scientific';
+
 export interface DictionaryTerm {
   id: string;
   term: string;
@@ -54,8 +56,10 @@ export interface DictionaryTerm {
   phonetic: string;
   pos: string;
   category: LexiconCategory;
+  vocabCategory?: VocabularyCategory;
   specialty?: string;
   umdCode?: string;
+  alreadyKnown?: boolean;
   keepEnglish: boolean;
   favorite: boolean;
   collections: string[];
@@ -142,6 +146,47 @@ export interface StudyStats {
   gotIt: number;
   needsReview: number;
   lastStudiedAt?: string;
+}
+
+export type VocabularyCategoryWeights = Record<VocabularyCategory, number>;
+
+export type VocabularyWeeklyCycleDayIndex = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export interface VocabularyDailyProgress {
+  dateKey: string;
+  newCompleted: number;
+  reviewCompleted: number;
+  completedByCategory?: Partial<Record<VocabularyCategory, number>>;
+}
+
+export interface VocabularyWeeklyCycleState {
+  /** Calendar date key (YYYY-MM-DD) when the active 7-day cycle began */
+  cycleStartDateKey: string;
+  /** Days 1..6 = normal learning + review days; Day 7 = review-only day (progress never resets) */
+  currentDayIndex: VocabularyWeeklyCycleDayIndex;
+  /** Distinct date keys active within the current 7-day cycle */
+  activeDayKeys: string[];
+  /** Monotonic total completed study days (never reset on weekly rollover) */
+  totalStudyDays: number;
+  /** Monotonic count of completed 7-day cycles (never reset) */
+  completedCyclesCount: number;
+  /** Most recent calendar date key (YYYY-MM-DD) recorded */
+  lastActiveDateKey?: string;
+}
+
+export interface VocabularyStudyPlanState {
+  /** Daily new terms target (e.g., 10, 20, 50, or custom >= 1) */
+  dailyNewTarget: number;
+  /** Daily review target (defaults to at least 80) */
+  dailyReviewTarget: number;
+  /** Proportional category weights across Medical, General, Academic, Scientific */
+  categoryWeights: VocabularyCategoryWeights;
+  /** 6 normal learning days followed by day 7 review-only without resetting learning progress */
+  weeklyCycle: VocabularyWeeklyCycleState;
+  /** Daily counters for the current calendar date */
+  dailyProgress: VocabularyDailyProgress;
+  /** ISO timestamp of last plan/progress update */
+  updatedAt: string;
 }
 
 export type AppFontFamily =
@@ -387,6 +432,7 @@ export interface DataPackagePayload {
   publicDeletions?: PublicContentDeletion[];
   studyStats?: StudyStats;
   settings?: AppSettings;
+  vocabularyPlan?: VocabularyStudyPlanState;
 }
 
 export interface DataValidationResult {
@@ -457,6 +503,7 @@ export interface PersistedAppState {
   customAbbreviations: ClinicalAbbreviation[];
   studyStats: StudyStats;
   settings: AppSettings;
+  vocabularyPlan?: VocabularyStudyPlanState;
 }
 
 export type BackupTriggerType =

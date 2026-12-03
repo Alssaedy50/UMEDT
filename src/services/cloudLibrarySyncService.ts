@@ -16,7 +16,8 @@ import {
   ClinicalAbbreviation,
   ContentTypeRegistryEntry,
   DynamicCatalogCollection,
-  DynamicCatalogItem
+  DynamicCatalogItem,
+  VocabularyStudyPlanState
 } from '../types/lexicon';
 import {
   INITIAL_TERMS,
@@ -66,8 +67,14 @@ import {
   createTermLookupIndex,
   registerTermInIndex,
   resolveIncomingTermMatch,
-  mergeMatchedTermRecord
+  mergeMatchedTermRecord,
+  normalizeVocabularyCategory
 } from '../utils/termIdentity';
+import {
+  loadVocabularyPlan,
+  mergeVocabularyPlanState,
+  normalizeVocabularyPlanState
+} from './storageService';
 
 export const UMEDT_DATA_CATALOG_URL =
   'https://raw.githubusercontent.com/Alssaedy50/UMEDT-DATA/main/data/catalog.json';
@@ -212,6 +219,7 @@ export interface UnifiedCloudStoreSnapshot {
   dynamicCollections?: DynamicCatalogCollection[];
   collectionHashes?: Record<string, string>;
   catalogVersion?: string;
+  vocabularyPlan?: VocabularyStudyPlanState;
   hashes: Record<string, string>;
 }
 
@@ -368,6 +376,7 @@ const TRANSIENT_HASH_KEYS = new Set([
   'lastStudiedAt',
   'studyCount',
   'srsData',
+  'alreadyKnown',
   'mediaIdbKey',
   'coverIdbKey',
   'localCachedPath'
@@ -722,6 +731,9 @@ export function loadUnifiedCloudMirror(): UnifiedCloudStoreSnapshot {
               ? parsed.collectionHashes
               : {},
           catalogVersion: parsed.catalogVersion,
+          ...(parsed.vocabularyPlan
+            ? { vocabularyPlan: normalizeVocabularyPlanState(parsed.vocabularyPlan) }
+            : {}),
           hashes: parsed.hashes && typeof parsed.hashes === 'object' ? parsed.hashes : {}
         };
         return inMemoryCloudMirror;
@@ -828,6 +840,8 @@ export function mergeRecordsIntoCloudSnapshot(
     dynamicCollections?: DynamicCatalogCollection[];
     collectionHashes?: Record<string, string>;
     catalogVersion?: string;
+    vocabularyPlan?: Partial<VocabularyStudyPlanState>;
+    preferIncomingStudyFlags?: boolean;
   }
 ): {
   snapshot: UnifiedCloudStoreSnapshot;
@@ -903,6 +917,15 @@ export function mergeRecordsIntoCloudSnapshot(
       broader: Array.isArray(term.relations?.broader) ? term.relations.broader : [],
       related: Array.isArray(term.relations?.related) ? term.relations.related : []
     };
+    const sanitizedVocabCategory = normalizeVocabularyCategory(
+      term.vocabCategory ?? rawAny.vocabCategory
+    );
+    const sanitizedAlreadyKnown =
+      typeof term.alreadyKnown === 'boolean'
+        ? term.alreadyKnown
+        : typeof rawAny.alreadyKnown === 'boolean'
+          ? rawAny.alreadyKnown
+          : undefined;
     const sanitizedIncoming: DictionaryTerm = {
       ...term,
       id: resolution.safeId,
@@ -918,6 +941,8 @@ export function mergeRecordsIntoCloudSnapshot(
       phonetic: typeof term.phonetic === 'string' ? term.phonetic : '',
       pos: typeof term.pos === 'string' ? term.pos : 'noun',
       category: term.category || 'Medical',
+      ...(sanitizedVocabCategory ? { vocabCategory: sanitizedVocabCategory } : {}),
+      ...(sanitizedAlreadyKnown !== undefined ? { alreadyKnown: sanitizedAlreadyKnown } : {}),
       keepEnglish: term.keepEnglish ?? true,
       ingestedAt: term.ingestedAt || new Date().toISOString().slice(0, 10),
       definitionAr:
@@ -940,14 +965,23 @@ export function mergeRecordsIntoCloudSnapshot(
       collections: Array.isArray(term.collections) ? term.collections : []
     };
 
-    const normalizedTerm = existingTerm
+    const mergedTerm = existingTerm
       ? mergeMatchedTermRecord(existingTerm, sanitizedIncoming, 'merge', {
           preferIncomingContent: true
         })
       : sanitizedIncoming;
+    const normalizedTerm: DictionaryTerm =
+      incoming.preferIncomingStudyFlags && sanitizedAlreadyKnown !== undefined
+        ? { ...mergedTerm, alreadyKnown: sanitizedAlreadyKnown }
+        : mergedTerm;
     const key = `term:${normalizedTerm.id}`;
     const hash = computeDeterministicFastHashHex(canonicalizeForHash('term', normalizedTerm));
-    if (nextHashes[key] === hash && existingTerm) {
+    if (
+      nextHashes[key] === hash &&
+      existingTerm &&
+      existingTerm.alreadyKnown === normalizedTerm.alreadyKnown &&
+      existingTerm.vocabCategory === normalizedTerm.vocabCategory
+    ) {
       skippedIdenticalCount += 1;
       continue;
     }
@@ -1164,6 +1198,15 @@ export function mergeRecordsIntoCloudSnapshot(
       ...(incoming.collectionHashes || {})
     },
     catalogVersion: incoming.catalogVersion || current.catalogVersion,
+    ...(current.vocabularyPlan || incoming.vocabularyPlan
+      ? {
+          vocabularyPlan: mergeVocabularyPlanState(
+            current.vocabularyPlan ?? normalizeVocabularyPlanState(incoming.vocabularyPlan),
+            incoming.vocabularyPlan,
+            true
+          )
+        }
+      : {}),
     hashes: nextHashes
   };
 
@@ -1205,19 +1248,30 @@ export async function enqueueEntitiesForCloudSync(params: {
     const fastHash = computeDeterministicFastHashHex(canonicalizeForHash(entityType, payload));
     const hashKey = `${entityType}:${entityId}`;
 
-    // Check if already synced with exact same SHA-256 or fast hash
+    // Check if already synced with exact same SHA-256 or fast hash (and same alreadyKnown flag for terms)
+    const mirrorTerm =
+      entityType === 'term' ? mirror.terms.find((m) => m.id === entityId) : undefined;
+    const termAlreadyKnownChanged =
+      entityType === 'term' &&
+      Boolean(mirrorTerm) &&
+      (payload as DictionaryTerm)?.alreadyKnown !== mirrorTerm?.alreadyKnown;
     const existingQueueIdx = queue.findIndex(
       (q) => q.entityType === entityType && q.entityId === entityId
     );
     if (
       existingQueueIdx === -1 &&
+      !termAlreadyKnownChanged &&
       (knownHashes[hashKey] === sha256 || mirror.hashes[hashKey] === fastHash)
     ) {
       skippedDuplicateCount += 1;
       return;
     }
 
-    if (existingQueueIdx !== -1 && queue[existingQueueIdx].sha256 === sha256) {
+    if (
+      existingQueueIdx !== -1 &&
+      !termAlreadyKnownChanged &&
+      queue[existingQueueIdx].sha256 === sha256
+    ) {
       skippedDuplicateCount += 1;
       return;
     }
@@ -1440,7 +1494,10 @@ export async function processCloudSyncQueue(options?: {
 
     // Merge into unified cloud mirror and record verified SHA-256 hashes
     const currentMirror = loadUnifiedCloudMirror();
-    const merged = mergeRecordsIntoCloudSnapshot(currentMirror, batchPayload);
+    const merged = mergeRecordsIntoCloudSnapshot(currentMirror, {
+      ...batchPayload,
+      preferIncomingStudyFlags: true
+    });
     saveUnifiedCloudMirror(merged.snapshot);
 
     const knownHashes = loadKnownCloudHashes();
@@ -1691,6 +1748,13 @@ function normalizeTermsOnlyRecord(raw: unknown): DictionaryTerm | null {
     }
   };
 
+  const normalizedVocabCategory = normalizeVocabularyCategory(item.vocabCategory);
+  if (normalizedVocabCategory) {
+    result.vocabCategory = normalizedVocabCategory;
+  }
+  if (typeof item.alreadyKnown === 'boolean') {
+    result.alreadyKnown = item.alreadyKnown;
+  }
   if (typeof item.specialty === 'string' && item.specialty.trim()) {
     result.specialty = item.specialty.trim();
   }
@@ -2302,8 +2366,45 @@ export async function syncWithRemoteCloudLibrary(params: {
       const mergedUmedt = mergeRecordsIntoCloudSnapshot(baseBeforeMerge, {
         ...umedtRes.incoming,
         collectionHashes: umedtRes.collectionHashes,
-        catalogVersion: umedtRes.catalogVersion
+        catalogVersion: umedtRes.catalogVersion,
+        vocabularyPlan: currentBeforeUmedt.vocabularyPlan
       });
+      // Re-attach locally preserved alreadyKnown / vocabCategory metadata for terms refreshed from remote catalog
+      const prevMetaByNorm = new Map<
+        string,
+        { alreadyKnown?: boolean; vocabCategory?: DictionaryTerm['vocabCategory'] }
+      >();
+      for (const prevTerm of [...currentBeforeUmedt.terms, ...params.localTerms]) {
+        const key = normalizeDictionaryTermKey(prevTerm.termNormalized || prevTerm.term);
+        if (!key) continue;
+        const cur = prevMetaByNorm.get(key) || {};
+        prevMetaByNorm.set(key, {
+          alreadyKnown:
+            typeof prevTerm.alreadyKnown === 'boolean' ? prevTerm.alreadyKnown : cur.alreadyKnown,
+          vocabCategory: prevTerm.vocabCategory || cur.vocabCategory
+        });
+      }
+      if (prevMetaByNorm.size > 0) {
+        mergedUmedt.snapshot.terms = mergedUmedt.snapshot.terms.map((tm) => {
+          const key = normalizeDictionaryTermKey(tm.termNormalized || tm.term);
+          const meta = key ? prevMetaByNorm.get(key) : undefined;
+          if (!meta) return tm;
+          const nextAlreadyKnown =
+            typeof meta.alreadyKnown === 'boolean' ? meta.alreadyKnown : tm.alreadyKnown;
+          const nextVocabCategory = tm.vocabCategory || meta.vocabCategory;
+          if (
+            nextAlreadyKnown === tm.alreadyKnown &&
+            nextVocabCategory === tm.vocabCategory
+          ) {
+            return tm;
+          }
+          return {
+            ...tm,
+            ...(nextAlreadyKnown !== undefined ? { alreadyKnown: nextAlreadyKnown } : {}),
+            ...(nextVocabCategory ? { vocabCategory: nextVocabCategory } : {})
+          };
+        });
+      }
       saveUnifiedCloudMirror(mergedUmedt.snapshot);
       if (umedtRes.termsOnly === true) {
         getSafeStorage().setItem(termsOnlyMigrationKey, 'done');
@@ -2339,7 +2440,8 @@ export async function syncWithRemoteCloudLibrary(params: {
             books: data.books,
             exams: data.exams,
             quizQuestions: data.quizQuestions,
-            mediaAssets: data.mediaAssets
+            mediaAssets: data.mediaAssets,
+            vocabularyPlan: data.vocabularyPlan
           });
           saveUnifiedCloudMirror(mergedMirror.snapshot);
           fetchedRemoteSnapshot = true;
@@ -2409,12 +2511,22 @@ export async function syncWithRemoteCloudLibrary(params: {
     ? params.localSentences.filter((s) => !mirrorSentenceIds.has(s.id))
     : params.localSentences;
 
+  const localStudyTerms = fetchedRemoteSnapshot
+    ? params.localTerms.filter(
+        (t) =>
+          typeof t.alreadyKnown === 'boolean' &&
+          (mirrorTermIds.has(t.id) ||
+            mirrorTermNormKeys.has(normalizeDictionaryTermKey(t.termNormalized || t.term)))
+      )
+    : [];
   const syncedMirrorRes = mergeRecordsIntoCloudSnapshot(currentMirror, {
     blocks: localOnlyBlocks,
     subjects: localOnlySubjects,
     topics: localOnlyTopics,
-    terms: localOnlyTerms,
-    sentences: localOnlySentences
+    terms: [...localOnlyTerms, ...localStudyTerms],
+    sentences: localOnlySentences,
+    vocabularyPlan: loadVocabularyPlan(),
+    preferIncomingStudyFlags: localStudyTerms.length > 0
   });
   const mirror = syncedMirrorRes.snapshot;
   saveUnifiedCloudMirror(mirror);
@@ -3148,7 +3260,9 @@ export async function downloadCloudLibraryTarget(params: {
       const isIdenticalContent =
         existing !== undefined &&
         computeDictionaryTermContentFingerprint(existing) ===
-          computeDictionaryTermContentFingerprint(ctm);
+          computeDictionaryTermContentFingerprint(ctm) &&
+        (!ctm.vocabCategory || Boolean(existing.vocabCategory)) &&
+        (ctm.alreadyKnown === undefined || existing.alreadyKnown !== undefined);
 
       if (existing && isIdenticalContent) {
         skippedIdenticalCount += 1;
@@ -3809,7 +3923,9 @@ export async function downloadCloudLibraryTarget(params: {
     const isIdenticalContent =
       existing !== undefined &&
       computeDictionaryTermContentFingerprint(existing) ===
-        computeDictionaryTermContentFingerprint(ctm);
+        computeDictionaryTermContentFingerprint(ctm) &&
+      (!ctm.vocabCategory || Boolean(existing.vocabCategory)) &&
+      (ctm.alreadyKnown === undefined || existing.alreadyKnown !== undefined);
     if (existing && isIdenticalContent) {
       skippedIdenticalCount += 1;
     } else if (existing) {

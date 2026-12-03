@@ -45,9 +45,11 @@ import {
   OnlineUpdateConfig,
   OnlineUpdateStatus,
   SpacedRepetitionData,
+  StudyStats,
   TermExample,
   TopicArticle,
-  VersionMetadata
+  VersionMetadata,
+  VocabularyStudyPlanState
 } from './types/lexicon';
 import {
   computeTermConcordanceAndRelations,
@@ -71,6 +73,10 @@ import {
   saveCustomAffixes,
   saveCustomAbbreviations,
   saveStudyStats,
+  loadVocabularyPlan,
+  saveVocabularyPlan,
+  normalizeVocabularyPlanState,
+  mergeVocabularyPlanState,
   saveSettings,
   saveVersionMetadata,
   loadOnlineUpdateConfig,
@@ -92,6 +98,11 @@ import {
   resetToDefaults,
   calculateActualDatabaseSizeKb
 } from './services/storageService';
+import {
+  syncWeeklyCycleForDate,
+  recordVocabularyPlanActivity,
+  resolveTermVocabCategory
+} from './utils/studyStudioEngine';
 import { SearchHub } from './components/SearchHub';
 import { TopicsHub } from './components/TopicsHub';
 import { MindMapStudioModal } from './components/MindMapStudioModal';
@@ -650,9 +661,13 @@ export default function App() {
 
   // Screen 4: Library, Flashcards & Database State
   const [activeCollection, setActiveCollection] = useState<string>('الكل');
-  const [studyStats, setStudyStats] = useState<{ gotIt: number; needsReview: number }>(
+  const [studyStats, setStudyStats] = useState<StudyStats>(
     initialPersisted.studyStats
   );
+  const [vocabularyPlan, setVocabularyPlan] = useState<VocabularyStudyPlanState>(() =>
+    syncWeeklyCycleForDate(initialPersisted.vocabularyPlan ?? loadVocabularyPlan())
+  );
+  const recordedNewTermIdsRef = useRef<Set<string>>(new Set());
   const [sharedStoragePath] = useState<string>(
     initialPersisted.settings.sharedStoragePath || '/storage/emulated/0/DictEngine/ingest/'
   );
@@ -676,6 +691,10 @@ export default function App() {
         setTopics(refreshed.topics);
         setCustomAffixes(refreshed.customAffixes);
         setCustomAbbreviations(refreshed.customAbbreviations);
+        setStudyStats(refreshed.studyStats);
+        setVocabularyPlan(
+          syncWeeklyCycleForDate(refreshed.vocabularyPlan ?? loadVocabularyPlan())
+        );
         setLastImportedOrCopiedSummary(null);
       }
       setDataRevision((prev) => prev + 1);
@@ -692,6 +711,7 @@ export default function App() {
     affixes: false,
     abbrs: false,
     stats: false,
+    vocabularyPlan: false,
     settings: false,
     idbTerms: false,
     idbSentences: false
@@ -750,6 +770,14 @@ export default function App() {
     }
     saveStudyStats(studyStats);
   }, [studyStats]);
+
+  useEffect(() => {
+    if (!persistenceMountedRef.current.vocabularyPlan) {
+      persistenceMountedRef.current.vocabularyPlan = true;
+      return;
+    }
+    saveVocabularyPlan(vocabularyPlan);
+  }, [vocabularyPlan]);
 
   useEffect(() => {
     if (!persistenceMountedRef.current.settings) {
@@ -897,6 +925,9 @@ export default function App() {
       setCustomAffixes(updatedState.customAffixes);
       setCustomAbbreviations(updatedState.customAbbreviations);
       setStudyStats(updatedState.studyStats);
+      setVocabularyPlan(
+        syncWeeklyCycleForDate(updatedState.vocabularyPlan ?? loadVocabularyPlan())
+      );
       setVersionMetadata(updatedState.versionMetadata);
       setBackupHistory(loadBackupHistory());
       setLastBackupTime('نسخ تلقائي قبل التحديث السحابي');
@@ -974,6 +1005,9 @@ export default function App() {
         setCustomAffixes(updatedState.customAffixes);
         setCustomAbbreviations(updatedState.customAbbreviations);
         setStudyStats(updatedState.studyStats);
+        setVocabularyPlan(
+          syncWeeklyCycleForDate(updatedState.vocabularyPlan ?? loadVocabularyPlan())
+        );
         setVersionMetadata(updatedState.versionMetadata);
         setBackupHistory(loadBackupHistory());
         setLastBackupTime(`نسخ تلقائي قبل التحديث الحي (${info.dataVersion})`);
@@ -1027,6 +1061,9 @@ export default function App() {
     setCustomAffixes(state.customAffixes);
     setCustomAbbreviations(state.customAbbreviations);
     setStudyStats(state.studyStats);
+    setVocabularyPlan(
+      syncWeeklyCycleForDate(state.vocabularyPlan ?? loadVocabularyPlan())
+    );
     setVersionMetadata(state.versionMetadata);
     setOnlineUpdateStatus((prev) => ({
       ...prev,
@@ -1052,6 +1089,9 @@ export default function App() {
     setCustomAffixes(state.customAffixes);
     setCustomAbbreviations(state.customAbbreviations);
     setStudyStats(state.studyStats);
+    setVocabularyPlan(
+      syncWeeklyCycleForDate(state.vocabularyPlan ?? loadVocabularyPlan())
+    );
     setVersionMetadata(state.versionMetadata);
     setOnlineUpdateStatus((prev) => ({
       ...prev,
@@ -1242,7 +1282,7 @@ export default function App() {
       terms?: DictionaryTerm[];
       sentences?: LinkedSentence[];
       topics?: TopicArticle[];
-      studyStats?: { gotIt: number; needsReview: number };
+      studyStats?: StudyStats;
       versionMetadata?: VersionMetadata;
       action?: TelegramChangeAction;
       skipChangeNote?: boolean;
@@ -1923,6 +1963,56 @@ export default function App() {
       triggerTelegramAutoSync('تحديث المفضلة (جملة)', { sentences: next });
       return next;
     });
+  };
+
+  const handleUpdateVocabularyPlan = (
+    updater:
+      | Partial<VocabularyStudyPlanState>
+      | ((prev: VocabularyStudyPlanState) => VocabularyStudyPlanState)
+  ) => {
+    setVocabularyPlan((prev) => {
+      const base = syncWeeklyCycleForDate(prev);
+      const nextRaw =
+        typeof updater === 'function'
+          ? updater(base)
+          : {
+              ...base,
+              ...updater,
+              categoryWeights: updater.categoryWeights
+                ? { ...base.categoryWeights, ...updater.categoryWeights }
+                : base.categoryWeights,
+              updatedAt: new Date().toISOString()
+            };
+      return syncWeeklyCycleForDate(normalizeVocabularyPlanState(nextRaw));
+    });
+  };
+
+  const handleToggleAlreadyKnownTerm = (termId: string, explicitValue?: boolean) => {
+    const existing =
+      terms.find((t) => t.id === termId) ||
+      latestDataRef.current.terms.find((t) => t.id === termId);
+    if (!existing) return;
+    const nextVal =
+      typeof explicitValue === 'boolean' ? explicitValue : !Boolean(existing.alreadyKnown);
+    const updatedTerm: DictionaryTerm = {
+      ...existing,
+      alreadyKnown: nextVal
+    };
+    setTerms((prev) => prev.map((item) => (item.id === termId ? updatedTerm : item)));
+    void enqueueEntitiesForCloudSync({
+      terms: [updatedTerm],
+      triggerImmediateSync: !latestDataRef.current.simulatedOffline
+    });
+    triggerTelegramAutoSync('تحديث حالة معرفة المصطلح', {
+      terms: terms.map((item) => (item.id === termId ? updatedTerm : item)),
+      skipChangeNote: true
+    });
+    showToast(
+      nextVal
+        ? `Marked "${existing.term}" as already known`
+        : `Returned "${existing.term}" to new learning queue`,
+      'info'
+    );
   };
 
   const handleSaveTopic = (topic: TopicArticle, isEdit: boolean) => {
@@ -2722,8 +2812,20 @@ export default function App() {
         if (inner.studyStats && typeof inner.studyStats === 'object') {
           setStudyStats((prev) => ({
             gotIt: Math.max(prev.gotIt, Number(inner.studyStats.gotIt) || 0),
-            needsReview: Math.max(prev.needsReview, Number(inner.studyStats.needsReview) || 0)
+            needsReview: Math.max(prev.needsReview, Number(inner.studyStats.needsReview) || 0),
+            ...(typeof inner.studyStats.lastStudiedAt === 'string' && inner.studyStats.lastStudiedAt
+              ? { lastStudiedAt: inner.studyStats.lastStudiedAt }
+              : prev.lastStudiedAt
+                ? { lastStudiedAt: prev.lastStudiedAt }
+                : {})
           }));
+        }
+        if (inner.vocabularyPlan && typeof inner.vocabularyPlan === 'object') {
+          setVocabularyPlan((prev) =>
+            syncWeeklyCycleForDate(
+              mergeVocabularyPlanState(prev, inner.vocabularyPlan, mode !== 'replace')
+            )
+          );
         }
         if (Array.isArray(inner.terms) && inner.terms.length > 0) {
           setTerms((prev) => {
@@ -2826,6 +2928,9 @@ export default function App() {
       setCustomAffixes(importResult.state.customAffixes);
       setCustomAbbreviations(importResult.state.customAbbreviations);
       setStudyStats(importResult.state.studyStats);
+      setVocabularyPlan(
+        syncWeeklyCycleForDate(importResult.state.vocabularyPlan ?? loadVocabularyPlan())
+      );
       setVersionMetadata(importResult.state.versionMetadata);
       const summary = buildConciseDataSummary({
         terms: importResult.state.terms,
@@ -2982,6 +3087,9 @@ export default function App() {
     setCustomAffixes(state.customAffixes);
     setCustomAbbreviations(state.customAbbreviations);
     setStudyStats(state.studyStats);
+    setVocabularyPlan(
+      syncWeeklyCycleForDate(state.vocabularyPlan ?? loadVocabularyPlan())
+    );
     setVersionMetadata(state.versionMetadata);
     setBackupHistory(loadBackupHistory());
     setLastBackupTime('نسخ تلقائي قبل الاستيراد');
@@ -3234,9 +3342,35 @@ export default function App() {
     updatedSrs: SpacedRepetitionData,
     knewIt: boolean
   ) => {
+    const nowIso = new Date().toISOString();
     if (kind === 'term') {
+      const existingTerm =
+        terms.find((t) => t.id === id) ||
+        latestDataRef.current.terms.find((t) => t.id === id);
+      const wasNew = Boolean(
+        existingTerm && !existingTerm.srsData && !recordedNewTermIdsRef.current.has(id)
+      );
+      if (wasNew) {
+        recordedNewTermIdsRef.current.add(id);
+      }
+      const termCategory = existingTerm ? resolveTermVocabCategory(existingTerm) : undefined;
       setTerms((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, srsData: updatedSrs } : t))
+        prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                srsData: updatedSrs,
+                lastStudiedAt: nowIso,
+                studyCount: (t.studyCount ?? 0) + 1
+              }
+            : t
+        )
+      );
+      setVocabularyPlan((prev) =>
+        recordVocabularyPlanActivity(prev, {
+          kind: wasNew ? 'new' : 'review',
+          category: termCategory
+        })
       );
     } else {
       setSentences((prev) =>
@@ -3245,7 +3379,8 @@ export default function App() {
     }
     setStudyStats((prev) => ({
       gotIt: knewIt ? prev.gotIt + 1 : prev.gotIt,
-      needsReview: !knewIt ? prev.needsReview + 1 : prev.needsReview
+      needsReview: !knewIt ? prev.needsReview + 1 : prev.needsReview,
+      lastStudiedAt: nowIso
     }));
   };
 
@@ -3407,6 +3542,9 @@ export default function App() {
     setCustomAffixes(state.customAffixes);
     setCustomAbbreviations(state.customAbbreviations);
     setStudyStats(state.studyStats);
+    setVocabularyPlan(
+      syncWeeklyCycleForDate(state.vocabularyPlan ?? loadVocabularyPlan())
+    );
     setVersionMetadata(state.versionMetadata);
     setBackupHistory(loadBackupHistory());
     setLastBackupTime('استيراد من تليجرام');
@@ -3477,6 +3615,7 @@ export default function App() {
       customAffixes,
       customAbbreviations,
       studyStats,
+      vocabularyPlan,
       versionMetadata
     });
     const filename = `umed2-data-package-${versionMetadata.dataVersion}.zip`;
@@ -3511,7 +3650,8 @@ export default function App() {
       topics,
       customAffixes,
       customAbbreviations,
-      studyStats
+      studyStats,
+      vocabularyPlan
     });
 
     const shareRes = await shareFileWithVerification({
@@ -4211,6 +4351,9 @@ export default function App() {
               setCustomAffixes(defaults.customAffixes);
               setCustomAbbreviations(defaults.customAbbreviations);
               setStudyStats(defaults.studyStats);
+              setVocabularyPlan(
+                syncWeeklyCycleForDate(defaults.vocabularyPlan ?? loadVocabularyPlan())
+              );
               setVersionMetadata(defaults.versionMetadata);
               setBackupHistory(loadBackupHistory());
               setInitialSelectedDrugId(null);
