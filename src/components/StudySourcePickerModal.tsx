@@ -11,7 +11,8 @@ import {
   Trash2,
   CheckSquare,
   Link2,
-  AlertCircle
+  AlertCircle,
+  CheckCircle2
 } from 'lucide-react';
 import {
   DictionaryTerm,
@@ -43,6 +44,7 @@ interface StudySourcePickerModalProps {
   selectedTopicQuizIds: string[];
   selectedTopicIds: string[];
   onChangeSelectedTopicIds: (ids: string[]) => void;
+  onMarkTermKnown: (termId: string) => void;
   autoIncludeMatchedTopicQuizzes: boolean;
   onChangeSelectedTermIds: (ids: string[]) => void;
   onChangeSelectedSentenceIds: (ids: string[]) => void;
@@ -67,6 +69,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   selectedTopicQuizIds,
   selectedTopicIds,
   onChangeSelectedTopicIds,
+  onMarkTermKnown,
   autoIncludeMatchedTopicQuizzes,
   onChangeSelectedTermIds,
   onChangeSelectedSentenceIds,
@@ -475,42 +478,47 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                   {filteredTerms.slice(0, termLimit).map((t) => {
                     const checked = selectedTermSet.has(t.id);
                     return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => toggleTerm(t.id)}
-                        className={`w-full text-right px-3 py-2.5 rounded-2xl border transition-colors flex items-center gap-3 ${
-                          checked
-                            ? 'bg-emerald-500/10 border-emerald-500/50'
-                            : 'bg-slate-50/70 dark:bg-slate-950/50 border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/40'
-                        }`}
-                      >
-                        <div
-                          className={`w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 ${
+                      <div key={t.id} className={`w-full rounded-2xl border px-2 py-2 flex items-center gap-2 ${
+                        checked
+                          ? 'bg-emerald-500/10 border-emerald-500/50'
+                          : 'bg-slate-50/70 dark:bg-slate-950/50 border-slate-200/80 dark:border-slate-800'
+                      }`}>
+                        <button
+                          type="button"
+                          onClick={() => toggleTerm(t.id)}
+                          className="flex-1 min-w-0 text-right py-0.5 flex items-center gap-3"
+                          aria-pressed={checked}
+                        >
+                          <div className={`w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 ${
                             checked
                               ? 'bg-emerald-600 border-emerald-600 text-white'
                               : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
-                          }`}
+                          }`}>
+                            {checked && <Check className="w-3.5 h-3.5" />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span dir="ltr" className="text-xs sm:text-sm font-mono font-extrabold text-slate-900 dark:text-white truncate">{t.term}</span>
+                              {t.favorite && <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />}
+                            </div>
+                            <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate mt-0.5">{t.translation}</div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onMarkTermKnown(t.id);
+                            if (selectedTermSet.has(t.id)) {
+                              onChangeSelectedTermIds(selectedTermIds.filter((id) => id !== t.id));
+                            }
+                          }}
+                          title="Mark as already known"
+                          aria-label={`Mark ${t.term} as already known`}
+                          className="min-h-[36px] min-w-[36px] rounded-xl border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0"
                         >
-                          {checked && <Check className="w-3.5 h-3.5" />}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              dir="ltr"
-                              className="text-xs sm:text-sm font-mono font-extrabold text-slate-900 dark:text-white truncate"
-                            >
-                              {t.term}
-                            </span>
-                            {t.favorite && (
-                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
-                            )}
-                          </div>
-                          <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate mt-0.5">
-                            {t.translation}
-                          </div>
-                        </div>
-                      </button>
+                          <CheckCircle2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     );
                   })}
 
