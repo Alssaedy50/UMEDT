@@ -199,8 +199,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     );
 
     const dailyPlanResult = useMemo(
-      () => buildUnifiedVocabularyDailyPlanQueue({ terms: validStudyTerms, plan: activePlan }),
-      [validStudyTerms, activePlan]
+      () => buildUnifiedVocabularyDailyPlanQueue({ terms: validStudyTerms, plan: activePlan, selectedTopicIds: prefs.selectedTopicIds }),
+      [validStudyTerms, activePlan, prefs.selectedTopicIds]
     );
 
     const termById = useMemo(() => {
@@ -326,7 +326,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       if (activeScope === 'due') {
         const planQueue = buildUnifiedVocabularyDailyPlanQueue({
           terms: validStudyTerms,
-          plan: activePlan
+          plan: activePlan,
+          selectedTopicIds: prefs.selectedTopicIds
         });
         setSessionQueue(planQueue.queue);
       } else {
@@ -742,9 +743,9 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
               {VOCABULARY_CATEGORIES.map((cat) => {
                 const info = dailyPlanResult.categoryBreakdown[cat];
-                return <span key={cat} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{cat} {info.allocatedCount}/{info.targetCount}</span>;
+                return <span key={cat} title={`${cat}: ${info.allocatedCount} actually selected from target ${info.targetCount}; ${info.availableCount} available in source`} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{cat} {info.allocatedCount} / {info.targetCount} target</span>;
               })}
-              <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Available {dailyPlanResult.allocatedNewCount}</span>
+              <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Selected {dailyPlanResult.allocatedNewCount} / {dailyPlanResult.effectiveNewQuota}</span>
             </div>
             {dailyPlanResult.isReviewOnlyDay && (
               <div className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 text-[11px] font-bold">
@@ -2258,6 +2259,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           selectedTermIds={activeSelectedTermIds}
           selectedSentenceIds={activeSelectedSentenceIds}
           selectedTopicQuizIds={activeSelectedTopicQuizIds}
+          selectedTopicIds={prefs.selectedTopicIds}
+          onChangeSelectedTopicIds={(ids) => updatePrefs((prev) => ({ ...prev, selectedTopicIds: ids }))}
           autoIncludeMatchedTopicQuizzes={prefs.autoIncludeMatchedTopicQuizzes}
           onChangeSelectedTermIds={(ids) =>
             updatePrefs((prev) => ({ ...prev, selectedTermIds: ids }))
