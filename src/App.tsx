@@ -4508,6 +4508,7 @@ export default function App() {
           onClose={closeDetailSheet}
           onOpenTermDetail={openTermDetail}
           onToggleFavorite={toggleFavoriteTerm}
+          onToggleAlreadyKnownTerm={handleToggleAlreadyKnownTerm}
           onTriggerTTS={triggerTTS}
           onCopyToClipboard={copyToClipboard}
           renderAutoLinkedText={renderAutoLinkedText}
