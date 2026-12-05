@@ -292,10 +292,10 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
         <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-              اختر محتوى الاختبار
+              مصادر الدراسة والاختبار
             </h3>
             <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-              حدّد مصطلحاتك أو جملك أو أضف أسئلة من مركز المواضيع
+              حدد موضوعات الخطة اليومية أو اختر عناصر جلسة مخصصة
             </p>
           </div>
           <button
