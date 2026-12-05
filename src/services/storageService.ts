@@ -453,7 +453,7 @@ export function normalizeVocabularyPlanState(
 
   return {
     ...(Array.isArray(raw.selectedTopicIds)
-      ? { selectedTopicIds: Array.from(new Set(raw.selectedTopicIds.filter((id): id is string => typeof id === 'string' && id.trim()).map((id) => id.trim()))) }
+      ? { selectedTopicIds: Array.from(new Set(raw.selectedTopicIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim()))) }
       : {}),
     dailyNewTarget,
     dailyReviewTarget,
