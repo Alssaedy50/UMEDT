@@ -3964,6 +3964,7 @@ export default function App() {
               setOpenMenu(openMenu === 'collections' ? null : 'collections')
             }
             onRecordSm2Review={handleRecordSm2Review}
+            onToggleAlreadyKnownTerm={handleToggleAlreadyKnownTerm}
             onOpenTermDetail={openTermDetail}
             onToggleFavoriteTerm={toggleFavoriteTerm}
             onToggleFavoriteSentence={toggleFavoriteSentence}
