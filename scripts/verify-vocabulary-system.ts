@@ -9,7 +9,7 @@ import {
   syncWeeklyCycleForDate,
   VOCABULARY_CATEGORIES
 } from '../src/utils/studyStudioEngine';
-import { mergeMatchedTermRecord } from '../src/utils/termIdentity';
+import { mergeMatchedTermRecord, normalizeMedicalTermKey } from '../src/utils/termIdentity';
 import {
   createDefaultVocabularyPlan,
   mergeVocabularyPlanState,
