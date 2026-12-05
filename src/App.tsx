@@ -3860,6 +3860,7 @@ export default function App() {
             onDeleteTopic={handleDeleteTopic}
             onToggleFavoriteTopic={toggleFavoriteTopic}
             onToggleFavoriteTerm={toggleFavoriteTerm}
+            onToggleAlreadyKnownTerm={handleToggleAlreadyKnownTerm}
             onOpenTermDetail={openTermDetail}
             onSaveNewTermFromTopic={handleSaveManualTerm}
             onAddSentenceToExistingTerm={handleAddSentenceToTerm}
