@@ -93,6 +93,7 @@ interface FlashcardsStudyStudioProps {
   onToggleFavoriteSentence?: (sentenceId: string, e?: React.MouseEvent) => void;
   onOpenTermDetail: (termId: string) => void;
   onOpenTopicFromLibrary?: (topicId: string) => void;
+  onToggleAlreadyKnownTerm?: (termId: string, explicitValue?: boolean) => void;
   showToast?: (message: string, type?: string) => void;
 }
 
@@ -117,7 +118,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     onToggleFavoriteTerm,
     onToggleFavoriteSentence,
     onOpenTermDetail,
-    onOpenTopicFromLibrary
+    onOpenTopicFromLibrary,
+    onToggleAlreadyKnownTerm
   }) => {
     const [prefs, setPrefs] = useState<StudyStudioPersistedPrefs>(() => loadStudyStudioPrefs());
     const [studyMode, setStudyMode] = useState<MemorizationMode>('adaptive');
@@ -2265,6 +2267,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             updatePrefs((prev) => ({ ...prev, selectedTopicIds: ids }));
             applyPlanUpdate({ selectedTopicIds: ids });
           }}
+          onMarkTermKnown={(termId) => onToggleAlreadyKnownTerm?.(termId, true)}
           autoIncludeMatchedTopicQuizzes={prefs.autoIncludeMatchedTopicQuizzes}
           onChangeSelectedTermIds={(ids) =>
             updatePrefs((prev) => ({ ...prev, selectedTermIds: ids }))
