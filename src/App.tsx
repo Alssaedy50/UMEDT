@@ -777,7 +777,25 @@ export default function App() {
       return;
     }
     saveVocabularyPlan(vocabularyPlan);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('umed:vocabulary-plan-updated', { detail: vocabularyPlan }));
+    }
   }, [vocabularyPlan]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onExternalPlanUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<VocabularyStudyPlanState>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      setVocabularyPlan((prev) =>
+        prev.updatedAt === detail.updatedAt
+          ? prev
+          : syncWeeklyCycleForDate(normalizeVocabularyPlanState(detail))
+      );
+    };
+    window.addEventListener('umed:vocabulary-plan-updated', onExternalPlanUpdate);
+    return () => window.removeEventListener('umed:vocabulary-plan-updated', onExternalPlanUpdate);
+  }, []);
 
   useEffect(() => {
     if (!persistenceMountedRef.current.settings) {
