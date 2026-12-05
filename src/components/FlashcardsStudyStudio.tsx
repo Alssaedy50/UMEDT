@@ -12,6 +12,7 @@ import {
   Layers,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Sparkles,
   Keyboard,
   ArrowLeftRight,
@@ -26,7 +27,8 @@ import {
   LinkedSentence,
   SpacedRepetitionData,
   TopicArticle,
-  UnifiedQuizQuestion
+  UnifiedQuizQuestion,
+  VocabularyStudyPlanState
 } from '../types/lexicon';
 import { normalizeMedicalTermKey } from '../utils/termIdentity';
 import {
@@ -36,6 +38,11 @@ import {
 } from '../services/quizEngineService';
 import { getLocalMediaRecord } from '../services/mediaStorageService';
 import { computeDeterministicFastHashHex } from '../services/cloudLibrarySyncService';
+import {
+  loadVocabularyPlan,
+  saveVocabularyPlan,
+  normalizeVocabularyPlanState
+} from '../services/storageService';
 import {
   MemorizationMode,
   MemorizationScope,
@@ -52,6 +59,9 @@ import {
   buildSentenceClozeTarget,
   buildSpellingHint,
   buildDynamicStudyQueue,
+  buildUnifiedVocabularyDailyPlanQueue,
+  syncWeeklyCycleForDate,
+  VOCABULARY_CATEGORIES,
   resolveEffectiveModeForItem,
   getTopicTitleForQuestion,
   shuffleCopy
@@ -114,6 +124,42 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     const [studyScope, setStudyScope] = useState<MemorizationScope>('due');
     const [direction, setDirection] = useState<MemorizationDirection>('en-ar');
 
+    // Unified daily vocabulary plan shared with the app's persistent storage.
+    const [localPlan, setLocalPlan] = useState<VocabularyStudyPlanState>(() =>
+      syncWeeklyCycleForDate(loadVocabularyPlan())
+    );
+    const [isPlanConfigOpen, setIsPlanConfigOpen] = useState(false);
+    const activePlan = useMemo(() => syncWeeklyCycleForDate(localPlan), [localPlan]);
+
+    useEffect(() => {
+      const onPlanUpdate = (ev: Event) => {
+        const detail = (ev as CustomEvent<VocabularyStudyPlanState>).detail;
+        if (detail && typeof detail === 'object') {
+          setLocalPlan(normalizeVocabularyPlanState(detail));
+        }
+      };
+      window.addEventListener('umed:vocabulary-plan-updated', onPlanUpdate);
+      return () => window.removeEventListener('umed:vocabulary-plan-updated', onPlanUpdate);
+    }, []);
+
+    const applyPlanUpdate = (partial: Partial<VocabularyStudyPlanState>) => {
+      const next = syncWeeklyCycleForDate(
+        normalizeVocabularyPlanState({
+          ...activePlan,
+          ...partial,
+          dailyReviewTarget: Math.max(80, Math.round(partial.dailyReviewTarget ?? activePlan.dailyReviewTarget)),
+          dailyNewTarget: Math.max(1, Math.min(500, Math.round(partial.dailyNewTarget ?? activePlan.dailyNewTarget))),
+          categoryWeights: partial.categoryWeights
+            ? { ...activePlan.categoryWeights, ...partial.categoryWeights }
+            : activePlan.categoryWeights,
+          updatedAt: new Date().toISOString()
+        })
+      );
+      setLocalPlan(next);
+      saveVocabularyPlan(next);
+      window.dispatchEvent(new CustomEvent('umed:vocabulary-plan-updated', { detail: next }));
+    };
+
     // Clean Source Picker Drawer
     const [isPickerOpen, setIsPickerOpen] = useState(false);
     const [pickerInitialTab, setPickerInitialTab] = useState<PickerTabKey>('terms');
@@ -150,6 +196,11 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     const validStudySentences = useMemo(
       () => sentences.filter((s) => Boolean(s.en?.trim() && s.ar?.trim())),
       [sentences]
+    );
+
+    const dailyPlanResult = useMemo(
+      () => buildUnifiedVocabularyDailyPlanQueue({ terms: validStudyTerms, plan: activePlan }),
+      [validStudyTerms, activePlan]
     );
 
     const termById = useMemo(() => {
@@ -258,13 +309,11 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     }) => {
       if (options?.explicitItems && options.explicitItems.length > 0) {
         const seen = new Set<string>();
-        const deduped: StudyQueueItem[] = [];
-        for (const item of options.explicitItems) {
-          if (!seen.has(item.key)) {
-            seen.add(item.key);
-            deduped.push(item);
-          }
-        }
+        const deduped = options.explicitItems.filter((item) => {
+          if (seen.has(item.key)) return false;
+          seen.add(item.key);
+          return true;
+        });
         setSessionQueue(deduped);
         setQueueCursor(0);
         setStreak(0);
@@ -274,26 +323,38 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       }
 
       const activeScope = options?.scopeOverride ?? studyScope;
-      const result = buildDynamicStudyQueue({
-        scope: activeScope,
-        terms: validStudyTerms,
-        sentences: validStudySentences,
-        topicQuestions,
-        selectedCategory: 'الكل',
-        selectedSpecialty: 'الكل',
-        selectedCollection: 'الكل',
-        sessionSize: activeScope === 'favorites' ? 35 : 15,
-        selectedTermIds: options?.customTermIdsOverride ?? activeSelectedTermIds,
-        selectedSentenceIds: options?.customSentenceIdsOverride ?? activeSelectedSentenceIds,
-        selectedTopicQuizIds: options?.customTopicQuizIdsOverride ?? activeSelectedTopicQuizIds,
-        includeFavoriteTerms: true,
-        includeFavoriteSentences: true,
-        autoIncludeMatchedTopicQuizzes: prefs.autoIncludeMatchedTopicQuizzes,
-        maxAutoTopicQuizzes: 6,
-        topicQuizSrs: prefs.topicQuizSrs
-      });
-
-      setSessionQueue(result.queue);
+      if (activeScope === 'due') {
+        const planQueue = buildUnifiedVocabularyDailyPlanQueue({
+          terms: validStudyTerms,
+          plan: activePlan
+        });
+        setSessionQueue(planQueue.queue);
+      } else {
+        const result = buildDynamicStudyQueue({
+          scope: activeScope,
+          terms: validStudyTerms,
+          sentences: validStudySentences,
+          topicQuestions,
+          selectedCategory: 'الكل',
+          selectedSpecialty: 'الكل',
+          selectedCollection: 'الكل',
+          sessionSize: activeScope === 'favorites' ? 35 : 15,
+          selectedTermIds: options?.customTermIdsOverride ?? activeSelectedTermIds,
+          selectedSentenceIds: options?.customSentenceIdsOverride ?? activeSelectedSentenceIds,
+          selectedTopicQuizIds: options?.customTopicQuizIdsOverride ?? activeSelectedTopicQuizIds,
+          includeFavoriteTerms: true,
+          includeFavoriteSentences: true,
+          autoIncludeMatchedTopicQuizzes: prefs.autoIncludeMatchedTopicQuizzes,
+          maxAutoTopicQuizzes: 6,
+          topicQuizSrs: prefs.topicQuizSrs
+        });
+        const filteredQueue = dailyPlanResult.isReviewOnlyDay
+          ? result.queue.filter(
+              (item) => item.kind !== 'term' || Boolean(termById.get(item.id)?.srsData)
+            )
+          : result.queue;
+        setSessionQueue(filteredQueue);
+      }
       setQueueCursor(0);
       setStreak(0);
       resetCardLocalState();
@@ -303,7 +364,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     useEffect(() => {
       buildFreshQueue();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [studyScope, prefs.autoIncludeMatchedTopicQuizzes, dataRevision]);
+    }, [studyScope, prefs.autoIncludeMatchedTopicQuizzes, dataRevision, activePlan.dailyNewTarget, activePlan.dailyReviewTarget, dailyPlanResult.isReviewOnlyDay]);
 
     useEffect(() => {
       resetCardLocalState();
@@ -664,6 +725,61 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 );
               })}
             </div>
+          </div>
+
+          {/* Unified daily vocabulary plan */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+              <div className="flex items-center gap-3">
+                <span>New <b className="text-emerald-600">{dailyPlanResult.workloadControl.newCompletedToday}/{dailyPlanResult.isReviewOnlyDay ? 0 : activePlan.dailyNewTarget}</b></span>
+                <span>Review <b className="text-sky-600">{dailyPlanResult.workloadControl.reviewCompletedToday}/{activePlan.dailyReviewTarget}</b></span>
+                <span>Day {dailyPlanResult.cycleDayIndex}/7</span>
+              </div>
+              <button type="button" onClick={() => setIsPlanConfigOpen((v) => !v)} className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                {isPlanConfigOpen ? 'إخفاء الخطة' : 'إعدادات الخطة'}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+              {VOCABULARY_CATEGORIES.map((cat) => {
+                const info = dailyPlanResult.categoryBreakdown[cat];
+                return <span key={cat} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{cat} {info.allocatedCount}/{info.targetCount}</span>;
+              })}
+              <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Available {dailyPlanResult.allocatedNewCount}</span>
+            </div>
+            {dailyPlanResult.isReviewOnlyDay && (
+              <div className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 text-[11px] font-bold">
+                Day 7 — Review only. No new terms are introduced.
+              </div>
+            )}
+            {dailyPlanResult.workloadControl.pacingStatus === 'throttled-backlog' && (
+              <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-[11px] font-bold">
+                New-term intake is reduced because the review backlog is high.
+              </div>
+            )}
+            {isPlanConfigOpen && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-extrabold">Daily new terms</span>
+                  {[10, 20, 50].map((n) => (
+                    <button key={n} type="button" onClick={() => applyPlanUpdate({ dailyNewTarget: n })} className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${activePlan.dailyNewTarget === n ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'}`}>{n}</button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-extrabold">Daily reviews (minimum 80)</span>
+                  {[80, 120, 150].map((n) => (
+                    <button key={n} type="button" onClick={() => applyPlanUpdate({ dailyReviewTarget: n })} className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${activePlan.dailyReviewTarget === n ? 'bg-sky-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'}`}>{n}</button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {VOCABULARY_CATEGORIES.map((cat) => (
+                    <label key={cat} className="text-[10px] font-bold space-y-1">
+                      <span>{cat} %</span>
+                      <input type="number" min="0" max="100" value={activePlan.categoryWeights[cat]} onChange={(e) => applyPlanUpdate({ categoryWeights: { [cat]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })} className="w-full min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900" />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Hairline Progress Bar */}
