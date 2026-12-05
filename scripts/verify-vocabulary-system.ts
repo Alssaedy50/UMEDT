@@ -123,6 +123,24 @@ function makeTerm(
   assert(both.newTerms.some((t) => t.id === topicA.id) && both.newTerms.some((t) => t.id === topicB.id), 'multiple topics must form a union');
   assert(!both.newTerms.some((t) => t.id === unrelated.id), 'unlinked terms must stay out of selected topic scope');
 
+  const reviewA = makeTerm('review-a', 'Cardiac output', 'Medical', {
+    linkedTopicIds: ['topic-a'],
+    srsData: { interval: 2, easeFactor: 2.2, repetitions: 1, nextReviewAt: Date.now() - DAY_MS }
+  });
+  const reviewB = makeTerm('review-b', 'Stroke volume', 'Medical', {
+    linkedTopicIds: ['topic-b'],
+    srsData: { interval: 2, easeFactor: 2.2, repetitions: 1, nextReviewAt: Date.now() - DAY_MS }
+  });
+  const scopedReviews = buildUnifiedVocabularyDailyPlanQueue({
+    terms: [reviewA, reviewB],
+    plan,
+    selectedTopicIds: ['topic-a'],
+    now: Date.now(),
+    dateKey: '2026-12-04'
+  });
+  assert(scopedReviews.reviewTerms.some((t) => t.id === reviewA.id), 'topic scope must include linked review terms');
+  assert(!scopedReviews.reviewTerms.some((t) => t.id === reviewB.id), 'topic scope must exclude unrelated review terms');
+
   const allSources = buildUnifiedVocabularyDailyPlanQueue({
     terms: [topicA, topicB, unrelated],
     plan,
