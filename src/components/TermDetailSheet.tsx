@@ -23,6 +23,7 @@ import {
   LexiconCategory,
   TermExample
 } from '../types/lexicon';
+import { resolveTermVocabCategory } from '../utils/studyStudioEngine';
 import { runHybridGcNmtPipeline } from '../engine/hybridTranslator';
 import { MobileSafeInput, MobileSafeTextarea } from './MobileSafeInput';
 
@@ -58,6 +59,7 @@ interface TermDetailSheetProps {
   onClose: () => void;
   onOpenTermDetail: (termId: string) => void;
   onToggleFavorite: (termId: string, e?: React.MouseEvent) => void;
+  onToggleAlreadyKnownTerm?: (termId: string, explicitValue?: boolean) => void;
   onTriggerTTS: (text: string, key: string, lang?: string) => void;
   onCopyToClipboard: (text: string, key: string, label?: string) => void;
   renderAutoLinkedText: (text: string, currentTermId?: string) => React.ReactNode;
@@ -81,6 +83,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
   onClose,
   onOpenTermDetail,
   onToggleFavorite,
+  onToggleAlreadyKnownTerm,
   onTriggerTTS,
   onCopyToClipboard,
   renderAutoLinkedText,
@@ -388,6 +391,25 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
               <div className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400">
                 {activeDetailTerm.translation}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold">
+                <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {resolveTermVocabCategory(activeDetailTerm)}
+                </span>
+                {activeDetailTerm.specialty && (
+                  <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {activeDetailTerm.specialty}
+                  </span>
+                )}
+                {onToggleAlreadyKnownTerm && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleAlreadyKnownTerm(activeDetailTerm.id, !activeDetailTerm.alreadyKnown)}
+                    className={`px-2.5 py-1 rounded-lg border ${activeDetailTerm.alreadyKnown ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}
+                  >
+                    {activeDetailTerm.alreadyKnown ? 'Already known' : 'Mark as known'}
+                  </button>
+                )}
               </div>
             </div>
 
