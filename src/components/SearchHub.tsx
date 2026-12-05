@@ -15,7 +15,8 @@ import {
   BookOpen,
   Pill
 } from 'lucide-react';
-import { DictionaryTerm, LinkedSentence, TopicArticle } from '../types/lexicon';
+import { DictionaryTerm, LinkedSentence, TopicArticle, VocabularyCategory } from '../types/lexicon';
+import { resolveTermVocabCategory, VOCABULARY_CATEGORIES } from '../utils/studyStudioEngine';
 import { DrugsDictionaryView } from './DrugsDictionaryView';
 import { DRUGS_UPDATED_EVENT, hydrateDrugsFromIndexedDb, loadDrugs } from '../services/drugStorageService';
 
@@ -149,6 +150,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   }, []);
 
   const [visibleLimit, setVisibleLimit] = React.useState<number>(60);
+  const [selectedVocabCategory, setSelectedVocabCategory] = React.useState<VocabularyCategory | 'All'>('All');
   const [draftQuery, setDraftQuery] = React.useState(searchQuery);
   const deferredDraftQuery = React.useDeferredValue(draftQuery);
   const [isSearchFocused, setIsSearchFocused] = React.useState(false);
@@ -458,6 +460,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       if (selectedCategory !== 'All' && entry.item.category !== selectedCategory) {
         continue;
       }
+      if (selectedVocabCategory !== 'All' && resolveTermVocabCategory(entry.item) !== selectedVocabCategory) continue;
       if (!q) {
         results.push(entry.item);
         continue;
@@ -486,7 +489,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       }
     }
     return results;
-  }, [indexedTerms, searchQuery, searchScope, selectedCategory]);
+  }, [indexedTerms, searchQuery, searchScope, selectedCategory, selectedVocabCategory]);
 
   const recentTerms = useMemo(() => {
     const termMap = new Map(terms.map((t) => [t.id, t]));
@@ -505,6 +508,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       if (selectedCategory !== 'All' && entry.item.category !== selectedCategory) {
         continue;
       }
+      if (selectedVocabCategory !== 'All' && resolveTermVocabCategory(entry.item) !== selectedVocabCategory) continue;
       let score = Number.POSITIVE_INFINITY;
 
       if (entry.termLower === query) score = 0;
@@ -528,7 +532,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       )
       .slice(0, 6)
       .map((entry) => entry.item);
-  }, [indexedTerms, deferredDraftQuery, selectedCategory]);
+  }, [indexedTerms, deferredDraftQuery, selectedCategory, selectedVocabCategory]);
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1090,13 +1094,24 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                 {filteredTerms.length.toLocaleString()}
               </strong>
             </span>
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-bold"
-            >
-              إعادة ضبط الفلاتر
-            </button>
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedVocabCategory}
+                onChange={(e) => setSelectedVocabCategory(e.target.value as VocabularyCategory | 'All')}
+                aria-label="Vocabulary category"
+                className="min-h-[30px] px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[10px] font-bold"
+              >
+                <option value="All">All vocabulary</option>
+                {VOCABULARY_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={() => { setSelectedVocabCategory('All'); onResetFilters(); }}
+                className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-bold"
+              >
+                إعادة ضبط الفلاتر
+              </button>
+            </div>
           </div>
 
           {filteredTerms.length === 0 ? (
