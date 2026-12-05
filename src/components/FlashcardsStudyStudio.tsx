@@ -780,12 +780,17 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                         max={100}
                         inputMode="numeric"
                         aria-label={`${cat} vocabulary allocation percentage`}
-                        onNumberChange={(value) => applyPlanUpdate({
-                          categoryWeights: {
-                            ...activePlan.categoryWeights,
-                            [cat]: Math.max(0, Math.min(100, value ?? 0))
-                          }
-                        })}
+                        onRawChange={(raw) => {
+                          if (raw === '') return;
+                          const value = Number(raw);
+                          if (!Number.isFinite(value)) return;
+                          applyPlanUpdate({
+                            categoryWeights: {
+                              ...activePlan.categoryWeights,
+                              [cat]: Math.max(0, Math.min(100, value))
+                            }
+                          });
+                        }}
                         className="w-full min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                       />
                     </label>
