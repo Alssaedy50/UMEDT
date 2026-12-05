@@ -773,6 +773,9 @@ export function buildDynamicStudyQueue(params: {
       .filter((q): q is UnifiedQuizQuestion => Boolean(q));
   }
 
+  // Known terms stay in the dictionary but are excluded from every learning scope.
+  pickedTerms = pickedTerms.filter((term) => term.alreadyKnown !== true);
+
   // Compute smart matched Topic Quiz Center questions based on focus pool
   const focusTermsSample = pickedTerms.slice(0, Math.min(pickedTerms.length, 150));
   const focusSentencesSample = pickedSentences.slice(0, Math.min(pickedSentences.length, 60));
