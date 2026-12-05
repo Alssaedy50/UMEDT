@@ -240,6 +240,24 @@ function makeTerm(
   const local = normalizeVocabularyPlanState({ ...createDefaultVocabularyPlan('2026-12-04'), dailyNewTarget: 30, dailyReviewTarget: 100 });
   const incoming = normalizeVocabularyPlanState({ ...createDefaultVocabularyPlan('2026-12-04'), dailyNewTarget: 20, dailyReviewTarget: 40 });
   assert(incoming.dailyReviewTarget >= 80, 'review target must be clamped to 80');
+  const scopedLocal = normalizeVocabularyPlanState({
+    ...local,
+    selectedTopicIds: ['topic-a', 'topic-a', '', 'topic-b']
+  });
+  assert(
+    scopedLocal.selectedTopicIds?.length === 2 &&
+      scopedLocal.selectedTopicIds[0] === 'topic-a' &&
+      scopedLocal.selectedTopicIds[1] === 'topic-b',
+    'topic source preferences must be normalized and deduplicated'
+  );
+  const scopedRemote = normalizeVocabularyPlanState({
+    ...incoming,
+    selectedTopicIds: ['topic-remote']
+  });
+  const preserveLocalScope = mergeVocabularyPlanState(scopedLocal, scopedRemote, true);
+  const acceptRemoteScope = mergeVocabularyPlanState(scopedLocal, scopedRemote, false);
+  assert(preserveLocalScope.selectedTopicIds?.[0] === 'topic-a', 'cloud merge must preserve current personal source scope when requested');
+  assert(acceptRemoteScope.selectedTopicIds?.[0] === 'topic-remote', 'cloud merge must accept incoming source scope when requested');
   const mergedPlan = mergeVocabularyPlanState(local, incoming, true);
   assert(mergedPlan.dailyReviewTarget >= 80, 'merged review target must remain at least 80');
   assert(VOCABULARY_CATEGORIES.every((cat) => typeof mergedPlan.categoryWeights[cat] === 'number'), 'all four category weights must survive merge');
