@@ -149,6 +149,7 @@ interface TopicsHubProps {
   onDeleteTopic: (topicId: string) => void;
   onToggleFavoriteTopic: (topicId: string, e?: React.MouseEvent) => void;
   onToggleFavoriteTerm?: (termId: string, e?: React.MouseEvent) => void;
+  onToggleAlreadyKnownTerm?: (termId: string, explicitValue?: boolean) => void;
   onOpenTermDetail: (termId: string) => void;
   onSaveNewTermFromTopic: (
     newTerm: DictionaryTerm,
@@ -250,6 +251,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   onDeleteTopic,
   onToggleFavoriteTopic,
   onToggleFavoriteTerm,
+  onToggleAlreadyKnownTerm,
   onOpenTermDetail,
   onSaveNewTermFromTopic,
   onAddSentenceToExistingTerm,
@@ -3527,6 +3529,21 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       >
                         {dt.term}
                       </span>
+                      {dt.alreadyKnown && (
+                        <span className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">Known</span>
+                      )}
+                      {onToggleAlreadyKnownTerm && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleAlreadyKnownTerm(dt.id, !dt.alreadyKnown);
+                          }}
+                          className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300"
+                        >
+                          {dt.alreadyKnown ? 'Undo' : 'Known'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
