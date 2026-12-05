@@ -39,6 +39,7 @@ export interface StudyStudioPersistedPrefs {
   selectedTermIds: string[];
   selectedSentenceIds: string[];
   selectedTopicQuizIds: string[];
+  selectedTopicIds: string[];
   includeFavoriteTerms: boolean;
   includeFavoriteSentences: boolean;
   autoIncludeMatchedTopicQuizzes: boolean;
@@ -53,6 +54,7 @@ export const DEFAULT_STUDY_STUDIO_PREFS: StudyStudioPersistedPrefs = {
   selectedTermIds: [],
   selectedSentenceIds: [],
   selectedTopicQuizIds: [],
+  selectedTopicIds: [],
   includeFavoriteTerms: true,
   includeFavoriteSentences: true,
   autoIncludeMatchedTopicQuizzes: true,
@@ -82,6 +84,9 @@ export function loadStudyStudioPrefs(): StudyStudioPersistedPrefs {
         : [],
       selectedTopicQuizIds: Array.isArray(parsed.selectedTopicQuizIds)
         ? parsed.selectedTopicQuizIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      selectedTopicIds: Array.isArray(parsed.selectedTopicIds)
+        ? Array.from(new Set(parsed.selectedTopicIds.filter((x): x is string => typeof x === 'string')))
         : [],
       includeFavoriteTerms:
         typeof parsed.includeFavoriteTerms === 'boolean' ? parsed.includeFavoriteTerms : true,
@@ -773,6 +778,9 @@ export function buildDynamicStudyQueue(params: {
       .filter((q): q is UnifiedQuizQuestion => Boolean(q));
   }
 
+  // Known terms stay in the dictionary but are excluded from every learning scope.
+  pickedTerms = pickedTerms.filter((term) => term.alreadyKnown !== true);
+
   // Compute smart matched Topic Quiz Center questions based on focus pool
   const focusTermsSample = pickedTerms.slice(0, Math.min(pickedTerms.length, 150));
   const focusSentencesSample = pickedSentences.slice(0, Math.min(pickedSentences.length, 60));
@@ -1300,12 +1308,20 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   dateKey?: string;
   selectedCategory?: VocabularyCategory | 'All';
   selectedSpecialty?: string;
+  selectedTopicIds?: string[];
+  includeUnlinkedTerms?: boolean;
 }): UnifiedVocabularyDailyPlanResult {
   const now = params.now ?? Date.now();
   const dateKey = params.dateKey || getLocalDateKeyFromNow();
   const syncedPlan = syncWeeklyCycleForDate(params.plan, dateKey);
+  const selectedTopicIds = new Set((params.selectedTopicIds || []).filter(Boolean));
+  const scopedTerms = params.terms.filter((term) => {
+    if (selectedTopicIds.size === 0) return true;
+    const linked = (term.linkedTopicIds || []).some((id) => selectedTopicIds.has(id));
+    return linked || (params.includeUnlinkedTerms === true && !(term.linkedTopicIds || []).length);
+  });
   const workloadControl = computeWorkloadControlDecision({
-    terms: params.terms,
+    terms: scopedTerms,
     plan: syncedPlan,
     now,
     dateKey
@@ -1334,8 +1350,31 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   };
   const learnedCandidates: DictionaryTerm[] = [];
 
-  for (const t of params.terms) {
-    if (!matchesFilters(t)) continue;
+  // Collapse duplicate records by canonical term identity while retaining SRS progress
+  // and the union of topic links from every matching source record.
+  const canonicalTerms = new Map<string, DictionaryTerm>();
+  for (const term of scopedTerms) {
+    if (!matchesFilters(term)) continue;
+    const key = normalizeMedicalTermKey(term.term);
+    if (!key) continue;
+    const existing = canonicalTerms.get(key);
+    if (!existing) {
+      canonicalTerms.set(key, term);
+      continue;
+    }
+    const preferred = term.srsData && !existing.srsData ? term : existing;
+    canonicalTerms.set(key, {
+      ...preferred,
+      srsData: existing.srsData || term.srsData,
+      alreadyKnown: Boolean(existing.alreadyKnown || term.alreadyKnown),
+      linkedTopicIds: Array.from(new Set([
+        ...(existing.linkedTopicIds || []),
+        ...(term.linkedTopicIds || [])
+      ]))
+    });
+  }
+
+  for (const t of canonicalTerms.values()) {
     if (!t.srsData) {
       if (t.alreadyKnown === true) {
         excludedAlreadyKnownCount += 1;
