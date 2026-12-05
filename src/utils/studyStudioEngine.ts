@@ -1350,12 +1350,31 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   };
   const learnedCandidates: DictionaryTerm[] = [];
 
-  const seenCanonicalTerms = new Set<string>();
-  for (const t of scopedTerms) {
-    if (!matchesFilters(t)) continue;
-    const canonicalKey = normalizeMedicalTermKey(t.term);
-    if (canonicalKey && seenCanonicalTerms.has(canonicalKey)) continue;
-    if (canonicalKey) seenCanonicalTerms.add(canonicalKey);
+  // Collapse duplicate records by canonical term identity while retaining SRS progress
+  // and the union of topic links from every matching source record.
+  const canonicalTerms = new Map<string, DictionaryTerm>();
+  for (const term of scopedTerms) {
+    if (!matchesFilters(term)) continue;
+    const key = normalizeMedicalTermKey(term.term);
+    if (!key) continue;
+    const existing = canonicalTerms.get(key);
+    if (!existing) {
+      canonicalTerms.set(key, term);
+      continue;
+    }
+    const preferred = term.srsData && !existing.srsData ? term : existing;
+    canonicalTerms.set(key, {
+      ...preferred,
+      srsData: existing.srsData || term.srsData,
+      alreadyKnown: Boolean(existing.alreadyKnown || term.alreadyKnown),
+      linkedTopicIds: Array.from(new Set([
+        ...(existing.linkedTopicIds || []),
+        ...(term.linkedTopicIds || [])
+      ]))
+    });
+  }
+
+  for (const t of canonicalTerms.values()) {
     if (!t.srsData) {
       if (t.alreadyKnown === true) {
         excludedAlreadyKnownCount += 1;
