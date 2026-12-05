@@ -66,7 +66,7 @@ import {
   getTopicTitleForQuestion,
   shuffleCopy
 } from '../utils/studyStudioEngine';
-import { MobileSafeInput } from './MobileSafeInput';
+import { MobileSafeInput, MobileSafeNumericInput } from './MobileSafeInput';
 import { StudySourcePickerModal, PickerTabKey } from './StudySourcePickerModal';
 
 export type {
@@ -774,7 +774,20 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   {VOCABULARY_CATEGORIES.map((cat) => (
                     <label key={cat} className="text-[10px] font-bold space-y-1">
                       <span>{cat} %</span>
-                      <input type="number" min="0" max="100" value={activePlan.categoryWeights[cat]} onChange={(e) => applyPlanUpdate({ categoryWeights: { ...activePlan.categoryWeights, [cat]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })} className="w-full min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900" />
+                      <MobileSafeNumericInput
+                        value={String(activePlan.categoryWeights[cat])}
+                        min={0}
+                        max={100}
+                        inputMode="numeric"
+                        aria-label={`${cat} vocabulary allocation percentage`}
+                        onNumberChange={(value) => applyPlanUpdate({
+                          categoryWeights: {
+                            ...activePlan.categoryWeights,
+                            [cat]: Math.max(0, Math.min(100, value ?? 0))
+                          }
+                        })}
+                        className="w-full min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
                     </label>
                   ))}
                 </div>
