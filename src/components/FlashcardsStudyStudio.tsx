@@ -774,7 +774,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   {VOCABULARY_CATEGORIES.map((cat) => (
                     <label key={cat} className="text-[10px] font-bold space-y-1">
                       <span>{cat} %</span>
-                      <input type="number" min="0" max="100" value={activePlan.categoryWeights[cat]} onChange={(e) => applyPlanUpdate({ categoryWeights: { [cat]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })} className="w-full min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900" />
+                      <input type="number" min="0" max="100" value={activePlan.categoryWeights[cat]} onChange={(e) => applyPlanUpdate({ categoryWeights: { ...activePlan.categoryWeights, [cat]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })} className="w-full min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900" />
                     </label>
                   ))}
                 </div>
