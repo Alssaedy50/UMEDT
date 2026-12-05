@@ -132,6 +132,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   const filteredTerms = useMemo(() => {
     const q = termQuery.trim().toLowerCase();
     return terms.filter((t) => {
+      if (t.alreadyKnown === true) return false;
       if (termFilter === 'favorites' && !t.favorite) return false;
       if (termFilter === 'selected' && !selectedTermSet.has(t.id)) return false;
       if (termSpecFilter !== 'الكل') {
