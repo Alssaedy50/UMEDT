@@ -198,9 +198,10 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       [sentences]
     );
 
+    const activeTopicSourceIds = activePlan.selectedTopicIds ?? prefs.selectedTopicIds;
     const dailyPlanResult = useMemo(
-      () => buildUnifiedVocabularyDailyPlanQueue({ terms: validStudyTerms, plan: activePlan, selectedTopicIds: prefs.selectedTopicIds }),
-      [validStudyTerms, activePlan, prefs.selectedTopicIds]
+      () => buildUnifiedVocabularyDailyPlanQueue({ terms: validStudyTerms, plan: activePlan, selectedTopicIds: activeTopicSourceIds }),
+      [validStudyTerms, activePlan, activeTopicSourceIds]
     );
 
     const termById = useMemo(() => {
@@ -327,7 +328,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
         const planQueue = buildUnifiedVocabularyDailyPlanQueue({
           terms: validStudyTerms,
           plan: activePlan,
-          selectedTopicIds: prefs.selectedTopicIds
+          selectedTopicIds: activeTopicSourceIds
         });
         setSessionQueue(planQueue.queue);
       } else {
@@ -2259,8 +2260,11 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           selectedTermIds={activeSelectedTermIds}
           selectedSentenceIds={activeSelectedSentenceIds}
           selectedTopicQuizIds={activeSelectedTopicQuizIds}
-          selectedTopicIds={prefs.selectedTopicIds}
-          onChangeSelectedTopicIds={(ids) => updatePrefs((prev) => ({ ...prev, selectedTopicIds: ids }))}
+          selectedTopicIds={activeTopicSourceIds}
+          onChangeSelectedTopicIds={(ids) => {
+            updatePrefs((prev) => ({ ...prev, selectedTopicIds: ids }));
+            applyPlanUpdate({ selectedTopicIds: ids });
+          }}
           autoIncludeMatchedTopicQuizzes={prefs.autoIncludeMatchedTopicQuizzes}
           onChangeSelectedTermIds={(ids) =>
             updatePrefs((prev) => ({ ...prev, selectedTermIds: ids }))
