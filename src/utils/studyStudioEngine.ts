@@ -39,6 +39,7 @@ export interface StudyStudioPersistedPrefs {
   selectedTermIds: string[];
   selectedSentenceIds: string[];
   selectedTopicQuizIds: string[];
+  selectedTopicIds: string[];
   includeFavoriteTerms: boolean;
   includeFavoriteSentences: boolean;
   autoIncludeMatchedTopicQuizzes: boolean;
@@ -53,6 +54,7 @@ export const DEFAULT_STUDY_STUDIO_PREFS: StudyStudioPersistedPrefs = {
   selectedTermIds: [],
   selectedSentenceIds: [],
   selectedTopicQuizIds: [],
+  selectedTopicIds: [],
   includeFavoriteTerms: true,
   includeFavoriteSentences: true,
   autoIncludeMatchedTopicQuizzes: true,
@@ -82,6 +84,9 @@ export function loadStudyStudioPrefs(): StudyStudioPersistedPrefs {
         : [],
       selectedTopicQuizIds: Array.isArray(parsed.selectedTopicQuizIds)
         ? parsed.selectedTopicQuizIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      selectedTopicIds: Array.isArray(parsed.selectedTopicIds)
+        ? Array.from(new Set(parsed.selectedTopicIds.filter((x): x is string => typeof x === 'string')))
         : [],
       includeFavoriteTerms:
         typeof parsed.includeFavoriteTerms === 'boolean' ? parsed.includeFavoriteTerms : true,
@@ -1303,12 +1308,20 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   dateKey?: string;
   selectedCategory?: VocabularyCategory | 'All';
   selectedSpecialty?: string;
+  selectedTopicIds?: string[];
+  includeUnlinkedTerms?: boolean;
 }): UnifiedVocabularyDailyPlanResult {
   const now = params.now ?? Date.now();
   const dateKey = params.dateKey || getLocalDateKeyFromNow();
   const syncedPlan = syncWeeklyCycleForDate(params.plan, dateKey);
+  const selectedTopicIds = new Set((params.selectedTopicIds || []).filter(Boolean));
+  const scopedTerms = params.terms.filter((term) => {
+    if (selectedTopicIds.size === 0) return true;
+    const linked = (term.linkedTopicIds || []).some((id) => selectedTopicIds.has(id));
+    return linked || (params.includeUnlinkedTerms === true && !(term.linkedTopicIds || []).length);
+  });
   const workloadControl = computeWorkloadControlDecision({
-    terms: params.terms,
+    terms: scopedTerms,
     plan: syncedPlan,
     now,
     dateKey
@@ -1337,8 +1350,12 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   };
   const learnedCandidates: DictionaryTerm[] = [];
 
-  for (const t of params.terms) {
+  const seenCanonicalTerms = new Set<string>();
+  for (const t of scopedTerms) {
     if (!matchesFilters(t)) continue;
+    const canonicalKey = normalizeMedicalTermKey(t.term);
+    if (canonicalKey && seenCanonicalTerms.has(canonicalKey)) continue;
+    if (canonicalKey) seenCanonicalTerms.add(canonicalKey);
     if (!t.srsData) {
       if (t.alreadyKnown === true) {
         excludedAlreadyKnownCount += 1;
