@@ -452,6 +452,9 @@ export function normalizeVocabularyPlanState(
   }
 
   return {
+    ...(Array.isArray(raw.selectedTopicIds)
+      ? { selectedTopicIds: Array.from(new Set(raw.selectedTopicIds.filter((id): id is string => typeof id === 'string' && id.trim()).map((id) => id.trim()))) }
+      : {}),
     dailyNewTarget,
     dailyReviewTarget,
     categoryWeights: normalizeCategoryWeights(raw.categoryWeights),
@@ -519,6 +522,9 @@ export function mergeVocabularyPlanState(
   }
 
   return normalizeVocabularyPlanState({
+    selectedTopicIds: preferCurrentPersonal
+      ? normCurrent.selectedTopicIds ?? normIncoming.selectedTopicIds
+      : normIncoming.selectedTopicIds ?? normCurrent.selectedTopicIds,
     dailyNewTarget: preferCurrentPersonal ? normCurrent.dailyNewTarget : normIncoming.dailyNewTarget,
     dailyReviewTarget: Math.max(
       80,
