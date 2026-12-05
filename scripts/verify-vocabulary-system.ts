@@ -92,6 +92,46 @@ function makeTerm(
   assert(result.newTerms.some((t) => t.id === fresh.id), 'fresh term must remain learnable');
 }
 
+// Topic-scoped learning, multi-topic union, and canonical deduplication.
+{
+  const topicA = makeTerm('topic-a-1', 'Atherosclerosis', 'Medical', { linkedTopicIds: ['topic-a'] });
+  const sharedA = makeTerm('shared-a', 'Endothelium', 'Medical', { linkedTopicIds: ['topic-a'] });
+  const topicB = makeTerm('topic-b-1', 'Vasculitis', 'Medical', { linkedTopicIds: ['topic-b'] });
+  const sharedDuplicate = makeTerm('shared-b', ' endothelium ', 'Medical', { linkedTopicIds: ['topic-b'] });
+  const unrelated = makeTerm('unlinked', 'Myocardium', 'Medical');
+  const plan = { ...createDefaultVocabularyPlan('2026-12-04'), dailyNewTarget: 20 };
+
+  const onlyA = buildUnifiedVocabularyDailyPlanQueue({
+    terms: [topicA, sharedA, topicB, unrelated],
+    plan,
+    selectedTopicIds: ['topic-a'],
+    dateKey: '2026-12-04'
+  });
+  assert(onlyA.newTerms.some((t) => t.id === topicA.id), 'one selected topic must include its linked terms');
+  assert(onlyA.newTerms.some((t) => t.id === sharedA.id), 'one selected topic must include every linked term');
+  assert(!onlyA.queue.some((item) => item.id === topicB.id), 'one selected topic must exclude other-topic terms');
+  assert(!onlyA.queue.some((item) => item.id === unrelated.id), 'topic scope must exclude unlinked terms by default');
+
+  const both = buildUnifiedVocabularyDailyPlanQueue({
+    terms: [topicA, sharedA, topicB, sharedDuplicate, unrelated],
+    plan,
+    selectedTopicIds: ['topic-a', 'topic-b'],
+    dateKey: '2026-12-04'
+  });
+  const canonicalShared = both.newTerms.filter((t) => normalizeMedicalTermKey(t.term) === 'endothelium');
+  assert(canonicalShared.length === 1, 'multi-topic union must deduplicate canonical terms, not only IDs');
+  assert(both.newTerms.some((t) => t.id === topicA.id) && both.newTerms.some((t) => t.id === topicB.id), 'multiple topics must form a union');
+  assert(!both.newTerms.some((t) => t.id === unrelated.id), 'unlinked terms must stay out of selected topic scope');
+
+  const allSources = buildUnifiedVocabularyDailyPlanQueue({
+    terms: [topicA, topicB, unrelated],
+    plan,
+    selectedTopicIds: [],
+    dateKey: '2026-12-04'
+  });
+  assert(allSources.newTerms.length === 3, 'empty topic selection must preserve all-library behavior');
+}
+
 // Adaptive review priority and anti-backlog throttling.
 {
   const now = Date.now();
