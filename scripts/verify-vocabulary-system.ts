@@ -141,6 +141,22 @@ function makeTerm(
   assert(scopedReviews.reviewTerms.some((t) => t.id === reviewA.id), 'topic scope must include linked review terms');
   assert(!scopedReviews.reviewTerms.some((t) => t.id === reviewB.id), 'topic scope must exclude unrelated review terms');
 
+  const duplicateLearned = makeTerm('duplicate-learned', 'Shared Concept', 'Medical', {
+    linkedTopicIds: ['topic-b'],
+    srsData: { interval: 3, easeFactor: 2.4, repetitions: 2, nextReviewAt: Date.now() - DAY_MS }
+  });
+  const duplicateFresh = makeTerm('duplicate-fresh', 'shared concept', 'Medical', {
+    linkedTopicIds: ['topic-a']
+  });
+  const mergedDuplicate = buildUnifiedVocabularyDailyPlanQueue({
+    terms: [duplicateFresh, duplicateLearned],
+    plan,
+    selectedTopicIds: ['topic-a', 'topic-b'],
+    now: Date.now(),
+    dateKey: '2026-12-04'
+  });
+  assert(mergedDuplicate.reviewTerms.some((t) => t.id === duplicateLearned.id), 'canonical deduplication must preserve an existing SRS record');
+
   const allSources = buildUnifiedVocabularyDailyPlanQueue({
     terms: [topicA, topicB, unrelated],
     plan,
