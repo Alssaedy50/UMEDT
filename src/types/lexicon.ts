@@ -175,6 +175,8 @@ export interface VocabularyWeeklyCycleState {
 }
 
 export interface VocabularyStudyPlanState {
+  /** Persisted topic IDs used as the source scope for daily vocabulary learning. */
+  selectedTopicIds?: string[];
   /** Daily new terms target (e.g., 10, 20, 50, or custom >= 1) */
   dailyNewTarget: number;
   /** Daily review target (defaults to at least 80) */
