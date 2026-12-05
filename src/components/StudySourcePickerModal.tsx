@@ -41,6 +41,8 @@ interface StudySourcePickerModalProps {
   selectedTermIds: string[];
   selectedSentenceIds: string[];
   selectedTopicQuizIds: string[];
+  selectedTopicIds: string[];
+  onChangeSelectedTopicIds: (ids: string[]) => void;
   autoIncludeMatchedTopicQuizzes: boolean;
   onChangeSelectedTermIds: (ids: string[]) => void;
   onChangeSelectedSentenceIds: (ids: string[]) => void;
@@ -63,6 +65,8 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   selectedTermIds,
   selectedSentenceIds,
   selectedTopicQuizIds,
+  selectedTopicIds,
+  onChangeSelectedTopicIds,
   autoIncludeMatchedTopicQuizzes,
   onChangeSelectedTermIds,
   onChangeSelectedSentenceIds,
@@ -113,6 +117,16 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   const selectedTermSet = useMemo(() => new Set(selectedTermIds), [selectedTermIds]);
   const selectedSentenceSet = useMemo(() => new Set(selectedSentenceIds), [selectedSentenceIds]);
   const selectedQuizSet = useMemo(() => new Set(selectedTopicQuizIds), [selectedTopicQuizIds]);
+  const selectedTopicSet = useMemo(() => new Set(selectedTopicIds), [selectedTopicIds]);
+  const topicTermCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const term of terms) {
+      for (const topicId of new Set(term.linkedTopicIds || [])) {
+        counts.set(topicId, (counts.get(topicId) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [terms]);
 
   const topicById = useMemo(() => {
     const m = new Map<string, TopicArticle>();
@@ -356,6 +370,24 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
           {/* TAB 1: TERMS */}
           {activeTab === 'terms' && (
             <>
+              <section className="rounded-2xl border border-emerald-500/25 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">مصادر المصطلحات اليومية</h4>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">بدون تحديد موضوعات: كل المكتبة. عند التحديد: المصطلحات المرتبطة بالموضوعات المختارة فقط.</p>
+                  </div>
+                  <span className="text-[10px] font-bold rounded-lg bg-white dark:bg-slate-900 px-2 py-1">{selectedTopicIds.length ? `${selectedTopicIds.length} موضوع` : 'كل المكتبة'}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => onChangeSelectedTopicIds([])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${selectedTopicIds.length === 0 ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 dark:border-slate-700'}`}>كل الموضوعات</button>
+                  {topics.map((topic) => {
+                    const active = selectedTopicSet.has(topic.id);
+                    const count = topicTermCounts.get(topic.id) || 0;
+                    return <button key={topic.id} type="button" onClick={() => onChangeSelectedTopicIds(active ? selectedTopicIds.filter((id) => id !== topic.id) : [...selectedTopicIds, topic.id])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`} aria-pressed={active}>{topic.title} <span className="opacity-75">({count})</span></button>;
+                  })}
+                </div>
+                {selectedTopicIds.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">سيتم دمج المصطلحات من الموضوعات المختارة دون تكرار المصطلح نفسه.</p>}
+              </section>
               <div className="sticky top-0 bg-white dark:bg-slate-900 pt-1 pb-2 z-10 space-y-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
