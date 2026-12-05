@@ -148,6 +148,7 @@ interface LibraryViewProps {
     knewIt: boolean
   ) => void;
   onOpenTermDetail: (termId: string) => void;
+  onToggleAlreadyKnownTerm?: (termId: string, explicitValue?: boolean) => void;
   onToggleFavoriteTerm: (termId: string, e?: React.MouseEvent) => void;
   onToggleFavoriteSentence: (sentenceId: string, e?: React.MouseEvent) => void;
   onToggleFavoriteTopic?: (topicId: string, e?: React.MouseEvent) => void;
@@ -200,6 +201,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenCollectionsMenu,
   onRecordSm2Review,
   onOpenTermDetail,
+  onToggleAlreadyKnownTerm,
   onToggleFavoriteTerm,
   onToggleFavoriteSentence,
   onToggleFavoriteTopic,
@@ -2780,6 +2782,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           onToggleFavoriteTerm={onToggleFavoriteTerm}
           onToggleFavoriteSentence={onToggleFavoriteSentence}
           onOpenTermDetail={onOpenTermDetail}
+          onToggleAlreadyKnownTerm={onToggleAlreadyKnownTerm}
           onOpenTopicFromLibrary={onOpenTopicFromLibrary}
           showToast={showToast}
         />
