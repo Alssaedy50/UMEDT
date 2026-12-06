@@ -262,44 +262,23 @@ async function main() {
   );
   assertCondition(fs.existsSync(apkWorkflowPath), 'android-apk-release.yml workflow must exist');
   const apkWorkflowContent = fs.readFileSync(apkWorkflowPath, 'utf8');
+  const workflowLines = apkWorkflowContent.split(/\r?\n/).map((line) => line.trim());
   const expectedDebugArtifact = `UMED-2-v${APP_VERSION}-debug-apk`;
   const expectedReleaseArtifact = `UMED-2-v${APP_VERSION}-release-apk`;
-  const debugArtifactConfigured = new RegExp(
-    `name:\\s*${expectedDebugArtifact.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\  assertCondition(
-    apkWorkflowContent.includes('assembleDebug') &&
-      apkWorkflowContent.includes('assembleRelease') &&
-      apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-debug-apk`) &&
-      apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-release-apk`) &&
-      apkWorkflowContent.includes('VITE_UMED_MANIFEST_URL') &&
-      apkWorkflowContent.includes('VITE_UMED_PUBLIC_KEY_PEM'),
-    `android-apk-release.yml must build v${APP_VERSION} Debug/Release APKs with Cloud OTA env vars`
-  );')}`
-  ).test(apkWorkflowContent);
-  const releaseArtifactConfigured = new RegExp(
-    `name:\\s*${expectedReleaseArtifact.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\  assertCondition(
-    apkWorkflowContent.includes('assembleDebug') &&
-      apkWorkflowContent.includes('assembleRelease') &&
-      apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-debug-apk`) &&
-      apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-release-apk`) &&
-      apkWorkflowContent.includes('VITE_UMED_MANIFEST_URL') &&
-      apkWorkflowContent.includes('VITE_UMED_PUBLIC_KEY_PEM'),
-    `android-apk-release.yml must build v${APP_VERSION} Debug/Release APKs with Cloud OTA env vars`
-  );')}`
-  ).test(apkWorkflowContent);
-  const debugBuildConfigured =
-    apkWorkflowContent.includes('assembleDebug') &&
-    apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-debug.apk`);
-  const releaseBuildConfigured =
-    apkWorkflowContent.includes('assembleRelease') &&
-    apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-release-`);
+  const debugArtifactConfigured = workflowLines.includes(`name: ${expectedDebugArtifact}`);
+  const releaseArtifactConfigured = workflowLines.includes(`name: ${expectedReleaseArtifact}`);
+  const debugApkConfigured = apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-debug.apk`);
+  const releaseApkConfigured = apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-release-`);
   assertCondition(
-    debugBuildConfigured &&
-      releaseBuildConfigured &&
+    apkWorkflowContent.includes('assembleDebug') &&
+      apkWorkflowContent.includes('assembleRelease') &&
       debugArtifactConfigured &&
       releaseArtifactConfigured &&
+      debugApkConfigured &&
+      releaseApkConfigured &&
       apkWorkflowContent.includes('VITE_UMED_MANIFEST_URL') &&
       apkWorkflowContent.includes('VITE_UMED_PUBLIC_KEY_PEM'),
-    `android-apk-release.yml must build and upload v${APP_VERSION} Debug/Release APK artifacts with Cloud OTA env vars (debug=${debugArtifactConfigured}, release=${releaseArtifactConfigured})`
+    `android-apk-release.yml must build and upload v${APP_VERSION} Debug/Release APKs with Cloud OTA env vars (debug artifact: ${debugArtifactConfigured}, release artifact: ${releaseArtifactConfigured})`
   );
 
   const gradleContent = fs.readFileSync(androidBuildGradlePath, 'utf8');
