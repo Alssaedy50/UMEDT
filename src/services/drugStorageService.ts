@@ -186,6 +186,7 @@ export async function hydrateDrugsFromIndexedDb(): Promise<DrugRecord[]> {
 export async function saveDrugs(drugs: DrugRecord[]): Promise<boolean> {
   const cleanDrugs = stripInlineMediaForCache(drugs);
   const serialized = JSON.stringify(cleanDrugs);
+  const previousMemoryValue = memoryDrugsCache.get(DRUGS_STORAGE_KEY);
   const cacheOk = writeRawStorage(DRUGS_STORAGE_KEY, serialized);
   let idbOk = false;
   if (isIndexedDbSupported()) {
@@ -196,18 +197,22 @@ export async function saveDrugs(drugs: DrugRecord[]): Promise<boolean> {
     }
   }
   const persisted = cacheOk || idbOk;
-  if (persisted) notifyDrugsUpdated();
+  if (persisted) {
+    notifyDrugsUpdated();
+  } else if (previousMemoryValue === undefined) {
+    memoryDrugsCache.delete(DRUGS_STORAGE_KEY);
+  } else {
+    memoryDrugsCache.set(DRUGS_STORAGE_KEY, previousMemoryValue);
+  }
   return persisted;
 }
 
 export async function saveDrugMediaRecord(record: StoredDrugMediaRecord): Promise<boolean> {
   if (!record?.id || !record.dataUrl) return false;
-  memoryMediaStore.set(record.id, record);
-  if (isIndexedDbSupported()) {
-    const stored = await putOneInStore(IDB_STORES.DRUG_MEDIA, record);
-    return stored;
-  }
-  return true;
+  if (!isIndexedDbSupported()) return false;
+  const stored = await putOneInStore(IDB_STORES.DRUG_MEDIA, record);
+  if (stored) memoryMediaStore.set(record.id, record);
+  return stored;
 }
 
 export async function getDrugMediaRecord(mediaRecordId: string): Promise<StoredDrugMediaRecord | null> {

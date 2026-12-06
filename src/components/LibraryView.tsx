@@ -776,7 +776,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         setLastDataSummary(summary);
         setOfflineFeedback({
           type: 'success',
-          message: report.messageAr || `تم الاستيراد بنجاح (${report.summaryText}).`
+          message: [
+            report.messageAr || `تم الاستيراد بنجاح (${report.summaryText}).`,
+            ...report.warnings.slice(0, 3)
+          ].join(' ')
         });
         setRawBatchInput('');
         return;

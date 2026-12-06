@@ -6333,6 +6333,16 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       className="flex items-center gap-1.5"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {(!topic.blockId || !subjectMap.has(topic.subjectId || '')) && (
+                        <button
+                          type="button"
+                          onClick={(e) => openEditTopicEditor(topic, e)}
+                          className="min-h-[30px] px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold whitespace-nowrap"
+                          title="اختر بلوكاً ومادة أو أنشئ هيكلاً جديداً"
+                        >
+                          ربط ببلوك ومادة
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setTermsPopupTopicId(topic.id)}
