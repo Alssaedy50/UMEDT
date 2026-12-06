@@ -14,6 +14,7 @@ import {
   StudyStats,
   TopicArticle,
   TopicCategory,
+  VocabularyCategory,
   TopicContentBlock,
   TopicSection,
   UnifiedMatchingPair,
@@ -305,6 +306,13 @@ function extractAllOuterJsonSubstrings(text: string): string[] {
   }
 
   return results;
+}
+
+function asVocabularyCategory(raw: unknown): VocabularyCategory {
+  if (raw === 'Medical' || raw === 'General' || raw === 'Academic' || raw === 'Scientific') {
+    return raw;
+  }
+  return 'Medical';
 }
 
 function asLexiconCategory(raw: unknown): LexiconCategory {
@@ -803,6 +811,7 @@ function normalizeDictionaryTerm(
       typeof raw.category === 'string' && raw.category.trim()
         ? asLexiconCategory(raw.category.trim())
         : 'General',
+    vocabCategory: asVocabularyCategory(raw.vocabCategory || raw.category),
     keepEnglish: typeof raw.keepEnglish === 'boolean' ? raw.keepEnglish : true,
     favorite: Boolean(raw.favorite),
     collections: Array.isArray(raw.collections)
@@ -1623,28 +1632,54 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
 
       if (tag === 'TERM' && cols.length >= 3) {
         const termEn = cols[1] || '';
-        const englishOnly = cols.length <= 6;
-        const translation = englishOnly ? '' : (cols[2] || '');
-        const pos = englishOnly ? (cols[2] || (termEn.includes(' ') ? 'phrase' : 'noun')) : (cols[3] || (termEn.includes(' ') ? 'phrase' : 'noun'));
-        const category = englishOnly ? (cols[3] || 'Medical') : (cols[4] || 'Medical');
-        const defAr = englishOnly ? '' : (cols[5] || '');
-        const defEn = englishOnly ? (cols[4] || `Clinical medical term: ${termEn}.`) : (cols[6] || `Clinical medical term: ${termEn}.`);
-        const exEn = englishOnly ? (cols[5] || '') : (cols[7] || '');
-        const exAr = englishOnly ? '' : (cols[8] || '');
+        // New unified format: bilingual = 9 columns; English-only = 7 columns.
+        // Legacy formats (bilingual = 8; English-only = 6) remain import-compatible.
+        const unifiedBilingual = cols.length >= 9;
+        const unifiedEnglishOnly = cols.length === 7;
+        const legacyEnglishOnly = cols.length <= 6;
+        const translation = unifiedBilingual ? (cols[2] || '') : legacyEnglishOnly ? '' : (cols[2] || '');
+        const phonetic = unifiedBilingual ? (cols[3] || '') : unifiedEnglishOnly ? (cols[2] || '') : '';
+        const pos = unifiedBilingual
+          ? (cols[4] || 'phrase')
+          : unifiedEnglishOnly
+            ? (cols[3] || 'phrase')
+            : legacyEnglishOnly
+              ? (cols[2] || (termEn.includes(' ') ? 'phrase' : 'noun'))
+              : (cols[3] || (termEn.includes(' ') ? 'phrase' : 'noun'));
+        const categoryRaw = unifiedBilingual
+          ? (cols[5] || 'Medical')
+          : unifiedEnglishOnly
+            ? (cols[4] || 'Medical')
+            : legacyEnglishOnly
+              ? (cols[3] || 'Medical')
+              : (cols[4] || 'Medical');
+        const defAr = unifiedBilingual ? (cols[6] || '') : legacyEnglishOnly ? '' : (cols[5] || '');
+        const defEn = unifiedBilingual
+          ? (cols[7] || '')
+          : unifiedEnglishOnly
+            ? (cols[5] || '')
+            : legacyEnglishOnly
+              ? (cols[4] || `Clinical medical term: ${termEn}.`)
+              : (cols[6] || `Clinical medical term: ${termEn}.`);
+        const exEn = unifiedBilingual
+          ? (cols[8] || '')
+          : unifiedEnglishOnly
+            ? (cols[6] || '')
+            : legacyEnglishOnly
+              ? (cols[5] || '')
+              : (cols[7] || '');
         const tm = normalizeDictionaryTerm(
           {
             id: `u-hd-term-${Date.now()}-${idx}`,
             term: termEn,
             translation,
+            phonetic,
             pos,
-            category,
+            category: categoryRaw,
+            vocabCategory: categoryRaw,
             definitionAr: defAr,
             definitionEn: defEn,
-            exampleEn: exEn,
-            exampleAr: exAr,
-            blockId: activeBlockId,
-            subjectId: activeSubjectId,
-            topicId: activeTopic?.id
+            exampleEn: exEn
           },
           idx
         );
