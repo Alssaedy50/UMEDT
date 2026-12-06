@@ -537,6 +537,9 @@ async function main() {
     });
     assert(prompt.includes('Beta-Blockers') && prompt.includes('15'), `Prompt (${fmt}) missing user config`);
     assert(prompt.includes('UMEDT'), `Prompt (${fmt}) missing UMEDT schema rules`);
+    assert(!prompt.includes('6281001001012'), `Prompt (${fmt}) must not invent a product barcode`);
+    assert(prompt.includes('"verificationStatus": "draft"'), `Prompt (${fmt}) must default generated example records to draft`);
+    assert(prompt.includes('"dimension": "therapeutic"'), `Prompt (${fmt}) must demonstrate a therapeutic classification hierarchy`);
     assert(
       prompt.includes('NEVER medical dictionary terms, full textbook topics, quizzes, or flashcards') &&
         prompt.includes('relatedTopicIds'),
