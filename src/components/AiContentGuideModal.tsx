@@ -142,10 +142,10 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const [termDomain, setTermDomain] = useState(initialGuideDraft.termDomain);
   const [termCount, setTermCount] = useState(initialGuideDraft.termCount);
   const [termsOutputFormat, setTermsOutputFormat] = useState<TermsOutputFormat>(initialGuideDraft.termsOutputFormat);
-  const [includeTermPhonetics, setIncludeTermPhonetics] = useState(
+  const [includeTermPhonetics] = useState(
     initialGuideDraft.includeTermPhonetics !== false
   );
-  const [includeTermExamples, setIncludeTermExamples] = useState(
+  const [includeTermExamples] = useState(
     initialGuideDraft.includeTermExamples !== false
   );
   const [includeTermSynonyms, setIncludeTermSynonyms] = useState(
