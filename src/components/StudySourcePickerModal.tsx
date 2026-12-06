@@ -144,7 +144,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
         ...(topic.images || []).map((image) => image.caption || ''),
         ...(topic.links || []).map((link) => [link.title || '', link.description || ''].join(' '))
       ].join(' ');
-      const ids = new Set<string>((topic.termIds || []).filter(Boolean));
+      const ids = new Set<string>();
       for (const term of terms) {
         if ((term.linkedTopicIds || []).includes(topic.id)) ids.add(term.id);
       }
