@@ -273,15 +273,23 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
 
   const handleToggleFav = async (drugId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    const next = await toggleFavoriteDrug(drugId);
-    setDrugs(next);
+    try {
+      const next = await toggleFavoriteDrug(drugId);
+      setDrugs(next);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'تعذر تحديث المفضلة.', 'error');
+    }
   };
 
   const handleDelete = async (drugId: string) => {
-    const next = await deleteDrugById(drugId);
-    setDrugs(next);
-    setSelectedDrugId(null);
-    showToast('تم حذف الدواء من قاعدة البيانات المحلية.');
+    try {
+      const next = await deleteDrugById(drugId);
+      setDrugs(next);
+      setSelectedDrugId(null);
+      showToast('تم حذف الدواء من قاعدة البيانات المحلية.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'تعذر حذف الدواء من التخزين الدائم.', 'error');
+    }
   };
 
   const handleRunGroupExport = async (
