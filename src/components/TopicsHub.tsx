@@ -5942,11 +5942,16 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           activeSubjectFilter === 'ALL' &&
           blocks.length > 0
         ) {
-          const orphanTopics = filteredTopics.filter(
-            (t) =>
-              (!t.blockId || !blockMap.has(t.blockId)) &&
-              (!t.subjectId || !subjectMap.has(t.subjectId))
-          );
+          const orphanTopics = filteredTopics.filter((t) => {
+            const linkedSubject = t.subjectId ? subjectMap.get(t.subjectId) : undefined;
+            return (
+              !t.blockId ||
+              !blockMap.has(t.blockId) ||
+              !t.subjectId ||
+              !linkedSubject ||
+              linkedSubject.blockId !== t.blockId
+            );
+          });
           return (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 px-1">
