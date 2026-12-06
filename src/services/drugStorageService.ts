@@ -209,10 +209,12 @@ export async function saveDrugs(drugs: DrugRecord[]): Promise<boolean> {
 
 export async function saveDrugMediaRecord(record: StoredDrugMediaRecord): Promise<boolean> {
   if (!record?.id || !record.dataUrl) return false;
-  if (!isIndexedDbSupported()) return false;
-  const stored = await putOneInStore(IDB_STORES.DRUG_MEDIA, record);
-  if (stored) memoryMediaStore.set(record.id, record);
-  return stored;
+  memoryMediaStore.set(record.id, record);
+  if (isIndexedDbSupported()) {
+    const stored = await putOneInStore(IDB_STORES.DRUG_MEDIA, record);
+    return stored;
+  }
+  return true;
 }
 
 export async function getDrugMediaRecord(mediaRecordId: string): Promise<StoredDrugMediaRecord | null> {
