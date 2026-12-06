@@ -260,18 +260,22 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
                 {report.success ? (
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 ) : (
-                  <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
                 )}
                 <div>
                   <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                    {report.success ? 'اكتمل استيراد بيانات الأدوية' : 'نتيجة فحص واستيراد الملف'}
+                    {report.success
+                      ? 'اكتمل استيراد بيانات الأدوية'
+                      : report.addedCount + report.updatedCount > 0 && report.rejectedCount > 0
+                        ? 'اكتمل الاستيراد جزئياً — توجد سجلات مرفوضة'
+                        : 'لم يكتمل استيراد بيانات الأدوية'}
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                     {report.sourceName} · {report.summaryMessage}
                   </div>
                 </div>
               </div>
-              {report.success && onNavigateToDrugsDictionary && (
+              {(report.success || report.addedCount + report.updatedCount > 0) && onNavigateToDrugsDictionary && (
                 <button
                   type="button"
                   onClick={() => {

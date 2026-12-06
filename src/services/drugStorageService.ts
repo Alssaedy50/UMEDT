@@ -42,12 +42,11 @@ function readRawStorage(key: string): string | null {
 function writeRawStorage(key: string, value: string): boolean {
   memoryDrugsCache.set(key, value);
   try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(key, value);
-    }
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    window.localStorage.setItem(key, value);
     return true;
   } catch {
-    // localStorage quota exceeded — IndexedDB holds the full dataset
+    // Memory cache is only a runtime fallback, never durable persistence.
     return false;
   }
 }
@@ -172,6 +171,7 @@ export async function hydrateDrugsFromIndexedDb(): Promise<DrugRecord[]> {
     const idbDrugs = await getAllFromStore<DrugRecord>(IDB_STORES.DRUGS);
     if (idbDrugs.length > 0) {
       writeRawStorage(DRUGS_STORAGE_KEY, JSON.stringify(stripInlineMediaForCache(idbDrugs)));
+      notifyDrugsUpdated();
       return idbDrugs;
     }
     if (cached.length > 0) {
@@ -187,12 +187,17 @@ export async function saveDrugs(drugs: DrugRecord[]): Promise<boolean> {
   const cleanDrugs = stripInlineMediaForCache(drugs);
   const serialized = JSON.stringify(cleanDrugs);
   const cacheOk = writeRawStorage(DRUGS_STORAGE_KEY, serialized);
-  let idbOk = true;
+  let idbOk = false;
   if (isIndexedDbSupported()) {
-    idbOk = await replaceAllInStore(IDB_STORES.DRUGS, cleanDrugs);
+    try {
+      idbOk = await replaceAllInStore(IDB_STORES.DRUGS, cleanDrugs);
+    } catch {
+      idbOk = false;
+    }
   }
-  notifyDrugsUpdated();
-  return cacheOk || idbOk;
+  const persisted = cacheOk || idbOk;
+  if (persisted) notifyDrugsUpdated();
+  return persisted;
 }
 
 export async function saveDrugMediaRecord(record: StoredDrugMediaRecord): Promise<boolean> {
@@ -304,7 +309,7 @@ export async function mergeRestoredDrugs(
   }
 
   const finalList = Array.from(nextMap.values());
-  await saveDrugs(finalList);
+  if (!(await saveDrugs(finalList))) throw new Error('تعذر حفظ قاعدة الأدوية محلياً. لم يتم اعتماد الاستيراد.');
   return { drugs: finalList, importedCount };
 }
 
@@ -334,7 +339,7 @@ export async function toggleFavoriteDrug(drugId: string): Promise<DrugRecord[]> 
       ? { ...d, favorite: !d.favorite, updatedAt: new Date().toISOString() }
       : d
   );
-  await saveDrugs(next);
+  if (!(await saveDrugs(next))) throw new Error('تعذر حفظ المفضلة محلياً.');
   return next;
 }
 
@@ -348,7 +353,7 @@ export async function updateDrugPersonalNotes(
       ? { ...d, personalNotes, updatedAt: new Date().toISOString() }
       : d
   );
-  await saveDrugs(next);
+  if (!(await saveDrugs(next))) throw new Error('تعذر حفظ الملاحظات محلياً.');
   return next;
 }
 
@@ -399,7 +404,11 @@ export async function attachMediaToDrug(
   };
 
   const nextDrugs = drugs.map((d) => (d.id === drugId ? updatedDrug : d));
-  await saveDrugs(nextDrugs);
+  if (!(await saveDrugs(nextDrugs))) {
+    if (isIndexedDbSupported()) await deleteOneFromStore(IDB_STORES.DRUG_MEDIA, mediaRecordId).catch(() => undefined);
+    memoryMediaStore.delete(mediaRecordId);
+    return null;
+  }
   return updatedDrug;
 }
 
@@ -410,30 +419,25 @@ export async function removeMediaFromDrug(
   const drugs = loadDrugs();
   const target = drugs.find((d) => d.id === drugId);
   if (!target) return null;
-
   const asset = (target.media || []).find((m) => m.id === mediaAssetId);
-  if (asset?.mediaRecordId) {
-    memoryMediaStore.delete(asset.mediaRecordId);
-    if (isIndexedDbSupported()) {
-      await deleteOneFromStore(IDB_STORES.DRUG_MEDIA, asset.mediaRecordId);
-    }
-  }
-
   const updatedDrug: DrugRecord = {
     ...target,
     media: (target.media || []).filter((m) => m.id !== mediaAssetId),
     updatedAt: new Date().toISOString()
   };
-
-  await saveDrugs(drugs.map((d) => (d.id === drugId ? updatedDrug : d)));
+  if (!(await saveDrugs(drugs.map((d) => (d.id === drugId ? updatedDrug : d))))) return null;
+  if (asset?.mediaRecordId) {
+    memoryMediaStore.delete(asset.mediaRecordId);
+    if (isIndexedDbSupported()) await deleteOneFromStore(IDB_STORES.DRUG_MEDIA, asset.mediaRecordId);
+  }
   return updatedDrug;
 }
 
 export async function deleteDrugById(drugId: string): Promise<DrugRecord[]> {
   const drugs = loadDrugs();
   const next = drugs.filter((d) => d.id !== drugId);
+  if (!(await saveDrugs(next))) throw new Error('تعذر حفظ حذف الدواء محلياً.');
   await deleteDrugMediaForDrug(drugId);
-  await saveDrugs(next);
   return next;
 }
 
@@ -472,7 +476,7 @@ export async function updateDrugRelatedTopicIds(
     relatedTopicIds: cleaned.length > 0 ? cleaned : undefined,
     updatedAt: new Date().toISOString()
   };
-  await saveDrugs(drugs.map((d) => (d.id === drugId ? updated : d)));
+  if (!(await saveDrugs(drugs.map((d) => (d.id === drugId ? updated : d))))) return null;
   return updated;
 }
 

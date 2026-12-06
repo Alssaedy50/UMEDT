@@ -1736,15 +1736,23 @@ export async function commitParsedDrugBatch(params: {
     }
   }
 
+  let persistenceFailed = false;
   if (addedRecords.length > 0 || updatedRecords.length > 0) {
-    await saveDrugs(nextDrugs);
+    persistenceFailed = !(await saveDrugs(nextDrugs));
+    if (persistenceFailed) {
+      errors.push({
+        severity: 'error',
+        code: 'DRUG_STORAGE_FAILED',
+        message: 'تعذر حفظ قاعدة الأدوية محلياً؛ لم يتم اعتماد نتائج الاستيراد.'
+      });
+    }
   }
 
   const totalProcessed = params.batch.candidates.length + errors.filter((e) => Boolean(e.recordRef)).length;
   const rejectedCount = errors.filter((e) => Boolean(e.recordRef)).length;
   const hasMutatedOrSkipped =
     addedRecords.length > 0 || updatedRecords.length > 0 || skippedCount > 0;
-  const success = hasMutatedOrSkipped && errors.filter((e) => !e.recordRef).length === 0;
+  const success = hasMutatedOrSkipped && rejectedCount === 0 && errors.length === 0 && !persistenceFailed;
 
   const summaryParts: string[] = [];
   if (addedRecords.length > 0) summaryParts.push(`أُضيف ${addedRecords.length} دواء`);

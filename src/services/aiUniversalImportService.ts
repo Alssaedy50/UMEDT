@@ -309,9 +309,10 @@ function extractAllOuterJsonSubstrings(text: string): string[] {
 }
 
 function asVocabularyCategory(raw: unknown): VocabularyCategory {
-  if (raw === 'Medical' || raw === 'General' || raw === 'Academic' || raw === 'Scientific') {
-    return raw;
-  }
+  const category = String(raw ?? '').trim().toLowerCase();
+  if (category === 'medical') return 'Medical';
+  if (category === 'academic') return 'Academic';
+  if (category === 'scientific' || category === 'ai' || category === 'programming' || category === 'technology') return 'Scientific';
   return 'General';
 }
 
@@ -766,7 +767,8 @@ function normalizeDictionaryTerm(
   const validTermWord = /^[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*$/;
   if (
     termWords.length < 1 ||
-    termWords.length > 2 ||
+    termWords.length > 12 ||
+    termEn.length > 120 ||
     termWords.some((word) => !validTermWord.test(word))
   ) return null;
   const translation = String(
@@ -2349,15 +2351,12 @@ export function importUniversalAiOrLocalContent(params: {
       const topicBlockId = String(tp.blockId || '').trim();
       const topicSubjectId = String(tp.subjectId || '').trim();
       const localSubject = localSubjectsById.get(topicSubjectId);
-      if (
-        !topicBlockId ||
-        !topicSubjectId ||
-        !localBlockIds.has(topicBlockId) ||
-        !localSubject ||
-        String(localSubject.blockId || '') !== topicBlockId
-      ) {
-        warnings.push('تم تجاوز الموضوع "' + String(tp.titleEn || tp.title || tp.id) + '" لأن البلوك أو المادة غير موجودين محلياً أو لا يتبعان التسلسل الهرمي المحدد. أنشئ البلوك والمادة محلياً ثم أعد الاستيراد.');
-        continue;
+      const hasValidHierarchy = Boolean(
+        topicBlockId && topicSubjectId && localBlockIds.has(topicBlockId) &&
+        localSubject && String(localSubject.blockId || '') === topicBlockId
+      );
+      if (!hasValidHierarchy) {
+        warnings.push('حُفظ الموضوع "' + String(tp.titleEn || tp.title || tp.id) + '" كموضوع مستقل لأن البلوك أو المادة المحددة غير موجودين. افتح الموضوع واختر بلوكاً ومادة موجودين أو أنشئ هيكلاً جديداً لربطه به.');
       }
       removed.topics = removed.topics.filter((id) => id !== tp.id);
       permDeleted.topics = permDeleted.topics.filter((id) => id !== tp.id);
@@ -2372,13 +2371,16 @@ export function importUniversalAiOrLocalContent(params: {
         skippedDuplicates++;
         continue;
       }
+      const topicWithSafeHierarchy: TopicArticle = hasValidHierarchy
+        ? tp
+        : { ...tp, blockId: existing?.blockId, subjectId: existing?.subjectId };
       const nextTp: TopicArticle = existing
         ? {
-            ...tp,
+            ...topicWithSafeHierarchy,
             id: existing.id,
             favorite: existing.favorite || tp.favorite
           }
-        : tp;
+        : topicWithSafeHierarchy;
       if (existing && mode === 'merge' && JSON.stringify(nextTp) === JSON.stringify(existing)) {
         skippedDuplicates++;
         continue;

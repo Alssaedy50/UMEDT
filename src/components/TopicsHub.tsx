@@ -6054,6 +6054,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               <span>{detected.length} مصطلح · {tQuestions.length} اختبار</span>
                               <button
                                 type="button"
+                                onClick={(e) => openEditTopicEditor(topic, e)}
+                                className="min-h-[28px] px-2 py-0.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold inline-flex items-center gap-1"
+                                title="ربط الموضوع ببلوك ومادة أو إنشاء هيكل جديد"
+                              >
+                                <FolderKanban className="w-3 h-3" />
+                                <span>ربط ببلوك ومادة</span>
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => openMindMapStudio({ topic })}
                                 className="min-h-[28px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1"
                               >

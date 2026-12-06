@@ -48,6 +48,13 @@ const SCAN_FORMATS = [
   'qr_code'
 ];
 
+async function createSupportedBarcodeDetector(Detector: BarcodeDetectorConstructorLike): Promise<BarcodeDetectorLike> {
+  const supported = Detector.getSupportedFormats ? await Detector.getSupportedFormats() : SCAN_FORMATS;
+  const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
+  if (!formats.length) throw new Error('لا توجد صيغ باركود مدعومة في هذا المتصفح.');
+  return new Detector({ formats });
+}
+
 export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = ({
   isOpen,
   onClose,
@@ -162,7 +169,14 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
           // ignore autoplay error
         }
 
-        const detector = new win.BarcodeDetector!({ formats: SCAN_FORMATS });
+        let detector: BarcodeDetectorLike;
+        try {
+          detector = await createSupportedBarcodeDetector(win.BarcodeDetector!);
+        } catch (detectorError) {
+          stopCamera();
+          setCameraError(detectorError instanceof Error ? detectorError.message : 'لا توجد صيغ باركود مدعومة في هذا المتصفح.');
+          return;
+        }
         let lastScanTs = 0;
 
         const scanFrame = async (ts: number) => {
@@ -213,9 +227,13 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
 
     try {
       const bitmap = await createImageBitmap(file);
-      const detector = new win.BarcodeDetector({ formats: SCAN_FORMATS });
-      const detected = await detector.detect(bitmap);
-      bitmap.close();
+      let detected: Array<{ rawValue?: string; format?: string }> = [];
+      try {
+        const detector = await createSupportedBarcodeDetector(win.BarcodeDetector);
+        detected = await detector.detect(bitmap);
+      } finally {
+        bitmap.close();
+      }
       const firstCode = detected.find((d) => d.rawValue && d.rawValue.trim().length >= 4);
       if (firstCode?.rawValue) {
         runBarcodeLookup(firstCode.rawValue);

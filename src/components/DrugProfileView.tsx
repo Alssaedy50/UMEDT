@@ -412,14 +412,17 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
 
   const handleSaveNotes = async () => {
     setIsSavingNotes(true);
-    await updateDrugPersonalNotes(drug.id, notesDraft.trim());
-    onDrugUpdated({
-      ...drug,
-      personalNotes: notesDraft.trim(),
-      updatedAt: new Date().toISOString()
-    });
-    setIsSavingNotes(false);
-    showToast('تم حفظ ملاحظاتك الدراسية للدواء أوفلاين.');
+    try {
+      const saved = await updateDrugPersonalNotes(drug.id, notesDraft.trim());
+      const persistedDrug = saved.find((item) => item.id === drug.id);
+      if (!persistedDrug) throw new Error('تعذر تأكيد حفظ الملاحظات.');
+      onDrugUpdated(persistedDrug);
+      showToast('تم حفظ ملاحظاتك الدراسية للدواء أوفلاين.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'فشل حفظ الملاحظات.', 'error');
+    } finally {
+      setIsSavingNotes(false);
+    }
   };
 
   const handleExportSingleDrug = async (

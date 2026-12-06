@@ -143,7 +143,7 @@ import {
   normalizeMindMapDocument,
   MIND_MAPS_UPDATED_EVENT
 } from './services/mindMapStorageService';
-import { loadDrugs, DRUGS_UPDATED_EVENT } from './services/drugStorageService';
+import { loadDrugs, hydrateDrugsFromIndexedDb, DRUGS_UPDATED_EVENT } from './services/drugStorageService';
 import { toggleBidirectionalDrugTopicLink } from './services/pharmacologyLinkService';
 import {
   saveMedicalBlocks,
@@ -505,6 +505,7 @@ export default function App() {
   useEffect(() => {
     const syncDrugsCount = () => setDrugsTotalCount(loadDrugs().length);
     window.addEventListener(DRUGS_UPDATED_EVENT, syncDrugsCount);
+    void hydrateDrugsFromIndexedDb().then((drugs) => setDrugsTotalCount(drugs.length));
     return () => window.removeEventListener(DRUGS_UPDATED_EVENT, syncDrugsCount);
   }, []);
 
