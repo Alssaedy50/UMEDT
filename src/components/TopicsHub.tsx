@@ -1712,12 +1712,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     setDraftTitleAr(topic.titleAr || topic.subtitle || '');
     setDraftSubtitle(topic.subtitle || '');
     setDraftCategory(topic.category);
-    const resolvedBlockId = topic.blockId || blocks[0]?.id || '';
+    const existingTopicSubject = topic.subjectId
+      ? subjects.find((s) => s.id === topic.subjectId)
+      : undefined;
+    const resolvedBlockId =
+      topic.blockId && blocks.some((b) => b.id === topic.blockId)
+        ? topic.blockId
+        : existingTopicSubject && blocks.some((b) => b.id === existingTopicSubject.blockId)
+          ? existingTopicSubject.blockId
+          : '';
     const resolvedSubjectId =
-      topic.subjectId ||
-      subjects.find((s) => s.blockId === resolvedBlockId)?.id ||
-      subjects[0]?.id ||
-      '';
+      existingTopicSubject &&
+      (!resolvedBlockId || existingTopicSubject.blockId === resolvedBlockId)
+        ? existingTopicSubject.id
+        : '';
     setDraftBlockId(resolvedBlockId);
     setDraftSubjectId(resolvedSubjectId);
     setDraftRelatedTopicIds(topic.relatedTopicIds || []);
@@ -3815,6 +3823,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   }}
                   className="w-full min-h-[44px] px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
+                  <option value="">اختر البلوك الطبي...</option>
                   {blocks.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.titleAr} — {b.titleEn}
@@ -3842,6 +3851,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   onChange={(e) => setDraftSubjectId(e.target.value)}
                   className="w-full min-h-[44px] px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
+                  <option value="">اختر المادة العلمية...</option>
                   {(() => {
                     const scopedSubjects = draftBlockId
                       ? subjects.filter(
