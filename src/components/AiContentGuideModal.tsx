@@ -623,7 +623,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         ...columns,
         '',
         ...sharedRules
-      ].join('\\n');
+      ].join('\n');
     }
     const record: Record<string, unknown> = {
       term: 'Myocardial infarction',
@@ -655,7 +655,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '',
       'EXPECTED terms.json STRUCTURE:',
       jsonRecordExample
-    ].join('\\n');
+    ].join('\n');
   }, [
     parsedTermCount,
     deferredTermDomain,
