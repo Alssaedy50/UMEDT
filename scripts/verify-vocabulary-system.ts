@@ -10,6 +10,7 @@ import {
   VOCABULARY_CATEGORIES
 } from '../src/utils/studyStudioEngine';
 import { mergeMatchedTermRecord, normalizeMedicalTermKey } from '../src/utils/termIdentity';
+import { asVocabularyCategory, normalizeDictionaryTerm } from '../src/services/aiUniversalImportService';
 import {
   createDefaultVocabularyPlan,
   mergeVocabularyPlanState,
@@ -48,6 +49,27 @@ function makeTerm(
     relations: { synonyms: [], broader: [], related: [] },
     ...overrides
   };
+}
+
+// Import normalization: legacy categories migrate consistently and long clinical terms survive.
+{
+  assert(asVocabularyCategory('AI') === 'Scientific', 'legacy AI category must migrate to Scientific');
+  assert(asVocabularyCategory('Programming') === 'Scientific', 'legacy Programming category must migrate to Scientific');
+  assert(asVocabularyCategory('Academic') === 'Academic', 'Academic category must remain Academic');
+  const clinicalPhrase = normalizeDictionaryTerm({
+    id: 'clinical-phrase',
+    term: 'Acute respiratory distress syndrome',
+    translation: 'متلازمة الضائقة التنفسية الحادة',
+    category: 'Medical'
+  }, 0);
+  assert(clinicalPhrase?.term === 'Acute respiratory distress syndrome', 'multiword clinical terms must not be silently rejected');
+  const legacyAiTerm = normalizeDictionaryTerm({
+    id: 'legacy-ai',
+    term: 'Neural Network',
+    translation: 'شبكة عصبية',
+    category: 'AI'
+  }, 1);
+  assert(legacyAiTerm?.vocabCategory === 'Scientific', 'legacy AI term imports must use canonical Scientific category');
 }
 
 // Proportional allocation, uniqueness and shortage reporting.

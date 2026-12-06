@@ -308,7 +308,7 @@ function extractAllOuterJsonSubstrings(text: string): string[] {
   return results;
 }
 
-function asVocabularyCategory(raw: unknown): VocabularyCategory {
+export function asVocabularyCategory(raw: unknown): VocabularyCategory {
   const category = String(raw ?? '').trim().toLowerCase();
   if (category === 'medical') return 'Medical';
   if (category === 'academic') return 'Academic';
@@ -756,7 +756,7 @@ function normalizeTermIdentity(value: string): string {
   return normalizeMedicalTermKey(value);
 }
 
-function normalizeDictionaryTerm(
+export function normalizeDictionaryTerm(
   raw: Record<string, unknown>,
   idx: number
 ): DictionaryTerm | null {
