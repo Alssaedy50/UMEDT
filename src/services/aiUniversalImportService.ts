@@ -324,6 +324,7 @@ function asLexiconCategory(raw: unknown): LexiconCategory {
   ) {
     return raw;
   }
+  if (raw === 'Academic' || raw === 'Scientific') return 'General';
   return 'Medical';
 }
 
