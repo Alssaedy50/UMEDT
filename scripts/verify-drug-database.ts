@@ -51,6 +51,23 @@ import {
   createUnifiedZipBackupBytes
 } from '../src/services/telegramBackupService';
 
+// Provide a durable localStorage implementation in Node so persistence tests
+// exercise the same success path as the browser instead of a memory-only fallback.
+if (typeof window === 'undefined') {
+  const localValues = new Map<string, string>();
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key: string) => localValues.get(key) ?? null,
+        setItem: (key: string, value: string) => { localValues.set(key, String(value)); },
+        removeItem: (key: string) => { localValues.delete(key); },
+        clear: () => { localValues.clear(); }
+      }
+    }
+  });
+}
+
 function assert(cond: unknown, msg: string): void {
   if (!cond) {
     throw new Error(`[FAIL] ${msg}`);
