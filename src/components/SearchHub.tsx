@@ -457,7 +457,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
     const results: DictionaryTerm[] = [];
     for (let i = 0; i < indexedTerms.length; i += 1) {
       const entry = indexedTerms[i];
-      if (selectedCategory !== 'All' && entry.item.category !== selectedCategory) {
+      if (selectedCategory !== 'All' && resolveTermVocabCategory(entry.item) !== selectedCategory) {
         continue;
       }
       if (selectedVocabCategory !== 'All' && resolveTermVocabCategory(entry.item) !== selectedVocabCategory) continue;
@@ -505,7 +505,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
     const scored: { item: DictionaryTerm; score: number }[] = [];
     for (let i = 0; i < indexedTerms.length; i += 1) {
       const entry = indexedTerms[i];
-      if (selectedCategory !== 'All' && entry.item.category !== selectedCategory) {
+      if (selectedCategory !== 'All' && resolveTermVocabCategory(entry.item) !== selectedCategory) {
         continue;
       }
       if (selectedVocabCategory !== 'All' && resolveTermVocabCategory(entry.item) !== selectedVocabCategory) continue;

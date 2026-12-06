@@ -252,9 +252,9 @@ const CATEGORY_META: Record<
 > = {
   All: { label: 'All', icon: Layers },
   Medical: { label: 'Medical', icon: Stethoscope },
-  AI: { label: 'AI', icon: Cpu },
-  Programming: { label: 'Code', icon: Code2 },
-  General: { label: 'General', icon: Globe }
+  General: { label: 'General', icon: Globe },
+  Academic: { label: 'Academic', icon: BookOpen },
+  Scientific: { label: 'Scientific', icon: Cpu }
 };
 
 const SCOPE_LABELS: Record<'all' | 'terms' | 'definitions' | 'examples', string> = {
@@ -2124,12 +2124,13 @@ export default function App() {
     const counts: Record<string, number> = {
       All: terms.length,
       Medical: 0,
-      AI: 0,
-      Programming: 0,
-      General: 0
+      General: 0,
+      Academic: 0,
+      Scientific: 0
     };
-    terms.forEach((t) => {
-      if (counts[t.category] !== undefined) counts[t.category] += 1;
+    terms.forEach((term) => {
+      const category = resolveTermVocabCategory(term);
+      counts[category] += 1;
     });
     return counts;
   }, [terms]);
@@ -4995,7 +4996,7 @@ export default function App() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold block">
-                  {CATEGORY_META[previewTerm.category]?.label}
+                  {CATEGORY_META[resolveTermVocabCategory(previewTerm)]?.label}
                   {previewTerm.umdCode ? ` · ${previewTerm.umdCode}` : ''}
                 </span>
                 <h3 dir="ltr" className="text-xl font-extrabold text-left mt-0.5">
