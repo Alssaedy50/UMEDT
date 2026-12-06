@@ -538,8 +538,15 @@ async function main() {
     assert(prompt.includes('Beta-Blockers') && prompt.includes('15'), `Prompt (${fmt}) missing user config`);
     assert(prompt.includes('UMEDT'), `Prompt (${fmt}) missing UMEDT schema rules`);
     assert(!prompt.includes('6281001001012'), `Prompt (${fmt}) must not invent a product barcode`);
-    assert(prompt.includes('"verificationStatus": "draft"'), `Prompt (${fmt}) must default generated example records to draft`);
-    assert(prompt.includes('"dimension": "therapeutic"'), `Prompt (${fmt}) must demonstrate a therapeutic classification hierarchy`);
+    assert(prompt.includes('verificationStatus'), `Prompt (${fmt}) must include an honest verification-status field`);
+    if (fmt === 'json') {
+      assert(prompt.includes('"verificationStatus": "draft"'), 'JSON prompt example must default generated records to draft');
+      assert(prompt.includes('"dimension": "therapeutic"'), 'JSON prompt must demonstrate a therapeutic classification hierarchy');
+    } else if (fmt === 'xlsx') {
+      assert(prompt.includes('verification_status') && prompt.includes('classification_hierarchies'), 'XLSX prompt must expose verification and hierarchical classification columns');
+    } else {
+      assert(prompt.includes('`verificationStatus`') && prompt.includes('`classifications`'), 'ZIP prompt must expose verification and multi-axis classification fields');
+    }
     assert(
       prompt.includes('NEVER medical dictionary terms, full textbook topics, quizzes, or flashcards') &&
         prompt.includes('relatedTopicIds'),
