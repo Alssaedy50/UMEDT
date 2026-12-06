@@ -114,6 +114,11 @@ ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.tr
             chemicalClasses: ['Beta-lactam', 'Penam'],
             hierarchies: [
               {
+                dimension: 'therapeutic',
+                levels: ['Anti-infectives', 'Antibacterial Agents', 'Respiratory Tract Infection Agents'],
+                isPrimary: true
+              },
+              {
                 dimension: 'pharmacological',
                 levels: ['Anti-infectives', 'Beta-lactam Antibiotics', 'Penicillins', 'Aminopenicillins'],
                 isPrimary: true
@@ -159,7 +164,7 @@ ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.tr
           dosageForms: ['Capsule', 'Oral Suspension'],
           routesOfAdministration: ['Oral'],
           manufacturers: ['GSK'],
-          barcodes: config.includeBarcodes ? ['6281001001012'] : [],
+          barcodes: [],
           relatedTopicIds: [],
           overview:
             'Broad-spectrum aminopenicillin active against susceptible Gram-positive and select Gram-negative bacteria.',
@@ -287,7 +292,7 @@ ${config.extraNotes?.trim() ? `- Additional Instructions: ${config.extraNotes.tr
             }
           ],
           dataSource: `UMEDT Clinical Formulary — ${category}`,
-          verificationStatus: 'peer_reviewed',
+          verificationStatus: 'draft',
           lastReviewDate: todayIso
         }
       ]
