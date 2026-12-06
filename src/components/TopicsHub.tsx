@@ -6343,9 +6343,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   </div>
 
                   {/* Compact Bottom Row */}
-                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-start gap-2 text-[11px] min-w-0">
                     <div
-                      className="flex items-center gap-1.5"
+                      className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {(!topic.blockId || !subjectMap.has(topic.subjectId || '')) && (
