@@ -312,7 +312,7 @@ function asVocabularyCategory(raw: unknown): VocabularyCategory {
   if (raw === 'Medical' || raw === 'General' || raw === 'Academic' || raw === 'Scientific') {
     return raw;
   }
-  return 'Medical';
+  return 'General';
 }
 
 function asLexiconCategory(raw: unknown): LexiconCategory {
