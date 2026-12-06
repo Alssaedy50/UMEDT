@@ -764,7 +764,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 </>
               ) : (
                 <>
-                  التصنيفات:{' '}
+                  مجموعات التصنيف:{' '}
                   <strong className="text-emerald-600 dark:text-emerald-400 font-mono">
                     {groupedSections.length}
                   </strong>{' '}
@@ -1071,7 +1071,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                   <div className="flex items-center justify-between px-1">
                     <span className="text-[10px] font-extrabold text-slate-400">
-                      تصفية حسب الفئة الدوائية ({drugClassCounts.length})
+                      تصفية حسب التصنيف ({drugClassCounts.length})
                     </span>
                     {selectedClass !== 'All' && (
                       <button
@@ -1089,7 +1089,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     dir="auto"
                     value={classSearchQuery}
                     onChange={(e) => setClassSearchQuery(e.target.value)}
-                    placeholder="ابحث عن فئة دوائية..."
+                    placeholder="ابحث عن تصنيف..."
                     className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs outline-none focus:border-emerald-500"
                   />
 
@@ -1106,7 +1106,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                           : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      <span>كل الفئات الدوائية</span>
+                      <span>كل التصنيفات</span>
                       <span className="font-mono text-[11px]">{drugs.length}</span>
                     </button>
 

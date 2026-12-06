@@ -587,8 +587,7 @@ export function resolveDrugClassificationAxes(
   const therapeuticClasses = deduplicateClassList([
     ...(explicit?.therapeuticClasses || []),
     ...hierarchyLeavesByDim.therapeutic,
-    ...nodeNamesByDim.therapeutic,
-    drug.therapeuticCategory
+    ...nodeNamesByDim.therapeutic
   ]);
 
   const pharmacologicalClasses = deduplicateClassList([
@@ -654,16 +653,16 @@ export function extractOfficialAtcReference(drug: DrugRecord): OfficialAtcRefere
 
   const level2 =
     structured?.level2Therapeutic ||
-    (rawCode.length >= 3 ? { code: rawCode.slice(0, 3), name: drug.therapeuticCategory || rawCode.slice(0, 3) } : undefined);
+    (rawCode.length >= 3 ? { code: rawCode.slice(0, 3), name: rawCode.slice(0, 3) } : undefined);
   const level3 =
     structured?.level3Pharmacological ||
-    (rawCode.length >= 4 ? { code: rawCode.slice(0, 4), name: drug.drugClass || rawCode.slice(0, 4) } : undefined);
+    (rawCode.length >= 4 ? { code: rawCode.slice(0, 4), name: rawCode.slice(0, 4) } : undefined);
   const level4 =
     structured?.level4Chemical ||
     (rawCode.length >= 5
       ? {
           code: rawCode.slice(0, 5),
-          name: drug.classifications?.chemicalClasses?.[0] || rawCode.slice(0, 5)
+          name: rawCode.slice(0, 5)
         }
       : undefined);
   const level5 =

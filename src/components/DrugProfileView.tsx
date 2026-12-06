@@ -1028,6 +1028,13 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           <span>Classifications</span>
         </h2>
 
+        {drug.therapeuticCategory && (
+          <div className={subCard}>
+            <div className={`text-[10px] font-extrabold ${mutedText} mb-1`}>Formulary Category</div>
+            <div dir="ltr" className="text-xs font-bold text-left">{drug.therapeuticCategory}</div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className={subCard}>
             <div className="text-[10px] font-extrabold text-sky-700 dark:text-sky-300 mb-1">
