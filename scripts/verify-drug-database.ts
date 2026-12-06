@@ -63,7 +63,8 @@ if (typeof window === 'undefined') {
         setItem: (key: string, value: string) => { localValues.set(key, String(value)); },
         removeItem: (key: string) => { localValues.delete(key); },
         clear: () => { localValues.clear(); }
-      }
+      },
+      dispatchEvent: () => true
     }
   });
 }
