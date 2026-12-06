@@ -380,12 +380,16 @@ async function main() {
     'AI generator must expose only topic/global-terms modes, use selected local hierarchy IDs, and keep global terms unlinked'
   );
   assertCondition(
-    aiGeneratorContent.includes('English only. Do not generate Arabic translations') &&
+    aiGeneratorContent.includes('English only. Omit ALL Arabic fields') &&
       aiGeneratorContent.includes('Arabic is strictly for ESSENTIAL concise explanation only') &&
-      aiGeneratorContent.includes('Omit all Arabic fields') &&
-      aiImporterContent.includes('const englishOnly = cols.length <= 6') &&
-      aiImporterContent.includes('if (translation &&'),
-    'AI topic and term prompts must be English-first with optional Arabic fields, and the importer must accept English-only terms'
+      aiGeneratorContent.includes('Every record belongs to exactly one vocabulary category: Medical, General, Academic, or Scientific.') &&
+      aiGeneratorContent.includes('TERM || term || translation || phonetic || pos || category || definitionAr || definitionEn || exampleEn') &&
+      aiGeneratorContent.includes('TERM || term || phonetic || pos || category || definitionEn || exampleEn') &&
+      aiImporterContent.includes('const unifiedBilingual = cols.length >= 9;') &&
+      aiImporterContent.includes('const unifiedEnglishOnly = cols.length === 7;') &&
+      aiImporterContent.includes('const legacyEnglishOnly = cols.length <= 6;') &&
+      aiImporterContent.includes('vocabCategory: categoryRaw'),
+    'AI topic and unified vocabulary prompts must be English-first with optional Arabic fields, and the importer must accept current and legacy text formats'
   );
   assertCondition(
     aiImporterContent.includes('let nextBlocks = currentBlocks;') &&
