@@ -1707,8 +1707,6 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 ) : activeOptionsPopup === 'terms' ? (
                   <div className="space-y-2">
                     {[
-                      { label: 'النطق الصوتي (IPA)', value: includeTermPhonetics, set: setIncludeTermPhonetics },
-                      { label: 'أمثلة سريرية / جمل تطبيقية', value: includeTermExamples, set: setIncludeTermExamples },
                       { label: 'مترادفات طبية (Synonyms)', value: includeTermSynonyms, set: setIncludeTermSynonyms },
                       { label: 'شرح عربي مختصر للضرورة فقط (دون ترجمة الأمثلة)', value: includeArabicTranslation, set: setIncludeArabicTranslation }
                     ].map((opt) => (
