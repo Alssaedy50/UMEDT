@@ -27,6 +27,7 @@ import {
   getTopicTitleForQuestion
 } from '../utils/studyStudioEngine';
 import { MobileSafeInput } from './MobileSafeInput';
+import { extractAllTopicMatchesFromText } from '../engine/knowledgeLinker';
 
 export type PickerTabKey = 'terms' | 'sentences' | 'topic_quizzes';
 
@@ -121,15 +122,45 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   const selectedSentenceSet = useMemo(() => new Set(selectedSentenceIds), [selectedSentenceIds]);
   const selectedQuizSet = useMemo(() => new Set(selectedTopicQuizIds), [selectedTopicQuizIds]);
   const selectedTopicSet = useMemo(() => new Set(selectedTopicIds), [selectedTopicIds]);
+  // Use the same comprehensive content-based discovery as the Topics library,
+  // not only persisted linkedTopicIds. This keeps study counts and study filtering aligned.
+  const topicTermIds = useMemo(() => {
+    const result = new Map<string, Set<string>>();
+    for (const topic of topics) {
+      const content = [
+        topic.titleEn || topic.title || '',
+        topic.titleAr || '',
+        topic.subtitle || '',
+        ...(topic.sections || []).map((section) => {
+          const blocks = (section.contentBlocks || []).map((block) => [
+            block.titleEn || '', block.titleAr || '', block.text || '', block.textAr || '',
+            ...(block.tableHeaders || []), ...((block.tableRows || []).flat())
+          ].join(' ')).join(' ');
+          return [
+            section.headingEn || '', section.headingAr || '', section.heading || '',
+            ...(section.paragraphs || []), blocks
+          ].join(' ');
+        }),
+        ...(topic.images || []).map((image) => image.caption || ''),
+        ...(topic.links || []).map((link) => [link.title || '', link.description || ''].join(' '))
+      ].join(' ');
+      const ids = new Set<string>((topic.termIds || []).filter(Boolean));
+      for (const term of terms) {
+        if ((term.linkedTopicIds || []).includes(topic.id)) ids.add(term.id);
+      }
+      for (const match of extractAllTopicMatchesFromText(content, terms)) {
+        ids.add(match.termId);
+      }
+      result.set(topic.id, ids);
+    }
+    return result;
+  }, [topics, terms]);
+
   const topicTermCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const term of terms) {
-      for (const topicId of new Set(term.linkedTopicIds || [])) {
-        counts.set(topicId, (counts.get(topicId) || 0) + 1);
-      }
-    }
+    for (const [topicId, ids] of topicTermIds) counts.set(topicId, ids.size);
     return counts;
-  }, [terms]);
+  }, [topicTermIds]);
 
   const topicById = useMemo(() => {
     const m = new Map<string, TopicArticle>();
@@ -150,6 +181,8 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
     const q = termQuery.trim().toLowerCase();
     return terms.filter((t) => {
       if (t.alreadyKnown === true) return false;
+      if (selectedTopicIds.length > 0 &&
+          !selectedTopicIds.some((topicId) => topicTermIds.get(topicId)?.has(t.id))) return false;
       if (termFilter === 'favorites' && !t.favorite) return false;
       if (termFilter === 'selected' && !selectedTermSet.has(t.id)) return false;
       if (termSpecFilter !== 'الكل') {
@@ -164,7 +197,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
       }
       return true;
     });
-  }, [terms, termQuery, termFilter, termSpecFilter, selectedTermSet]);
+  }, [terms, termQuery, termFilter, termSpecFilter, selectedTermSet, selectedTopicIds, topicTermIds]);
 
   const filteredSentences = useMemo(() => {
     const q = sentenceQuery.trim().toLowerCase();
