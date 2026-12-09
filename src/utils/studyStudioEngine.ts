@@ -200,6 +200,142 @@ export function toggleTermInStudyQueue(termId: string): {
   return { inQueue: !exists, prefs: next };
 }
 
+const SPECIALIZED_CLINICAL_TOKEN_RE =
+  /(?:itis|osis|emia|aemia|pathy|ectomy|otomy|ostomy|plasty|scopy|graphy|megaly|algia|rrhea|rrhoea|rrhage|penia|plasia|trophy|oma|stasis|lysis|malacia|cele|lith|pexy|tripsy|aneurysm|atheroscl|endothel|thromb|embol|ischemi|infarct|hemorrhag|haemorrhag|vascul|arteri|venous|capillar|cardi|myocard|pericard|pulmon|hepat|renal|cerebr|neur|hypertens|hypotens|stenos|scleros|necros|fibros|angiogen)/i;
+
+const BROAD_BASIC_VOCAB_WORDS = new Set([
+  'condition', 'disease', 'doctor', 'hospital', 'symptom', 'treatment', 'reduction',
+  'chemical', 'patient', 'patients', 'health', 'healthy', 'body', 'cell', 'cells',
+  'tissue', 'tissues', 'organ', 'organs', 'medical', 'clinical', 'medicine',
+  'normal', 'abnormal', 'cause', 'causes', 'effect', 'effects', 'risk', 'factor',
+  'factors', 'case', 'cases', 'type', 'types', 'stage', 'stages', 'sign', 'signs',
+  'change', 'changes', 'increase', 'decrease', 'blood', 'pressure', 'pain', 'acute',
+  'chronic', 'primary', 'secondary'
+]);
+
+function buildTopicTextSegments(topic: TopicArticle): { headingText: string; bodyText: string } {
+  const headingText = [
+    topic.titleEn || topic.title || '',
+    topic.titleAr || '',
+    topic.subtitle || '',
+    ...(topic.sections || []).map((section) =>
+      [section.headingEn || '', section.headingAr || '', section.heading || ''].join(' ')
+    )
+  ].join(' ');
+
+  const bodyText = [
+    headingText,
+    ...(topic.sections || []).map((section) => {
+      const blocks = (section.contentBlocks || [])
+        .map((block) =>
+          [
+            block.titleEn || '',
+            block.titleAr || '',
+            block.text || '',
+            block.textAr || '',
+            ...(block.tableHeaders || []),
+            ...(block.tableRows || []).flat()
+          ].join(' ')
+        )
+        .join(' ');
+      return [...(section.paragraphs || []), blocks].join(' ');
+    }),
+    ...(topic.images || []).map((image) => image.caption || ''),
+    ...(topic.links || []).map((link) => [link.title || '', link.description || ''].join(' '))
+  ].join(' ');
+
+  return { headingText, bodyText };
+}
+
+function computeTopicTermRelevanceScore(
+  term: DictionaryTerm,
+  isExplicitLink: boolean,
+  inHeading: boolean,
+  occurrences: number
+): number {
+  let score = 0;
+  if (isExplicitLink) score += 2500;
+  if (inHeading) score += 450;
+
+  const vocabCat = resolveTermVocabCategory(term);
+  if (vocabCat === 'Medical') score += 240;
+  else if (vocabCat === 'Scientific') score += 120;
+  else if (vocabCat === 'Academic') score += 90;
+
+  const cleanLower = (term.term || '').trim().toLowerCase();
+  if (cleanLower.includes(' ') || cleanLower.includes('-')) score += 140;
+  if (SPECIALIZED_CLINICAL_TOKEN_RE.test(cleanLower)) score += 220;
+  if (!isExplicitLink && !inHeading && BROAD_BASIC_VOCAB_WORDS.has(cleanLower)) score -= 240;
+  if (term.id.startsWith('ge-') || term.id.startsWith('ga-')) score -= 300;
+
+  score += Math.min(240, Math.max(0, occurrences) * 35);
+  return Math.max(1, score);
+}
+
+/**
+ * Computes per-topic relevance scores (`Map<topicId, Map<termId, score>>`) combining:
+ * 1) Explicit `term.linkedTopicIds` (+2500)
+ * 2) Presence in the topic's title / subtitle / section headings (+450)
+ * 3) Clinical/domain specialization vs broad foundational words (+240 / +220 / -240)
+ * 4) Frequency across paragraphs, tables, and callouts (+35 per occurrence, up to +240)
+ */
+export function resolveTopicMatchedTermScores(
+  topics: TopicArticle[],
+  terms: DictionaryTerm[]
+): Map<string, Map<string, number>> {
+  const result = new Map<string, Map<string, number>>();
+  const termById = new Map<string, DictionaryTerm>();
+  for (const t of terms) {
+    if (t && t.id) termById.set(t.id, t);
+  }
+
+  for (const topic of topics) {
+    const scores = new Map<string, number>();
+    const { headingText, bodyText } = buildTopicTextSegments(topic);
+
+    const headingMatches = headingText.trim()
+      ? extractAllTopicMatchesFromText(headingText, terms)
+      : [];
+    const headingMatchIds = new Set(headingMatches.map((m) => m.termId));
+
+    const bodyMatches = bodyText.trim()
+      ? extractAllTopicMatchesFromText(bodyText, terms)
+      : [];
+    const occurrenceById = new Map<string, number>();
+    for (const m of bodyMatches) {
+      occurrenceById.set(m.termId, Math.max(1, m.occurrences || 1));
+    }
+
+    for (const term of terms) {
+      if ((term.linkedTopicIds || []).includes(topic.id)) {
+        const occ = occurrenceById.get(term.id) ?? 1;
+        scores.set(
+          term.id,
+          computeTopicTermRelevanceScore(term, true, headingMatchIds.has(term.id), occ)
+        );
+      }
+    }
+
+    for (const m of bodyMatches) {
+      if (scores.has(m.termId)) continue;
+      const term = termById.get(m.termId);
+      if (!term) continue;
+      scores.set(
+        m.termId,
+        computeTopicTermRelevanceScore(
+          term,
+          false,
+          headingMatchIds.has(m.termId),
+          Math.max(1, m.occurrences || 1)
+        )
+      );
+    }
+
+    result.set(topic.id, scores);
+  }
+  return result;
+}
+
 /**
  * Discovers every dictionary term belonging to each topic using BOTH:
  * 1) Explicit `term.linkedTopicIds` links, AND
@@ -210,51 +346,66 @@ export function resolveTopicMatchedTermIds(
   topics: TopicArticle[],
   terms: DictionaryTerm[]
 ): Map<string, Set<string>> {
+  const scoresByTopic = resolveTopicMatchedTermScores(topics, terms);
   const result = new Map<string, Set<string>>();
-  for (const topic of topics) {
-    const content = [
-      topic.titleEn || topic.title || '',
-      topic.titleAr || '',
-      topic.subtitle || '',
-      ...(topic.sections || []).map((section) => {
-        const blocks = (section.contentBlocks || [])
-          .map((block) =>
-            [
-              block.titleEn || '',
-              block.titleAr || '',
-              block.text || '',
-              block.textAr || '',
-              ...(block.tableHeaders || []),
-              ...(block.tableRows || []).flat()
-            ].join(' ')
-          )
-          .join(' ');
-        return [
-          section.headingEn || '',
-          section.headingAr || '',
-          section.heading || '',
-          ...(section.paragraphs || []),
-          blocks
-        ].join(' ');
-      }),
-      ...(topic.images || []).map((image) => image.caption || ''),
-      ...(topic.links || []).map((link) => [link.title || '', link.description || ''].join(' '))
-    ].join(' ');
-
-    const ids = new Set<string>();
-    for (const term of terms) {
-      if ((term.linkedTopicIds || []).includes(topic.id)) {
-        ids.add(term.id);
-      }
-    }
-    if (content.trim()) {
-      for (const match of extractAllTopicMatchesFromText(content, terms)) {
-        ids.add(match.termId);
-      }
-    }
-    result.set(topic.id, ids);
+  for (const [topicId, scoreMap] of scoresByTopic) {
+    const sortedIds = Array.from(scoreMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([termId]) => termId);
+    result.set(topicId, new Set<string>(sortedIds));
   }
   return result;
+}
+
+/**
+ * Sorts a list of terms strictly by topic relevance score (when topic scores exist),
+ * favorites, domain specialization, and meaning presence without letting generic examples override core terms.
+ */
+export function sortTermsByTopicRelevance(
+  terms: DictionaryTerm[],
+  topicScores?: Map<string, number>,
+  priorityIds?: string[]
+): DictionaryTerm[] {
+  const priorityRank = new Map<string, number>();
+  (priorityIds || []).forEach((id, idx) => {
+    if (!priorityRank.has(id)) priorityRank.set(id, idx);
+  });
+
+  return [...terms].sort((a, b) => {
+    const aRank = priorityRank.get(a.id);
+    const bRank = priorityRank.get(b.id);
+    const aPrio = aRank !== undefined;
+    const bPrio = bRank !== undefined;
+    if (aPrio !== bPrio) return aPrio ? -1 : 1;
+    if (aPrio && bPrio && aRank !== bRank) return aRank - bRank;
+
+    if (topicScores && topicScores.size > 0) {
+      const scoreDiff = (topicScores.get(b.id) ?? 0) - (topicScores.get(a.id) ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
+    }
+
+    if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
+
+    const aSpec =
+      !a.id.startsWith('ge-') &&
+      !a.id.startsWith('ga-') &&
+      resolveTermVocabCategory(a) !== 'General'
+        ? 1
+        : 0;
+    const bSpec =
+      !b.id.startsWith('ge-') &&
+      !b.id.startsWith('ga-') &&
+      resolveTermVocabCategory(b) !== 'General'
+        ? 1
+        : 0;
+    if (aSpec !== bSpec) return bSpec - aSpec;
+
+    const aDef = a.definitionAr?.trim() || a.definitionEn?.trim() ? 1 : 0;
+    const bDef = b.definitionAr?.trim() || b.definitionEn?.trim() ? 1 : 0;
+    if (aDef !== bDef) return bDef - aDef;
+
+    return (a.term || '').localeCompare(b.term || '');
+  });
 }
 
 export const VOCABULARY_CATEGORIES: VocabularyCategory[] = [
@@ -1502,6 +1653,7 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   selectedSpecialty?: string;
   selectedTopicIds?: string[];
   resolvedTopicTermIds?: Set<string>;
+  topicTermScores?: Map<string, number>;
   priorityTermIds?: string[];
   includeUnlinkedTerms?: boolean;
 }): UnifiedVocabularyDailyPlanResult {
@@ -1510,6 +1662,7 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   const syncedPlan = syncWeeklyCycleForDate(params.plan, dateKey);
   const selectedTopicIds = new Set((params.selectedTopicIds || []).filter(Boolean));
   const resolvedTopicTermIds = params.resolvedTopicTermIds;
+  const topicTermScores = params.topicTermScores;
   const priorityTermOrder = (params.priorityTermIds || []).filter(Boolean);
   const priorityTermSet = new Set(priorityTermOrder);
   const priorityRankMap = new Map<string, number>();
@@ -1591,7 +1744,18 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
 
-  // Order unstudied terms within each bucket: reading-picked priority terms first (in pick order), then favorites, then richness
+  const getTopicRelevance = (t: DictionaryTerm): number => {
+    if (selectedTopicIds.size === 0) return 0;
+    const explicit = (t.linkedTopicIds || []).some((id) => selectedTopicIds.has(id));
+    if (topicTermScores && topicTermScores.has(t.id)) {
+      return topicTermScores.get(t.id)!;
+    }
+    return computeTopicTermRelevanceScore(t, explicit, false, 1);
+  };
+
+  // Order unstudied terms within each bucket:
+  // 1) Reading-picked priority terms, 2) Topic relevance score (when topic-scoped),
+  // 3) Favorites, 4) Domain specificity (non-ge/ga/General), 5) Definition clarity, 6) Richness
   for (const cat of VOCABULARY_CATEGORIES) {
     newBuckets[cat].sort((a, b) => {
       const aRank = priorityRankMap.get(a.id);
@@ -1600,7 +1764,24 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
       const bPrio = bRank !== undefined;
       if (aPrio !== bPrio) return aPrio ? -1 : 1;
       if (aPrio && bPrio && aRank !== bRank) return aRank - bRank;
+
+      if (selectedTopicIds.size > 0) {
+        const relDiff = getTopicRelevance(b) - getTopicRelevance(a);
+        if (relDiff !== 0) return relDiff;
+      }
+
       if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
+
+      const aCleanLower = (a.term || '').trim().toLowerCase();
+      const bCleanLower = (b.term || '').trim().toLowerCase();
+      const aBroad = !a.id.startsWith('ge-') && !a.id.startsWith('ga-') && !BROAD_BASIC_VOCAB_WORDS.has(aCleanLower) ? 1 : 0;
+      const bBroad = !b.id.startsWith('ge-') && !b.id.startsWith('ga-') && !BROAD_BASIC_VOCAB_WORDS.has(bCleanLower) ? 1 : 0;
+      if (aBroad !== bBroad) return bBroad - aBroad;
+
+      const aHasDef = a.definitionAr?.trim() || a.definitionEn?.trim() ? 1 : 0;
+      const bHasDef = b.definitionAr?.trim() || b.definitionEn?.trim() ? 1 : 0;
+      if (aHasDef !== bHasDef) return bHasDef - aHasDef;
+
       const aRich = (a.definitionEn ? 1 : 0) + (a.examples?.length ? 1 : 0);
       const bRich = (b.definitionEn ? 1 : 0) + (b.examples?.length ? 1 : 0);
       return bRich - aRich;
@@ -1644,7 +1825,23 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
 
+  // When topic-scoped, classify strong core topic terms (linked, heading, specialized clinical, or frequent)
+  // so generic broad words inside another category never steal slots from core topic terminology.
+  const isStrongTopicTerm = (t: DictionaryTerm): boolean => {
+    if (selectedTopicIds.size === 0) return true;
+    if ((t.linkedTopicIds || []).some((id) => selectedTopicIds.has(id))) return true;
+    return getTopicRelevance(t) >= 200;
+  };
+  const hasStrongCorePool =
+    selectedTopicIds.size > 0 &&
+    !filterCategory &&
+    VOCABULARY_CATEGORIES.reduce(
+      (sum, cat) => sum + newBuckets[cat].filter(isStrongTopicTerm).length,
+      0
+    ) >= Math.min(effectiveNewQuota, 5);
+
   // Pass 1: Satisfy remaining proportional category targets according to user's categoryWeights
+  // (in topic mode, draw strong core topic terms first per category)
   const remainingAfterPriority = Math.max(0, effectiveNewQuota - chosenNewIds.size);
   if (remainingAfterPriority > 0) {
     const rawDeficits: Record<VocabularyCategory, number> = {
@@ -1664,6 +1861,7 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
       if (need <= 0) continue;
       for (const candidate of newBuckets[cat]) {
         if (need <= 0) break;
+        if (hasStrongCorePool && !isStrongTopicTerm(candidate)) continue;
         if (!chosenNewIds.has(candidate.id)) {
           chosenNewIds.add(candidate.id);
           allocatedByCat[cat].push(candidate);
@@ -1673,38 +1871,44 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
 
-  // Pass 2: Adaptively redistribute any unfilled slots across categories with unused terms, ordered by weight
-  let unfilledSlots = Math.max(0, effectiveNewQuota - chosenNewIds.size);
-  if (unfilledSlots > 0) {
+  // Pass 2: Adaptively redistribute any unfilled slots across categories (strong topic terms first, then all)
+  const orderedCats = [...VOCABULARY_CATEGORIES].sort(
+    (a, b) => (targetWeights[b] || 0) - (targetWeights[a] || 0)
+  );
+  const redistributePass = (strongOnly: boolean) => {
+    let unfilled = Math.max(0, effectiveNewQuota - chosenNewIds.size);
+    if (unfilled <= 0) return;
     const cursors: Record<VocabularyCategory, number> = {
       Medical: 0,
       General: 0,
       Academic: 0,
       Scientific: 0
     };
-    const orderedCats = [...VOCABULARY_CATEGORIES].sort(
-      (a, b) => (targetWeights[b] || 0) - (targetWeights[a] || 0)
-    );
     let progressed = true;
-    while (unfilledSlots > 0 && progressed) {
+    while (unfilled > 0 && progressed) {
       progressed = false;
       for (const cat of orderedCats) {
-        if (unfilledSlots <= 0) break;
+        if (unfilled <= 0) break;
         const pool = newBuckets[cat];
         while (cursors[cat] < pool.length) {
           const candidate = pool[cursors[cat]];
           cursors[cat] += 1;
+          if (strongOnly && !isStrongTopicTerm(candidate)) continue;
           if (!chosenNewIds.has(candidate.id)) {
             chosenNewIds.add(candidate.id);
             allocatedByCat[cat].push(candidate);
-            unfilledSlots -= 1;
+            unfilled -= 1;
             progressed = true;
             break;
           }
         }
       }
     }
+  };
+  if (hasStrongCorePool) {
+    redistributePass(true);
   }
+  redistributePass(false);
 
   // Interleave allocated new terms across categories (keeping user-picked terms at the front for instant visibility)
   const interleavedNew: DictionaryTerm[] = [];

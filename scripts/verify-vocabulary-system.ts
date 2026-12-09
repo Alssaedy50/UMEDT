@@ -1,4 +1,4 @@
-import { DictionaryTerm, VocabularyStudyPlanState } from '../src/types/lexicon';
+import { DictionaryTerm, TopicArticle, VocabularyStudyPlanState } from '../src/types/lexicon';
 import {
   buildUnifiedVocabularyDailyPlanQueue,
   computeNextSm2Rated,
@@ -7,10 +7,17 @@ import {
   formatNextIntervalAr,
   recordVocabularyPlanActivity,
   resolveTermVocabCategory,
+  resolveTopicMatchedTermIds,
+  resolveTopicMatchedTermScores,
   sortTermsByAdaptivePriority,
   syncWeeklyCycleForDate,
   VOCABULARY_CATEGORIES
 } from '../src/utils/studyStudioEngine';
+import { extractAllTopicMatchesFromText } from '../src/engine/knowledgeLinker';
+import {
+  computeStudySheetScale,
+  MAX_STUDY_SHEET_CANVAS_PX
+} from '../src/utils/studySheetImageExporter';
 import { mergeMatchedTermRecord, normalizeMedicalTermKey } from '../src/utils/termIdentity';
 import { asVocabularyCategory, normalizeDictionaryTerm } from '../src/services/aiUniversalImportService';
 import {
@@ -371,6 +378,97 @@ function makeTerm(
   assert(timerPlan.scheduledLaterReviewCount === 1, 'scheduledLaterReviewCount must count future scheduled items');
   assert(timerPlan.nextReviewDueAt === fixedNow + 5 * 60_000, 'nextReviewDueAt must point to earliest upcoming review');
   assert(timerPlan.msUntilNextDayReset > 0 && timerPlan.msUntilNextDayReset <= DAY_MS, 'msUntilNextDayReset must report positive remaining day duration');
+}
+
+// Topic relevance regression: core clinical topic terms (even without examples) beat base filler words, and HD PNG stays <= 3400px.
+{
+  const vascularTopic: TopicArticle = {
+    id: 'topic-vasc',
+    title: 'Vascular Pathology',
+    titleEn: 'Vascular Pathology',
+    titleAr: 'أمراض الأوعية الدموية',
+    category: 'Medical',
+    subtitle: 'Atherosclerosis, Aneurysm & Endothelium',
+    author: 'UMEDT',
+    publishedAt: '2026-12-09',
+    readingTimeMinutes: 5,
+    favorite: false,
+    sections: [
+      {
+        id: 'sec-1',
+        heading: 'Atherosclerosis and Thrombosis',
+        headingEn: 'Atherosclerosis and Thrombosis',
+        paragraphs: [
+          'Atherosclerosis damages the endothelium and can lead to thrombosis, ischemia, and aneurysm formation across arterial walls. In scientific and academic studies at the hospital, a doctor may review about any condition above baseline, accept treatment changes, and measure reduction across several cases instead of simple action.'
+        ]
+      }
+    ],
+    images: [],
+    links: [],
+    attachments: []
+  };
+
+  const sampleExamples = [{ en: 'Sample sentence in everyday English.', ar: 'جملة مثال عامة.' }];
+  const baseFillers: DictionaryTerm[] = [
+    makeTerm('fill-about', 'about', 'General', { examples: sampleExamples }),
+    makeTerm('fill-above', 'above', 'General', { examples: sampleExamples }),
+    makeTerm('fill-accept', 'accept', 'General', { examples: sampleExamples }),
+    makeTerm('fill-across', 'across', 'General', { examples: sampleExamples }),
+    makeTerm('fill-action', 'action', 'General', { examples: sampleExamples }),
+    makeTerm('fill-instead', 'instead', 'Medical', { examples: sampleExamples }),
+    makeTerm('fill-academic', 'academic', 'Academic', { examples: sampleExamples }),
+    makeTerm('fill-scientific', 'scientific', 'Scientific', { examples: sampleExamples }),
+    makeTerm('fill-hospital', 'hospital', 'Medical', { examples: sampleExamples }),
+    makeTerm('fill-doctor', 'doctor', 'Medical', { examples: sampleExamples }),
+    makeTerm('fill-condition', 'condition', 'Medical', { examples: sampleExamples }),
+    makeTerm('fill-reduction', 'reduction', 'Scientific', { examples: sampleExamples })
+  ];
+
+  const clinicalTopicTerms: DictionaryTerm[] = [
+    makeTerm('vasc-1', 'Aneurysm', 'Medical', { examples: [] }),
+    makeTerm('vasc-2', 'Atherosclerosis', 'Medical', { examples: [] }),
+    makeTerm('vasc-3', 'Endothelium', 'Medical', { examples: [] }),
+    makeTerm('vasc-4', 'Thrombosis', 'Medical', { examples: [] }),
+    makeTerm('vasc-5', 'Ischemia', 'Medical', { examples: [] })
+  ];
+
+  const allTerms = [...baseFillers, ...clinicalTopicTerms];
+  const matches = extractAllTopicMatchesFromText(
+    vascularTopic.sections[0].paragraphs[0],
+    allTerms
+  );
+  const matchedNames = new Set(matches.map((m) => m.term.toLowerCase()));
+  for (const filler of ['about', 'above', 'accept', 'across', 'action', 'instead', 'academic', 'scientific']) {
+    assert(!matchedNames.has(filler), `filler word "${filler}" must not be matched by topic discovery`);
+  }
+
+  const scoreMap = resolveTopicMatchedTermScores([vascularTopic], allTerms).get('topic-vasc')!;
+  const matchedIdsMap = resolveTopicMatchedTermIds([vascularTopic], allTerms).get('topic-vasc')!;
+  const plan = { ...createDefaultVocabularyPlan('2026-12-09'), dailyNewTarget: 5 };
+  const scoped = buildUnifiedVocabularyDailyPlanQueue({
+    terms: allTerms,
+    plan,
+    selectedTopicIds: ['topic-vasc'],
+    resolvedTopicTermIds: matchedIdsMap,
+    topicTermScores: scoreMap,
+    dateKey: '2026-12-09'
+  });
+  const top5Names = scoped.newTerms.map((t) => t.term);
+  assert(
+    ['Aneurysm', 'Atherosclerosis', 'Endothelium', 'Thrombosis', 'Ischemia'].every((name) =>
+      top5Names.includes(name)
+    ),
+    `core Vascular Pathology terms must fill the topic daily queue ahead of base filler words, got: ${top5Names.join(', ')}`
+  );
+
+  // Android GPU max texture safety check (strictly under 4096px)
+  assert(MAX_STUDY_SHEET_CANVAS_PX <= 3600, 'MAX_STUDY_SHEET_CANVAS_PX must stay safely below Android 4096px texture cap');
+  const tallScale = computeStudySheetScale(1080, 2600, 2);
+  assert(
+    Math.round(2600 * tallScale) <= MAX_STUDY_SHEET_CANVAS_PX &&
+      Math.round(1080 * tallScale) <= MAX_STUDY_SHEET_CANVAS_PX,
+    'computed export PNG canvas must never exceed MAX_STUDY_SHEET_CANVAS_PX'
+  );
 }
 
 console.log('[PASS] Unified Vocabulary Learning System tests passed');

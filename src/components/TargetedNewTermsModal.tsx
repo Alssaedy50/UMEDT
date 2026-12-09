@@ -41,6 +41,7 @@ interface TargetedNewTermsModalProps {
   cycleDayIndex: number;
   dailyNewTarget: number;
   isReviewOnlyDay: boolean;
+  activeFocusLabel?: string;
   onTriggerTTS: (text: string, key: string, lang?: string) => void;
   onOpenTermDetail: (termId: string) => void;
   onMarkTermKnown?: (termId: string) => void;
@@ -65,6 +66,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
   cycleDayIndex,
   dailyNewTarget,
   isReviewOnlyDay,
+  activeFocusLabel,
   onTriggerTTS,
   onOpenTermDetail,
   onMarkTermKnown,
@@ -187,6 +189,10 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
       void renderTargetedTermsStudySheet({
         terms: exportTerms,
         title: customTitle.trim() || defaultSheetTitle,
+        subtitle:
+          activeFocusLabel && activeFocusLabel !== 'All Library'
+            ? `Topic: ${activeFocusLabel}`
+            : undefined,
         cycleDayIndex,
         dailyNewTarget,
         theme,
@@ -221,6 +227,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
     exportTerms,
     customTitle,
     defaultSheetTitle,
+    activeFocusLabel,
     cycleDayIndex,
     dailyNewTarget,
     theme,
@@ -816,7 +823,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                     ? `${renderedSheet.widthPx} × ${renderedSheet.heightPx} px · PNG · ${renderedSheet.termCount} terms`
                     : `${exportTerms.length} terms selected`}
                 </span>
-                <span>Retina High-Definition Output</span>
+                <span>Android-Safe Crisp PNG</span>
               </div>
 
               {exportTerms.length === 0 ? (

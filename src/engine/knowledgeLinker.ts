@@ -7,6 +7,7 @@ export interface LinkedTermMatch {
   translation: string;
   matchedSurface: string;
   matchSource: 'term_en' | 'term_ar' | 'synonym' | 'alias';
+  occurrences?: number;
 }
 
 export interface TermSentenceOccurrence {
@@ -524,83 +525,58 @@ const topicCandidateCache = new WeakMap<
 >();
 
 const TOPIC_DISCOVERY_NOISE_WORDS = new Set([
-  'there',
-  'here',
-  'where',
-  'when',
-  'what',
-  'which',
-  'while',
-  'with',
-  'from',
-  'that',
-  'this',
-  'these',
-  'those',
-  'they',
-  'their',
-  'them',
-  'have',
-  'has',
-  'had',
-  'been',
-  'were',
-  'will',
-  'would',
-  'could',
-  'should',
-  'can',
-  'cans',
-  'may',
-  'might',
-  'into',
-  'onto',
-  'upon',
-  'about',
-  'before',
-  'after',
-  'below',
-  'above',
-  'inside',
-  'outside',
-  'between',
-  'among',
-  'during',
-  'without',
-  'within',
-  'also',
-  'more',
-  'most',
-  'some',
-  'many',
-  'much',
-  'such',
-  'other',
-  'only',
-  'very',
-  'well',
-  'then',
-  'than',
-  'both',
-  'each',
-  'every',
-  'time',
-  'times',
-  'year',
-  'years',
-  'day',
-  'days',
-  'week',
-  'weeks',
-  'now',
-  'man',
-  'men',
-  'woman',
-  'women',
-  'canals',
-  'palaces',
-  'bitterness',
-  'loneliness'
+  'there', 'here', 'where', 'when', 'what', 'which', 'while', 'with', 'from',
+  'that', 'this', 'these', 'those', 'they', 'their', 'them', 'have', 'has',
+  'had', 'been', 'were', 'will', 'would', 'could', 'should', 'can', 'cans',
+  'may', 'might', 'into', 'onto', 'upon', 'about', 'above', 'accept', 'account',
+  'across', 'act', 'action', 'instead', 'after', 'before', 'below', 'inside',
+  'outside', 'between', 'among', 'during', 'without', 'within', 'also', 'more',
+  'most', 'some', 'many', 'much', 'such', 'other', 'others', 'only', 'very',
+  'well', 'then', 'than', 'both', 'each', 'every', 'ever', 'never', 'often',
+  'always', 'usually', 'sometimes', 'already', 'still', 'just', 'even', 'almost',
+  'around', 'away', 'back', 'because', 'become', 'becomes', 'began', 'begin',
+  'behind', 'being', 'beside', 'besides', 'beyond', 'both', 'bring', 'brings',
+  'came', 'come', 'comes', 'coming', 'does', 'doing', 'done', 'down', 'early',
+  'either', 'else', 'enough', 'even', 'everything', 'everyone', 'fact', 'far',
+  'feel', 'few', 'find', 'finds', 'first', 'five', 'follow', 'following',
+  'follows', 'form', 'forms', 'found', 'four', 'full', 'gave', 'general',
+  'generally', 'get', 'gets', 'getting', 'give', 'given', 'gives', 'goes',
+  'going', 'gone', 'good', 'great', 'group', 'groups', 'hand', 'hands', 'help',
+  'helps', 'high', 'higher', 'highest', 'hold', 'holds', 'home', 'hour', 'hours',
+  'house', 'however', 'idea', 'important', 'include', 'included', 'includes',
+  'including', 'indeed', 'interest', 'keep', 'keeps', 'kept', 'kind', 'kinds',
+  'knew', 'know', 'known', 'knows', 'large', 'larger', 'largest', 'last', 'late',
+  'later', 'lead', 'leading', 'leads', 'learn', 'least', 'leave', 'left',
+  'less', 'let', 'level', 'levels', 'life', 'like', 'likely', 'line', 'lines',
+  'little', 'live', 'lives', 'living', 'long', 'longer', 'look', 'looks',
+  'made', 'make', 'makes', 'making', 'man', 'men', 'woman', 'women', 'matter',
+  'mean', 'meaning', 'means', 'meant', 'mind', 'move', 'must', 'name', 'names',
+  'near', 'nearly', 'need', 'needs', 'needed', 'next', 'night', 'none',
+  'nothing', 'now', 'number', 'numbers', 'once', 'open', 'order', 'over',
+  'own', 'part', 'parts', 'particular', 'pass', 'past', 'people', 'perhaps',
+  'period', 'person', 'place', 'places', 'plan', 'play', 'point', 'points',
+  'possible', 'power', 'present', 'probably', 'problem', 'problems', 'provide',
+  'provides', 'public', 'put', 'puts', 'question', 'questions', 'quite',
+  'rather', 'reach', 'read', 'real', 'really', 'reason', 'reasons', 'report',
+  'require', 'required', 'requires', 'result', 'results', 'right', 'room',
+  'said', 'same', 'say', 'saying', 'says', 'second', 'see', 'seem', 'seems',
+  'seen', 'sense', 'several', 'shall', 'short', 'show', 'shown', 'shows',
+  'side', 'sides', 'since', 'small', 'smaller', 'social', 'someone', 'something',
+  'soon', 'sort', 'speak', 'special', 'stand', 'start', 'starts', 'state',
+  'states', 'stop', 'story', 'study', 'studies', 'sure', 'system', 'systems',
+  'take', 'taken', 'takes', 'taking', 'tell', 'tells', 'thank', 'thing',
+  'things', 'think', 'thinks', 'thought', 'three', 'through', 'throughout',
+  'thus', 'time', 'times', 'today', 'together', 'told', 'toward', 'towards',
+  'turn', 'turns', 'under', 'understand', 'until', 'used', 'uses', 'using',
+  'want', 'wants', 'water', 'way', 'ways', 'week', 'weeks', 'went', 'whatever',
+  'whether', 'whole', 'whose', 'why', 'word', 'words', 'work', 'works',
+  'working', 'world', 'write', 'writing', 'written', 'year', 'years', 'young',
+  'canals', 'palaces', 'bitterness', 'loneliness', 'day', 'days',
+  'academic', 'scientific', 'science', 'research', 'analysis', 'definition',
+  'meaning', 'translation', 'example', 'examples', 'table', 'figure', 'section',
+  'chapter', 'topic', 'process', 'method', 'methods', 'object', 'subject',
+  'note', 'notes', 'summary', 'introduction', 'overview', 'conclusion',
+  'reference', 'references'
 ]);
 
 function generateTopicStemVariants(wordLower: string): string[] {
@@ -648,10 +624,21 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
 
   for (const t of terms) {
     if (!t || !t.term) continue;
+    // Skip general everyday filler entries (`ge-*` / `ga-*`) when discovering domain terms in topic text
+    if (t.id.startsWith('ge-') || t.id.startsWith('ga-')) continue;
     const cleanEn = t.term.trim();
     const lowerEn = cleanEn.toLowerCase();
+    // Require specialized/medical/non-General words OR longer domain terms when category is General
+    const isShortGeneric =
+      t.category === 'General' &&
+      t.vocabCategory !== 'Medical' &&
+      t.vocabCategory !== 'Scientific' &&
+      t.vocabCategory !== 'Academic' &&
+      !lowerEn.includes(' ') &&
+      lowerEn.length < 7;
     if (
       cleanEn.length >= 2 &&
+      !isShortGeneric &&
       !TOPIC_DISCOVERY_NOISE_WORDS.has(lowerEn) &&
       !seenKeys.has(`en:${lowerEn}`)
     ) {
@@ -677,7 +664,7 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
       const cleanSyn = syn.trim();
       const lowerSyn = cleanSyn.toLowerCase();
       if (
-        cleanSyn.length >= 2 &&
+        cleanSyn.length >= 3 &&
         !TOPIC_DISCOVERY_NOISE_WORDS.has(lowerSyn) &&
         !seenKeys.has(`en:${lowerSyn}`)
       ) {
@@ -701,9 +688,9 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
 
     const rawAr = typeof t.translation === 'string' ? t.translation.trim() : '';
     const arSegments = rawAr
-      .split(/[/(،·-]/)
+      .split(/[/(،؛·-]/)
       .map((s) => s.trim())
-      .filter((s) => s.length >= 4);
+      .filter((s) => s.length >= 5);
 
     for (const seg of arSegments) {
       if (!seenKeys.has(`ar:${seg}`)) {
@@ -765,8 +752,8 @@ export function extractAllTopicMatchesFromText(
   }
 
   const { index, singleTokenMap } = buildTopicCandidateIndex(terms);
+  const matchByTermId = new Map<string, LinkedTermMatch>();
   const matches: LinkedTermMatch[] = [];
-  const matchedTermIds = new Set<string>();
   const lowerText = text.toLowerCase();
 
   // 1. Fast token scan for single-word terms and inflections (e.g. erythrocytes -> erythrocyte)
@@ -777,38 +764,53 @@ export function extractAllTopicMatchesFromText(
     const variants = generateTopicStemVariants(tok);
     for (const v of variants) {
       const cand = singleTokenMap.get(v);
-      if (cand && !matchedTermIds.has(cand.termId)) {
-        matchedTermIds.add(cand.termId);
-        matches.push({
-          termId: cand.termId,
-          term: cand.term,
-          translation: cand.translation,
-          matchedSurface: tok,
-          matchSource: cand.matchSource
-        });
+      if (cand) {
+        const existing = matchByTermId.get(cand.termId);
+        if (existing) {
+          existing.occurrences = (existing.occurrences || 1) + 1;
+        } else {
+          const item: LinkedTermMatch = {
+            termId: cand.termId,
+            term: cand.term,
+            translation: cand.translation,
+            matchedSurface: tok,
+            matchSource: cand.matchSource,
+            occurrences: 1
+          };
+          matchByTermId.set(cand.termId, item);
+          matches.push(item);
+        }
         break;
       }
     }
   }
 
-  // 2. Indexed multi-word English terms/aliases & Arabic translations
+  // 2. Indexed multi-word English terms/aliases & word-bounded Arabic translations
   const relevantCandidates = collectRelevantCandidates(lowerText, text, index, {
     multiWordEnOnly: true
   });
   for (let i = 0; i < relevantCandidates.length; i++) {
     const cand = relevantCandidates[i];
-    if (matchedTermIds.has(cand.termId)) continue;
+    if (matchByTermId.has(cand.termId)) continue;
 
     if (cand.isArabic) {
-      if (text.includes(cand.keyLower)) {
-        matchedTermIds.add(cand.termId);
-        matches.push({
+      if (!text.includes(cand.keyLower)) continue;
+      if (!cand.wordRegex) {
+        cand.wordRegex = new RegExp(
+          `(?<![\\u0600-\\u06FF])${escapeRegExp(cand.keyLower)}(?![\\u0600-\\u06FF])`
+        );
+      }
+      if (cand.wordRegex.test(text)) {
+        const item: LinkedTermMatch = {
           termId: cand.termId,
           term: cand.term,
           translation: cand.translation,
           matchedSurface: cand.keyLower,
-          matchSource: cand.matchSource
-        });
+          matchSource: cand.matchSource,
+          occurrences: 1
+        };
+        matchByTermId.set(cand.termId, item);
+        matches.push(item);
       }
     } else if (cand.keyLower.includes(' ') || cand.keyLower.includes('-')) {
       if (!lowerText.includes(cand.keyLower)) continue;
@@ -817,14 +819,16 @@ export function extractAllTopicMatchesFromText(
       }
       const found = lowerText.match(cand.wordRegex);
       if (found) {
-        matchedTermIds.add(cand.termId);
-        matches.push({
+        const item: LinkedTermMatch = {
           termId: cand.termId,
           term: cand.term,
           translation: cand.translation,
           matchedSurface: found[0],
-          matchSource: cand.matchSource
-        });
+          matchSource: cand.matchSource,
+          occurrences: 1
+        };
+        matchByTermId.set(cand.termId, item);
+        matches.push(item);
       }
     }
   }

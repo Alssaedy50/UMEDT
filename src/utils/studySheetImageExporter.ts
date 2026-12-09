@@ -190,11 +190,29 @@ function hasArabicScript(text: string): boolean {
   return ARABIC_SCRIPT_RE.test(text);
 }
 
+export const MAX_STUDY_SHEET_CANVAS_PX = 3400;
+
+export function computeStudySheetScale(
+  logicalWidth: number,
+  logicalHeight: number,
+  desiredScale: number
+): number {
+  const safeScale = Math.min(
+    desiredScale,
+    MAX_STUDY_SHEET_CANVAS_PX / Math.max(1, logicalHeight),
+    MAX_STUDY_SHEET_CANVAS_PX / Math.max(1, logicalWidth)
+  );
+  // Floor to 2 decimals so width/height never round above MAX_STUDY_SHEET_CANVAS_PX
+  return Math.max(0.75, Math.floor(safeScale * 100) / 100);
+}
+
 const FONT_LATIN_SANS =
-  "'Plus Jakarta Sans', 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  "'Plus Jakarta Sans', 'Inter', 'UMED LiberationSans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
 const FONT_ARABIC_SANS =
-  "'Cairo', 'IBM Plex Sans Arabic', 'Tajawal', 'Noto Sans Arabic', sans-serif";
-const FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+  "'Cairo', 'UMED NotoSansArabic', 'Noto Sans Arabic', 'IBM Plex Sans Arabic', 'Geeza Pro', 'Tahoma', system-ui, sans-serif";
+const FONT_MONO = "'JetBrains Mono', 'UMED LiberationSans', ui-monospace, SFMono-Regular, Menlo, monospace";
+
+let offlineFontRegistrationPromise: Promise<void> | null = null;
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -320,15 +338,35 @@ interface MeasuredTermEntry {
 }
 
 async function ensureFontsReady(): Promise<void> {
-  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
-    try {
-      await Promise.race([
-        document.fonts.ready,
-        new Promise((resolve) => setTimeout(resolve, 1200))
-      ]);
-    } catch {
-      // Proceed gracefully with system fallbacks
-    }
+  if (typeof document === 'undefined' || !document.fonts) return;
+
+  if (!offlineFontRegistrationPromise && typeof FontFace !== 'undefined') {
+    offlineFontRegistrationPromise = (async () => {
+      const specs: Array<{ family: string; url: string; weight: string }> = [
+        { family: 'UMED LiberationSans', url: '/fonts/LiberationSans-Regular.ttf', weight: '400' },
+        { family: 'UMED LiberationSans', url: '/fonts/LiberationSans-Bold.ttf', weight: '700' },
+        { family: 'UMED LiberationSans', url: '/fonts/LiberationSans-Bold.ttf', weight: '800' },
+        { family: 'UMED NotoSansArabic', url: '/fonts/NotoSansArabic-Regular.ttf', weight: '400' },
+        { family: 'UMED NotoSansArabic', url: '/fonts/NotoSansArabic-Bold.ttf', weight: '700' },
+        { family: 'UMED NotoSansArabic', url: '/fonts/NotoSansArabic-Bold.ttf', weight: '800' }
+      ];
+      await Promise.allSettled(
+        specs.map(async (spec) => {
+          const face = new FontFace(spec.family, `url(${spec.url})`, { weight: spec.weight });
+          const loaded = await face.load();
+          document.fonts.add(loaded);
+        })
+      );
+    })();
+  }
+
+  try {
+    await Promise.race([
+      Promise.allSettled([offlineFontRegistrationPromise, document.fonts.ready]),
+      new Promise((resolve) => setTimeout(resolve, 1000))
+    ]);
+  } catch {
+    // Proceed gracefully with system fallbacks
   }
 }
 
@@ -349,12 +387,12 @@ export async function renderTargetedTermsStudySheet(
   const isCardsGrid = layoutId === 'cards-grid';
   const cols = isMobilePoster || terms.length <= 4 ? 1 : 2;
 
-  // Logical coordinate system (high-res physical pixels = logical * scale)
-  const logicalWidth = isMobilePoster ? 820 : 1240;
-  const desiredScale = options.scale ?? (isMobilePoster ? 2.5 : 2);
-  const outerPadX = isMobilePoster ? 44 : 56;
-  const outerPadY = isMobilePoster ? 44 : 52;
-  const colGap = isCardsGrid ? 24 : 36;
+  // Logical widths aligned to exact 2:1 (1080px) mobile screen pixel multiples for zero fractional blur
+  const logicalWidth = isMobilePoster ? 760 : 1080;
+  const desiredScale = options.scale ?? 2;
+  const outerPadX = isMobilePoster ? 34 : 38;
+  const outerPadY = isMobilePoster ? 32 : 34;
+  const colGap = isCardsGrid ? 18 : 26;
   const contentWidth = logicalWidth - outerPadX * 2;
   const colWidth = cols === 2 ? (contentWidth - colGap) / 2 : contentWidth;
 
@@ -365,16 +403,16 @@ export async function renderTargetedTermsStudySheet(
     throw new Error('Could not initialize 2D canvas context.');
   }
 
-  // Font metrics per layout
-  const termFontSize = isMobilePoster ? 22 : isCardsGrid ? 21 : 19;
-  const termLineHeight = Math.round(termFontSize * 1.28);
-  const transFontSize = isMobilePoster ? 22 : isCardsGrid ? 21 : 19;
-  const transLineHeight = Math.round(transFontSize * 1.48);
-  const phoneticFontSize = isMobilePoster ? 13 : 12.5;
-  const defFontSize = isMobilePoster ? 14 : 13;
-  const defLineHeight = Math.round(defFontSize * 1.48);
+  // High-contrast, mobile-legible typography scale
+  const termFontSize = isMobilePoster ? 25 : isCardsGrid ? 22.5 : 21;
+  const termLineHeight = Math.round(termFontSize * 1.24);
+  const transFontSize = isMobilePoster ? 24 : isCardsGrid ? 21.5 : 20.5;
+  const transLineHeight = Math.round(transFontSize * 1.38);
+  const phoneticFontSize = isMobilePoster ? 14 : 13.5;
+  const defFontSize = isMobilePoster ? 15 : 14;
+  const defLineHeight = Math.round(defFontSize * 1.38);
 
-  // Measure every term so no row or card EVER overflows or overlaps
+  // Measure every term cleanly with tight vertical rhythm so 20 cards stay under 3400px height at 2x
   const measuredEntries: MeasuredTermEntry[] = terms.map((term, idx) => {
     const category = resolveTermVocabCategory(term);
     const phoneticText = includePhonetic && term.phonetic?.trim() ? term.phonetic.trim() : '';
@@ -387,12 +425,12 @@ export async function renderTargetedTermsStudySheet(
     const definitionIsRtl = hasArabicScript(rawDef);
 
     if (isCardsGrid || isMobilePoster) {
-      const innerPadX = isMobilePoster ? 26 : 24;
-      const innerPadY = isMobilePoster ? 22 : 20;
+      const innerPadX = isMobilePoster ? 22 : 18;
+      const innerPadY = isMobilePoster ? 16 : 14;
       const innerWidth = colWidth - innerPadX * 2;
-      const headerWidth = innerWidth - 44; // leave space for index number
+      const headerWidth = innerWidth - 40; // leave space for index number
 
-      mCtx.font = `700 ${termFontSize}px ${FONT_LATIN_SANS}`;
+      mCtx.font = `800 ${termFontSize}px ${FONT_LATIN_SANS}`;
       const termLines = wrapCanvasText(mCtx, term.term, headerWidth, 2);
 
       mCtx.font = `700 ${transFontSize}px ${translationIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
@@ -400,19 +438,19 @@ export async function renderTargetedTermsStudySheet(
 
       let definitionLines: string[] = [];
       if (rawDef) {
-        mCtx.font = `500 ${defFontSize}px ${definitionIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
+        mCtx.font = `600 ${defFontSize}px ${definitionIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
         definitionLines = wrapCanvasText(mCtx, rawDef, innerWidth, 2);
       }
 
       let h = innerPadY; // top pad
       h += Math.max(1, termLines.length) * termLineHeight;
       if (phoneticText || includeCategory) {
-        h += 6 + 18;
+        h += 4 + 17;
       }
-      h += 14; // divider breathing space
+      h += 12; // divider breathing space
       h += Math.max(1, translationLines.length) * transLineHeight;
       if (definitionLines.length > 0) {
-        h += 10 + definitionLines.length * defLineHeight;
+        h += 7 + definitionLines.length * defLineHeight;
       }
       h += innerPadY; // bottom pad
 
@@ -426,17 +464,17 @@ export async function renderTargetedTermsStudySheet(
         translationIsRtl,
         definitionLines,
         definitionIsRtl,
-        height: Math.max(isMobilePoster ? 132 : 126, h)
+        height: Math.max(isMobilePoster ? 104 : 96, h)
       };
     } else {
       // Editorial 2-column side-by-side table row (Left: Index + English term + phonetic | Right: Arabic translation)
-      const rowPadY = 16;
-      const idxColW = 36;
-      const usableW = colWidth - idxColW - 18;
+      const rowPadY = 12;
+      const idxColW = 32;
+      const usableW = colWidth - idxColW - 14;
       const leftW = Math.floor(usableW * 0.50);
-      const rightW = usableW - leftW - 16;
+      const rightW = usableW - leftW - 14;
 
-      mCtx.font = `700 ${termFontSize}px ${FONT_LATIN_SANS}`;
+      mCtx.font = `800 ${termFontSize}px ${FONT_LATIN_SANS}`;
       const termLines = wrapCanvasText(mCtx, term.term, leftW, 2);
 
       mCtx.font = `700 ${transFontSize}px ${translationIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
@@ -444,15 +482,15 @@ export async function renderTargetedTermsStudySheet(
 
       let definitionLines: string[] = [];
       if (rawDef) {
-        mCtx.font = `500 ${defFontSize}px ${definitionIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
+        mCtx.font = `600 ${defFontSize}px ${definitionIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
         definitionLines = wrapCanvasText(mCtx, rawDef, usableW, 2);
       }
 
       const leftH =
         Math.max(1, termLines.length) * termLineHeight +
-        (phoneticText || includeCategory ? 22 : 0);
+        (phoneticText || includeCategory ? 20 : 0);
       const rightH = Math.max(1, translationLines.length) * transLineHeight;
-      const defH = definitionLines.length > 0 ? 10 + definitionLines.length * defLineHeight : 0;
+      const defH = definitionLines.length > 0 ? 8 + definitionLines.length * defLineHeight : 0;
 
       return {
         index: idx + 1,
@@ -464,13 +502,13 @@ export async function renderTargetedTermsStudySheet(
         translationIsRtl,
         definitionLines,
         definitionIsRtl,
-        height: Math.max(76, Math.max(leftH, rightH) + defH + rowPadY * 2)
+        height: Math.max(68, Math.max(leftH, rightH) + defH + rowPadY * 2)
       };
     }
   });
 
   // Compute balanced rows across columns
-  const rowGap = isCardsGrid ? 18 : isMobilePoster ? 14 : 0;
+  const rowGap = isCardsGrid ? 12 : isMobilePoster ? 10 : 0;
   const rows: MeasuredTermEntry[][] = [];
   if (cols === 1) {
     for (const entry of measuredEntries) rows.push([entry]);
@@ -487,33 +525,27 @@ export async function renderTargetedTermsStudySheet(
     rowHeights.reduce((acc, h) => acc + h, 0) + Math.max(0, rows.length - 1) * rowGap;
 
   // Header & Footer heights
-  const headerHeight = isMobilePoster ? 168 : 156;
-  const headerBottomGap = isMobilePoster ? 24 : 28;
-  const footerTopGap = 28;
-  const footerHeight = 56;
-  const editorialColHeaderHeight = !isCardsGrid && !isMobilePoster ? 38 : 0;
+  const headerHeight = isMobilePoster ? 136 : 128;
+  const headerBottomGap = isMobilePoster ? 18 : 20;
+  const footerTopGap = 20;
+  const footerHeight = 44;
+  const editorialColHeaderHeight = !isCardsGrid && !isMobilePoster ? 34 : 0;
 
   const logicalHeight =
     outerPadY * 2 +
     headerHeight +
     headerBottomGap +
     editorialColHeaderHeight +
-    Math.max(160, totalBodyHeight) +
+    Math.max(140, totalBodyHeight) +
     footerTopGap +
     footerHeight;
 
-  // Cap physical canvas dimensions cleanly for mobile WebView memory safety (max ~12,000px)
-  const MAX_CANVAS_PX = 12000;
-  const safeScale = Math.min(
-    desiredScale,
-    MAX_CANVAS_PX / Math.max(1, logicalHeight),
-    MAX_CANVAS_PX / Math.max(1, logicalWidth)
-  );
-  const finalScale = Math.max(1.25, Number(safeScale.toFixed(2)));
+  // Strictly stay <= 3400px on BOTH axes so Android OpenGL/Skia GPUs (4096px texture cap) NEVER downsample or blur
+  const finalScale = computeStudySheetScale(logicalWidth, logicalHeight, desiredScale);
 
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(logicalWidth * finalScale);
-  canvas.height = Math.round(logicalHeight * finalScale);
+  canvas.width = Math.min(MAX_STUDY_SHEET_CANVAS_PX, Math.round(logicalWidth * finalScale));
+  canvas.height = Math.min(MAX_STUDY_SHEET_CANVAS_PX, Math.round(logicalHeight * finalScale));
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Could not initialize 2D rendering context.');
@@ -561,8 +593,8 @@ export async function renderTargetedTermsStudySheet(
   ctx.lineWidth = 1.25;
   ctx.stroke();
 
-  const headerInnerX = outerPadX + (isMobilePoster ? 28 : 34);
-  const headerInnerRight = outerPadX + contentWidth - (isMobilePoster ? 28 : 34);
+  const headerInnerX = outerPadX + (isMobilePoster ? 22 : 26);
+  const headerInnerRight = outerPadX + contentWidth - (isMobilePoster ? 22 : 26);
 
   // Kicker line (clean unboxed typographic metadata)
   const dateText =
@@ -573,23 +605,23 @@ export async function renderTargetedTermsStudySheet(
       year: 'numeric'
     });
   const dayText = options.cycleDayIndex ? `Day ${options.cycleDayIndex} of 7` : 'Daily Target';
-  const kicker = `UMED-2 STUDY SHEET  ·  ${dateText}  ·  ${dayText}`;
-  ctx.font = `700 12px ${FONT_MONO}`;
+  const kicker = `UMEDT STUDY SHEET  ·  ${dateText}  ·  ${dayText}`;
+  ctx.font = `700 11.5px ${FONT_MONO}`;
   ctx.fillStyle = palette.accent;
-  drawAlignedText(ctx, kicker, headerInnerX, headerY + 26, 'left', 'ltr');
+  drawAlignedText(ctx, kicker, headerInnerX, headerY + 20, 'left', 'ltr');
 
   // Main Poster Title (supports both English LTR and optional Arabic custom titles cleanly)
   const rawTitle = options.title || 'Targeted New Terms';
   const mainTitleIsRtl = hasArabicScript(rawTitle);
-  ctx.font = `800 ${isMobilePoster ? 32 : 36}px ${mainTitleIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
+  ctx.font = `800 ${isMobilePoster ? 29 : 32}px ${mainTitleIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS}`;
   const mainTitle =
-    wrapCanvasText(ctx, rawTitle, contentWidth - (isMobilePoster ? 165 : 240), 1)[0] || rawTitle;
+    wrapCanvasText(ctx, rawTitle, contentWidth - (isMobilePoster ? 145 : 210), 1)[0] || rawTitle;
   ctx.fillStyle = palette.titleColor;
   drawAlignedText(
     ctx,
     mainTitle,
     headerInnerX,
-    headerY + 52,
+    headerY + 44,
     'left',
     mainTitleIsRtl ? 'rtl' : 'ltr'
   );
@@ -612,31 +644,31 @@ export async function renderTargetedTermsStudySheet(
     options.subtitle ||
     (activeCatSummary || `${terms.length} focused terms ready for active recall`);
 
-  ctx.font = `600 14px ${FONT_LATIN_SANS}`;
+  ctx.font = `600 13px ${FONT_LATIN_SANS}`;
   ctx.fillStyle = palette.subtitleColor;
   const subLines = wrapCanvasText(
     ctx,
     subtitleText,
-    contentWidth - (isMobilePoster ? 160 : 240),
+    contentWidth - (isMobilePoster ? 140 : 210),
     1
   );
   if (subLines[0]) {
-    drawAlignedText(ctx, subLines[0], headerInnerX, headerY + (isMobilePoster ? 102 : 104), 'left', 'ltr');
+    drawAlignedText(ctx, subLines[0], headerInnerX, headerY + (isMobilePoster ? 88 : 88), 'left', 'ltr');
   }
 
   // Right-side clean numerical metric (total terms)
   const metricText = String(terms.length);
-  ctx.font = `800 ${isMobilePoster ? 40 : 46}px ${FONT_MONO}`;
+  ctx.font = `800 ${isMobilePoster ? 36 : 42}px ${FONT_MONO}`;
   ctx.fillStyle = palette.accent;
-  drawAlignedText(ctx, metricText, headerInnerRight, headerY + 42, 'right', 'ltr');
+  drawAlignedText(ctx, metricText, headerInnerRight, headerY + 32, 'right', 'ltr');
 
-  ctx.font = `700 11.5px ${FONT_MONO}`;
+  ctx.font = `700 11px ${FONT_MONO}`;
   ctx.fillStyle = palette.subtitleColor;
   const targetMeta =
     options.dailyNewTarget && options.dailyNewTarget > 0
       ? `TERMS · GOAL ${options.dailyNewTarget}`
       : 'NEW TERMS';
-  drawAlignedText(ctx, targetMeta, headerInnerRight, headerY + (isMobilePoster ? 94 : 100), 'right', 'ltr');
+  drawAlignedText(ctx, targetMeta, headerInnerRight, headerY + (isMobilePoster ? 80 : 84), 'right', 'ltr');
 
   // 4. Column Headers (Editorial 2-Col mode only)
   let cursorY = headerY + headerHeight + headerBottomGap;
@@ -646,15 +678,15 @@ export async function renderTargetedTermsStudySheet(
       const cx = outerPadX + c * (colWidth + colGap);
       ctx.font = `700 11px ${FONT_MONO}`;
       ctx.fillStyle = palette.indexColor;
-      drawAlignedText(ctx, '#', cx + 4, cursorY + 8, 'left', 'ltr');
-      drawAlignedText(ctx, 'TERM / PHONETIC', cx + 40, cursorY + 8, 'left', 'ltr');
-      drawAlignedText(ctx, 'TRANSLATION', cx + colWidth - 6, cursorY + 8, 'right', 'ltr');
+      drawAlignedText(ctx, '#', cx + 4, cursorY + 6, 'left', 'ltr');
+      drawAlignedText(ctx, 'TERM / PHONETIC', cx + 36, cursorY + 6, 'left', 'ltr');
+      drawAlignedText(ctx, 'TRANSLATION', cx + colWidth - 6, cursorY + 6, 'right', 'ltr');
 
       ctx.strokeStyle = palette.border;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(cx, cursorY + 30);
-      ctx.lineTo(cx + colWidth, cursorY + 30);
+      ctx.moveTo(cx, Math.round(cursorY + 26));
+      ctx.lineTo(cx + colWidth, Math.round(cursorY + 26));
       ctx.stroke();
     }
     cursorY += editorialColHeaderHeight;
@@ -684,21 +716,21 @@ export async function renderTargetedTermsStudySheet(
 
         if (isCardsGrid || isMobilePoster) {
           // Card Surface
-          drawRoundedRect(ctx, cellX, cellY, colWidth, rowH, 16);
+          drawRoundedRect(ctx, cellX, cellY, colWidth, rowH, 14);
           ctx.fillStyle = palette.cardBg;
           ctx.fill();
           ctx.strokeStyle = palette.border;
           ctx.lineWidth = 1.25;
           ctx.stroke();
 
-          const padX = isMobilePoster ? 26 : 24;
-          const padY = isMobilePoster ? 22 : 20;
+          const padX = isMobilePoster ? 22 : 18;
+          const padY = isMobilePoster ? 16 : 14;
           const innerX = cellX + padX;
           const innerRight = cellX + colWidth - padX;
           let y = cellY + padY;
 
           // Index numeral (top right subtle tabular number)
-          ctx.font = `700 13px ${FONT_MONO}`;
+          ctx.font = `700 12.5px ${FONT_MONO}`;
           ctx.fillStyle = palette.indexColor;
           drawAlignedText(ctx, idxLabel, innerRight, y + 3, 'right', 'ltr');
 
@@ -712,38 +744,38 @@ export async function renderTargetedTermsStudySheet(
 
           // Phonetic + Category clean unboxed metadata line
           if (entry.phoneticText || includeCategory) {
-            y += 6;
+            y += 4;
             let metaX = innerX;
             if (includeCategory) {
               ctx.font = `700 12px ${FONT_LATIN_SANS}`;
               ctx.fillStyle = catColor;
               drawAlignedText(ctx, entry.category, metaX, y, 'left', 'ltr');
-              metaX += ctx.measureText(entry.category).width + 10;
+              metaX += ctx.measureText(entry.category).width + 8;
               if (entry.phoneticText) {
                 ctx.fillStyle = palette.indexColor;
                 drawAlignedText(ctx, '·', metaX, y, 'left', 'ltr');
-                metaX += 14;
+                metaX += 12;
               }
             }
             if (entry.phoneticText) {
               ctx.font = `500 ${phoneticFontSize}px ${FONT_MONO}`;
               ctx.fillStyle = palette.phoneticColor;
-              const maxPhonW = Math.max(80, innerRight - metaX);
+              const maxPhonW = Math.max(70, innerRight - metaX);
               const phonLine = wrapCanvasText(ctx, entry.phoneticText, maxPhonW, 1)[0] || '';
               drawAlignedText(ctx, phonLine, metaX, y, 'left', 'ltr');
             }
-            y += 18;
+            y += 17;
           }
 
-          // Subtle hairline divider
-          y += 7;
+          // Subtle crisp hairline divider
+          y += 5;
           ctx.strokeStyle = palette.hairline;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(innerX, y);
-          ctx.lineTo(innerRight, y);
+          ctx.moveTo(innerX, Math.round(y));
+          ctx.lineTo(innerRight, Math.round(y));
           ctx.stroke();
-          y += 11;
+          y += 7;
 
           // Translation (RTL right-aligned if Arabic, LTR left-aligned otherwise)
           ctx.font = `700 ${transFontSize}px ${
@@ -764,8 +796,8 @@ export async function renderTargetedTermsStudySheet(
 
           // Optional definition
           if (entry.definitionLines.length > 0) {
-            y += 8;
-            ctx.font = `500 ${defFontSize}px ${
+            y += 7;
+            ctx.font = `600 ${defFontSize}px ${
               entry.definitionIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS
             }`;
             ctx.fillStyle = palette.definitionColor;
@@ -784,19 +816,19 @@ export async function renderTargetedTermsStudySheet(
         } else {
           // Editorial 2-Column Clean Table Row
           if (rowIdx % 2 === 1) {
-            drawRoundedRect(ctx, cellX - 6, cellY + 2, colWidth + 12, rowH - 4, 10);
+            drawRoundedRect(ctx, cellX - 4, cellY + 2, colWidth + 8, rowH - 4, 8);
             ctx.fillStyle = palette.cardAltBg;
             ctx.fill();
           }
 
-          const padY = 16;
+          const padY = 12;
           const idxX = cellX + 4;
-          const termX = cellX + 40;
+          const termX = cellX + 36;
           const rightEdge = cellX + colWidth - 6;
           const topY = cellY + padY;
 
           // Row Index
-          ctx.font = `700 13px ${FONT_MONO}`;
+          ctx.font = `700 12.5px ${FONT_MONO}`;
           ctx.fillStyle = palette.indexColor;
           drawAlignedText(ctx, idxLabel, idxX, topY + 4, 'left', 'ltr');
 
@@ -810,7 +842,7 @@ export async function renderTargetedTermsStudySheet(
           }
 
           if (entry.phoneticText || includeCategory) {
-            leftY += 4;
+            leftY += 3;
             let metaX = termX;
             if (includeCategory) {
               ctx.font = `700 11.5px ${FONT_LATIN_SANS}`;
@@ -820,17 +852,17 @@ export async function renderTargetedTermsStudySheet(
               if (entry.phoneticText) {
                 ctx.fillStyle = palette.indexColor;
                 drawAlignedText(ctx, '·', metaX, leftY, 'left', 'ltr');
-                metaX += 12;
+                metaX += 11;
               }
             }
             if (entry.phoneticText) {
               ctx.font = `500 ${phoneticFontSize}px ${FONT_MONO}`;
               ctx.fillStyle = palette.phoneticColor;
-              const maxPhonW = Math.max(70, Math.floor((colWidth - 54) * 0.5) - (metaX - termX));
+              const maxPhonW = Math.max(60, Math.floor((colWidth - 48) * 0.52) - (metaX - termX));
               const phonLine = wrapCanvasText(ctx, entry.phoneticText, maxPhonW, 1)[0] || '';
               drawAlignedText(ctx, phonLine, metaX, leftY, 'left', 'ltr');
             }
-            leftY += 18;
+            leftY += 17;
           }
 
           // Right block: Translation (right-aligned for crisp bilingual alignment)
@@ -853,8 +885,8 @@ export async function renderTargetedTermsStudySheet(
 
           // Optional Definition across full inner width below term/translation
           if (entry.definitionLines.length > 0) {
-            let defY = Math.max(leftY, rightY) + 8;
-            ctx.font = `500 ${defFontSize}px ${
+            let defY = Math.max(leftY, rightY) + 7;
+            ctx.font = `600 ${defFontSize}px ${
               entry.definitionIsRtl ? FONT_ARABIC_SANS : FONT_LATIN_SANS
             }`;
             ctx.fillStyle = palette.definitionColor;
@@ -875,8 +907,8 @@ export async function renderTargetedTermsStudySheet(
           ctx.strokeStyle = palette.hairline;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(cellX, cellY + rowH);
-          ctx.lineTo(cellX + colWidth, cellY + rowH);
+          ctx.moveTo(cellX, Math.round(cellY + rowH));
+          ctx.lineTo(cellX + colWidth, Math.round(cellY + rowH));
           ctx.stroke();
         }
       });
@@ -890,28 +922,28 @@ export async function renderTargetedTermsStudySheet(
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(outerPadX, footerY);
-  ctx.lineTo(outerPadX + contentWidth, footerY);
+  ctx.moveTo(outerPadX, Math.round(footerY));
+  ctx.lineTo(outerPadX + contentWidth, Math.round(footerY));
   ctx.stroke();
 
-  ctx.font = `600 12.5px ${FONT_LATIN_SANS}`;
+  ctx.font = `600 12px ${FONT_LATIN_SANS}`;
   ctx.fillStyle = palette.subtitleColor;
   drawAlignedText(
     ctx,
-    'UMED-2 DictEngine · Active Recall & Spaced Repetition',
+    'UMEDT · Active Recall & Spaced Repetition',
     outerPadX,
-    footerY + 18,
+    footerY + 14,
     'left',
     'ltr'
   );
 
-  ctx.font = `600 12px ${FONT_MONO}`;
+  ctx.font = `600 11.5px ${FONT_MONO}`;
   ctx.fillStyle = palette.indexColor;
   drawAlignedText(
     ctx,
-    `${canvas.width} × ${canvas.height} px · High-Resolution PNG`,
+    `${canvas.width} × ${canvas.height} px · Crisp PNG`,
     outerPadX + contentWidth,
-    footerY + 18,
+    footerY + 14,
     'right',
     'ltr'
   );

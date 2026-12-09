@@ -25,7 +25,8 @@ import {
   findSmartMatchedTopicQuestions,
   extractQuizCenterMistakeIds,
   getTopicTitleForQuestion,
-  resolveTopicMatchedTermIds
+  resolveTopicMatchedTermScores,
+  sortTermsByTopicRelevance
 } from '../utils/studyStudioEngine';
 import { MobileSafeInput } from './MobileSafeInput';
 
@@ -121,11 +122,24 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   const selectedTermSet = useMemo(() => new Set(selectedTermIds), [selectedTermIds]);
   const selectedSentenceSet = useMemo(() => new Set(selectedSentenceIds), [selectedSentenceIds]);
   const selectedQuizSet = useMemo(() => new Set(selectedTopicQuizIds), [selectedTopicQuizIds]);
-  // Use the shared comprehensive content-based discovery so study counts and filtering stay 100% aligned.
-  const topicTermIds = useMemo(
-    () => resolveTopicMatchedTermIds(topics, terms),
+  const topicTermScores = useMemo(
+    () => resolveTopicMatchedTermScores(topics, terms),
     [topics, terms]
   );
+
+  const selectedTopicScores = useMemo(() => {
+    const merged = new Map<string, number>();
+    for (const topicId of selectedTopicIds) {
+      const scoreMap = topicTermScores.get(topicId);
+      if (scoreMap) {
+        for (const [termId, score] of scoreMap) {
+          const prev = merged.get(termId) ?? 0;
+          if (score > prev) merged.set(termId, score);
+        }
+      }
+    }
+    return merged;
+  }, [selectedTopicIds, topicTermScores]);
 
   const topicById = useMemo(() => {
     const m = new Map<string, TopicArticle>();
@@ -144,10 +158,9 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
 
   const filteredTerms = useMemo(() => {
     const q = termQuery.trim().toLowerCase();
-    return terms.filter((t) => {
+    const list = terms.filter((t) => {
       if (t.alreadyKnown === true) return false;
-      if (selectedTopicIds.length > 0 &&
-          !selectedTopicIds.some((topicId) => topicTermIds.get(topicId)?.has(t.id))) return false;
+      if (selectedTopicIds.length > 0 && !selectedTopicScores.has(t.id)) return false;
       if (termFilter === 'favorites' && !t.favorite) return false;
       if (termFilter === 'selected' && !selectedTermSet.has(t.id)) return false;
       if (termSpecFilter !== 'All') {
@@ -162,7 +175,11 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
       }
       return true;
     });
-  }, [terms, termQuery, termFilter, termSpecFilter, selectedTermSet, selectedTopicIds, topicTermIds]);
+    if (selectedTopicIds.length > 0) {
+      return sortTermsByTopicRelevance(list, selectedTopicScores, selectedTermIds);
+    }
+    return list;
+  }, [terms, termQuery, termFilter, termSpecFilter, selectedTermSet, selectedTopicIds, selectedTopicScores, selectedTermIds]);
 
   const filteredSentences = useMemo(() => {
     const q = sentenceQuery.trim().toLowerCase();

@@ -66,7 +66,8 @@ import {
   buildSpellingHint,
   buildDynamicStudyQueue,
   buildUnifiedVocabularyDailyPlanQueue,
-  resolveTopicMatchedTermIds,
+  resolveTopicMatchedTermScores,
+  sortTermsByTopicRelevance,
   syncWeeklyCycleForDate,
   resolveEffectiveModeForItem,
   getTopicTitleForQuestion,
@@ -295,28 +296,36 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       return raw.filter((id) => topicById.has(id));
     }, [activePlan.selectedTopicIds, prefs.selectedTopicIds, topicById]);
 
-    // Comprehensive topic-to-term matcher combining explicit linkedTopicIds + in-text matches
-    const topicTermIds = useMemo(
-      () => resolveTopicMatchedTermIds(topics, validStudyTerms),
+    // Comprehensive topic-to-term relevance scorer combining explicit linkedTopicIds + headings + specialized occurrences
+    const topicTermScores = useMemo(
+      () => resolveTopicMatchedTermScores(topics, validStudyTerms),
       [topics, validStudyTerms]
     );
 
     const topicTermCounts = useMemo(() => {
       const counts = new Map<string, number>();
-      for (const [topicId, ids] of topicTermIds) counts.set(topicId, ids.size);
+      for (const [topicId, scoreMap] of topicTermScores) counts.set(topicId, scoreMap.size);
       return counts;
-    }, [topicTermIds]);
+    }, [topicTermScores]);
 
-    const resolvedSelectedTopicTermIds = useMemo(() => {
-      const merged = new Set<string>();
+    const resolvedSelectedTopicTermScores = useMemo(() => {
+      const merged = new Map<string, number>();
       for (const topicId of activeTopicSourceIds) {
-        const ids = topicTermIds.get(topicId);
-        if (ids) {
-          for (const id of ids) merged.add(id);
+        const scoreMap = topicTermScores.get(topicId);
+        if (scoreMap) {
+          for (const [termId, score] of scoreMap) {
+            const prev = merged.get(termId) ?? 0;
+            if (score > prev) merged.set(termId, score);
+          }
         }
       }
       return merged;
-    }, [activeTopicSourceIds, topicTermIds]);
+    }, [activeTopicSourceIds, topicTermScores]);
+
+    const resolvedSelectedTopicTermIds = useMemo(
+      () => new Set<string>(resolvedSelectedTopicTermScores.keys()),
+      [resolvedSelectedTopicTermScores]
+    );
 
     // Priority order: 1) Confirmed unknown terms from Knowledge Check, 2) Reading-picked terms
     const combinedPriorityTermIds = useMemo(
@@ -346,6 +355,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           dateKey: currentDateKey,
           selectedTopicIds: activeTopicSourceIds,
           resolvedTopicTermIds: resolvedSelectedTopicTermIds,
+          topicTermScores: resolvedSelectedTopicTermScores,
           priorityTermIds: combinedPriorityTermIds
         }),
       [
@@ -355,6 +365,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
         currentDateKey,
         activeTopicSourceIds,
         resolvedSelectedTopicTermIds,
+        resolvedSelectedTopicTermScores,
         combinedPriorityTermIds
       ]
     );
@@ -362,7 +373,6 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     // All unstudied, not-yet-known terms in the active topic(s) or full library for Check What You Know screening
     const triageCandidateTerms = useMemo(() => {
       const selectedTopicSet = new Set(activeTopicSourceIds);
-      const readingSet = new Set(activeSelectedTermIds);
       const filtered = validStudyTerms.filter((t) => {
         if (t.alreadyKnown) return false;
         if (t.srsData) return false;
@@ -370,14 +380,18 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
         const tIds = t.linkedTopicIds || [];
         return tIds.some((id) => selectedTopicSet.has(id)) || resolvedSelectedTopicTermIds.has(t.id);
       });
-      const score = (t: DictionaryTerm) =>
-        (readingSet.has(t.id) ? 400 : 0) +
-        (t.favorite ? 100 : 0) +
-        (t.phonetic?.trim() ? 4 : 0) +
-        (t.definitionAr?.trim() ? 4 : 0) +
-        (Array.isArray(t.examples) && t.examples.length > 0 ? 3 : 0);
-      return [...filtered].sort((a, b) => score(b) - score(a));
-    }, [validStudyTerms, activeTopicSourceIds, activeSelectedTermIds, resolvedSelectedTopicTermIds]);
+      return sortTermsByTopicRelevance(
+        filtered,
+        selectedTopicSet.size > 0 ? resolvedSelectedTopicTermScores : undefined,
+        combinedPriorityTermIds
+      );
+    }, [
+      validStudyTerms,
+      activeTopicSourceIds,
+      resolvedSelectedTopicTermIds,
+      resolvedSelectedTopicTermScores,
+      combinedPriorityTermIds
+    ]);
 
     const knownTermsCount = useMemo(() => {
       const selectedTopicSet = new Set(activeTopicSourceIds);
@@ -391,11 +405,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
 
     // Upcoming unstudied terms pool (ensures user can always preview & export HD sheets even on Day 7 or after meeting daily quota)
     const upcomingNewTerms = useMemo(() => {
-      const prioritySet = new Set(combinedPriorityTermIds);
-      return [...triageCandidateTerms]
-        .sort((a, b) => (prioritySet.has(b.id) ? 1 : 0) - (prioritySet.has(a.id) ? 1 : 0))
-        .slice(0, Math.max(activePlan.dailyNewTarget, 20));
-    }, [triageCandidateTerms, combinedPriorityTermIds, activePlan.dailyNewTarget]);
+      return triageCandidateTerms.slice(0, Math.max(activePlan.dailyNewTarget, 20));
+    }, [triageCandidateTerms, activePlan.dailyNewTarget]);
 
     const totalCustomSelectedCount =
       activeSelectedTermIds.length +
@@ -488,6 +499,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           dateKey: currentDateKey,
           selectedTopicIds: activeTopicSourceIds,
           resolvedTopicTermIds: resolvedSelectedTopicTermIds,
+          topicTermScores: resolvedSelectedTopicTermScores,
           priorityTermIds: options?.customTermIdsOverride ?? combinedPriorityTermIds
         });
         setSessionQueue(planQueue.queue);
@@ -1033,6 +1045,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           cycleDayIndex={dailyPlanResult.cycleDayIndex}
           dailyNewTarget={activePlan.dailyNewTarget}
           isReviewOnlyDay={dailyPlanResult.isReviewOnlyDay}
+          activeFocusLabel={activeTopicSummary}
           onTriggerTTS={onTriggerTTS}
           onOpenTermDetail={onOpenTermDetail}
           onMarkTermKnown={

@@ -41,7 +41,9 @@ import {
   loadStudyStudioPrefs,
   addTermToStudyQueue,
   addMultipleTermsToStudyQueue,
-  toggleTermInStudyQueue
+  toggleTermInStudyQueue,
+  resolveTopicMatchedTermScores,
+  sortTermsByTopicRelevance
 } from '../utils/studyStudioEngine';
 import {
   DictionaryTerm,
@@ -697,75 +699,55 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     [subjects]
   );
 
-  // Map each topic ID to its automatically detected dictionary terms (including tables, inflections, synonyms & abbreviations)
+  // Map each topic ID to its relevance-ranked dictionary terms (linked terms, headings, specialized terms & abbreviations)
   const detectedTermsByTopicId = useMemo(() => {
     const map: Record<string, DictionaryTerm[]> = {};
     const termById = new Map<string, DictionaryTerm>(terms.map((t) => [t.id, t]));
     const termByLower = new Map<string, DictionaryTerm>(
       terms.map((t) => [t.term.trim().toLowerCase(), t])
     );
+    const scoresByTopic = resolveTopicMatchedTermScores(topics, terms);
 
     for (const topic of topics) {
-      const combinedText = [
-        topic.titleEn || topic.title,
-        topic.titleAr || '',
-        topic.subtitle || '',
-        ...topic.sections.map((s) => {
-          const blocksText = (s.contentBlocks || [])
-            .map((cb) => {
-              const tableText = [
-                ...(cb.tableHeaders || []),
-                ...((cb.tableRows || []).flat())
-              ].join(' ');
-              return `${cb.titleEn || ''} ${cb.titleAr || ''} ${cb.text || ''} ${
-                cb.textAr || ''
-              } ${tableText}`;
-            })
-            .join('\n');
-          return `${s.headingEn || ''} ${s.headingAr || ''} ${s.heading || ''}\n${(
-            s.paragraphs || []
-          ).join('\n\n')}\n${blocksText}`;
-        }),
-        ...topic.images.map((img) => img.caption),
-        ...topic.links.map((l) => `${l.title} ${l.description || ''}`)
-      ].join('\n\n');
-
-      const matches = extractAllTopicMatchesFromText(combinedText, terms);
+      const scoreMap = scoresByTopic.get(topic.id) || new Map<string, number>();
       const uniqueTerms: DictionaryTerm[] = [];
       const seenIds = new Set<string>();
 
-      for (const t of terms) {
-        if ((t.linkedTopicIds || []).includes(topic.id) && !seenIds.has(t.id)) {
-          seenIds.add(t.id);
-          uniqueTerms.push(t);
+      for (const termId of scoreMap.keys()) {
+        const found = termById.get(termId);
+        if (found && !seenIds.has(termId)) {
+          seenIds.add(termId);
+          uniqueTerms.push(found);
         }
       }
 
-      for (const m of matches) {
-        if (!seenIds.has(m.termId)) {
-          const found = termById.get(m.termId);
-          if (found) {
-            seenIds.add(m.termId);
-            uniqueTerms.push(found);
+      if (CLINICAL_ABBREVIATIONS.length > 0) {
+        const combinedText = [
+          topic.titleEn || topic.title,
+          topic.titleAr || '',
+          topic.subtitle || '',
+          ...topic.sections.map((s) => {
+            const blocksText = (s.contentBlocks || [])
+              .map((cb) => `${cb.titleEn || ''} ${cb.text || ''} ${(cb.tableHeaders || []).join(' ')}`)
+              .join(' ');
+            return `${s.headingEn || ''} ${s.heading || ''} ${(s.paragraphs || []).join(' ')} ${blocksText}`;
+          })
+        ].join(' ');
+        const abbrTokens = combinedText.match(/\b[A-Za-z][A-Za-z0-9/-]{1,8}\b/g) || [];
+        const abbrTokenSet = new Set(abbrTokens.map((tok) => tok.toLowerCase()));
+        for (const abbrEntry of CLINICAL_ABBREVIATIONS) {
+          const abbrLow = abbrEntry.abbr.toLowerCase();
+          if (abbrTokenSet.has(abbrLow) || abbrTokenSet.has(`${abbrLow}s`)) {
+            const expTerm = termByLower.get(abbrEntry.defaultExpansionEn.toLowerCase());
+            if (expTerm && !seenIds.has(expTerm.id)) {
+              seenIds.add(expTerm.id);
+              uniqueTerms.push(expTerm);
+            }
           }
         }
       }
 
-      // Also detect clinical abbreviations in topic text whose expansion maps to a registered term
-      const abbrTokens = combinedText.match(/\b[A-Za-z][A-Za-z0-9/-]{1,8}\b/g) || [];
-      const abbrTokenSet = new Set(abbrTokens.map((tok) => tok.toLowerCase()));
-      for (const abbrEntry of CLINICAL_ABBREVIATIONS) {
-        const abbrLow = abbrEntry.abbr.toLowerCase();
-        if (abbrTokenSet.has(abbrLow) || abbrTokenSet.has(`${abbrLow}s`)) {
-          const expTerm = termByLower.get(abbrEntry.defaultExpansionEn.toLowerCase());
-          if (expTerm && !seenIds.has(expTerm.id)) {
-            seenIds.add(expTerm.id);
-            uniqueTerms.push(expTerm);
-          }
-        }
-      }
-
-      map[topic.id] = uniqueTerms;
+      map[topic.id] = sortTermsByTopicRelevance(uniqueTerms, scoreMap);
     }
     return map;
   }, [topics, terms]);

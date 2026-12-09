@@ -294,8 +294,23 @@ export const StudyOptionsModal: React.FC<StudyOptionsModalProps> = ({
             </div>
 
             {selectedTopicIds.length > 0 && (
-              <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                Ready today: {dailyPlanResult.newTerms.length} new + {dailyPlanResult.reviewTerms.length} due reviews from selected topic(s).
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  Ready today: {dailyPlanResult.newTerms.length} new + {dailyPlanResult.reviewTerms.length} due reviews from selected topic(s).
+                </div>
+                {dailyPlanResult.newTerms.length > 0 && (
+                  <div
+                    dir="ltr"
+                    className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate"
+                  >
+                    Top matches:{' '}
+                    {dailyPlanResult.newTerms
+                      .slice(0, 5)
+                      .map((t) => t.term)
+                      .join(', ')}
+                    {dailyPlanResult.newTerms.length > 5 ? '…' : ''}
+                  </div>
+                )}
               </div>
             )}
           </section>
