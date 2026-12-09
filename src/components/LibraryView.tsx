@@ -93,6 +93,7 @@ import {
 import { base64ToUint8Array } from '../utils/downloadHelper';
 import {
   importUniversalAiOrLocalContent,
+  normalizeDictionaryTerm,
   UniversalImportReport
 } from '../services/aiUniversalImportService';
 import { AiContentGuideModal } from './AiContentGuideModal';
@@ -858,30 +859,25 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         return;
       }
 
-      const quick = lookupQuickWordOrPhraseAr(tEn, terms);
-      const tAr = (parts[1] || '').trim().replace(/^["']|["']$/g, '') || quick?.translationAr || '';
-      if (!tAr || !/[\u0600-\u06FF]/.test(tAr) || /^(مصطلح طبي|ترجمة عربية|غير معروف)$/i.test(tAr)) {
+      // Plain text fallback follows the canonical eight-field contract:
+      // term, translation, phonetic, pos, category, definitionAr, definitionEn, exampleEn.
+      const normalized = normalizeDictionaryTerm({
+        id: `stg-line-${Date.now()}-${idx}`,
+        term: tEn,
+        translation: (parts[1] || '').trim().replace(/^["']|["']$/g, ''),
+        phonetic: (parts[2] || '').trim().replace(/^["']|["']$/g, ''),
+        pos: (parts[3] || '').trim(),
+        category: (parts[4] || '').trim(),
+        definitionAr: (parts[5] || '').trim(),
+        definitionEn: (parts[6] || '').trim(),
+        exampleEn: (parts[7] || '').trim()
+      }, idx);
+      if (!normalized) {
         rejectedInvalidTerms += 1;
         return;
       }
-      const defAr = (parts[2] || '').trim().replace(/^["']|["']$/g, '');
-      const defEn = (parts[3] || '').trim().replace(/^["']|["']$/g, '');
-
       nextStaged.push({
-        id: `stg-line-${Date.now()}-${idx}`,
-        term: tEn,
-        translation: tAr,
-        phonetic: '',
-        pos: 'term',
-        category: 'General',
-        definitionAr: defAr,
-        definitionEn: defEn,
-        examples: [],
-        relations: {
-          synonyms: [],
-          broader: [],
-          related: []
-        },
+        ...normalized,
         selected: true,
         isDuplicate: existingTermSet.has(normalizeMedicalTermKey(tEn))
       });
@@ -3183,7 +3179,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   onValueChange={setRawBatchInput}
                   placeholder={
                     importDataType === 'terms'
-                      ? 'Paste term lines (TERM || ...) or JSON...'
+                      ? 'Paste complete TERM || records or 8-column term rows...'
                       : 'Paste topic JSON payload...'
                   }
                   className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono leading-relaxed"
