@@ -3179,7 +3179,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   onValueChange={setRawBatchInput}
                   placeholder={
                     importDataType === 'terms'
-                      ? 'Paste complete TERM || records or 8-column term rows...'
+                      ? 'Paste TERM || records or 8-column TSV rows...'
                       : 'Paste topic JSON payload...'
                   }
                   className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono leading-relaxed"
