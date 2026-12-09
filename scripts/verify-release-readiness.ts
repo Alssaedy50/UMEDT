@@ -4324,8 +4324,8 @@ async function main() {
     const hdStreamText = [
       'BLOCK || BLK-NEURO || Nervous System Block || بلوك الجهاز العصبي || دراسة التشريح والفسيولوجيا العصبية',
       'SUBJECT || BLK-NEURO || NEURO-101 || Clinical Neurology || طب الأعصاب السريري || الأمراض العصبية والوعائية الدماغية',
-      'TOPIC || block-blk-neuro || subj-neuro-101 || Ischemic Stroke || السكتة الدماغية الإقفارية || Acute ischemic stroke requires rapid neuroimaging ;; IV thrombolysis with alteplase or tenecteplase within 4.5 hours',
-      'TERM || Hemiparesis || خزل نصفي || noun || Medical || ضعف عضلي يصيب أحد نصفي الجسم نتيجة إصابة دماغية. || Unilateral motor weakness affecting one side of the body. || Right-sided hemiparesis is a classic sign of left MCA stroke. || يُعد الخزل النصفي الأيمن علامة كلاسيكية لاحتشاء الشريان الدماغي الأوسط الأيسر.',
+      'TOPIC || block-blk-neuro || subj-neuro-101 || Ischemic Stroke || السكتة الدماغية الإقفارية || Overview || نظرة عامة || Acute ischemic stroke requires rapid neuroimaging and immediate assessment. || تتطلب السكتة الدماغية الإقفارية الحادة تصويراً عصبياً سريعاً وتقييماً فورياً.',
+      'TERM || Hemiparesis || خزل نصفي || /ˌhɛm.i.pəˈriː.sɪs/ || noun || Medical || ضعف عضلي يصيب أحد نصفي الجسم نتيجة إصابة دماغية. || Unilateral motor weakness affecting one side of the body. || Right-sided hemiparesis is a classic sign of left MCA stroke.',
       'SENTENCE || Non-contrast head CT is the initial imaging modality in suspected acute stroke. || التصوير المقطعي دون تباين هو الفحص الأولي عند الاشتباه بالسكتة الدماغية الحادة. || Medical',
       'QUESTION || single_choice || Which artery is most commonly occluded in classic embolic ischemic stroke? || ما هو الشريان الأكثر انسداداً في السكتة الإقفارية الصمية؟ || A) Middle Cerebral Artery (MCA); B) Basilar Artery; C) Anterior Spinal Artery || A || الشريان الدماغي الأوسط هو الأكثر إصابة. || The MCA is the largest branch of the internal carotid artery.',
       'AFFIX || neur || root || عصب || nerve || neuropathy; neuritis',
@@ -4355,10 +4355,11 @@ async function main() {
       '# Block: Respiratory Block | بلوك الجهاز التنفسي',
       '## Subject: Pulmonology | أمراض الرئة',
       '### Topic: Bronchial Asthma | الربو القصبي',
-      'Bronchial asthma is characterized by reversible airway obstruction, bronchial hyperresponsiveness, and chronic eosinophilic inflammation.',
-      '| Term | Translation | Definition Ar | Definition En | Example En | Example Ar |',
-      '|---|---|---|---|---|---|',
-      '| Bronchospasm | تشنج قصبي | انقباض حاد في العضلات الملساء للقصبات الهوائية. | Acute constriction of bronchial smooth muscle. | Inhaled salbutamol rapidly relieves acute bronchospasm. | يخفف السالبوتامول المستنشق التشنج القصبي الحاد بسرعة. |'
+      'EN: Bronchial asthma is characterized by reversible airway obstruction, bronchial hyperresponsiveness, and chronic eosinophilic inflammation.',
+      'AR: يتميز الربو القصبي بانسداد قابل للعكس في مجرى الهواء وفرط استجابة القصبات والتهاب يوزيني مزمن.',
+      '| Term | Translation | IPA | POS | Category | Definition Ar | Definition En | Example En |',
+      '|---|---|---|---|---|---|---|---|',
+      '| Bronchospasm | تشنج قصبي | /ˈbrɒŋ.koʊˌspæz.əm/ | noun | Medical | انقباض حاد في العضلات الملساء للقصبات الهوائية. | Acute constriction of bronchial smooth muscle. | Inhaled salbutamol rapidly relieves acute bronchospasm. |'
     ].join('\n');
 
     const mdReport = importUniversalAiOrLocalContent({
@@ -4395,12 +4396,33 @@ async function main() {
               "id": "tp-aki-nested",
               "titleEn": "Acute Kidney Injury",
               "titleAr": "القصور الكلوي الحاد",
-              "content": "Prerenal, intrinsic, and postrenal causes of acute kidney injury.",
+              "sections": [
+                {
+                  "id": "sec-aki-overview",
+                  "headingEn": "Overview",
+                  "headingAr": "نظرة عامة",
+                  "contentBlocks": [
+                    {
+                      "id": "cb-aki-overview",
+                      "type": "paragraph",
+                      "text": "Prerenal, intrinsic, and postrenal causes can lead to acute kidney injury.",
+                      "textAr": "قد تؤدي الأسباب قبل الكلوية والكلوية والبعد كلوية إلى إصابة الكلى الحادة."
+                    }
+                  ]
+                }
+              ],
               "terms": [
                 {
                   "id": "term-oliguria-nested",
                   "term": "Oliguria",
                   "translation": "قلة البول",
+                  "phonetic": "/ˌɒl.ɪˈɡjʊə.ri.ə/",
+                  "pos": "noun",
+                  "category": "Medical",
+                  "vocabCategory": "Medical",
+                  "definitionAr": "انخفاض حجم البول المطروح خلال فترة زمنية محددة.",
+                  "definitionEn": "Reduced urine output over a defined period of time.",
+                  "exampleEn": "Oliguria may indicate reduced renal perfusion."
                 },
               ],
             },
@@ -4433,7 +4455,13 @@ async function main() {
           id: 'term-azotemia-zip',
           term: 'Azotemia',
           translation: 'ارتفاع نيتروجين الدم',
-          definitionAr: 'ارتفاع مركبات النيتروجين مثل اليوريا والكرياتينين في الدم.'
+          phonetic: '/ˌæz.oʊˈtiː.mi.ə/',
+          pos: 'noun',
+          category: 'Medical',
+          vocabCategory: 'Medical',
+          definitionAr: 'ارتفاع مركبات النيتروجين مثل اليوريا والكرياتينين في الدم.',
+          definitionEn: 'An increase in nitrogen-containing waste products in the blood.',
+          exampleEn: 'Azotemia can occur when renal filtration is impaired.'
         }
       ]),
       'notes.txt':
