@@ -389,16 +389,18 @@ async function main() {
     'AI generator must expose only topic/global-terms modes, use selected local hierarchy IDs, and keep global terms unlinked'
   );
   assertCondition(
-    aiGeneratorContent.includes('English only. Omit ALL Arabic fields') &&
-      aiGeneratorContent.includes('Arabic is strictly for ESSENTIAL concise explanation only') &&
-      aiGeneratorContent.includes('Every record belongs to exactly one vocabulary category: Medical, General, Academic, or Scientific.') &&
+    aiGeneratorContent.includes('BILINGUAL REQUIREMENT — NON-NEGOTIABLE:') &&
+      aiGeneratorContent.includes('Every record MUST contain an English term, a concise Arabic translation, a concise Arabic definition, and a precise English definition.') &&
+      aiGeneratorContent.includes('Each term must be a concise lexical item or established clinical/academic term of up to 12 English words.') &&
+      aiGeneratorContent.includes('Bilingual core content is mandatory:') &&
       aiGeneratorContent.includes('TERM || term || translation || phonetic || pos || category || definitionAr || definitionEn || exampleEn') &&
-      aiGeneratorContent.includes('TERM || term || phonetic || pos || category || definitionEn || exampleEn') &&
-      aiImporterContent.includes('const unifiedBilingual = cols.length >= 9;') &&
-      aiImporterContent.includes('const unifiedEnglishOnly = cols.length === 7;') &&
-      aiImporterContent.includes('const legacyEnglishOnly = cols.length <= 6;') &&
-      aiImporterContent.includes('vocabCategory: categoryRaw'),
-    'AI topic and unified vocabulary prompts must be English-first with optional Arabic fields, and the importer must accept current and legacy text formats'
+      aiImporterContent.includes('export function normalizeImportDictionaryTerm(') &&
+      aiImporterContent.includes('bilingualSectionsAreValid') &&
+      aiImporterContent.includes('Canonical text: TOPIC || titleEn || titleAr') &&
+      aiImporterContent.includes('Skipped ${buckets.invalidTermCount} term record(s)') &&
+      aiImporterContent.includes('Skipped ${buckets.invalidTopicCount} topic record(s)') &&
+      libraryImportContent.includes('normalizeImportDictionaryTerm({'),
+    'AI prompts and every text/JSON import path must enforce the canonical bilingual vocabulary and topic schemas'
   );
   assertCondition(
     aiImporterContent.includes('let nextBlocks = currentBlocks;') &&
