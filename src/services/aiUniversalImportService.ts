@@ -639,9 +639,32 @@ function normalizeTopicArticle(
   raw: Record<string, unknown>,
   idx: number
 ): TopicArticle | null {
-  const titleEn = String(raw.titleEn || raw.title || '').trim();
-  const titleAr = String(raw.titleAr || raw.subtitle || raw.title || '').trim();
-  if (!titleEn && !titleAr) return null;
+  const titleEn = String(raw.titleEn || '').trim();
+  const titleAr = String(raw.titleAr || '').trim();
+  const hasArabic = (value: string) =>
+    Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
+  const rawSections = Array.isArray(raw.sections) ? raw.sections : [];
+  if (!titleEn || !hasArabic(titleAr) || rawSections.length === 0) return null;
+  const bilingualSectionsAreValid = rawSections.every((section) => {
+    if (!section || typeof section !== 'object') return false;
+    const item = section as Record<string, unknown>;
+    const headingEn = String(item.headingEn || '').trim();
+    const headingAr = String(item.headingAr || '').trim();
+    const blocks = Array.isArray(item.contentBlocks) ? item.contentBlocks : [];
+    return Boolean(
+      headingEn &&
+      hasArabic(headingAr) &&
+      blocks.some((block) => {
+        if (!block || typeof block !== 'object') return false;
+        const content = block as Record<string, unknown>;
+        const type = String(content.type || 'paragraph');
+        const textEn = String(content.text || content.content || '').trim();
+        const textAr = String(content.textAr || '').trim();
+        return (type === 'paragraph' || type === 'clinical_note') && textEn && hasArabic(textAr);
+      })
+    );
+  });
+  if (!bilingualSectionsAreValid) return null;
 
   const topicId = String(raw.id || `topic-ai-${Date.now()}-${idx}`);
 
@@ -726,10 +749,10 @@ function normalizeTopicArticle(
 
   return deduplicateTopicMediaAndAttachments({
     id: topicId,
-    title: String(raw.title || titleAr || titleEn),
-    titleEn: titleEn || titleAr,
-    titleAr: titleAr || titleEn,
-    subtitle: String(raw.subtitle || titleAr || titleEn),
+    title: titleEn,
+    titleEn,
+    titleAr,
+    subtitle: titleAr,
     category: asTopicCategory(raw.category),
     blockId: typeof raw.blockId === 'string' ? raw.blockId : undefined,
     subjectId: typeof raw.subjectId === 'string' ? raw.subjectId : undefined,
@@ -767,7 +790,7 @@ export function normalizeDictionaryTerm(
   const validTermWord = /^[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*$/;
   if (
     termWords.length < 1 ||
-    termWords.length > 12 ||
+    termWords.length > 2 ||
     termEn.length > 120 ||
     termWords.some((word) => !validTermWord.test(word))
   ) return null;
@@ -775,8 +798,15 @@ export function normalizeDictionaryTerm(
     raw.translation || raw.arabicTranslation || raw.ar || raw.meaning || raw.titleAr || ''
   ).trim();
   if (translation && (!/[\u0600-\u06FF]/.test(translation) || /^(مصطلح طبي|ترجمة عربية|غير معروف)$/i.test(translation))) return null;
-  const defAr = String(raw.definitionAr || raw.arabicDefinition || raw.definition || '').trim();
+  const defAr = String(raw.definitionAr || raw.arabicDefinition || '').trim();
   const defEn = String(raw.definitionEn || raw.englishDefinition || '').trim();
+  const phonetic = String(raw.phonetic || raw.pronunciation || '').trim();
+  const posRaw = String(raw.pos || '').trim().toLowerCase();
+  const pos = ['noun', 'verb', 'adjective', 'phrase'].includes(posRaw) ? posRaw : '';
+  const categoryRaw = String(raw.category || raw.vocabCategory || '').trim();
+  const category = (['Medical', 'General', 'Academic', 'Scientific'].find(
+    (item) => item.toLowerCase() === categoryRaw.toLowerCase()
+  ) || '') as 'Medical' | 'General' | 'Academic' | 'Scientific';
 
   const rawExamples = Array.isArray(raw.examples) ? raw.examples : [];
   const examples: DictionaryTerm['examples'] = rawExamples
@@ -803,18 +833,30 @@ export function normalizeDictionaryTerm(
     });
   }
 
+  const hasArabic = (value: string) =>
+    Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
+  if (
+    !hasArabic(translation) ||
+    !hasArabic(defAr) ||
+    !defEn ||
+    !phonetic.startsWith('/') ||
+    !phonetic.endsWith('/') ||
+    phonetic.length < 3 ||
+    !pos ||
+    !category ||
+    examples.length === 0 ||
+    examples.some((example) => !example.en.trim())
+  ) return null;
+
   return {
     id: String(raw.id || `u-imp-${Date.now()}-${idx}`),
     term: termEn,
     termNormalized: normalizeTermIdentity(termEn),
     translation,
-    phonetic: String(raw.phonetic || raw.pronunciation || ''),
-    pos: typeof raw.pos === 'string' && raw.pos.trim() ? raw.pos.trim() : 'term',
-    category:
-      typeof raw.category === 'string' && raw.category.trim()
-        ? asLexiconCategory(raw.category.trim())
-        : 'General',
-    vocabCategory: asVocabularyCategory(raw.vocabCategory || raw.category),
+    phonetic,
+    pos,
+    category: asLexiconCategory(category),
+    vocabCategory: asVocabularyCategory(category),
     keepEnglish: typeof raw.keepEnglish === 'boolean' ? raw.keepEnglish : true,
     favorite: Boolean(raw.favorite),
     collections: Array.isArray(raw.collections)
@@ -1584,52 +1626,42 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
         return;
       }
 
-      if (tag === 'TOPIC' && cols.length >= 3) {
+      if (tag === 'TOPIC' && (cols.length === 7 || cols.length >= 9)) {
         flushActiveTopic();
-        const hasHierarchyCols = cols.length >= 5;
-        const blockId = hasHierarchyCols ? cols[1] || activeBlockId : activeBlockId;
-        const subjectId = hasHierarchyCols ? cols[2] || activeSubjectId : activeSubjectId;
-        const titleEn = (hasHierarchyCols ? cols[3] : cols[1]) || `Topic ${buckets.topics.length + 1}`;
-        const titleAr = (hasHierarchyCols ? cols[4] : cols[2]) || titleEn;
-        const bodyText = (hasHierarchyCols ? cols[5] : cols[3]) || `${titleEn} — ${titleAr}`;
+        // Canonical text: TOPIC || titleEn || titleAr || headingEn || headingAr || textEn || textAr
+        // Hierarchical text: TOPIC || blockId || subjectId || titleEn || titleAr || headingEn || headingAr || textEn || textAr
+        const hasHierarchyCols = cols.length >= 9;
+        const offset = hasHierarchyCols ? 3 : 1;
+        const blockId = hasHierarchyCols ? (cols[1] || activeBlockId) : activeBlockId;
+        const subjectId = hasHierarchyCols ? (cols[2] || activeSubjectId) : activeSubjectId;
+        const titleEn = (cols[offset] || '').trim();
+        const titleAr = (cols[offset + 1] || '').trim();
+        const headingEn = (cols[offset + 2] || '').trim();
+        const headingAr = (cols[offset + 3] || '').trim();
+        const textEn = (cols[offset + 4] || '').trim();
+        const textAr = (cols[offset + 5] || '').trim();
         const topicId = `topic-hd-${Date.now()}-${idx}`;
-        const secId = `${topicId}-sec-1`;
-        const paragraphs = bodyText
-          .split(/\\n|;;/)
-          .map((p) => p.trim())
-          .filter(Boolean);
-        buckets.topics.push({
+        const normalized = normalizeTopicArticle({
           id: topicId,
-          title: titleAr || titleEn,
           titleEn,
           titleAr,
-          subtitle: titleAr,
           category: 'Medical',
           blockId,
           subjectId,
-          author: 'UMEDT Import',
-          publishedAt: new Date().toISOString().slice(0, 10),
-          readingTimeMinutes: 6,
-          favorite: false,
-          sections: [
-            {
-              id: secId,
-              heading: titleEn,
-              headingEn: titleEn,
-              headingAr: titleAr,
-              paragraphs,
-              contentBlocks: paragraphs.map((p, pIdx) => ({
-                id: `cblk-${secId}-${pIdx + 1}`,
-                type: 'paragraph' as const,
-                order: pIdx + 1,
-                text: p
-              }))
-            }
-          ],
-          images: [],
-          links: [],
-          attachments: []
-        });
+          sections: [{
+            id: `${topicId}-sec-1`,
+            headingEn,
+            headingAr,
+            contentBlocks: [{
+              id: `cblk-${topicId}-1`,
+              type: 'paragraph',
+              order: 1,
+              text: textEn,
+              textAr
+            }]
+          }]
+        }, idx);
+        if (normalized) buckets.topics.push(normalized);
         return;
       }
 
