@@ -749,7 +749,7 @@ function normalizeTopicArticle(
 
   return deduplicateTopicMediaAndAttachments({
     id: topicId,
-    title: titleEn,
+    title: titleAr,
     titleEn,
     titleAr,
     subtitle: titleAr,
@@ -1538,6 +1538,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
   let activeSubjectId: string | undefined = undefined;
   let activeTopic: TopicArticle | null = null;
   let activeSection: TopicSection | null = null;
+  let pendingTopicParagraphEn = '';
 
   const flushActiveTopic = () => {
     if (activeTopic) {
@@ -1545,26 +1546,13 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
         activeTopic.sections.push(activeSection);
         activeSection = null;
       }
-      if (activeTopic.sections.length === 0) {
-        const secId = `${activeTopic.id}-sec-1`;
-        activeTopic.sections.push({
-          id: secId,
-          heading: 'Core Overview',
-          headingEn: 'Core Overview',
-          headingAr: 'Core Overview',
-          paragraphs: [activeTopic.subtitle || activeTopic.titleAr || activeTopic.titleEn],
-          contentBlocks: [
-            {
-              id: `cblk-${secId}-1`,
-              type: 'paragraph',
-              order: 1,
-              text: activeTopic.subtitle || activeTopic.titleAr || activeTopic.titleEn
-            }
-          ]
-        });
-      }
-      buckets.topics.push(deduplicateTopicMediaAndAttachments(activeTopic));
+      const normalized = normalizeTopicArticle(
+        activeTopic as unknown as Record<string, unknown>,
+        buckets.topics.length
+      );
+      if (normalized) buckets.topics.push(normalized);
       activeTopic = null;
+      pendingTopicParagraphEn = '';
     }
   };
 
@@ -1890,14 +1878,14 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
           const cleanTitle = headingBody.replace(/^topic\s*:\s*/i, '').trim();
           const parts = cleanTitle.split(/\s*(?:\||—)\s*/);
           const titleEn = parts[0] || cleanTitle;
-          const titleAr = parts[1] || titleEn;
+          const titleAr = parts[1] || '';
           const topicId = `topic-md-${Date.now()}-${idx}`;
           activeTopic = {
             id: topicId,
-            title: titleAr || titleEn,
+            title: titleEn,
             titleEn,
             titleAr,
-            subtitle: titleAr || titleEn,
+            subtitle: titleAr,
             category: 'Medical',
             blockId: activeBlockId,
             subjectId: activeSubjectId,
@@ -1930,7 +1918,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             id: secId,
             heading: bilingualParts[0] || headingBody,
             headingEn: bilingualParts[0] || headingBody,
-            headingAr: bilingualParts[1] || bilingualParts[0] || headingBody,
+            headingAr: bilingualParts[1] || '',
             paragraphs: [],
             contentBlocks: []
           };
@@ -1955,19 +1943,17 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       const tEn = cells[0].replace(/^\*\*|\*\*$/g, '').trim();
       const tAr = (cells[1] || '').replace(/^\*\*|\*\*$/g, '').trim();
       if (!tEn) return;
-      const defAr = cells[2] || '';
-      const defEn = cells[3] || `Clinical medical term: ${tEn}.`;
-      const exEn = cells[4] || '';
-      const exAr = cells[5] || '';
       const tm = normalizeDictionaryTerm(
         {
           id: `u-tbl-${Date.now()}-${idx}`,
           term: tEn,
           translation: tAr,
-          definitionAr: defAr,
-          definitionEn: defEn,
-          exampleEn: exEn,
-          exampleAr: exAr,
+          phonetic: cells[2] || '',
+          pos: cells[3] || '',
+          category: cells[4] || '',
+          definitionAr: cells[5] || '',
+          definitionEn: cells[6] || '',
+          exampleEn: cells[7] || '',
           blockId: activeBlockId,
           subjectId: activeSubjectId,
           topicId: activeTopic?.id
@@ -1993,26 +1979,26 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       cleaned.includes(' : ') ||
       (!activeTopic && isShortCsvTermRow);
 
-    if (activeTopic && !hasExplicitTermDelimiter && cleaned.length > 25) {
-      if (!activeSection) {
-        const secId = `${activeTopic.id}-sec-1`;
-        activeSection = {
-          id: secId,
-          heading: activeTopic.titleEn,
-          headingEn: activeTopic.titleEn,
-          headingAr: activeTopic.titleAr,
-          paragraphs: [],
-          contentBlocks: []
-        };
+    if (activeTopic && /^EN\\s*:/i.test(cleaned)) {
+      pendingTopicParagraphEn = cleaned.replace(/^EN\\s*:\\s*/i, '').trim();
+      return;
+    }
+
+    if (activeTopic && /^AR\\s*:/i.test(cleaned)) {
+      const textAr = cleaned.replace(/^AR\\s*:\\s*/i, '').trim();
+      if (pendingTopicParagraphEn && textAr && activeSection) {
+        const order = activeSection.contentBlocks?.length || 0;
+        activeSection.paragraphs.push(pendingTopicParagraphEn);
+        activeSection.contentBlocks = activeSection.contentBlocks || [];
+        activeSection.contentBlocks.push({
+          id: `cblk-${activeSection.id}-${order + 1}`,
+          type: 'paragraph',
+          order: order + 1,
+          text: pendingTopicParagraphEn,
+          textAr
+        });
       }
-      activeSection.paragraphs.push(cleaned);
-      activeSection.contentBlocks = activeSection.contentBlocks || [];
-      activeSection.contentBlocks.push({
-        id: `cblk-${activeSection.id}-${activeSection.paragraphs.length}`,
-        type: 'paragraph',
-        order: activeSection.paragraphs.length,
-        text: cleaned
-      });
+      pendingTopicParagraphEn = '';
       return;
     }
 
@@ -2027,22 +2013,17 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             : cleaned.split(',');
     const tEn = (parts[0] || '').trim().replace(/^["']|["']$/g, '');
     if (!tEn || /^(term|term_en|english|word|المصطلح)$/i.test(tEn)) return;
-    const tAr = (parts[1] || '').trim().replace(/^["']|["']$/g, '');
-    const defAr = (parts[2] || '').trim().replace(/^["']|["']$/g, '');
-    const defEn =
-      (parts[3] || '').trim().replace(/^["']|["']$/g, '') ||
-      `Clinical medical term: ${tEn}.`;
-    const exEn = (parts[4] || '').trim().replace(/^["']|["']$/g, '');
-    const exAr = (parts[5] || '').trim().replace(/^["']|["']$/g, '');
     const tm = normalizeDictionaryTerm(
       {
         id: `u-txt-${Date.now()}-${idx}`,
         term: tEn,
-        translation: tAr,
-        definitionAr: defAr,
-        definitionEn: defEn,
-        exampleEn: exEn || undefined,
-        exampleAr: exAr || undefined,
+        translation: (parts[1] || '').trim().replace(/^["']|["']$/g, ''),
+        phonetic: (parts[2] || '').trim().replace(/^["']|["']$/g, ''),
+        pos: (parts[3] || '').trim(),
+        category: (parts[4] || '').trim(),
+        definitionAr: (parts[5] || '').trim(),
+        definitionEn: (parts[6] || '').trim(),
+        exampleEn: (parts[7] || '').trim(),
         blockId: activeBlockId,
         subjectId: activeSubjectId,
         topicId: activeTopic?.id
@@ -2259,9 +2240,9 @@ export function importUniversalAiOrLocalContent(params: {
     }
     const emptyMsg =
       targetType === 'terms'
-        ? 'No valid terms were found in the content. Make sure the selected import type ("Terms" or "Topics") matches your data.'
+        ? 'No valid terms were found. Each term needs an English term (max 2 words), Arabic translation, slash-delimited IPA, POS, category, Arabic definition, English definition, and English example.'
         : targetType === 'topics'
-        ? 'No valid topics were found in the content. Make sure the selected import type ("Topics" or "Terms") matches your data.'
+        ? 'No valid topics were found. Each topic needs titleEn/titleAr, section headingEn/headingAr, and at least one paragraph or clinical_note with text and textAr per section.'
         : 'No valid UMEDT-compatible records were found in the provided text or file.';
     return {
       success: false,
