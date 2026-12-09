@@ -93,7 +93,7 @@ import {
 import { base64ToUint8Array } from '../utils/downloadHelper';
 import {
   importUniversalAiOrLocalContent,
-  normalizeDictionaryTerm,
+  normalizeImportDictionaryTerm,
   UniversalImportReport
 } from '../services/aiUniversalImportService';
 import { AiContentGuideModal } from './AiContentGuideModal';
@@ -861,7 +861,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       // Plain text fallback follows the canonical eight-field contract:
       // term, translation, phonetic, pos, category, definitionAr, definitionEn, exampleEn.
-      const normalized = normalizeDictionaryTerm({
+      const normalized = normalizeImportDictionaryTerm({
         id: `stg-line-${Date.now()}-${idx}`,
         term: tEn,
         translation: (parts[1] || '').trim().replace(/^["']|["']$/g, ''),
