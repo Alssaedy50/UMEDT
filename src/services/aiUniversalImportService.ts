@@ -3174,11 +3174,31 @@ export function importUniversalZipArchiveBytes(
     quizAttempts: tempBuckets.quizAttempts
   };
 
-  return importUniversalAiOrLocalContent({
+  const report = importUniversalAiOrLocalContent({
     rawText: JSON.stringify(mergedWrapper),
     conflictPolicy: options?.conflictPolicy || 'merge',
     sourceLabel: options?.sourceLabel || 'Universal ZIP Archive Import',
     syncToCloud: options?.syncToCloud,
     importTargetType: options?.importTargetType
   });
+
+  const invalidTerms =
+    options?.importTargetType === 'topics' ? 0 : (tempBuckets.invalidTermCount || 0);
+  const invalidTopics =
+    options?.importTargetType === 'terms' ? 0 : (tempBuckets.invalidTopicCount || 0);
+  if (invalidTerms > 0) {
+    report.warnings.push(`Skipped ${invalidTerms} term record(s) in the ZIP that did not meet the required bilingual vocabulary schema.`);
+  }
+  if (invalidTopics > 0) {
+    report.warnings.push(`Skipped ${invalidTopics} topic record(s) in the ZIP that did not meet the required bilingual topic schema.`);
+  }
+  if (!report.success && invalidTerms > 0 && options?.importTargetType !== 'topics') {
+    report.messageAr = 'لم يتم العثور على مصطلحات صالحة. يجب أن يحتوي كل مصطلح على الاسم الإنجليزي والترجمة والتعريف العربي وIPA وPOS والتصنيف والتعريف والمثال الإنجليزي.';
+    report.errors = [report.messageAr];
+  }
+  if (!report.success && invalidTopics > 0 && options?.importTargetType !== 'terms') {
+    report.messageAr = 'لم يتم العثور على موضوعات صالحة. يجب توفير العنوان والعناوين والفقرات الأساسية بالإنجليزية والعربية وفق بنية UMEDT.';
+    report.errors = [report.messageAr];
+  }
+  return report;
 }
