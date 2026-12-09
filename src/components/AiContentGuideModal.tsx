@@ -573,12 +573,12 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       'UNIFIED VOCABULARY MODEL:',
       '- Every record belongs to exactly one vocabulary category: Medical, General, Academic, or Scientific.',
       '- Set both category and vocabCategory to the same exact category value.',
-      '- pos must be exactly noun, verb, adjective, or phrase. A phrase may contain no more than two English words.'
+      '- pos must be exactly noun, verb, adjective, or phrase. A clinical or academic phrase may contain up to 12 English words (maximum 120 characters).'
     ];
     const sharedRules = [
       'QUALITY, COMPLETENESS AND DEDUPLICATION:',
       '- Do not repeat a term within the output. Normalize case, whitespace, hyphens, and apostrophes when checking duplicates.',
-      '- Each term must be one English word or at most two English words. Never use a sentence as a term.',
+      '- Each term must be a concise lexical item or established clinical/academic term of up to 12 English words. Never use a sentence as a term.',
       '- Include accurate slash-delimited IPA in phonetic for EVERY term (example: /ˈkɑːr.di.æk/). Never use English respelling or guess uncertain pronunciation.',
       '- Include a concise, accurate Arabic translation (usually 1–5 words) in translation.',
       '- Include a concise, accurate Arabic explanation in definitionAr. It must explain the concept, not merely repeat the translation.',
