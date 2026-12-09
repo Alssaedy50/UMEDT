@@ -14,7 +14,7 @@ import { normalizeMedicalTermKey, normalizeVocabularyCategory } from './termIden
 import { extractAllTopicMatchesFromText } from '../engine/knowledgeLinker';
 
 export type MemorizationMode = 'flashcards' | 'mcq' | 'spelling' | 'adaptive';
-export type MemorizationScope = 'due' | 'favorites' | 'custom' | 'all';
+export type MemorizationScope = 'due' | 'all' | 'topic_quizzes' | 'favorites' | 'custom';
 export type MemorizationDirection = 'en-ar' | 'ar-en';
 export type Sm2RatingGrade = 'again' | 'hard' | 'mastered';
 export type StudySessionSize = 15 | 20 | 35 | 50 | 100 | 'all';
@@ -198,6 +198,35 @@ export function toggleTermInStudyQueue(termId: string): {
     window.dispatchEvent(new CustomEvent('umed:study-prefs-updated', { detail: next }));
   }
   return { inQueue: !exists, prefs: next };
+}
+
+export function removeTermFromStudyQueue(termId: string): StudyStudioPersistedPrefs {
+  const current = loadStudyStudioPrefs();
+  if (!termId) return current;
+  const next: StudyStudioPersistedPrefs = {
+    ...current,
+    selectedTermIds: current.selectedTermIds.filter((id) => id !== termId),
+    confirmedLearnTermIds: current.confirmedLearnTermIds.filter((id) => id !== termId)
+  };
+  saveStudyStudioPrefs(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('umed:study-prefs-updated', { detail: next }));
+  }
+  return next;
+}
+
+export function clearMasterTargetStudyQueue(): StudyStudioPersistedPrefs {
+  const current = loadStudyStudioPrefs();
+  const next: StudyStudioPersistedPrefs = {
+    ...current,
+    selectedTermIds: [],
+    confirmedLearnTermIds: []
+  };
+  saveStudyStudioPrefs(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('umed:study-prefs-updated', { detail: next }));
+  }
+  return next;
 }
 
 const SPECIALIZED_CLINICAL_TOKEN_RE =
@@ -842,6 +871,132 @@ export function buildSpellingHint(term: string, level: number): string {
     .join('  ');
 }
 
+export interface ContextSentenceMatch {
+  en: string;
+  ar: string;
+  source: 'example' | 'linked';
+}
+
+export function buildTermContextSentenceMap(
+  terms: DictionaryTerm[],
+  sentences: LinkedSentence[]
+): Map<string, ContextSentenceMatch> {
+  const result = new Map<string, ContextSentenceMatch>();
+  const validSentences = sentences.filter((s) => Boolean(s?.en?.trim() && s?.ar?.trim()));
+  const tokenIndex = new Map<string, LinkedSentence[]>();
+
+  // 1. Direct linkedTermIds & tags lookup + lightweight inverted word index
+  for (const s of validSentences) {
+    for (const tid of s.linkedTermIds || []) {
+      if (tid && !result.has(tid)) {
+        result.set(tid, { en: s.en.trim(), ar: s.ar.trim(), source: 'linked' });
+      }
+    }
+    const tokens = (s.en.toLowerCase().match(/[a-z][a-z-]{2,}/g) || []);
+    const seenInSent = new Set<string>();
+    for (const tok of tokens) {
+      if (seenInSent.has(tok)) continue;
+      seenInSent.add(tok);
+      const bucket = tokenIndex.get(tok);
+      if (bucket) {
+        if (bucket.length < 12) bucket.push(s);
+      } else {
+        tokenIndex.set(tok, [s]);
+      }
+    }
+  }
+
+  // 2. Prioritize term.examples[0] when present, then linked sentence, then token/surface match
+  for (const term of terms) {
+    if (!term?.id || !term.term?.trim()) continue;
+    const firstEx = Array.isArray(term.examples)
+      ? term.examples.find((ex) => Boolean(ex?.en?.trim()))
+      : undefined;
+    if (firstEx?.en?.trim()) {
+      result.set(term.id, {
+        en: firstEx.en.trim(),
+        ar: (firstEx.ar || '').trim(),
+        source: 'example'
+      });
+      continue;
+    }
+    if (result.has(term.id)) continue;
+
+    const cleanTerm = term.term.trim().toLowerCase();
+    const firstWord = cleanTerm.split(/\s+/)[0]?.replace(/[^a-z-]/g, '') || '';
+    const candidates = firstWord ? tokenIndex.get(firstWord) : undefined;
+    if (candidates && candidates.length > 0) {
+      const escaped = escapeRegexLiteral(term.term.trim());
+      const re = new RegExp(`\\b${escaped}\\b`, 'i');
+      const matched = candidates.find((s) => re.test(s.en));
+      if (matched) {
+        result.set(term.id, {
+          en: matched.en.trim(),
+          ar: matched.ar.trim(),
+          source: 'linked'
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+export function resolveContextSentenceForTerm(
+  term: DictionaryTerm | null | undefined,
+  contextMap?: Map<string, ContextSentenceMatch>,
+  sentences?: LinkedSentence[]
+): ContextSentenceMatch | null {
+  if (!term) return null;
+  if (contextMap?.has(term.id)) {
+    return contextMap.get(term.id) || null;
+  }
+  const firstEx = Array.isArray(term.examples)
+    ? term.examples.find((ex) => Boolean(ex?.en?.trim()))
+    : undefined;
+  if (firstEx?.en?.trim()) {
+    return {
+      en: firstEx.en.trim(),
+      ar: (firstEx.ar || '').trim(),
+      source: 'example'
+    };
+  }
+  if (sentences && sentences.length > 0 && term.term?.trim()) {
+    const direct = sentences.find(
+      (s) => s.en?.trim() && s.ar?.trim() && (s.linkedTermIds || []).includes(term.id)
+    );
+    if (direct) {
+      return { en: direct.en.trim(), ar: direct.ar.trim(), source: 'linked' };
+    }
+    const escaped = escapeRegexLiteral(term.term.trim());
+    const re = new RegExp(`\\b${escaped}\\b`, 'i');
+    const surfaceMatch = sentences.find((s) => s.en?.trim() && s.ar?.trim() && re.test(s.en));
+    if (surfaceMatch) {
+      return { en: surfaceMatch.en.trim(), ar: surfaceMatch.ar.trim(), source: 'linked' };
+    }
+  }
+  return null;
+}
+
+export function maskTermInSentence(sentenceEn: string, termText: string): string {
+  const cleanSent = sentenceEn.trim();
+  const cleanTerm = termText.trim();
+  if (!cleanSent || !cleanTerm) return cleanSent;
+  const escaped = escapeRegexLiteral(cleanTerm);
+  const exactRe = new RegExp(`\\b${escaped}\\b`, 'gi');
+  if (exactRe.test(cleanSent)) {
+    return cleanSent.replace(exactRe, '______');
+  }
+  const words = cleanTerm.split(/\s+/).filter((w) => w.length >= 4);
+  if (words.length > 0) {
+    const prefixRe = new RegExp(`\\b${escapeRegexLiteral(words[0])}[a-z-]*\\b`, 'gi');
+    if (prefixRe.test(cleanSent)) {
+      return cleanSent.replace(prefixRe, '______');
+    }
+  }
+  return cleanSent;
+}
+
 export function extractQuizCenterMistakeIds(attempts: QuizAttemptRecord[]): Set<string> {
   const mistakeIds = new Set<string>();
   const latestResultByQ = new Map<string, boolean>();
@@ -974,6 +1129,9 @@ export function buildDynamicStudyQueue(params: {
   selectedTermIds: string[];
   selectedSentenceIds: string[];
   selectedTopicQuizIds: string[];
+  selectedTopicIds?: string[];
+  resolvedTopicTermIds?: Set<string>;
+  favoritesOnly?: boolean;
   includeFavoriteTerms: boolean;
   includeFavoriteSentences: boolean;
   autoIncludeMatchedTopicQuizzes: boolean;
@@ -987,26 +1145,24 @@ export function buildDynamicStudyQueue(params: {
   const {
     scope,
     terms,
-    sentences,
     topicQuestions,
     selectedCategory,
     selectedSpecialty,
     selectedCollection,
     sessionSize,
     selectedTermIds,
-    selectedSentenceIds,
     selectedTopicQuizIds,
+    selectedTopicIds = [],
+    resolvedTopicTermIds,
+    favoritesOnly = false,
     includeFavoriteTerms,
-    includeFavoriteSentences,
-    autoIncludeMatchedTopicQuizzes,
-    maxAutoTopicQuizzes,
     topicQuizSrs
   } = params;
 
   const now = Date.now();
   const maxItems =
     scope === 'custom'
-      ? Math.max(selectedTermIds.length + selectedSentenceIds.length + selectedTopicQuizIds.length, 50)
+      ? Math.max(selectedTermIds.length + selectedTopicQuizIds.length, 50)
       : sessionSize === 'all'
       ? 500
       : sessionSize;
@@ -1014,65 +1170,121 @@ export function buildDynamicStudyQueue(params: {
   const termById = new Map<string, DictionaryTerm>();
   for (const t of terms) termById.set(t.id, t);
 
-  const sentenceById = new Map<string, LinkedSentence>();
-  for (const s of sentences) sentenceById.set(s.id, s);
-
   const quizById = new Map<string, UnifiedQuizQuestion>();
   for (const q of topicQuestions) quizById.set(q.id, q);
 
+  const selectedTopicSet = new Set(selectedTopicIds.filter(Boolean));
+
   const filterTermByFacets = (t: DictionaryTerm): boolean => {
-    if (selectedCategory !== 'الكل' && t.category !== selectedCategory) return false;
-    if (selectedSpecialty !== 'الكل' && (t.specialty || '').trim() !== selectedSpecialty) {
+    if (selectedCategory !== 'الكل' && selectedCategory !== 'All' && t.category !== selectedCategory) {
+      return false;
+    }
+    if (
+      selectedSpecialty !== 'الكل' &&
+      selectedSpecialty !== 'All' &&
+      (t.specialty || '').trim() !== selectedSpecialty
+    ) {
       return false;
     }
     if (
       selectedCollection !== 'الكل' &&
+      selectedCollection !== 'All' &&
       !(Array.isArray(t.collections) && t.collections.includes(selectedCollection))
     ) {
       return false;
     }
-    return true;
-  };
-
-  const filterSentenceByFacets = (s: LinkedSentence): boolean => {
-    if (selectedCategory !== 'الكل' && s.category !== selectedCategory) return false;
-    if (selectedSpecialty !== 'الكل' && (s.specialty || '').trim() !== selectedSpecialty) {
-      return false;
+    if (selectedTopicSet.size > 0) {
+      const linked = (t.linkedTopicIds || []).some((id) => selectedTopicSet.has(id));
+      const matched = resolvedTopicTermIds ? resolvedTopicTermIds.has(t.id) : false;
+      if (!linked && !matched) return false;
     }
     return true;
   };
 
+  // Dedicated standalone Topic Quizzes mode (strictly linked to Topics; no vocabulary terms mixed in)
+  if (scope === 'topic_quizzes') {
+    const explicitSet = new Set(selectedTopicQuizIds);
+    const pool = topicQuestions.filter((q) => {
+      if (selectedTopicSet.size > 0) {
+        return Boolean(q.topicId && selectedTopicSet.has(q.topicId));
+      }
+      return true;
+    });
+    const ordered = shuffleCopy(pool).sort((a, b) => {
+      const aExp = explicitSet.has(a.id) ? 0 : 1;
+      const bExp = explicitSet.has(b.id) ? 0 : 1;
+      if (aExp !== bExp) return aExp - bExp;
+      const srsA = topicQuizSrs[a.id];
+      const srsB = topicQuizSrs[b.id];
+      const dueA = srsA && srsA.nextReviewAt <= now ? 0 : !srsA ? 1 : 2;
+      const dueB = srsB && srsB.nextReviewAt <= now ? 0 : !srsB ? 1 : 2;
+      return dueA - dueB;
+    });
+    const pickedQuizzes = ordered.slice(0, maxItems);
+    const quizQueue: StudyQueueItem[] = pickedQuizzes.map((q) => ({
+      key: makeStudyItemKey('topic_quiz', q.id),
+      kind: 'topic_quiz',
+      id: q.id
+    }));
+    return {
+      queue: quizQueue,
+      matchedTopicQuizCount: pickedQuizzes.length,
+      sourceBreakdown: {
+        terms: 0,
+        sentences: 0,
+        topicQuizzes: quizQueue.length
+      }
+    };
+  }
+
+  // Dedicated General Random Recall & Study mode ('all'): pure shuffled vocabulary from the Library pool
+  // (No standalone sentences; no topic quizzes; ignores Master Target List restriction)
+  if (scope === 'all') {
+    const pool = terms.filter((t) => {
+      if (t.alreadyKnown === true) return false;
+      if (!filterTermByFacets(t)) return false;
+      if (favoritesOnly && !t.favorite) return false;
+      return true;
+    });
+    const pickedTerms = shuffleCopy(pool).slice(0, maxItems);
+    const termQueue: StudyQueueItem[] = pickedTerms.map((t) => ({
+      key: makeStudyItemKey('term', t.id),
+      kind: 'term',
+      id: t.id
+    }));
+    return {
+      queue: termQueue,
+      matchedTopicQuizCount: 0,
+      sourceBreakdown: {
+        terms: termQueue.length,
+        sentences: 0,
+        topicQuizzes: 0
+      }
+    };
+  }
+
   let pickedTerms: DictionaryTerm[] = [];
-  let pickedSentences: LinkedSentence[] = [];
   let explicitTopicQuizzes: UnifiedQuizQuestion[] = [];
 
   if (scope === 'custom') {
     pickedTerms = selectedTermIds
       .map((id) => termById.get(id))
-      .filter((t): t is DictionaryTerm => Boolean(t));
-    pickedSentences = selectedSentenceIds
-      .map((id) => sentenceById.get(id))
-      .filter((s): s is LinkedSentence => Boolean(s));
+      .filter((t): t is DictionaryTerm => Boolean(t && t.alreadyKnown !== true));
     explicitTopicQuizzes = selectedTopicQuizIds
       .map((id) => quizById.get(id))
       .filter((q): q is UnifiedQuizQuestion => Boolean(q));
   } else if (scope === 'favorites') {
     if (includeFavoriteTerms) {
-      pickedTerms = shuffleCopy(terms.filter((t) => t.favorite && filterTermByFacets(t)));
-    }
-    if (includeFavoriteSentences) {
-      pickedSentences = shuffleCopy(
-        sentences.filter((s) => s.favorite && filterSentenceByFacets(s))
+      pickedTerms = shuffleCopy(
+        terms.filter((t) => t.favorite && t.alreadyKnown !== true && filterTermByFacets(t))
       );
     }
-    // Also honor any manually picked topic quiz questions if user added them
     explicitTopicQuizzes = selectedTopicQuizIds
       .map((id) => quizById.get(id))
       .filter((q): q is UnifiedQuizQuestion => Boolean(q));
-  } else if (scope === 'due') {
-    const filteredTerms = terms.filter(filterTermByFacets);
-    const filteredSentences = sentences.filter(filterSentenceByFacets);
-
+  } else {
+    // scope === 'due' fallback
+    const filteredTerms = terms.filter((t) => t.alreadyKnown !== true && filterTermByFacets(t));
     const dueTerms = sortTermsByAdaptivePriority(
       filteredTerms.filter((t) => t.srsData && (t.srsData.nextReviewAt ?? 0) <= now),
       now
@@ -1086,178 +1298,18 @@ export function buildDynamicStudyQueue(params: {
       ),
       now
     );
-    // Exclude alreadyKnown terms from new-learning queue without marking them mastered
-    const favUnstudiedTerms = filteredTerms.filter(
-      (t) => !t.srsData && !t.alreadyKnown && t.favorite
-    );
-    const otherTerms = shuffleCopy(
-      filteredTerms.filter((t) => !t.srsData && !t.alreadyKnown && !t.favorite)
-    );
-
-    pickedTerms = [...dueTerms, ...weakTerms, ...favUnstudiedTerms, ...otherTerms];
-
-    const dueSentences = filteredSentences
-      .filter((s) => s.srsData && (s.srsData.nextReviewAt ?? 0) <= now)
-      .sort((a, b) => (a.srsData?.nextReviewAt ?? 0) - (b.srsData?.nextReviewAt ?? 0));
-    const favSentences = shuffleCopy(
-      filteredSentences.filter((s) => !s.srsData && s.favorite)
-    );
-    pickedSentences = [...dueSentences, ...favSentences];
-
-    explicitTopicQuizzes = selectedTopicQuizIds
-      .map((id) => quizById.get(id))
-      .filter((q): q is UnifiedQuizQuestion => Boolean(q));
-  } else {
-    // scope === 'all'
-    pickedTerms = shuffleCopy(terms.filter(filterTermByFacets));
-    pickedSentences = shuffleCopy(sentences.filter(filterSentenceByFacets));
-    explicitTopicQuizzes = selectedTopicQuizIds
-      .map((id) => quizById.get(id))
-      .filter((q): q is UnifiedQuizQuestion => Boolean(q));
+    const otherTerms = shuffleCopy(filteredTerms.filter((t) => !t.srsData));
+    pickedTerms = [...dueTerms, ...weakTerms, ...otherTerms];
   }
 
-  // Known terms stay in the dictionary but are excluded from every learning scope.
-  pickedTerms = pickedTerms.filter((term) => term.alreadyKnown !== true);
-
-  // Compute smart matched Topic Quiz Center questions based on focus pool
-  const focusTermsSample = pickedTerms.slice(0, Math.min(pickedTerms.length, 150));
-  const focusSentencesSample = pickedSentences.slice(0, Math.min(pickedSentences.length, 60));
-
-  const autoMatchedQuizzes = findSmartMatchedTopicQuestions({
-    questions: topicQuestions,
-    focusTerms: focusTermsSample,
-    focusSentences: focusSentencesSample,
-    maxResults: Math.max(maxAutoTopicQuizzes * 2, 20)
-  });
-
-  // Deduplicate topic quizzes (explicitly picked first, then smart auto-matched if enabled)
-  const finalTopicQuizzes: UnifiedQuizQuestion[] = [];
-  const seenQuizIds = new Set<string>();
-
-  for (const q of explicitTopicQuizzes) {
-    if (!seenQuizIds.has(q.id)) {
-      seenQuizIds.add(q.id);
-      finalTopicQuizzes.push(q);
-    }
-  }
-
-  if (autoIncludeMatchedTopicQuizzes) {
-    // Prioritize due or unseen topic quizzes first
-    const orderedAuto = [...autoMatchedQuizzes].sort((a, b) => {
-      const srsA = topicQuizSrs[a.id];
-      const srsB = topicQuizSrs[b.id];
-      const dueA = srsA && srsA.nextReviewAt <= now ? 0 : !srsA ? 1 : 2;
-      const dueB = srsB && srsB.nextReviewAt <= now ? 0 : !srsB ? 1 : 2;
-      return dueA - dueB;
-    });
-
-    let addedAuto = 0;
-    for (const q of orderedAuto) {
-      if (addedAuto >= maxAutoTopicQuizzes) break;
-      if (!seenQuizIds.has(q.id)) {
-        seenQuizIds.add(q.id);
-        finalTopicQuizzes.push(q);
-        addedAuto += 1;
-      }
-    }
-
-    // If user is in 'all' or 'due' and there were zero keyword matches yet topic bank has questions,
-    // gracefully pull due topic quizzes only if user didn't filter to a custom list
-    if (
-      finalTopicQuizzes.length === 0 &&
-      (scope === 'all' || scope === 'due') &&
-      topicQuestions.length > 0 &&
-      selectedCategory === 'الكل' &&
-      selectedSpecialty === 'الكل' &&
-      selectedCollection === 'الكل'
-    ) {
-      const sampleCount = Math.min(Math.max(2, Math.floor(maxItems * 0.2)), maxAutoTopicQuizzes);
-      for (const q of shuffleCopy(topicQuestions).slice(0, sampleCount)) {
-        if (!seenQuizIds.has(q.id)) {
-          seenQuizIds.add(q.id);
-          finalTopicQuizzes.push(q);
-        }
-      }
-    }
-  }
-
-  // Budget allocation across Terms, Sentences, and Topic Quiz questions
-  const quizQuota =
-    scope === 'custom'
-      ? Math.min(finalTopicQuizzes.length, maxItems)
-      : Math.min(
-          finalTopicQuizzes.length,
-          pickedTerms.length === 0 && pickedSentences.length === 0
-            ? maxItems
-            : Math.max(explicitTopicQuizzes.length, Math.min(maxAutoTopicQuizzes, Math.ceil(maxItems * 0.3)))
-        );
-
-  const selectedQuizzesForSession = finalTopicQuizzes.slice(0, quizQuota);
+  const selectedQuizzesForSession = explicitTopicQuizzes.slice(0, maxItems);
   const remainingSlots = Math.max(0, maxItems - selectedQuizzesForSession.length);
-
-  let selectedTermsForSession: DictionaryTerm[] = [];
-  let selectedSentencesForSession: LinkedSentence[] = [];
-
-  if (scope === 'custom') {
-    // Honor all pre-selected terms and sentences up to maxItems
-    const combinedPrimary = interleaveStudyItems(
-      pickedTerms.map((t) => ({ key: makeStudyItemKey('term', t.id), kind: 'term' as const, id: t.id })),
-      pickedSentences.map((s) => ({
-        key: makeStudyItemKey('sentence', s.id),
-        kind: 'sentence' as const,
-        id: s.id
-      }))
-    ).slice(0, remainingSlots);
-
-    const quizItems: StudyQueueItem[] = selectedQuizzesForSession.map((q) => ({
-      key: makeStudyItemKey('topic_quiz', q.id),
-      kind: 'topic_quiz',
-      id: q.id
-    }));
-
-    const finalQueue = interleaveStudyItems(combinedPrimary, quizItems);
-    return {
-      queue: finalQueue,
-      matchedTopicQuizCount: autoMatchedQuizzes.length,
-      sourceBreakdown: {
-        terms: finalQueue.filter((i) => i.kind === 'term').length,
-        sentences: finalQueue.filter((i) => i.kind === 'sentence').length,
-        topicQuizzes: finalQueue.filter((i) => i.kind === 'topic_quiz').length
-      }
-    };
-  }
-
-  if (pickedTerms.length > 0 && pickedSentences.length > 0) {
-    const sentenceCap =
-      scope === 'favorites'
-        ? Math.min(pickedSentences.length, Math.max(3, Math.round(remainingSlots * 0.4)))
-        : Math.min(pickedSentences.length, Math.max(2, Math.round(remainingSlots * 0.25)));
-    selectedSentencesForSession = pickedSentences.slice(0, sentenceCap);
-    const termCap = Math.max(0, remainingSlots - selectedSentencesForSession.length);
-    selectedTermsForSession = pickedTerms.slice(0, termCap);
-    // If terms didn't fill remaining slots, backfill with more sentences
-    const leftover = remainingSlots - selectedTermsForSession.length - selectedSentencesForSession.length;
-    if (leftover > 0 && pickedSentences.length > selectedSentencesForSession.length) {
-      selectedSentencesForSession = pickedSentences.slice(
-        0,
-        selectedSentencesForSession.length + leftover
-      );
-    }
-  } else if (pickedTerms.length > 0) {
-    selectedTermsForSession = pickedTerms.slice(0, remainingSlots);
-  } else if (pickedSentences.length > 0) {
-    selectedSentencesForSession = pickedSentences.slice(0, remainingSlots);
-  }
+  const selectedTermsForSession = pickedTerms.slice(0, remainingSlots);
 
   const termItems: StudyQueueItem[] = selectedTermsForSession.map((t) => ({
     key: makeStudyItemKey('term', t.id),
     kind: 'term',
     id: t.id
-  }));
-  const sentenceItems: StudyQueueItem[] = selectedSentencesForSession.map((s) => ({
-    key: makeStudyItemKey('sentence', s.id),
-    kind: 'sentence',
-    id: s.id
   }));
   const quizItems: StudyQueueItem[] = selectedQuizzesForSession.map((q) => ({
     key: makeStudyItemKey('topic_quiz', q.id),
@@ -1265,16 +1317,14 @@ export function buildDynamicStudyQueue(params: {
     id: q.id
   }));
 
-  const primaryInterleaved = interleaveStudyItems(termItems, sentenceItems);
-  const finalQueue = interleaveStudyItems(primaryInterleaved, quizItems);
-
+  const finalQueue = interleaveStudyItems(termItems, quizItems);
   return {
     queue: finalQueue,
-    matchedTopicQuizCount: autoMatchedQuizzes.length,
+    matchedTopicQuizCount: selectedQuizzesForSession.length,
     sourceBreakdown: {
-      terms: finalQueue.filter((i) => i.kind === 'term').length,
-      sentences: finalQueue.filter((i) => i.kind === 'sentence').length,
-      topicQuizzes: finalQueue.filter((i) => i.kind === 'topic_quiz').length
+      terms: termItems.length,
+      sentences: 0,
+      topicQuizzes: quizItems.length
     }
   };
 }
@@ -1581,6 +1631,9 @@ export interface UnifiedVocabularyDailyPlanResult {
   allocatedReviewCount: number;
   reviewShortfallCount: number;
   excludedAlreadyKnownCount: number;
+  masterTargetTotalCount: number;
+  masterTargetUnstudiedCount: number;
+  isStrictMasterPool: boolean;
   categoryBreakdown: Record<VocabularyCategory, CategoryAllocationSummary>;
   workloadControl: WorkloadControlDecision;
 }
@@ -1655,6 +1708,7 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   resolvedTopicTermIds?: Set<string>;
   topicTermScores?: Map<string, number>;
   priorityTermIds?: string[];
+  masterTargetTermIds?: string[];
   includeUnlinkedTerms?: boolean;
 }): UnifiedVocabularyDailyPlanResult {
   const now = params.now ?? Date.now();
@@ -1663,17 +1717,20 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   const selectedTopicIds = new Set((params.selectedTopicIds || []).filter(Boolean));
   const resolvedTopicTermIds = params.resolvedTopicTermIds;
   const topicTermScores = params.topicTermScores;
+  const isStrictMasterPool = params.masterTargetTermIds !== undefined;
+  const masterTargetOrder = (params.masterTargetTermIds || []).filter(Boolean);
+  const masterTargetSet = new Set(masterTargetOrder);
   const priorityTermOrder = (params.priorityTermIds || []).filter(Boolean);
   const priorityTermSet = new Set(priorityTermOrder);
   const priorityRankMap = new Map<string, number>();
-  priorityTermOrder.forEach((id, idx) => {
+  (isStrictMasterPool ? masterTargetOrder : priorityTermOrder).forEach((id, idx) => {
     if (!priorityRankMap.has(id)) priorityRankMap.set(id, idx);
   });
 
   const scopedTerms = params.terms.filter((term) => {
     if (selectedTopicIds.size === 0) return true;
     // Terms explicitly picked by the user from ANY topic always enter today's daily targets
-    if (priorityTermSet.has(term.id)) return true;
+    if (priorityTermSet.has(term.id) || masterTargetSet.has(term.id)) return true;
     const linked = (term.linkedTopicIds || []).some((id) => selectedTopicIds.has(id));
     const contentMatched = resolvedTopicTermIds ? resolvedTopicTermIds.has(term.id) : false;
     return linked || contentMatched || (params.includeUnlinkedTerms === true && !(term.linkedTopicIds || []).length);
@@ -1700,6 +1757,8 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   };
 
   let excludedAlreadyKnownCount = 0;
+  let masterTargetTotalCount = 0;
+  let masterTargetUnstudiedCount = 0;
   const newBuckets: Record<VocabularyCategory, DictionaryTerm[]> = {
     Medical: [],
     General: [],
@@ -1708,34 +1767,49 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   };
   const learnedCandidates: DictionaryTerm[] = [];
 
-  // Collapse duplicate records by canonical term identity while retaining SRS progress
-  // and the union of topic links from every matching source record.
-  const canonicalTerms = new Map<string, DictionaryTerm>();
+  // Collapse duplicate records by canonical term identity while retaining SRS progress,
+  // Master Target List membership, and the union of topic links.
+  const canonicalTerms = new Map<string, { term: DictionaryTerm; inMasterPool: boolean }>();
   for (const term of scopedTerms) {
     if (!matchesFilters(term)) continue;
     const key = normalizeMedicalTermKey(term.term);
     if (!key) continue;
-    const existing = canonicalTerms.get(key);
-    if (!existing) {
-      canonicalTerms.set(key, term);
+    const termInMaster = masterTargetSet.has(term.id);
+    const existingEntry = canonicalTerms.get(key);
+    if (!existingEntry) {
+      canonicalTerms.set(key, { term, inMasterPool: termInMaster });
       continue;
     }
+    const existing = existingEntry.term;
     const preferred = term.srsData && !existing.srsData ? term : existing;
     canonicalTerms.set(key, {
-      ...preferred,
-      srsData: existing.srsData || term.srsData,
-      alreadyKnown: Boolean(existing.alreadyKnown || term.alreadyKnown),
-      linkedTopicIds: Array.from(new Set([
-        ...(existing.linkedTopicIds || []),
-        ...(term.linkedTopicIds || [])
-      ]))
+      term: {
+        ...preferred,
+        srsData: existing.srsData || term.srsData,
+        alreadyKnown: Boolean(existing.alreadyKnown || term.alreadyKnown),
+        linkedTopicIds: Array.from(new Set([
+          ...(existing.linkedTopicIds || []),
+          ...(term.linkedTopicIds || [])
+        ]))
+      },
+      inMasterPool: existingEntry.inMasterPool || termInMaster
     });
   }
 
-  for (const t of canonicalTerms.values()) {
+  for (const { term: t, inMasterPool } of canonicalTerms.values()) {
+    if (inMasterPool && !t.alreadyKnown) {
+      masterTargetTotalCount += 1;
+    }
     if (!t.srsData) {
       if (t.alreadyKnown === true) {
         excludedAlreadyKnownCount += 1;
+        continue;
+      }
+      if (inMasterPool) {
+        masterTargetUnstudiedCount += 1;
+      }
+      // When strict Master Target Pool is enabled, Daily Plan's New Terms draw ONLY from the user's Master Target List
+      if (isStrictMasterPool && !inMasterPool) {
         continue;
       }
       newBuckets[resolveTermVocabCategory(t)].push(t);
@@ -1753,9 +1827,6 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     return computeTopicTermRelevanceScore(t, explicit, false, 1);
   };
 
-  // Order unstudied terms within each bucket:
-  // 1) Reading-picked priority terms, 2) Topic relevance score (when topic-scoped),
-  // 3) Favorites, 4) Domain specificity (non-ge/ga/General), 5) Definition clarity, 6) Richness
   for (const cat of VOCABULARY_CATEGORIES) {
     newBuckets[cat].sort((a, b) => {
       const aRank = priorityRankMap.get(a.id);
@@ -1808,8 +1879,8 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     Scientific: []
   };
 
-  // Pass 0: Guarantee user-picked terms from any topic / triage enter today's daily targets (up to effectiveNewQuota)
-  if (effectiveNewQuota > 0 && priorityTermOrder.length > 0) {
+  // Legacy boost Pass 0 (only when NOT in strict balanced Master Pool mode)
+  if (!isStrictMasterPool && effectiveNewQuota > 0 && priorityTermOrder.length > 0) {
     const unstudiedById = new Map<string, { term: DictionaryTerm; cat: VocabularyCategory }>();
     for (const cat of VOCABULARY_CATEGORIES) {
       for (const term of newBuckets[cat]) {
@@ -1825,8 +1896,6 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
 
-  // When topic-scoped, classify strong core topic terms (linked, heading, specialized clinical, or frequent)
-  // so generic broad words inside another category never steal slots from core topic terminology.
   const isStrongTopicTerm = (t: DictionaryTerm): boolean => {
     if (selectedTopicIds.size === 0) return true;
     if ((t.linkedTopicIds || []).some((id) => selectedTopicIds.has(id))) return true;
@@ -1840,8 +1909,7 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
       0
     ) >= Math.min(effectiveNewQuota, 5);
 
-  // Pass 1: Satisfy remaining proportional category targets according to user's categoryWeights
-  // (in topic mode, draw strong core topic terms first per category)
+  // Pass 1: Satisfy proportional category targets according to user's categoryWeights
   const remainingAfterPriority = Math.max(0, effectiveNewQuota - chosenNewIds.size);
   if (remainingAfterPriority > 0) {
     const rawDeficits: Record<VocabularyCategory, number> = {
@@ -1871,7 +1939,7 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
 
-  // Pass 2: Adaptively redistribute any unfilled slots across categories (strong topic terms first, then all)
+  // Pass 2: Adaptively redistribute any unfilled slots within the available pool (never outside Master Pool when strict)
   const orderedCats = [...VOCABULARY_CATEGORIES].sort(
     (a, b) => (targetWeights[b] || 0) - (targetWeights[a] || 0)
   );
@@ -1910,7 +1978,7 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   }
   redistributePass(false);
 
-  // Interleave allocated new terms across categories (keeping user-picked terms at the front for instant visibility)
+  // Interleave allocated new terms evenly across categories
   const interleavedNew: DictionaryTerm[] = [];
   const maxBucketLen = Math.max(
     ...VOCABULARY_CATEGORIES.map((c) => allocatedByCat[c].length),
@@ -1924,14 +1992,14 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
   const newTerms =
-    priorityTermSet.size === 0
-      ? interleavedNew
-      : [
+    !isStrictMasterPool && priorityTermSet.size > 0
+      ? [
           ...interleavedNew
             .filter((t) => priorityTermSet.has(t.id))
             .sort((a, b) => (priorityRankMap.get(a.id) ?? 0) - (priorityRankMap.get(b.id) ?? 0)),
           ...interleavedNew.filter((t) => !priorityTermSet.has(t.id))
-        ];
+        ]
+      : interleavedNew;
 
   const categoryBreakdown = {} as Record<VocabularyCategory, CategoryAllocationSummary>;
   for (const cat of VOCABULARY_CATEGORIES) {
@@ -2009,6 +2077,9 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     allocatedReviewCount: reviewTerms.length,
     reviewShortfallCount: Math.max(0, workloadControl.remainingReviewQuota - reviewTerms.length),
     excludedAlreadyKnownCount,
+    masterTargetTotalCount: isStrictMasterPool ? masterTargetTotalCount : priorityTermSet.size,
+    masterTargetUnstudiedCount: isStrictMasterPool ? masterTargetUnstudiedCount : priorityTermSet.size,
+    isStrictMasterPool,
     categoryBreakdown,
     workloadControl
   };

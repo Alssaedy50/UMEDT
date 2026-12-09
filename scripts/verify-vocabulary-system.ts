@@ -1,11 +1,21 @@
-import { DictionaryTerm, TopicArticle, VocabularyStudyPlanState } from '../src/types/lexicon';
 import {
+  DictionaryTerm,
+  LinkedSentence,
+  TopicArticle,
+  UnifiedQuizQuestion,
+  VocabularyStudyPlanState
+} from '../src/types/lexicon';
+import {
+  buildDynamicStudyQueue,
+  buildTermContextSentenceMap,
   buildUnifiedVocabularyDailyPlanQueue,
   computeNextSm2Rated,
   computeTermSrsPriorityScore,
   computeWorkloadControlDecision,
   formatNextIntervalAr,
+  maskTermInSentence,
   recordVocabularyPlanActivity,
+  resolveContextSentenceForTerm,
   resolveTermVocabCategory,
   resolveTopicMatchedTermIds,
   resolveTopicMatchedTermScores,
@@ -471,4 +481,200 @@ function makeTerm(
   );
 }
 
+// Strict Master Target Pool + Category Balance, General Random Recall, Standalone Topic Quizzes & Contextual Sentences
+{
+  const masterMed = Array.from({ length: 12 }, (_, i) =>
+    makeTerm(`mp-med-${i}`, `MasterMed${i}`, 'Medical')
+  );
+  const masterGen = Array.from({ length: 8 }, (_, i) =>
+    makeTerm(`mp-gen-${i}`, `MasterGen${i}`, 'General')
+  );
+  const masterAca = Array.from({ length: 6 }, (_, i) =>
+    makeTerm(`mp-aca-${i}`, `MasterAca${i}`, 'Academic')
+  );
+  const masterSci = Array.from({ length: 6 }, (_, i) =>
+    makeTerm(`mp-sci-${i}`, `MasterSci${i}`, 'Scientific')
+  );
+  const unpickedLibrary = Array.from({ length: 15 }, (_, i) =>
+    makeTerm(`unpicked-${i}`, `UnpickedWord${i}`, 'Medical')
+  );
+
+  const allPool = [...unpickedLibrary, ...masterMed, ...masterGen, ...masterAca, ...masterSci];
+  const masterIds = [
+    ...masterMed.map((t) => t.id),
+    ...masterGen.map((t) => t.id),
+    ...masterAca.map((t) => t.id),
+    ...masterSci.map((t) => t.id)
+  ];
+
+  const strictPlan: VocabularyStudyPlanState = {
+    ...createDefaultVocabularyPlan('2026-12-09'),
+    dailyNewTarget: 20,
+    categoryWeights: { Medical: 50, General: 20, Academic: 15, Scientific: 15 }
+  };
+
+  const strictRes = buildUnifiedVocabularyDailyPlanQueue({
+    terms: allPool,
+    plan: strictPlan,
+    selectedTopicIds: [],
+    masterTargetTermIds: masterIds,
+    dateKey: '2026-12-09'
+  });
+
+  const masterIdSet = new Set(masterIds);
+  assert(strictRes.isStrictMasterPool === true, 'daily plan must mark strict Master Pool mode');
+  assert(strictRes.masterTargetTotalCount === masterIds.length, 'masterTargetTotalCount must track pool size');
+  assert(strictRes.newTerms.length === 20, 'daily plan must allocate 20 new terms from the Master Pool');
+  assert(
+    strictRes.newTerms.every((t) => masterIdSet.has(t.id)),
+    'daily plan must strictly select new terms ONLY from Master Target Pool, never unpicked library words'
+  );
+  assert(
+    strictRes.categoryBreakdown.Medical.allocatedCount === 10 &&
+      strictRes.categoryBreakdown.General.allocatedCount === 4 &&
+      strictRes.categoryBreakdown.Academic.allocatedCount === 3 &&
+      strictRes.categoryBreakdown.Scientific.allocatedCount === 3,
+    'strict Master Pool must proportionally distribute daily target across Category Balance percentages'
+  );
+
+  const emptyMasterRes = buildUnifiedVocabularyDailyPlanQueue({
+    terms: unpickedLibrary,
+    plan: strictPlan,
+    selectedTopicIds: [],
+    masterTargetTermIds: [],
+    dateKey: '2026-12-09'
+  });
+  assert(
+    emptyMasterRes.newTerms.length === 0,
+    'empty Master Target Pool must yield 0 new terms instead of pulling unpicked filler words'
+  );
+
+  // Contextual sentence attachment + cloze masking (replaces standalone Sentences section)
+  const linkedSentences: LinkedSentence[] = [
+    {
+      id: 'sent-vasc-1',
+      en: 'Endothelial dysfunction accelerates atherosclerosis in peripheral arteries.',
+      ar: 'يسرّع اختلال البطانة الغشائية من تصلب الشرايين المحيطية.',
+      category: 'Medical',
+      sourceType: 'manual',
+      tags: ['vascular'],
+      linkedTermIds: ['mp-med-0'],
+      favorite: false,
+      createdAt: '2026-12-09'
+    }
+  ];
+  const termWithLinkedSent = makeTerm('mp-med-0', 'Atherosclerosis', 'Medical');
+  const termWithExample = makeTerm('mp-med-1', 'Thrombosis', 'Medical', {
+    examples: [{ en: 'Deep vein thrombosis requires prompt anticoagulation.', ar: 'يتطلب التخثر الوريدي العميق تمييعاً فورياً.' }]
+  });
+  const ctxMap = buildTermContextSentenceMap(
+    [termWithLinkedSent, termWithExample],
+    linkedSentences
+  );
+  const resolvedAthero = resolveContextSentenceForTerm(termWithLinkedSent, ctxMap, linkedSentences);
+  const resolvedThrombo = resolveContextSentenceForTerm(termWithExample, ctxMap, linkedSentences);
+  assert(
+    Boolean(resolvedAthero?.en.includes('atherosclerosis')) &&
+      resolvedAthero?.source === 'linked',
+    'contextual sentence resolver must match linked sentences onto vocabulary terms'
+  );
+  assert(
+    Boolean(resolvedThrombo?.en.includes('thrombosis')) &&
+      resolvedThrombo?.source === 'example',
+    'contextual sentence resolver must prioritize term examples when present'
+  );
+  const masked = maskTermInSentence(resolvedAthero!.en, termWithLinkedSent.term);
+  assert(
+    masked.includes('______') && !masked.toLowerCase().includes('atherosclerosis'),
+    'maskTermInSentence must hide the target term with blanks for active recall clues'
+  );
+
+  // Standalone Topic Quizzes vs General Random Recall isolation
+  const sampleQuestions: UnifiedQuizQuestion[] = [
+    {
+      id: 'q-t1',
+      topicId: 'topic-1',
+      type: 'single_choice',
+      questionEn: 'Which vessel carries oxygenated blood from the lungs?',
+      options: [
+        { key: 'A', textEn: 'Pulmonary vein' },
+        { key: 'B', textEn: 'Pulmonary artery' }
+      ],
+      correctOptionKeys: ['A'],
+      explanationEn: 'Pulmonary veins return oxygenated blood from the lungs to the left atrium.',
+      linkedTermIds: ['mp-med-0'],
+      createdAt: '2026-12-09'
+    },
+    {
+      id: 'q-t2',
+      topicId: 'topic-2',
+      type: 'true_false',
+      questionEn: 'Insulin lowers blood glucose levels.',
+      options: [
+        { key: 'A', textEn: 'True' },
+        { key: 'B', textEn: 'False' }
+      ],
+      correctOptionKeys: ['A'],
+      explanationEn: 'Insulin facilitates cellular uptake of glucose.',
+      linkedTermIds: [],
+      createdAt: '2026-12-09'
+    }
+  ];
+
+  const generalRandom = buildDynamicStudyQueue({
+    scope: 'all',
+    terms: [...masterMed, makeTerm('known-skip', 'KnownSkipWord', 'Medical', { alreadyKnown: true })],
+    sentences: linkedSentences,
+    topicQuestions: sampleQuestions,
+    selectedCategory: 'All',
+    selectedSpecialty: 'All',
+    selectedCollection: 'All',
+    sessionSize: 20,
+    selectedTermIds: [],
+    selectedSentenceIds: [],
+    selectedTopicQuizIds: [],
+    selectedTopicIds: [],
+    includeFavoriteTerms: true,
+    includeFavoriteSentences: false,
+    autoIncludeMatchedTopicQuizzes: false,
+    maxAutoTopicQuizzes: 0,
+    topicQuizSrs: {}
+  });
+  assert(
+    generalRandom.sourceBreakdown.terms === 12 &&
+      generalRandom.sourceBreakdown.sentences === 0 &&
+      generalRandom.sourceBreakdown.topicQuizzes === 0 &&
+      generalRandom.queue.every((q) => q.kind === 'term' && q.id !== 'known-skip'),
+    'General Random Recall (all) must yield only un-known vocabulary terms with 0 standalone sentences and 0 topic quizzes'
+  );
+
+  const topicQuizOnly = buildDynamicStudyQueue({
+    scope: 'topic_quizzes',
+    terms: masterMed,
+    sentences: linkedSentences,
+    topicQuestions: sampleQuestions,
+    selectedCategory: 'All',
+    selectedSpecialty: 'All',
+    selectedCollection: 'All',
+    sessionSize: 35,
+    selectedTermIds: masterIds,
+    selectedSentenceIds: [],
+    selectedTopicQuizIds: [],
+    selectedTopicIds: ['topic-1'],
+    includeFavoriteTerms: true,
+    includeFavoriteSentences: false,
+    autoIncludeMatchedTopicQuizzes: false,
+    maxAutoTopicQuizzes: 0,
+    topicQuizSrs: {}
+  });
+  assert(
+    topicQuizOnly.sourceBreakdown.topicQuizzes === 1 &&
+      topicQuizOnly.sourceBreakdown.terms === 0 &&
+      topicQuizOnly.sourceBreakdown.sentences === 0 &&
+      topicQuizOnly.queue[0]?.id === 'q-t1',
+    'Topic Quizzes scope must remain standalone and strictly filtered by selected Topic IDs'
+  );
+}
+
 console.log('[PASS] Unified Vocabulary Learning System tests passed');
+

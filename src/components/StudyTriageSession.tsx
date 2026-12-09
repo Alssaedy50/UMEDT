@@ -12,22 +12,30 @@ import {
   Play,
   HelpCircle
 } from 'lucide-react';
-import { DictionaryTerm } from '../types/lexicon';
-import { resolveTermVocabCategory } from '../utils/studyStudioEngine';
+import { DictionaryTerm, TopicArticle } from '../types/lexicon';
+import {
+  ContextSentenceMatch,
+  resolveContextSentenceForTerm,
+  resolveTermVocabCategory
+} from '../utils/studyStudioEngine';
 
 interface StudyTriageSessionProps {
-  /** Unstudied, not-yet-known candidate terms from active topic(s) or full library */
+  /** Unstudied, not-yet-known candidate terms from active screening source */
   candidateTerms: DictionaryTerm[];
-  /** Already-confirmed unknown terms still awaiting first SRS study */
-  confirmedLearnTermIds: string[];
+  /** Complete Master Target List IDs (from Topics + Screening Cards) */
+  masterTargetTermIds: string[];
   dailyNewTarget: number;
-  activeTopicLabel: string;
+  topics: TopicArticle[];
+  topicTermCounts: Map<string, number>;
+  screeningTopicId: string;
+  onChangeScreeningTopicId: (topicId: string) => void;
+  contextSentenceByTermId?: Map<string, ContextSentenceMatch>;
   onBackToHub: () => void;
   onMarkKnown: (termId: string, known: boolean) => void;
-  onAddConfirmedLearnTerm: (termId: string) => void;
-  onRemoveConfirmedLearnTerm: (termId: string) => void;
+  onAddToMasterTarget: (termId: string) => void;
+  onRemoveFromMasterTarget: (termId: string) => void;
   onTriggerTTS: (text: string, key: string, lang?: string) => void;
-  onStartMemorizing: (pickedTerms: DictionaryTerm[]) => void;
+  onStartDailyPlan: () => void;
   onOpenExportSheet: () => void;
 }
 
@@ -38,66 +46,62 @@ interface TriageHistoryEntry {
 
 export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
   candidateTerms,
-  confirmedLearnTermIds,
+  masterTargetTermIds,
   dailyNewTarget,
-  activeTopicLabel,
+  topics,
+  topicTermCounts,
+  screeningTopicId,
+  onChangeScreeningTopicId,
+  contextSentenceByTermId,
   onBackToHub,
   onMarkKnown,
-  onAddConfirmedLearnTerm,
-  onRemoveConfirmedLearnTerm,
+  onAddToMasterTarget,
+  onRemoveFromMasterTarget,
   onTriggerTTS,
-  onStartMemorizing,
+  onStartDailyPlan,
   onOpenExportSheet
 }) => {
   const [history, setHistory] = useState<TriageHistoryEntry[]>([]);
   const [skippedKnownCount, setSkippedKnownCount] = useState(0);
+  const [addedThisPassCount, setAddedThisPassCount] = useState(0);
   const [peekedMeaning, setPeekedMeaning] = useState(false);
-  /** When user taps "Don't Know" before peeking, we briefly reveal the meaning on-card as first learning exposure */
   const [learningExposureTerm, setLearningExposureTerm] = useState<DictionaryTerm | null>(null);
-  const [overrideContinue, setOverrideContinue] = useState(false);
+  const [milestoneDismissed, setMilestoneDismissed] = useState(false);
 
-  const confirmedSet = useMemo(() => new Set(confirmedLearnTermIds), [confirmedLearnTermIds]);
+  const masterSet = useMemo(() => new Set(masterTargetTermIds), [masterTargetTermIds]);
   const handledIdsInSession = useMemo(
     () => new Set(history.map((h) => h.term.id)),
     [history]
   );
 
-  // Terms already confirmed to learn (within current candidate scope)
-  const pickedToLearnTerms = useMemo(() => {
-    const byId = new Map<string, DictionaryTerm>();
-    for (const t of candidateTerms) byId.set(t.id, t);
-    const list: DictionaryTerm[] = [];
-    for (const id of confirmedLearnTermIds) {
-      const found = byId.get(id);
-      if (found && !found.alreadyKnown && !found.srsData) {
-        list.push(found);
-      }
-    }
-    return list;
-  }, [candidateTerms, confirmedLearnTermIds]);
-
-  // Remaining unscreened candidates (neither alreadyKnown, nor confirmed-to-learn, nor handled in this pass)
+  // Remaining unscreened candidates (neither alreadyKnown, nor in Master Target List, nor handled in this pass)
   const remainingCandidates = useMemo(
     () =>
       candidateTerms.filter(
         (t) =>
           !t.alreadyKnown &&
           !t.srsData &&
-          !confirmedSet.has(t.id) &&
+          !masterSet.has(t.id) &&
           !handledIdsInSession.has(t.id)
       ),
-    [candidateTerms, confirmedSet, handledIdsInSession]
+    [candidateTerms, masterSet, handledIdsInSession]
   );
 
   const targetCount = Math.max(1, dailyNewTarget);
-  const goalReached = !overrideContinue && pickedToLearnTerms.length >= targetCount;
   const currentTerm: DictionaryTerm | null =
-    learningExposureTerm || (!goalReached ? remainingCandidates[0] || null : null);
-
-  const progressPercent = Math.min(
-    100,
-    Math.round((pickedToLearnTerms.length / targetCount) * 100)
+    learningExposureTerm || remainingCandidates[0] || null;
+  const currentContextSentence = useMemo(
+    () => resolveContextSentenceForTerm(currentTerm, contextSentenceByTermId),
+    [currentTerm, contextSentenceByTermId]
   );
+
+  const masterCount = masterTargetTermIds.length;
+  const progressPercent = Math.min(100, Math.round((masterCount / targetCount) * 100));
+  const hitDailyMilestone =
+    !milestoneDismissed &&
+    addedThisPassCount > 0 &&
+    masterCount >= targetCount &&
+    !learningExposureTerm;
 
   const handleAlreadyKnow = () => {
     if (!currentTerm || learningExposureTerm) return;
@@ -109,13 +113,12 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
 
   const handleNeedToLearn = () => {
     if (!currentTerm || learningExposureTerm) return;
-    onAddConfirmedLearnTerm(currentTerm.id);
+    onAddToMasterTarget(currentTerm.id);
     setHistory((prev) => [...prev, { term: currentTerm, decision: 'learn' }]);
+    setAddedThisPassCount((c) => c + 1);
     if (peekedMeaning) {
-      // User already saw the translation via Peek Meaning — advance straight to next word
       setPeekedMeaning(false);
     } else {
-      // Reveal meaning right on card so user gets immediate first study exposure
       setLearningExposureTerm(currentTerm);
     }
   };
@@ -135,15 +138,16 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
       onMarkKnown(last.term.id, false);
       setSkippedKnownCount((c) => Math.max(0, c - 1));
     } else {
-      onRemoveConfirmedLearnTerm(last.term.id);
+      onRemoveFromMasterTarget(last.term.id);
+      setAddedThisPassCount((c) => Math.max(0, c - 1));
     }
   };
 
-  const showComplete = !learningExposureTerm && (goalReached || !currentTerm);
+  const showComplete = !learningExposureTerm && (!currentTerm || hitDailyMilestone);
 
   return (
     <div className="space-y-3.5 max-w-2xl mx-auto">
-      {/* Compact Zero-Overflow Header */}
+      {/* Compact Header */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <button
@@ -157,13 +161,14 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
 
           <div className="text-center min-w-0">
             <div className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
-              To Learn{' '}
+              Master Pool{' '}
               <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                {pickedToLearnTerms.length}/{targetCount}
+                {masterCount}
               </span>
+              <span className="text-slate-400 font-mono"> / {targetCount}+</span>
             </div>
-            <div dir="auto" className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-              {activeTopicLabel}
+            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+              {remainingCandidates.length} unscreened left
               {skippedKnownCount > 0 ? ` · ${skippedKnownCount} known` : ''}
             </div>
           </div>
@@ -180,17 +185,47 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
                 <RotateCcw className="w-4 h-4" />
               </button>
             )}
-            {pickedToLearnTerms.length > 0 && !showComplete && (
+            {masterCount > 0 && !showComplete && (
               <button
                 type="button"
-                onClick={() => onStartMemorizing(pickedToLearnTerms)}
+                onClick={onStartDailyPlan}
                 className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors"
               >
-                Study ({pickedToLearnTerms.length})
+                Daily Plan
               </button>
             )}
           </div>
         </div>
+
+        {/* Clean Source Topic Selector for Screening Cards */}
+        {topics.length > 0 && (
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
+              Screen from:
+            </span>
+            <select
+              value={screeningTopicId}
+              onChange={(e) => {
+                onChangeScreeningTopicId(e.target.value);
+                setLearningExposureTerm(null);
+                setPeekedMeaning(false);
+              }}
+              aria-label="Screening source topic"
+              className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100"
+            >
+              <option value="ALL">All Unscreened Library</option>
+              {topics.map((t) => {
+                const count = topicTermCounts.get(t.id) || 0;
+                const title = t.titleEn || t.title || t.titleAr || 'Untitled Topic';
+                return (
+                  <option key={t.id} value={t.id}>
+                    {title} ({count})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+        )}
 
         {/* Hairline Progress Bar */}
         <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -201,7 +236,7 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
         </div>
       </div>
 
-      {/* Main Body: Completion OR Active Screening Card */}
+      {/* Main Body: Milestone / Complete OR Active Screening Card */}
       {showComplete ? (
         <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 text-center space-y-5">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -210,28 +245,26 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
 
           <div className="space-y-1.5">
             <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {pickedToLearnTerms.length > 0
-                ? `${pickedToLearnTerms.length} New Terms Ready to Memorize`
+              {masterCount > 0
+                ? `${masterCount} Terms in Master Target Pool`
                 : 'No Unscreened Terms Left Here'}
             </h3>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-              {pickedToLearnTerms.length > 0
-                ? skippedKnownCount > 0
-                  ? `You skipped ${skippedKnownCount} terms you already knew and built a focused list of ${pickedToLearnTerms.length} terms to memorize.`
-                  : `Your focused list of ${pickedToLearnTerms.length} unknown terms is saved and prioritized for today's study session.`
-                : 'Every term in this source is already marked known or in your review schedule.'}
+              {masterCount > 0
+                ? `Your Daily Plan will select ${Math.min(targetCount, masterCount)} terms balanced by your category percentages from this Master Pool.`
+                : 'Every term in this source is already marked known, already in your Master Pool, or scheduled in reviews.'}
             </p>
           </div>
 
-          {pickedToLearnTerms.length > 0 ? (
+          {masterCount > 0 ? (
             <div className="space-y-2.5 max-w-sm mx-auto">
               <button
                 type="button"
-                onClick={() => onStartMemorizing(pickedToLearnTerms)}
+                onClick={onStartDailyPlan}
                 className="w-full min-h-[50px] px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 <Play className="w-4 h-4 shrink-0" />
-                <span>Start Memorizing ({pickedToLearnTerms.length})</span>
+                <span>Start Daily Plan</span>
               </button>
 
               <button
@@ -240,13 +273,13 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
                 className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-colors"
               >
                 <ImageIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>View List &amp; Download HD Image</span>
+                <span>View Pool &amp; Download HD Image</span>
               </button>
 
               {remainingCandidates.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setOverrideContinue(true)}
+                  onClick={() => setMilestoneDismissed(true)}
                   className="w-full min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
                 >
                   Keep Screening More Terms ({remainingCandidates.length} left)
@@ -265,7 +298,7 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
         </div>
       ) : currentTerm ? (
         <div className="space-y-3">
-          {/* Diagnostic Word Card */}
+          {/* Screening Card */}
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border border-slate-200/80 dark:border-slate-800 text-center space-y-4">
             <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span className="font-semibold truncate">
@@ -273,12 +306,11 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
                 {currentTerm.specialty ? ` · ${currentTerm.specialty}` : ''}
               </span>
               <span className="font-mono text-[11px] shrink-0">
-                {learningExposureTerm ? 'Added to Learn' : 'Do you know this?'}
+                {learningExposureTerm ? 'Added to Master Pool' : 'Screen Term'}
               </span>
             </div>
 
-            {/* Term + Pronunciation */}
-            <div className="py-3 space-y-2.5">
+            <div className="py-2 space-y-2.5">
               <h3
                 dir="ltr"
                 className="text-2xl sm:text-3xl font-mono font-extrabold text-slate-900 dark:text-white tracking-tight break-words"
@@ -317,10 +349,9 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
               </div>
             </div>
 
-            {/* Revealed Meaning Area (either after Peek or after tapping Don't Know) */}
             {peekedMeaning || learningExposureTerm ? (
               <div
-                className={`p-4 rounded-2xl border text-center space-y-1.5 ${
+                className={`p-4 rounded-2xl border text-center space-y-2 ${
                   learningExposureTerm
                     ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300/60 dark:border-amber-800/60'
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200/80 dark:border-slate-800'
@@ -329,7 +360,7 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
                 {learningExposureTerm && (
                   <div className="text-[11px] font-extrabold text-amber-700 dark:text-amber-300 flex items-center justify-center gap-1">
                     <BookOpen className="w-3.5 h-3.5" />
-                    <span>Saved to Today&apos;s Learn List ({pickedToLearnTerms.length}/{targetCount})</span>
+                    <span>Added to Master Target Pool ({masterCount} total)</span>
                   </div>
                 )}
                 <div
@@ -346,22 +377,53 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
                     {currentTerm.definitionAr || currentTerm.definitionEn}
                   </p>
                 )}
+                {currentContextSentence && (
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 text-left space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <p
+                        dir="ltr"
+                        className="text-xs font-mono text-slate-700 dark:text-slate-200 leading-relaxed flex-1"
+                      >
+                        {currentContextSentence.en}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onTriggerTTS(
+                            currentContextSentence.en,
+                            `triage-sent-${currentTerm.id}`,
+                            'en-US'
+                          )
+                        }
+                        aria-label="Pronounce sentence"
+                        className="p-1.5 rounded-lg bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shrink-0"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {currentContextSentence.ar && (
+                      <p dir="auto" className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                        {currentContextSentence.ar}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <p className="text-xs text-slate-400 dark:text-slate-500">
-                Try recalling the meaning first, or tap Check Meaning to verify.
+                Mark New to add this term to your Master Target Pool, or I Know It to skip it.
               </p>
             )}
           </div>
 
-          {/* Unmistakable Binary Decision Controls */}
+          {/* Decision Controls */}
           {learningExposureTerm ? (
             <button
               type="button"
               onClick={handleAdvanceAfterExposure}
               className="w-full min-h-[54px] px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-colors"
             >
-              <span>Got It · Next Term</span>
+              <span>Next Term</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           ) : (
@@ -373,9 +435,9 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
               >
                 <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1.5">
                   <HelpCircle className="w-4 h-4 shrink-0" />
-                  <span>Don&apos;t Know</span>
+                  <span>New · Target</span>
                 </span>
-                <span className="text-[11px] font-semibold opacity-80">Add to Learn</span>
+                <span className="text-[11px] font-semibold opacity-80">Add to Master Pool</span>
               </button>
 
               <button

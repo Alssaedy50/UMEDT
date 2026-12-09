@@ -12,10 +12,16 @@ import {
   Play,
   Loader2,
   Check,
-  Sparkles
+  Sparkles,
+  Trash2
 } from 'lucide-react';
 import { DictionaryTerm, VocabularyCategory } from '../types/lexicon';
-import { resolveTermVocabCategory, VOCABULARY_CATEGORIES } from '../utils/studyStudioEngine';
+import {
+  ContextSentenceMatch,
+  resolveContextSentenceForTerm,
+  resolveTermVocabCategory,
+  VOCABULARY_CATEGORIES
+} from '../utils/studyStudioEngine';
 import {
   STUDY_SHEET_THEMES,
   STUDY_SHEET_LAYOUTS,
@@ -29,15 +35,16 @@ import {
 import { MobileSafeInput } from './MobileSafeInput';
 
 export type TargetedTermsModalTab = 'list' | 'export';
-type TargetedSourceKey = 'today' | 'upcoming' | 'session';
+type TargetedSourceKey = 'today' | 'master' | 'session';
 
 interface TargetedNewTermsModalProps {
   isOpen: boolean;
   initialTab: TargetedTermsModalTab;
   onClose: () => void;
   todayTargetTerms: DictionaryTerm[];
-  upcomingNewTerms: DictionaryTerm[];
+  masterTargetTerms: DictionaryTerm[];
   sessionTerms: DictionaryTerm[];
+  contextSentenceByTermId?: Map<string, ContextSentenceMatch>;
   cycleDayIndex: number;
   dailyNewTarget: number;
   isReviewOnlyDay: boolean;
@@ -45,6 +52,8 @@ interface TargetedNewTermsModalProps {
   onTriggerTTS: (text: string, key: string, lang?: string) => void;
   onOpenTermDetail: (termId: string) => void;
   onMarkTermKnown?: (termId: string) => void;
+  onRemoveFromMasterList?: (termId: string) => void;
+  onClearMasterList?: () => void;
   onPracticeTerms: (terms: DictionaryTerm[]) => void;
   showToast?: (message: string, type?: string) => void;
 }
@@ -61,8 +70,9 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
   initialTab,
   onClose,
   todayTargetTerms,
-  upcomingNewTerms,
+  masterTargetTerms,
   sessionTerms,
+  contextSentenceByTermId,
   cycleDayIndex,
   dailyNewTarget,
   isReviewOnlyDay,
@@ -70,6 +80,8 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
   onTriggerTTS,
   onOpenTermDetail,
   onMarkTermKnown,
+  onRemoveFromMasterList,
+  onClearMasterList,
   onPracticeTerms,
   showToast
 }) => {
@@ -100,16 +112,15 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
     setSearchQuery('');
     if (todayTargetTerms.length > 0) {
       setSourceKey('today');
-    } else if (upcomingNewTerms.length > 0) {
-      setSourceKey('upcoming');
+    } else if (masterTargetTerms.length > 0) {
+      setSourceKey('master');
     } else if (sessionTerms.length > 0) {
       setSourceKey('session');
     } else {
       setSourceKey('today');
     }
-  }, [isOpen, initialTab, todayTargetTerms.length, upcomingNewTerms.length, sessionTerms.length]);
+  }, [isOpen, initialTab, todayTargetTerms.length, masterTargetTerms.length, sessionTerms.length]);
 
-  // Close on Escape
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -123,9 +134,9 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
 
   const activeSourceTerms = useMemo(() => {
     if (sourceKey === 'today') return todayTargetTerms;
-    if (sourceKey === 'upcoming') return upcomingNewTerms;
+    if (sourceKey === 'master') return masterTargetTerms;
     return sessionTerms;
-  }, [sourceKey, todayTargetTerms, upcomingNewTerms, sessionTerms]);
+  }, [sourceKey, todayTargetTerms, masterTargetTerms, sessionTerms]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<VocabularyCategory, number> = {
@@ -157,21 +168,19 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
     });
   }, [activeSourceTerms, categoryFilter, searchQuery]);
 
-  // For export tab, use category-filtered terms (ignores search box if user switched directly to export, or respects both if filtered)
   const exportTerms = useMemo(() => {
     if (categoryFilter === 'ALL') return activeSourceTerms;
     return activeSourceTerms.filter((t) => resolveTermVocabCategory(t) === categoryFilter);
   }, [activeSourceTerms, categoryFilter]);
 
   const defaultSheetTitle = useMemo(() => {
-    if (sourceKey === 'upcoming') return 'Upcoming New Terms';
+    if (sourceKey === 'master') return 'Master Target Vocabulary';
     if (sourceKey === 'session') return 'Active Study Session';
     return categoryFilter === 'ALL'
-      ? 'Targeted New Terms'
-      : `Targeted ${categoryFilter} Terms`;
+      ? 'Daily Target Terms'
+      : `Daily ${categoryFilter} Terms`;
   }, [sourceKey, categoryFilter]);
 
-  // Render live high-res canvas preview whenever Export tab is active and options change
   useEffect(() => {
     if (!isOpen || activeTab !== 'export') return;
     if (exportTerms.length === 0) {
@@ -191,7 +200,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
         title: customTitle.trim() || defaultSheetTitle,
         subtitle:
           activeFocusLabel && activeFocusLabel !== 'All Library'
-            ? `Topic: ${activeFocusLabel}`
+            ? activeFocusLabel
             : undefined,
         cycleDayIndex,
         dailyNewTarget,
@@ -246,20 +255,20 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
       const prefix =
         sourceKey === 'today'
           ? 'umed-target-terms'
-          : sourceKey === 'upcoming'
-          ? 'umed-upcoming-terms'
+          : sourceKey === 'master'
+          ? 'umed-master-pool'
           : 'umed-session-terms';
       const result = await downloadStudySheetImage(renderedSheet, prefix);
       if (result.ok) {
-        showToast?.(`Saved high-res study sheet (${renderedSheet.widthPx}×${renderedSheet.heightPx}px)`, 'success');
+        showToast?.(
+          `Saved high-res study sheet (${renderedSheet.widthPx}×${renderedSheet.heightPx}px)`,
+          'success'
+        );
       } else {
         showToast?.(result.message || 'Could not save study sheet image.', 'error');
       }
     } catch (err) {
-      showToast?.(
-        err instanceof Error ? err.message : 'Failed to export image.',
-        'error'
-      );
+      showToast?.(err instanceof Error ? err.message : 'Failed to export image.', 'error');
     } finally {
       setIsDownloading(false);
     }
@@ -276,10 +285,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
         showToast?.(result.message || 'Share cancelled or unavailable.', 'info');
       }
     } catch (err) {
-      showToast?.(
-        err instanceof Error ? err.message : 'Could not share study sheet image.',
-        'error'
-      );
+      showToast?.(err instanceof Error ? err.message : 'Could not share study sheet image.', 'error');
     } finally {
       setIsSharing(false);
     }
@@ -291,23 +297,22 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Targeted New Terms & High-Resolution Image Studio"
+      aria-label="Master Target List & High-Resolution Image Studio"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-5xl h-[92dvh] sm:h-[88dvh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
       >
-        {/* ================================================================
-            COMPACT HEADER BAR (125% SCALE SAFE)
-           ================================================================ */}
+        {/* Header Bar */}
         <div className="px-4 sm:px-6 py-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5 shrink-0 bg-white dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-                Targeted New Terms
+                Target List &amp; Study Sheet
               </h2>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-                Day {cycleDayIndex}/7 · {todayTargetTerms.length}/{dailyNewTarget} today
+                Day {cycleDayIndex}/7 · Today {todayTargetTerms.length}/{dailyNewTarget} · Master Pool{' '}
+                {masterTargetTerms.length}
               </p>
             </div>
             <button
@@ -348,9 +353,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
           </div>
         </div>
 
-        {/* ================================================================
-            COMPACT 1-ROW SOURCE SWITCHER
-           ================================================================ */}
+        {/* Source Switcher */}
         <div className="px-4 sm:px-6 py-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/50 shrink-0 space-y-1.5">
           <div className={`grid gap-1.5 ${sessionTerms.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <button
@@ -362,18 +365,18 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                   : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
-              Today ({todayTargetTerms.length})
+              Today&apos;s Batch ({todayTargetTerms.length})
             </button>
             <button
               type="button"
-              onClick={() => setSourceKey('upcoming')}
+              onClick={() => setSourceKey('master')}
               className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold transition-colors tabular-nums truncate ${
-                sourceKey === 'upcoming'
+                sourceKey === 'master'
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
                   : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
-              Next ({upcomingNewTerms.length})
+              Master List ({masterTargetTerms.length})
             </button>
             {sessionTerms.length > 0 && (
               <button
@@ -392,17 +395,14 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
 
           {isReviewOnlyDay && sourceKey === 'today' && (
             <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-              Day 7 is review-only · Tap Next to preview upcoming terms
+              Day 7 is review-only · Switch to Master List to view saved targets
             </div>
           )}
         </div>
 
-        {/* ================================================================
-            TAB 1: TARGETED TERMS LIST VIEWER
-           ================================================================ */}
+        {/* TAB 1: TARGETED TERMS LIST VIEWER */}
         {activeTab === 'list' ? (
           <div className="flex-1 min-h-0 flex flex-col">
-            {/* Scrollable Body (includes Search & Filters so full height belongs to reading terms) */}
             <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="relative flex-1 min-w-0">
@@ -417,171 +417,199 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                   />
                 </div>
 
-                {VOCABULARY_CATEGORIES.filter((cat) => categoryCounts[cat] > 0).length > 1 && (
-                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
-                    <button
-                      type="button"
-                      onClick={() => setCategoryFilter('ALL')}
-                      className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
-                        categoryFilter === 'ALL'
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      All ({activeSourceTerms.length})
-                    </button>
-                    {VOCABULARY_CATEGORIES.map((cat) => {
-                      const count = categoryCounts[cat];
-                      if (count === 0) return null;
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => setCategoryFilter(cat)}
-                          className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
-                            categoryFilter === cat
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                          }`}
-                        >
-                          {cat} ({count})
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                <div className="flex items-center justify-between gap-2">
+                  {VOCABULARY_CATEGORIES.filter((cat) => categoryCounts[cat] > 0).length > 1 && (
+                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
+                      <button
+                        type="button"
+                        onClick={() => setCategoryFilter('ALL')}
+                        className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
+                          categoryFilter === 'ALL'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        All ({activeSourceTerms.length})
+                      </button>
+                      {VOCABULARY_CATEGORIES.map((cat) => {
+                        const count = categoryCounts[cat];
+                        if (count === 0) return null;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setCategoryFilter(cat)}
+                            className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
+                              categoryFilter === cat
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {cat} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {filteredTerms.length === 0 ? (
-                <div className="py-16 text-center space-y-3 max-w-md mx-auto">
-                  <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center">
-                    <Sparkles className="w-6 h-6" />
-                  </div>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    {activeSourceTerms.length === 0
-                      ? isReviewOnlyDay && sourceKey === 'today'
-                        ? 'Day 7 is dedicated to active review'
-                        : 'No targeted terms in this view'
-                      : 'No terms match your filter'}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    {activeSourceTerms.length === 0
-                      ? 'Switch to Upcoming Unstudied to preview and export your next batch of new vocabulary terms.'
-                      : 'Try clearing the search query or selecting another category.'}
-                  </p>
-                  {activeSourceTerms.length === 0 && upcomingNewTerms.length > 0 && sourceKey !== 'upcoming' && (
+                  {sourceKey === 'master' && masterTargetTerms.length > 0 && onClearMasterList && (
                     <button
                       type="button"
-                      onClick={() => setSourceKey('upcoming')}
-                      className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                      onClick={() => {
+                        onClearMasterList();
+                        showToast?.('Cleared Master Target List.', 'info');
+                      }}
+                      className="min-h-[32px] px-2.5 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold whitespace-nowrap shrink-0"
                     >
-                      View Upcoming Unstudied ({upcomingNewTerms.length})
+                      Clear Pool
                     </button>
                   )}
                 </div>
-              ) : (
-                filteredTerms.map((term, idx) => {
-                  const category = resolveTermVocabCategory(term);
-                  const briefDef = term.definitionAr?.trim() || term.definitionEn?.trim() || '';
-                  return (
-                    <div
-                      key={term.id}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 group"
-                    >
-                      {/* Index + English Term & Metadata */}
-                      <div className="flex items-start gap-3 sm:w-[46%] min-w-0">
-                        <span className="text-xs font-mono font-bold tabular-nums text-slate-400 dark:text-slate-500 pt-0.5 w-6 shrink-0">
-                          {String(idx + 1).padStart(2, '0')}
-                        </span>
-                        <div className="min-w-0 flex-1">
+              </div>
+
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {filteredTerms.length === 0 ? (
+                  <div className="py-16 text-center space-y-3 max-w-md mx-auto">
+                    <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center">
+                      <Sparkles className="w-6 h-6" />
+                    </div>
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      {activeSourceTerms.length === 0
+                        ? isReviewOnlyDay && sourceKey === 'today'
+                          ? 'Day 7 is dedicated to active review'
+                          : 'Your Master Target List is empty'
+                        : 'No terms match your filter'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {activeSourceTerms.length === 0
+                        ? 'Add unfamiliar terms while reading Topics or use Screen Cards to build your Master Target List.'
+                        : 'Try clearing the search query or selecting another category.'}
+                    </p>
+                  </div>
+                ) : (
+                  filteredTerms.map((term, idx) => {
+                    const category = resolveTermVocabCategory(term);
+                    const ctxSent = resolveContextSentenceForTerm(term, contextSentenceByTermId);
+                    const briefDef = term.definitionAr?.trim() || term.definitionEn?.trim() || '';
+                    return (
+                      <div
+                        key={term.id}
+                        className="py-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 group"
+                      >
+                        {/* Index + English Term & Metadata */}
+                        <div className="flex items-start gap-3 sm:w-[44%] min-w-0">
+                          <span className="text-xs font-mono font-bold tabular-nums text-slate-400 dark:text-slate-500 pt-0.5 w-6 shrink-0">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div
+                              dir="ltr"
+                              className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white break-words"
+                            >
+                              {term.term}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              <span className={CATEGORY_TEXT_COLORS[category]}>{category}</span>
+                              {term.phonetic && (
+                                <>
+                                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                                    ·
+                                  </span>
+                                  <span dir="ltr" className="font-mono text-slate-500 dark:text-slate-400">
+                                    {term.phonetic}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Translation + Context Sentence or Brief Def */}
+                        <div className="flex-1 min-w-0 pl-9 sm:pl-0">
                           <div
-                            dir="ltr"
-                            className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white break-words"
-                          >
-                            {term.term}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            <span className={CATEGORY_TEXT_COLORS[category]}>{category}</span>
-                            {term.phonetic && (
-                              <>
-                                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
-                                  ·
-                                </span>
-                                <span dir="ltr" className="font-mono text-slate-500 dark:text-slate-400">
-                                  {term.phonetic}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Translation + Brief Definition */}
-                      <div className="flex-1 min-w-0 pl-9 sm:pl-0">
-                        <div
-                          dir="auto"
-                          className="text-sm sm:text-base font-extrabold text-emerald-700 dark:text-emerald-400 break-words"
-                        >
-                          {term.translation}
-                        </div>
-                        {briefDef && (
-                          <p
                             dir="auto"
-                            className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5"
+                            className="text-sm sm:text-base font-extrabold text-emerald-700 dark:text-emerald-400 break-words"
                           >
-                            {briefDef}
-                          </p>
-                        )}
-                      </div>
+                            {term.translation}
+                          </div>
+                          {ctxSent ? (
+                            <p
+                              dir="ltr"
+                              className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5"
+                            >
+                              {ctxSent.en}
+                            </p>
+                          ) : briefDef ? (
+                            <p
+                              dir="auto"
+                              className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5"
+                            >
+                              {briefDef}
+                            </p>
+                          ) : null}
+                        </div>
 
-                      {/* Row Quick Actions */}
-                      <div className="flex items-center gap-1 pl-9 sm:pl-0 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onTriggerTTS(term.term, `target-tts-${term.id}`, 'en-US')}
-                          title="Pronounce term"
-                          aria-label={`Pronounce ${term.term}`}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
-                        >
-                          <Volume2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenTermDetail(term.id);
-                          }}
-                          title="Open term details"
-                          aria-label={`Open details for ${term.term}`}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-                        >
-                          <BookOpen className="w-4 h-4" />
-                        </button>
-                        {onMarkTermKnown && (
+                        {/* Row Quick Actions */}
+                        <div className="flex items-center gap-1 pl-9 sm:pl-0 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onTriggerTTS(term.term, `target-tts-${term.id}`, 'en-US')}
+                            title="Pronounce term"
+                            aria-label={`Pronounce ${term.term}`}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
-                              onMarkTermKnown(term.id);
-                              showToast?.(`Marked "${term.term}" as already known.`, 'success');
+                              onClose();
+                              onOpenTermDetail(term.id);
                             }}
-                            title="Mark as already known (replaces with next candidate)"
-                            aria-label={`Mark ${term.term} as already known`}
-                            className="min-h-[36px] px-2.5 flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-extrabold transition-colors whitespace-nowrap"
+                            title="Open term details"
+                            aria-label={`Open details for ${term.term}`}
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
                           >
-                            <CheckCheck className="w-3.5 h-3.5 shrink-0" />
-                            <span>Know</span>
+                            <BookOpen className="w-4 h-4" />
                           </button>
-                        )}
+                          {onMarkTermKnown && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onMarkTermKnown(term.id);
+                                showToast?.(`Marked "${term.term}" as already known.`, 'success');
+                              }}
+                              title="Mark as already known"
+                              aria-label={`Mark ${term.term} as already known`}
+                              className="min-h-[36px] px-2.5 flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-extrabold transition-colors whitespace-nowrap"
+                            >
+                              <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                              <span>Know</span>
+                            </button>
+                          )}
+                          {onRemoveFromMasterList && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onRemoveFromMasterList(term.id);
+                                showToast?.(`Removed "${term.term}" from Master Target List.`, 'info');
+                              }}
+                              title="Remove from Master Target List"
+                              aria-label={`Remove ${term.term} from Master Target List`}
+                              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
-              )}
+                    );
+                  })
+                )}
               </div>
             </div>
 
-            {/* Compact Single-Row Sticky Bottom Bar */}
+            {/* Bottom Action Bar */}
             <div className="px-4 sm:px-6 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-2 gap-2 shrink-0">
               <button
                 type="button"
@@ -607,13 +635,10 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
             </div>
           </div>
         ) : (
-          /* ================================================================
-             TAB 2: HIGH-RESOLUTION STUDY POSTER STUDIO
-             ================================================================ */
+          /* TAB 2: HIGH-RESOLUTION STUDY POSTER STUDIO */
           <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[330px_1fr] overflow-y-auto lg:overflow-hidden">
             {/* Left Configuration Panel */}
             <div className="p-4 sm:p-5 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 lg:overflow-y-auto space-y-5 bg-white dark:bg-slate-900">
-              {/* Theme Picker */}
               <div className="space-y-2">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Poster Theme
@@ -651,7 +676,6 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                 </div>
               </div>
 
-              {/* Layout Picker */}
               <div className="space-y-2">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Page Layout
@@ -687,7 +711,6 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                 </div>
               </div>
 
-              {/* Category Scope */}
               <div className="space-y-2">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Category Filter
@@ -725,7 +748,6 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                 </div>
               </div>
 
-              {/* Content Toggles */}
               <div className="space-y-2">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Content Details
@@ -768,7 +790,6 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                 </div>
               </div>
 
-              {/* Optional Custom Header Title */}
               <div className="space-y-1.5">
                 <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
                   Custom Sheet Title (Optional)
@@ -783,7 +804,6 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                 />
               </div>
 
-              {/* Primary Export Actions */}
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
@@ -816,7 +836,6 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
 
             {/* Right Live High-Res Preview Canvas */}
             <div className="p-4 sm:p-6 bg-slate-100/80 dark:bg-slate-950/90 lg:overflow-y-auto flex flex-col items-center gap-3">
-              {/* Unboxed Resolution & Term Metadata Strip */}
               <div className="w-full max-w-[680px] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">
                 <span>
                   {renderedSheet
@@ -833,7 +852,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                     No terms available to render
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Choose Upcoming Unstudied or Active Session above to generate a high-resolution study sheet.
+                    Choose Master List or Active Session above to generate a high-resolution study sheet.
                   </p>
                 </div>
               ) : renderError ? (

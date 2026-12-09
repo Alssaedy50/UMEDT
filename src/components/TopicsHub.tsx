@@ -1682,7 +1682,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
     onSaveNewTermFromTopic(newTermObj, newLinkedSentences);
     const updatedStudyPrefs = addTermToStudyQueue(newTermId);
-    setStudyQueueTermIds(updatedStudyPrefs.selectedTermIds);
+    setStudyQueueTermIds(
+      Array.from(new Set([...updatedStudyPrefs.selectedTermIds, ...updatedStudyPrefs.confirmedLearnTermIds]))
+    );
 
     const updatedLog = recordStudiedTermEvent({
       termId: newTermId,
