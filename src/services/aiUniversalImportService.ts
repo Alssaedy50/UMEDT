@@ -837,6 +837,7 @@ export function normalizeDictionaryTerm(
     Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
   if (
     !hasArabic(translation) ||
+    /^(?:غير معروف|غير متوفر|ترجمة عربية|شرح عربي)$/i.test(defAr) ||
     !hasArabic(defAr) ||
     !defEn ||
     !phonetic.startsWith('/') ||
@@ -915,6 +916,8 @@ interface ParsedBuckets {
   studyStats: Partial<StudyStats> | null;
   dynamicCollections: DynamicCatalogCollection[];
   sourceFormat: string;
+  invalidTermCount?: number;
+  invalidTopicCount?: number;
 }
 
 function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
@@ -953,6 +956,8 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
               buckets
             );
           }
+        } else {
+          buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
         }
       } else if (obj.questionEn || obj.options || obj.correctOptionKeys) {
         const q = normalizeQuestionItem(obj, idx);
@@ -1016,6 +1021,7 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
       } else if (obj.term || obj.en || obj.word) {
         const tm = normalizeDictionaryTerm(obj, idx);
         if (tm) buckets.terms.push(tm);
+        else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
       }
     });
     return;
@@ -1185,6 +1191,8 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
             buckets
           );
         }
+      } else {
+        buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
       }
     }
   });
@@ -1202,6 +1210,7 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
     if (tm && typeof tm === 'object') {
       const norm = normalizeDictionaryTerm(tm as Record<string, unknown>, idx);
       if (norm) buckets.terms.push(norm);
+      else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
     }
   });
 
@@ -1551,6 +1560,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
         buckets.topics.length
       );
       if (normalized) buckets.topics.push(normalized);
+      else buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
       activeTopic = null;
       pendingTopicParagraphEn = '';
     }
@@ -1650,6 +1660,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
           }]
         }, idx);
         if (normalized) buckets.topics.push(normalized);
+        else buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
         return;
       }
 
@@ -1707,6 +1718,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
           idx
         );
         if (tm) buckets.terms.push(tm);
+        else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
         return;
       }
 
@@ -1961,6 +1973,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
         idx
       );
       if (tm) buckets.terms.push(tm);
+      else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
       return;
     }
 
@@ -2031,6 +2044,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       idx
     );
     if (tm) buckets.terms.push(tm);
+    else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
   });
 
   flushActiveTopic();
@@ -2096,7 +2110,9 @@ export function importUniversalAiOrLocalContent(params: {
     quizAttempts: [],
     studyStats: null,
     dynamicCollections: [],
-    sourceFormat: 'unknown'
+    sourceFormat: 'unknown',
+    invalidTermCount: 0,
+    invalidTopicCount: 0
   };
 
   const warnings: string[] = [];
@@ -2156,6 +2172,15 @@ export function importUniversalAiOrLocalContent(params: {
     if (ignoredTermsCount > 0 && buckets.topics.length > 0) {
       warnings.push(`Ignored ${ignoredTermsCount} term(s) because the selected import type is "Topics".`);
     }
+  }
+
+  if (targetType === 'terms') buckets.invalidTopicCount = 0;
+  if (targetType === 'topics') buckets.invalidTermCount = 0;
+  if (buckets.invalidTermCount) {
+    warnings.push(`Skipped ${buckets.invalidTermCount} term record(s) that did not meet the required bilingual vocabulary schema.`);
+  }
+  if (buckets.invalidTopicCount) {
+    warnings.push(`Skipped ${buckets.invalidTopicCount} topic record(s) that did not meet the required bilingual topic schema.`);
   }
 
   const totalParsed =
