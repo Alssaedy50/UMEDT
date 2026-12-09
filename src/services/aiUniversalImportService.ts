@@ -790,7 +790,7 @@ export function normalizeDictionaryTerm(
   const validTermWord = /^[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*$/;
   if (
     termWords.length < 1 ||
-    termWords.length > 2 ||
+    termWords.length > 12 ||
     termEn.length > 120 ||
     termWords.some((word) => !validTermWord.test(word))
   ) return null;
@@ -798,15 +798,8 @@ export function normalizeDictionaryTerm(
     raw.translation || raw.arabicTranslation || raw.ar || raw.meaning || raw.titleAr || ''
   ).trim();
   if (translation && (!/[\u0600-\u06FF]/.test(translation) || /^(مصطلح طبي|ترجمة عربية|غير معروف)$/i.test(translation))) return null;
-  const defAr = String(raw.definitionAr || raw.arabicDefinition || '').trim();
+  const defAr = String(raw.definitionAr || raw.arabicDefinition || raw.definition || '').trim();
   const defEn = String(raw.definitionEn || raw.englishDefinition || '').trim();
-  const phonetic = String(raw.phonetic || raw.pronunciation || '').trim();
-  const posRaw = String(raw.pos || '').trim().toLowerCase();
-  const pos = ['noun', 'verb', 'adjective', 'phrase'].includes(posRaw) ? posRaw : '';
-  const categoryRaw = String(raw.category || raw.vocabCategory || '').trim();
-  const category = (['Medical', 'General', 'Academic', 'Scientific'].find(
-    (item) => item.toLowerCase() === categoryRaw.toLowerCase()
-  ) || '') as 'Medical' | 'General' | 'Academic' | 'Scientific';
 
   const rawExamples = Array.isArray(raw.examples) ? raw.examples : [];
   const examples: DictionaryTerm['examples'] = rawExamples
@@ -833,31 +826,18 @@ export function normalizeDictionaryTerm(
     });
   }
 
-  const hasArabic = (value: string) =>
-    Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
-  if (
-    !hasArabic(translation) ||
-    /^(?:غير معروف|غير متوفر|ترجمة عربية|شرح عربي)$/i.test(defAr) ||
-    !hasArabic(defAr) ||
-    !defEn ||
-    !phonetic.startsWith('/') ||
-    !phonetic.endsWith('/') ||
-    phonetic.length < 3 ||
-    !pos ||
-    !category ||
-    examples.length === 0 ||
-    examples.some((example) => !example.en.trim())
-  ) return null;
-
   return {
     id: String(raw.id || `u-imp-${Date.now()}-${idx}`),
     term: termEn,
     termNormalized: normalizeTermIdentity(termEn),
     translation,
-    phonetic,
-    pos,
-    category: asLexiconCategory(category),
-    vocabCategory: asVocabularyCategory(category),
+    phonetic: String(raw.phonetic || raw.pronunciation || ''),
+    pos: typeof raw.pos === 'string' && raw.pos.trim() ? raw.pos.trim() : 'term',
+    category:
+      typeof raw.category === 'string' && raw.category.trim()
+        ? asLexiconCategory(raw.category.trim())
+        : 'General',
+    vocabCategory: asVocabularyCategory(raw.vocabCategory || raw.category),
     keepEnglish: typeof raw.keepEnglish === 'boolean' ? raw.keepEnglish : true,
     favorite: Boolean(raw.favorite),
     collections: Array.isArray(raw.collections)
@@ -897,6 +877,47 @@ export function normalizeDictionaryTerm(
         ? [raw.blockId]
         : undefined
   };
+}
+
+/**
+ * Strict contract for new AI/imported vocabulary records.
+ * Keep normalizeDictionaryTerm permissive for existing internal callers and legacy category migration.
+ */
+export function normalizeImportDictionaryTerm(
+  raw: Record<string, unknown>,
+  idx: number
+): DictionaryTerm | null {
+  const normalized = normalizeDictionaryTerm(raw, idx);
+  if (!normalized) return null;
+  const termWords = normalized.term.trim().split(/\s+/).filter(Boolean);
+  const categoryRaw = String(raw.category || raw.vocabCategory || '').trim();
+  const canonicalCategory = ['Medical', 'General', 'Academic', 'Scientific'].find(
+    (item) => item.toLowerCase() === categoryRaw.toLowerCase()
+  );
+  const pos = String(raw.pos || '').trim().toLowerCase();
+  const hasArabic = (value: string) =>
+    Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
+  const defAr = normalized.definitionAr.trim();
+  const defArIsPlaceholder = /^(?:غير معروف|غير متوفر|ترجمة عربية|شرح عربي)$/i.test(defAr);
+  if (
+    termWords.length < 1 ||
+    termWords.length > 12 ||
+    !hasArabic(normalized.translation) ||
+    !hasArabic(defAr) ||
+    defArIsPlaceholder ||
+    !normalized.definitionEn.trim() ||
+    !normalized.phonetic.startsWith('/') ||
+    !normalized.phonetic.endsWith('/') ||
+    normalized.phonetic.length < 3 ||
+    !['noun', 'verb', 'adjective', 'phrase'].includes(pos) ||
+    !canonicalCategory ||
+    normalized.examples.length === 0 ||
+    normalized.examples.some((example) => !example.en.trim())
+  ) return null;
+  normalized.pos = pos;
+  normalized.category = asLexiconCategory(canonicalCategory);
+  normalized.vocabCategory = asVocabularyCategory(canonicalCategory);
+  return normalized;
 }
 
 interface ParsedBuckets {
@@ -1019,7 +1040,7 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
           createdAt: String(obj.createdAt || new Date().toISOString())
         });
       } else if (obj.term || obj.en || obj.word) {
-        const tm = normalizeDictionaryTerm(obj, idx);
+        const tm = normalizeImportDictionaryTerm(obj, idx);
         if (tm) buckets.terms.push(tm);
         else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
       }
@@ -1208,7 +1229,7 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
     : [];
   pushTerms.forEach((tm, idx) => {
     if (tm && typeof tm === 'object') {
-      const norm = normalizeDictionaryTerm(tm as Record<string, unknown>, idx);
+      const norm = normalizeImportDictionaryTerm(tm as Record<string, unknown>, idx);
       if (norm) buckets.terms.push(norm);
       else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
     }
@@ -1702,7 +1723,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             : legacyEnglishOnly
               ? (cols[5] || '')
               : (cols[7] || '');
-        const tm = normalizeDictionaryTerm(
+        const tm = normalizeImportDictionaryTerm(
           {
             id: `u-hd-term-${Date.now()}-${idx}`,
             term: termEn,
@@ -1955,7 +1976,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       const tEn = cells[0].replace(/^\*\*|\*\*$/g, '').trim();
       const tAr = (cells[1] || '').replace(/^\*\*|\*\*$/g, '').trim();
       if (!tEn) return;
-      const tm = normalizeDictionaryTerm(
+      const tm = normalizeImportDictionaryTerm(
         {
           id: `u-tbl-${Date.now()}-${idx}`,
           term: tEn,
@@ -2026,7 +2047,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             : cleaned.split(',');
     const tEn = (parts[0] || '').trim().replace(/^["']|["']$/g, '');
     if (!tEn || /^(term|term_en|english|word|المصطلح)$/i.test(tEn)) return;
-    const tm = normalizeDictionaryTerm(
+    const tm = normalizeImportDictionaryTerm(
       {
         id: `u-txt-${Date.now()}-${idx}`,
         term: tEn,
