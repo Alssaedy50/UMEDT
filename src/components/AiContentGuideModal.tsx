@@ -330,9 +330,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     if (!selectedBlock || !selectedSubject) return '';
     const requestedFeatures = [
       'Use clear, precise academic English as the PRIMARY language throughout ALL headings, explanations, mechanisms, clinical correlations, tables, questions, and answer options.',
-      includeArabicTranslation
-        ? 'Arabic is strictly for ESSENTIAL concise explanation only (optional topic `titleAr`, concise `textAr` ONLY on key `clinical_note` or core summary `paragraph` blocks, and concise `explanationAr` on questions). Do NOT translate section headings, table headers/rows, block titles, question stems, or MCQ options into Arabic.'
-        : 'English only. Omit ALL Arabic fields (`titleAr`, `headingAr`, `textAr`, `captionAr`, `questionAr`, option `textAr`, `explanationAr`) and write zero Arabic text.',
+      'Bilingual core content is mandatory: provide titleAr, headingAr for every section, and concise textAr alongside every core paragraph and clinical_note. English remains primary; keep tables, diagrams, question stems, and options in English.',
       'Organize the article into logical sections with concise headings and coherent progression.',
       'Include learning objectives, key concepts, mechanisms, clinical correlations, and a concise high-yield summary.',
       includeTables ? 'Include clinically useful English comparison tables with explicit `tableHeaders` and complete `tableRows`.' : '',
@@ -354,7 +352,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         type: 'paragraph',
         order: 1,
         text: 'English explanation',
-        ...(includeArabicTranslation ? { textAr: 'Optional brief Arabic clarification only if essential' } : {})
+        textAr: 'شرح عربي موجز يوضح الفكرة الأساسية دون ترجمة حرفية مطوّلة.'
       }
     ];
     let blockOrder = 2;
@@ -375,7 +373,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         order: blockOrder++,
         titleEn: 'Clinical Pearl',
         text: 'English clinical note',
-        ...(includeArabicTranslation ? { textAr: 'Optional concise Arabic clinical takeaway' } : {})
+        textAr: 'خلاصة سريرية عربية موجزة توضح أهمية المعلومة.'
       });
     }
     if (includeDiagrams) {
@@ -423,9 +421,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       blockId: selectedBlock.id,
       subjectId: selectedSubject.id,
       titleEn: deferredTopicTitleEn.trim(),
-      ...(includeArabicTranslation && deferredTopicTitleAr.trim()
-        ? { titleAr: deferredTopicTitleAr.trim() }
-        : {}),
+      titleAr: deferredTopicTitleAr.trim() || 'عنوان الموضوع باللغة العربية',
       category: 'Medical',
       ...(includeLinks
         ? {
@@ -443,6 +439,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         {
           id: 'sec-1',
           headingEn: 'Section title',
+          headingAr: 'عنوان القسم باللغة العربية',
           contentBlocks: sampleContentBlocks
         }
       ]
@@ -521,15 +518,16 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Return exactly one valid JSON object. No Markdown fences, preface, commentary, or trailing text.',
       '- The JSON root must contain "topics" and may contain "questions". Do not include "blocks" or "subjects" arrays.',
       '- Use the exact existing blockId and subjectId above. Never create, rename, infer, or modify a Block or Subject.',
-      '- Every topic must include id, blockId, subjectId, titleEn, category, and sections[]. titleAr is optional.',
-      '- Every section must include id, headingEn, and contentBlocks[].',
+      '- Every topic must include id, blockId, subjectId, titleEn, titleAr, category, and at least one section.',
+      '- Every section must include id, headingEn, headingAr, and contentBlocks.',
+      '- Every section must contain at least one core paragraph or clinical_note block with non-empty English text and a meaningful Arabic textAr translation.',
+      '- Keep English as the primary learning language. Arabic is a concise comprehension aid, not a replacement for English terminology.',
       '- Use only supported content block types: heading, paragraph, table, clinical_note, diagram, image, pdf_viewer, book_reference, exam_link, audio, video, video_link, attachment, question.',
-      '- Put all primary content in English fields such as text, titleEn, headingEn, captionEn, questionEn, and explanationEn.',
-      ...(includeArabicTranslation
-        ? ['- Arabic is strictly for ESSENTIAL concise explanation only (optional topic titleAr, brief textAr in key clinical notes/summaries, and concise explanationAr on questions). Keep headings, tables, question stems, and options strictly in English.']
-        : ['- Omit all Arabic fields, including titleAr, headingAr, textAr, captionAr, questionAr, option textAr, and explanationAr. Do not add Arabic prose anywhere in the generated topic.']),
+      '- Put primary content in English fields such as text, titleEn, headingEn, captionEn, questionEn, and explanationEn.',
+      '- Provide titleAr and headingAr in natural Arabic. Provide textAr for every core paragraph and clinical_note; do not use placeholders or copy English into Arabic fields.',
+      '- Keep tables, diagrams, question stems, and answer options in English. Arabic question explanations remain controlled by the optional Arabic question setting.',
       '- If the user supplies a lecture PDF, text, images, audio, or references, use them as the primary source and preserve the teaching sequence. Do not invent fake media URLs, books, citations, files, or checksums; only include real verified resources or user-supplied assets.',
-      '- Every question must use a supported type (`single_choice`, `multiple_select`, `true_false`), valid options, and `correctOptionKeys`. Include English `explanationEn`; concise `explanationAr` is optional only when requested.',
+      '- Every question must use a supported type (`single_choice`, `multiple_select`, `true_false`), valid options, and `correctOptionKeys`. Include English `explanationEn`; include concise `explanationAr` only when the optional Arabic question setting is enabled.',
       '- Do not include dictionary terms in this topic package. UMEDT automatically links the global dictionary to topic text after import.',
       '- Preserve the exact selected hierarchy IDs.',
       '',
@@ -562,108 +560,85 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const termsPrompt = useMemo(() => {
     if (parsedTermCount <= 0 || !deferredTermDomain.trim()) return '';
     const sharedHeader = [
-      'You are a medical and academic lexicographer preparing import-ready UMEDT unified vocabulary records.',
+      'You are a medical and academic lexicographer preparing complete, import-ready UMEDT vocabulary records.',
       '',
       'Generate exactly ' + parsedTermCount + ' unique English terms for this domain: ' + deferredTermDomain.trim(),
       '',
-      includeArabicTranslation
-        ? 'English is primary. Include concise Arabic ONLY for the short translation and essential definitionAr. Keep term, definitionEn, phonetic, and exampleEn in English. Omit exampleAr.'
-        : 'English only. Omit translation, definitionAr, and all other Arabic fields.',
+      'BILINGUAL REQUIREMENT — NON-NEGOTIABLE:',
+      '- Every record MUST contain an English term, a concise Arabic translation, a concise Arabic definition, and a precise English definition.',
+      '- English is the canonical study language. Arabic fields support comprehension; never replace or transliterate the English term.',
+      '- Never leave translation or definitionAr empty. Both must contain meaningful Arabic text, not placeholders.',
       '',
       'UNIFIED VOCABULARY MODEL:',
       '- Every record belongs to exactly one vocabulary category: Medical, General, Academic, or Scientific.',
-      '- Use category for that exact category and also set vocabCategory to the same value for explicit compatibility with UMEDT vocabulary learning.',
-      '- Do not use AI or Programming as vocabulary categories.',
-      '- pos must be noun, verb, adjective, or phrase. A phrase may contain no more than two English words.'
+      '- Set both category and vocabCategory to the same exact category value.',
+      '- pos must be exactly noun, verb, adjective, or phrase. A phrase may contain no more than two English words.'
     ];
     const sharedRules = [
-      'QUALITY AND DEDUPLICATION RULES:',
+      'QUALITY, COMPLETENESS AND DEDUPLICATION:',
       '- Do not repeat a term within the output. Normalize case, whitespace, hyphens, and apostrophes when checking duplicates.',
       '- Each term must be one English word or at most two English words. Never use a sentence as a term.',
-      '- Include accurate IPA pronunciation in phonetic for EVERY term. Use standard IPA, not an English respelling; never guess uncertain pronunciations.',
-      '- Include a concise, accurate English definitionEn for EVERY term.',
-      '- Include one natural English clinical or academic exampleEn sentence for EVERY term.',
-      '- Include a brief Arabic translation (2–4 words) when Arabic is enabled.',
-      '- Include concise Arabic definitionAr only when it adds essential clarification; otherwise use an empty string.',
+      '- Include accurate slash-delimited IPA in phonetic for EVERY term (example: /ˈkɑːr.di.æk/). Never use English respelling or guess uncertain pronunciation.',
+      '- Include a concise, accurate Arabic translation (usually 1–5 words) in translation.',
+      '- Include a concise, accurate Arabic explanation in definitionAr. It must explain the concept, not merely repeat the translation.',
+      '- Include a concise, accurate English definition in definitionEn.',
+      '- Include one natural English clinical or academic sentence in exampleEn. Keep the example in English; exampleAr is not required.',
       '- Do not include blockId, subjectId, topicId, linkedBlockIds, linkedSubjectIds, linkedTopicIds, specialty, collection-specific hierarchy fields, or generated IDs.',
       '- Do not generate blocks, subjects, topics, sentences, questions, or any other record type.',
       includeTermSynonyms
         ? '- Include verified synonyms in relations.synonyms only when genuinely established; otherwise use an empty array.'
         : '- Omit relations and do not fabricate synonyms.',
-      '- Use established terminology and precise context-specific definitions. Avoid circular definitions, placeholders, and fabricated IPA.'
+      '- Use established terminology and precise context-specific definitions. Avoid circular definitions, placeholders, fabricated IPA, and invented synonyms.'
     ];
     if (termsOutputFormat === 'text') {
-      const columns = includeArabicTranslation
-        ? [
-            'TERM || term || translation || phonetic || pos || category || definitionAr || definitionEn || exampleEn',
-            '- Exact field order: term, translation, phonetic (IPA), pos, category, definitionAr, definitionEn, exampleEn.',
-            '- category and vocabCategory must use only Medical, General, Academic, or Scientific.',
-            '- translation: brief Arabic meaning (2–4 words).',
-            '- definitionAr: concise Arabic clarification; leave empty when unnecessary.',
-            '- definitionEn: concise and accurate English definition.',
-            '- exampleEn: one natural English clinical or academic sentence; never translate it.',
-            'TERM || Myocardial infarction || احتشاء عضلة القلب || /ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/ || phrase || Medical || موت جزء من عضلة القلب بسبب نقص التروية. || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia. || Early reperfusion reduces myocardial damage after an acute infarction.'
-          ]
-        : [
-            'TERM || term || phonetic || pos || category || definitionEn || exampleEn',
-            '- Exact field order: term, phonetic (IPA), pos, category, definitionEn, exampleEn.',
-            '- Do not include Arabic columns.',
-            '- category and vocabCategory must use only Medical, General, Academic, or Scientific.',
-            '- definitionEn: concise, accurate English definition.',
-            '- exampleEn: one natural English clinical or academic sentence.',
-            'TERM || Myocardial infarction || /ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/ || phrase || Medical || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia. || Early reperfusion reduces myocardial damage after an acute infarction.'
-          ];
       return [
         ...sharedHeader,
         '',
-        'OUTPUT FORMAT — DIRECT PIPE-DELIMITED TEXT LINES FOR UMEDT:',
-        '- Return only plain text lines, one term per line. No Markdown fences, headers, numbering, or commentary.',
-        '- Every line must start with TERM || and use exactly the column order shown below.',
-        '- Use the exact column count shown. Do not insert extra pipe characters inside a field.',
-        ...columns,
+        'OUTPUT FORMAT — UMEDT HIGH-DENSITY TEXT:',
+        '- Return only plain text, one record per line. No Markdown fences, headings, numbering, or commentary.',
+        '- Every record MUST start with TERM || and contain exactly 9 columns including the TERM tag (8 data fields).',
+        '- Exact order: TERM || term || translation || phonetic || pos || category || definitionAr || definitionEn || exampleEn.',
+        '- Never omit an empty column, change column order, or insert the delimiter || inside a field.',
+        'TERM || Myocardial infarction || احتشاء عضلة القلب || /ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/ || phrase || Medical || تلف وموت خلايا عضلة القلب بسبب نقص التروية المطوّل. || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia. || Early reperfusion reduces myocardial damage after an acute myocardial infarction.',
         '',
         ...sharedRules
       ].join('\n');
     }
-    const record: Record<string, unknown> = {
+    const record = {
       term: 'Myocardial infarction',
-      translation: includeArabicTranslation ? 'احتشاء عضلة القلب' : '',
+      translation: 'احتشاء عضلة القلب',
       phonetic: '/ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/',
       pos: 'phrase',
       category: 'Medical',
       vocabCategory: 'Medical',
-      definitionAr: includeArabicTranslation ? 'تلف وموت غير عكوس في عضلة القلب بسبب نقص التروية.' : '',
+      definitionAr: 'تلف وموت خلايا عضلة القلب بسبب نقص التروية المطوّل.',
       definitionEn: 'Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia.',
-      exampleEn: 'Early reperfusion reduces myocardial damage after an acute infarction.',
+      exampleEn: 'Early reperfusion reduces myocardial damage after an acute myocardial infarction.',
       ...(includeTermSynonyms ? { relations: { synonyms: ['Heart attack'], broader: [], related: [] } } : {})
     };
-    const jsonRecordExample = JSON.stringify({ terms: [record] }, null, 2);
     return [
       ...sharedHeader,
       '',
       termsOutputFormat === 'zip'
         ? 'OUTPUT FORMAT — ZIP ARCHIVE FOR UMEDT:'
-        : 'OUTPUT FORMAT — JSON FILE FOR UMEDT:',
+        : 'OUTPUT FORMAT — JSON FOR UMEDT:',
       termsOutputFormat === 'zip'
-        ? '- Create a UTF-8 archive named umedt-terms.zip containing terms.json. If file creation is unavailable, return the exact valid JSON content.'
+        ? '- Create a UTF-8 ZIP archive named umedt-terms.zip containing terms.json at the archive root. If ZIP creation is unavailable, return the exact valid JSON object instead.'
         : '- Return exactly one valid UTF-8 JSON object with a single terms array, ready to save as umedt-terms.json.',
       '- Do not include Markdown fences, preface, commentary, or trailing text.',
-      '- Every term object must include term, translation, phonetic, pos, category, vocabCategory, definitionAr, definitionEn, and exampleEn. Use empty Arabic strings when Arabic is disabled.',
-      '- Do not include IDs or hierarchy/linkage fields; UMEDT creates and manages identity and topic links during import.',
+      '- Every term object MUST include term, translation, phonetic, pos, category, vocabCategory, definitionAr, definitionEn, and exampleEn. All listed fields are required and non-empty.',
+      '- Do not include IDs or hierarchy/linkage fields; UMEDT creates identity and manages topic links during import.',
       '',
       ...sharedRules,
       '',
       'EXPECTED terms.json STRUCTURE:',
-      jsonRecordExample
+      JSON.stringify({ terms: [record] }, null, 2)
     ].join('\n');
   }, [
     parsedTermCount,
     deferredTermDomain,
     termsOutputFormat,
-    includeTermPhonetics,
-    includeTermExamples,
-    includeTermSynonyms,
-    includeArabicTranslation
+    includeTermSynonyms
   ]);
 
   const mindMapPrompt = useMemo(() => {
@@ -1705,22 +1680,17 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   </>
                 ) : activeOptionsPopup === 'terms' ? (
                   <div className="space-y-2">
-                    {[
-                      { label: 'Medical Synonyms', value: includeTermSynonyms, set: setIncludeTermSynonyms },
-                      { label: 'Include brief Arabic meaning & definition (examples stay English)', value: includeArabicTranslation, set: setIncludeArabicTranslation }
-                    ].map((opt) => (
-                      <label
-                        key={opt.label}
-                        className="flex min-h-11 items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={opt.value}
-                          onChange={(event) => opt.set(event.target.checked)}
-                        />
-                        <span>{opt.label}</span>
-                      </label>
-                    ))}
+                    <label className="flex min-h-11 items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeTermSynonyms}
+                        onChange={(event) => setIncludeTermSynonyms(event.target.checked)}
+                      />
+                      <span>Include verified medical synonyms when available</span>
+                    </label>
+                    <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-[11px] leading-relaxed text-emerald-700 dark:text-emerald-300">
+                      English term + Arabic translation and definition are always required. IPA, English definition, and English example are also required.
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-3">
