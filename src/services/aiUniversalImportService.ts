@@ -1979,13 +1979,13 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       cleaned.includes(' : ') ||
       (!activeTopic && isShortCsvTermRow);
 
-    if (activeTopic && /^EN\\s*:/i.test(cleaned)) {
-      pendingTopicParagraphEn = cleaned.replace(/^EN\\s*:\\s*/i, '').trim();
+    if (activeTopic && /^EN\s*:/i.test(cleaned)) {
+      pendingTopicParagraphEn = cleaned.replace(/^EN\s*:\s*/i, '').trim();
       return;
     }
 
-    if (activeTopic && /^AR\\s*:/i.test(cleaned)) {
-      const textAr = cleaned.replace(/^AR\\s*:\\s*/i, '').trim();
+    if (activeTopic && /^AR\s*:/i.test(cleaned)) {
+      const textAr = cleaned.replace(/^AR\s*:\s*/i, '').trim();
       if (pendingTopicParagraphEn && textAr && activeSection) {
         const order = activeSection.contentBlocks?.length || 0;
         activeSection.paragraphs.push(pendingTopicParagraphEn);
