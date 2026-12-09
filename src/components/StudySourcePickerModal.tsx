@@ -24,10 +24,10 @@ import {
 import {
   findSmartMatchedTopicQuestions,
   extractQuizCenterMistakeIds,
-  getTopicTitleForQuestion
+  getTopicTitleForQuestion,
+  resolveTopicMatchedTermIds
 } from '../utils/studyStudioEngine';
 import { MobileSafeInput } from './MobileSafeInput';
-import { extractAllTopicMatchesFromText } from '../engine/knowledgeLinker';
 
 export type PickerTabKey = 'terms' | 'sentences' | 'topic_quizzes';
 
@@ -121,46 +121,11 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   const selectedTermSet = useMemo(() => new Set(selectedTermIds), [selectedTermIds]);
   const selectedSentenceSet = useMemo(() => new Set(selectedSentenceIds), [selectedSentenceIds]);
   const selectedQuizSet = useMemo(() => new Set(selectedTopicQuizIds), [selectedTopicQuizIds]);
-  const selectedTopicSet = useMemo(() => new Set(selectedTopicIds), [selectedTopicIds]);
-  // Use the same comprehensive content-based discovery as the Topics library,
-  // not only persisted linkedTopicIds. This keeps study counts and study filtering aligned.
-  const topicTermIds = useMemo(() => {
-    const result = new Map<string, Set<string>>();
-    for (const topic of topics) {
-      const content = [
-        topic.titleEn || topic.title || '',
-        topic.titleAr || '',
-        topic.subtitle || '',
-        ...(topic.sections || []).map((section) => {
-          const blocks = (section.contentBlocks || []).map((block) => [
-            block.titleEn || '', block.titleAr || '', block.text || '', block.textAr || '',
-            ...(block.tableHeaders || []), ...((block.tableRows || []).flat())
-          ].join(' ')).join(' ');
-          return [
-            section.headingEn || '', section.headingAr || '', section.heading || '',
-            ...(section.paragraphs || []), blocks
-          ].join(' ');
-        }),
-        ...(topic.images || []).map((image) => image.caption || ''),
-        ...(topic.links || []).map((link) => [link.title || '', link.description || ''].join(' '))
-      ].join(' ');
-      const ids = new Set<string>();
-      for (const term of terms) {
-        if ((term.linkedTopicIds || []).includes(topic.id)) ids.add(term.id);
-      }
-      for (const match of extractAllTopicMatchesFromText(content, terms)) {
-        ids.add(match.termId);
-      }
-      result.set(topic.id, ids);
-    }
-    return result;
-  }, [topics, terms]);
-
-  const topicTermCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const [topicId, ids] of topicTermIds) counts.set(topicId, ids.size);
-    return counts;
-  }, [topicTermIds]);
+  // Use the shared comprehensive content-based discovery so study counts and filtering stay 100% aligned.
+  const topicTermIds = useMemo(
+    () => resolveTopicMatchedTermIds(topics, terms),
+    [topics, terms]
+  );
 
   const topicById = useMemo(() => {
     const m = new Map<string, TopicArticle>();
@@ -406,24 +371,20 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
           {/* TAB 1: TERMS */}
           {activeTab === 'terms' && (
             <>
-              <section className="rounded-2xl border border-emerald-500/25 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Daily Term Sources</h4>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">No topics selected: full library. When selected: only terms linked to chosen topics.</p>
-                  </div>
-                  <span className="text-[10px] font-bold rounded-lg bg-white dark:bg-slate-900 px-2 py-1 shrink-0">{selectedTopicIds.length ? `${selectedTopicIds.length} topics` : 'Full Library'}</span>
+              {selectedTopicIds.length > 0 && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/25 text-xs">
+                  <span className="font-bold text-emerald-800 dark:text-emerald-200 truncate">
+                    Filtered to {selectedTopicIds.length} active topic{selectedTopicIds.length > 1 ? 's' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChangeSelectedTopicIds([])}
+                    className="font-extrabold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+                  >
+                    Show All Library
+                  </button>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => onChangeSelectedTopicIds([])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${selectedTopicIds.length === 0 ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 dark:border-slate-700'}`}>All Topics</button>
-                  {topics.map((topic) => {
-                    const active = selectedTopicSet.has(topic.id);
-                    const count = topicTermCounts.get(topic.id) || 0;
-                    return <button key={topic.id} type="button" dir="auto" onClick={() => onChangeSelectedTopicIds(active ? selectedTopicIds.filter((id) => id !== topic.id) : [...selectedTopicIds, topic.id])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`} aria-pressed={active}>{topic.title} <span className="opacity-75">({count})</span></button>;
-                  })}
-                </div>
-                {selectedTopicIds.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Terms from selected topics will be merged without duplicates.</p>}
-              </section>
+              )}
               <div className="sticky top-0 bg-white dark:bg-slate-900 pt-1 pb-2 z-10 space-y-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

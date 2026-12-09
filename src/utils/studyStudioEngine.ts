@@ -11,12 +11,13 @@ import {
   VocabularyWeeklyCycleDayIndex
 } from '../types/lexicon';
 import { normalizeMedicalTermKey, normalizeVocabularyCategory } from './termIdentity';
+import { extractAllTopicMatchesFromText } from '../engine/knowledgeLinker';
 
 export type MemorizationMode = 'flashcards' | 'mcq' | 'spelling' | 'adaptive';
 export type MemorizationScope = 'due' | 'favorites' | 'custom' | 'all';
 export type MemorizationDirection = 'en-ar' | 'ar-en';
 export type Sm2RatingGrade = 'again' | 'hard' | 'mastered';
-export type StudySessionSize = 15 | 35 | 50 | 100 | 'all';
+export type StudySessionSize = 15 | 20 | 35 | 50 | 100 | 'all';
 
 export type StudyItemKind = 'term' | 'sentence' | 'topic_quiz';
 
@@ -37,6 +38,7 @@ export interface SavedStudyDeck {
 
 export interface StudyStudioPersistedPrefs {
   selectedTermIds: string[];
+  confirmedLearnTermIds: string[];
   selectedSentenceIds: string[];
   selectedTopicQuizIds: string[];
   selectedTopicIds: string[];
@@ -52,6 +54,7 @@ export const STUDY_STUDIO_STORAGE_KEY = 'umed_study_studio_prefs_v2';
 
 export const DEFAULT_STUDY_STUDIO_PREFS: StudyStudioPersistedPrefs = {
   selectedTermIds: [],
+  confirmedLearnTermIds: [],
   selectedSentenceIds: [],
   selectedTopicQuizIds: [],
   selectedTopicIds: [],
@@ -78,6 +81,11 @@ export function loadStudyStudioPrefs(): StudyStudioPersistedPrefs {
     return {
       selectedTermIds: Array.isArray(parsed.selectedTermIds)
         ? parsed.selectedTermIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      confirmedLearnTermIds: Array.isArray(parsed.confirmedLearnTermIds)
+        ? Array.from(
+            new Set(parsed.confirmedLearnTermIds.filter((x): x is string => typeof x === 'string'))
+          )
         : [],
       selectedSentenceIds: Array.isArray(parsed.selectedSentenceIds)
         ? parsed.selectedSentenceIds.filter((x): x is string => typeof x === 'string')
@@ -120,6 +128,135 @@ export function saveStudyStudioPrefs(prefs: StudyStudioPersistedPrefs): void {
   }
 }
 
+export function isTermInStudyQueue(termId: string): boolean {
+  if (!termId) return false;
+  const prefs = loadStudyStudioPrefs();
+  return prefs.selectedTermIds.includes(termId) || prefs.confirmedLearnTermIds.includes(termId);
+}
+
+export function addTermToStudyQueue(termId: string): StudyStudioPersistedPrefs {
+  const current = loadStudyStudioPrefs();
+  if (!termId) return current;
+  const alreadySelected = current.selectedTermIds.includes(termId);
+  const alreadyConfirmed = current.confirmedLearnTermIds.includes(termId);
+  if (alreadySelected && alreadyConfirmed) return current;
+  const next: StudyStudioPersistedPrefs = {
+    ...current,
+    selectedTermIds: alreadySelected
+      ? current.selectedTermIds
+      : [termId, ...current.selectedTermIds],
+    confirmedLearnTermIds: alreadyConfirmed
+      ? current.confirmedLearnTermIds
+      : [termId, ...current.confirmedLearnTermIds]
+  };
+  saveStudyStudioPrefs(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('umed:study-prefs-updated', { detail: next }));
+  }
+  return next;
+}
+
+export function addMultipleTermsToStudyQueue(termIds: string[]): StudyStudioPersistedPrefs {
+  const current = loadStudyStudioPrefs();
+  const cleanIds = Array.from(new Set(termIds.filter(Boolean)));
+  if (cleanIds.length === 0) return current;
+  const selectedSet = new Set(current.selectedTermIds);
+  const confirmedSet = new Set(current.confirmedLearnTermIds);
+  const toPrependSelected = cleanIds.filter((id) => !selectedSet.has(id));
+  const toPrependConfirmed = cleanIds.filter((id) => !confirmedSet.has(id));
+  if (toPrependSelected.length === 0 && toPrependConfirmed.length === 0) return current;
+  const next: StudyStudioPersistedPrefs = {
+    ...current,
+    selectedTermIds: [...toPrependSelected, ...current.selectedTermIds],
+    confirmedLearnTermIds: [...toPrependConfirmed, ...current.confirmedLearnTermIds]
+  };
+  saveStudyStudioPrefs(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('umed:study-prefs-updated', { detail: next }));
+  }
+  return next;
+}
+
+export function toggleTermInStudyQueue(termId: string): {
+  inQueue: boolean;
+  prefs: StudyStudioPersistedPrefs;
+} {
+  const current = loadStudyStudioPrefs();
+  const exists =
+    current.selectedTermIds.includes(termId) || current.confirmedLearnTermIds.includes(termId);
+  const next: StudyStudioPersistedPrefs = {
+    ...current,
+    selectedTermIds: exists
+      ? current.selectedTermIds.filter((id) => id !== termId)
+      : [termId, ...current.selectedTermIds.filter((id) => id !== termId)],
+    confirmedLearnTermIds: exists
+      ? current.confirmedLearnTermIds.filter((id) => id !== termId)
+      : [termId, ...current.confirmedLearnTermIds.filter((id) => id !== termId)]
+  };
+  saveStudyStudioPrefs(next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('umed:study-prefs-updated', { detail: next }));
+  }
+  return { inQueue: !exists, prefs: next };
+}
+
+/**
+ * Discovers every dictionary term belonging to each topic using BOTH:
+ * 1) Explicit `term.linkedTopicIds` links, AND
+ * 2) Content-based matches inside the topic's title, headings, paragraphs, tables, and captions.
+ * Keeps Study Studio 20/day daily quotas 100% aligned with the Topics Reader.
+ */
+export function resolveTopicMatchedTermIds(
+  topics: TopicArticle[],
+  terms: DictionaryTerm[]
+): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  for (const topic of topics) {
+    const content = [
+      topic.titleEn || topic.title || '',
+      topic.titleAr || '',
+      topic.subtitle || '',
+      ...(topic.sections || []).map((section) => {
+        const blocks = (section.contentBlocks || [])
+          .map((block) =>
+            [
+              block.titleEn || '',
+              block.titleAr || '',
+              block.text || '',
+              block.textAr || '',
+              ...(block.tableHeaders || []),
+              ...(block.tableRows || []).flat()
+            ].join(' ')
+          )
+          .join(' ');
+        return [
+          section.headingEn || '',
+          section.headingAr || '',
+          section.heading || '',
+          ...(section.paragraphs || []),
+          blocks
+        ].join(' ');
+      }),
+      ...(topic.images || []).map((image) => image.caption || ''),
+      ...(topic.links || []).map((link) => [link.title || '', link.description || ''].join(' '))
+    ].join(' ');
+
+    const ids = new Set<string>();
+    for (const term of terms) {
+      if ((term.linkedTopicIds || []).includes(topic.id)) {
+        ids.add(term.id);
+      }
+    }
+    if (content.trim()) {
+      for (const match of extractAllTopicMatchesFromText(content, terms)) {
+        ids.add(match.termId);
+      }
+    }
+    result.set(topic.id, ids);
+  }
+  return result;
+}
+
 export const VOCABULARY_CATEGORIES: VocabularyCategory[] = [
   'Medical',
   'General',
@@ -129,36 +266,78 @@ export const VOCABULARY_CATEGORIES: VocabularyCategory[] = [
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function getLocalDateKeyFromNow(date: Date = new Date()): string {
+export function getLocalDateKeyFromNow(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
+export function getMsUntilLocalMidnight(now: number = Date.now()): number {
+  const current = new Date(now);
+  const nextMidnight = new Date(
+    current.getFullYear(),
+    current.getMonth(),
+    current.getDate() + 1,
+    0,
+    0,
+    0,
+    0
+  );
+  return Math.max(0, nextMidnight.getTime() - now);
+}
+
+export function formatDurationShort(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 30_000) return 'now';
+  const totalMinutes = Math.max(1, Math.round(ms / 60_000));
+  if (totalMinutes < 60) return `${totalMinutes}m`;
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remMinutes = totalMinutes % 60;
+  if (totalHours < 24) {
+    return remMinutes > 0 ? `${totalHours}h ${remMinutes}m` : `${totalHours}h`;
+  }
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
+const MEDICAL_SPECIALTY_RE =
+  /(medical|clinical|medicine|cardio|vascular|neuro|anat|physio|pharm|patho|surg|pediat|intern|pulm|respirat|gastro|hepat|nephro|urol|endocrin|hemat|oncol|dermat|ophthalm|ortho|obstet|gynec|psychiat|radiol|anesthes|emergen|icu|ent|otolaryng|rheumat|immun|infect|microbio|toxicol|dent|nursing|طب|سرير|تشريح|فسيولوج|دواء|صيدل|أوعية|قلب|عصب|باطن|جراح|أطفال|نسائي|عيون|جلدي|أورام|طوارئ|تخدير|مناع|دم|كلى|كبد|تنفس|غدد|عظام|أشعة)/i;
+const ACADEMIC_SPECIALTY_RE =
+  /(academic|research|journal|exam|study|method|thesis|curriculum|pedagog|epidemiol|biostat|أكاديم|اكاديم|بحث|منهج|إحصاء|احصاء|أطروح)/i;
+const SCIENTIFIC_SPECIALTY_RE =
+  /(science|scientific|bio|chem|physic|data|tech|lab|math|genet|molecul|biochem|neurosci|computer|ai|program|علم|كيمياء|فيزياء|أحياء|احياء|مختبر|وراث|جزيئ)/i;
+
+const MEDICAL_TERM_CONTENT_RE =
+  /\b(aneurysm|atherosclerosis|arteriosclerosis|embolism|thrombosis|infarction|ischemia|arrhythmia|hypertension|hypotension|tachycardia|bradycardia|dyspnea|apnea|orthopnea|edema|oedema|cyanosis|sepsis|syndrome|carcinoma|sarcoma|leukemia|lymphoma|melanoma|biopsy|catheter|intubation|auscultation|palpation|percussion|prognosis|etiology|pathogenesis|prophylaxis|contraindication|hemorrhage|haemorrhage|hematoma|abscess|ulcer|lesion|vascular|artery|arterial|vein|venous|cardiac|myocardial|pulmonary|renal|hepatic|cerebral|neural|clinical|symptom|diagnosis|diagnostic|therapy|therapeutic|antibiotic|analgesic|vaccine|hormone|insulin|stenosis|sclerosis|necrosis|fibrosis|cirrhosis|pneumonia|asthma|diabetes|anemia|anaemia|stroke|fracture|angina|syncope|vertigo|nausea|vomiting|diarrhea|constipation|fever|pyrexia|jaundice|ascites|varices|hernia|aneurysmal|venous|capillary|endothelium|ventricle|atrium|aorta|trachea|bronchus|esophagus|stomach|intestine|colon|pancreas|spleen|thyroid|pituitary|adrenal)\b|([a-z]{4,}(?:itis|osis|emia|aemia|pathy|ectomy|otomy|ostomy|plasty|scopy|graphy|megaly|algia|rrhea|rrhoea|rrhage|penia|plasia|trophy|oma|stasis|lysis|malacia|cele|lith|pexy|tripsy)\b)|(شريان|وريد|وعائي|أم الدم|ام الدم|مرض|متلازمة|التهاب|ورم|تضيق|تصلب الشرايين|تمدد وعائي|نزف|نزيف|جلطة|خثرة|احتشاء|نقص تروية|علاج|تشخيص|أعراض|سريري|جراحة|دواء|تخدير|مناعي|قلبي|رئوي|كلوي|كبدي|دماغي|عصبي)/i;
+const ACADEMIC_TERM_CONTENT_RE =
+  /\b(hypothesis|methodology|empirical|citation|bibliography|dissertation|thesis|curriculum|pedagogy|cohort|meta-analysis|peer-review|qualitative|quantitative|longitudinal|manuscript|symposium|paradigm|theoretical|plagiarism|syllabus|abstract|monograph)\b|(أكاديمي|اكاديمي|منهجية|فرضية|أطروحة|مراجعة منهجية|دراسة استعادية)/i;
+const SCIENTIFIC_TERM_CONTENT_RE =
+  /\b(molecule|molecular|atom|atomic|enzyme|protein|genome|genetic|chromosome|mitochondria|isotope|catalyst|thermodynamic|quantum|algorithm|neural network|synthesis|oxidation|reduction|cellular|metabolism|biochemical|spectroscopy|microscopy|electrolyte|polymer|proton|neutron|electron|nucleotide|ribosome|cytoplasm)\b|(جزيء|ذرة|إنزيم|انزيم|بروتين|جين|حمض نووي|خلوية|كيميائي|فيزيائي|خوارزمية|استقلاب|أكسدة)/i;
+
 /**
  * Resolves a dictionary term's canonical vocabulary category ('Medical' | 'General' | 'Academic' | 'Scientific')
- * while remaining 100% backward-compatible with legacy records that only specify `category` or `specialty`.
+ * while remaining 100% backward-compatible with legacy records that omit `vocabCategory` or defaulted `category` to 'General'.
  */
 export function resolveTermVocabCategory(term: DictionaryTerm): VocabularyCategory {
   const explicit = normalizeVocabularyCategory(term.vocabCategory);
   if (explicit) return explicit;
 
-  if (term.category === 'Medical') return 'Medical';
-  if (term.category === 'AI' || term.category === 'Programming') return 'Scientific';
+  const normalizedCat = normalizeVocabularyCategory(term.category);
+  if (normalizedCat && normalizedCat !== 'General') return normalizedCat;
 
-  const spec = (term.specialty || '').trim().toLowerCase();
+  const spec = (term.specialty || '').trim();
   if (spec) {
-    if (/(medical|clinical|cardio|neuro|anat|pharm|path|surg|pediat|intern|طب|سرير|تشريح|دواء)/i.test(spec)) {
-      return 'Medical';
-    }
-    if (/(academic|research|journal|exam|study|method|thesis|أكاديم|بحث|منهج)/i.test(spec)) {
-      return 'Academic';
-    }
-    if (/(science|scientific|bio|chem|physic|data|tech|lab|math|علم|كيمياء|فيزياء|أحياء)/i.test(spec)) {
-      return 'Scientific';
-    }
+    if (MEDICAL_SPECIALTY_RE.test(spec)) return 'Medical';
+    if (ACADEMIC_SPECIALTY_RE.test(spec)) return 'Academic';
+    if (SCIENTIFIC_SPECIALTY_RE.test(spec)) return 'Scientific';
   }
+
+  // Fallback clinical/academic/scientific content classification for uncategorized legacy imports
+  const inspectText = `${term.term || ''} ${term.translation || ''} ${term.definitionEn || ''} ${term.definitionAr || ''}`;
+  if (MEDICAL_TERM_CONTENT_RE.test(inspectText)) return 'Medical';
+  if (ACADEMIC_TERM_CONTENT_RE.test(inspectText)) return 'Academic';
+  if (SCIENTIFIC_TERM_CONTENT_RE.test(inspectText)) return 'Scientific';
 
   return 'General';
 }
@@ -218,6 +397,7 @@ export interface AdaptiveSm2Options {
   studyCount?: number;
   overdueDays?: number;
   dailyReviewLoadRatio?: number;
+  now?: number;
 }
 
 export function computeNextSm2Rated(
@@ -225,7 +405,7 @@ export function computeNextSm2Rated(
   grade: Sm2RatingGrade,
   options?: AdaptiveSm2Options
 ): SpacedRepetitionData {
-  const now = Date.now();
+  const now = options?.now ?? Date.now();
   const prevInterval = Math.max(1, current?.interval ?? 1);
   const prevEase = current?.easeFactor ?? 2.5;
   const prevReps = current?.repetitions ?? 0;
@@ -272,7 +452,7 @@ export function computeNextSm2Rated(
     nextInterval = Math.max(3, Math.round((prevInterval + overdueBonus) * prevEase));
   }
 
-  // Anti-accumulation spacing: stagger future intervals by +1 day when daily review load is elevated
+  // Anti-accumulation spacing: stagger future intervals by -1/0/+1 day when daily review load is elevated
   if ((options?.dailyReviewLoadRatio ?? 0) >= 0.85 && nextInterval >= 5) {
     const staggerOffset = ((options?.studyCount ?? nextReps) % 3) - 1; // -1, 0, or +1
     nextInterval = Math.max(4, nextInterval + staggerOffset);
@@ -287,12 +467,20 @@ export function computeNextSm2Rated(
   };
 }
 
-export function formatNextIntervalAr(srs: SpacedRepetitionData, grade: Sm2RatingGrade): string {
-  if (grade === 'again') return 'in 10m';
-  const days = srs.interval;
+export function formatNextIntervalAr(
+  srs: SpacedRepetitionData,
+  grade: Sm2RatingGrade,
+  now: number = Date.now()
+): string {
+  if (grade === 'again') {
+    const delayMins = Math.max(1, Math.round((srs.nextReviewAt - now) / 60_000));
+    return `in ${delayMins}m`;
+  }
+  const days = Math.max(1, Math.round(srs.interval));
   if (days <= 1) return 'Tomorrow';
-  if (days === 2) return 'in 2 days';
-  return `in ${days} days`;
+  if (days < 14) return `in ${days}d`;
+  if (days < 30) return `in ${Math.round(days / 7)}w`;
+  return `in ${Math.max(1, Math.round(days / 30))}mo`;
 }
 
 export function shuffleCopy<T>(items: T[]): T[] {
@@ -1228,6 +1416,11 @@ export interface UnifiedVocabularyDailyPlanResult {
   totalStudyDays: number;
   newTerms: DictionaryTerm[];
   reviewTerms: DictionaryTerm[];
+  dueNowReviewTerms: DictionaryTerm[];
+  dueNowCount: number;
+  scheduledLaterReviewCount: number;
+  nextReviewDueAt: number | null;
+  msUntilNextDayReset: number;
   queue: StudyQueueItem[];
   requestedNewTarget: number;
   effectiveNewQuota: number;
@@ -1308,16 +1501,29 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   selectedCategory?: VocabularyCategory | 'All';
   selectedSpecialty?: string;
   selectedTopicIds?: string[];
+  resolvedTopicTermIds?: Set<string>;
+  priorityTermIds?: string[];
   includeUnlinkedTerms?: boolean;
 }): UnifiedVocabularyDailyPlanResult {
   const now = params.now ?? Date.now();
   const dateKey = params.dateKey || getLocalDateKeyFromNow();
   const syncedPlan = syncWeeklyCycleForDate(params.plan, dateKey);
   const selectedTopicIds = new Set((params.selectedTopicIds || []).filter(Boolean));
+  const resolvedTopicTermIds = params.resolvedTopicTermIds;
+  const priorityTermOrder = (params.priorityTermIds || []).filter(Boolean);
+  const priorityTermSet = new Set(priorityTermOrder);
+  const priorityRankMap = new Map<string, number>();
+  priorityTermOrder.forEach((id, idx) => {
+    if (!priorityRankMap.has(id)) priorityRankMap.set(id, idx);
+  });
+
   const scopedTerms = params.terms.filter((term) => {
     if (selectedTopicIds.size === 0) return true;
+    // Terms explicitly picked by the user from ANY topic always enter today's daily targets
+    if (priorityTermSet.has(term.id)) return true;
     const linked = (term.linkedTopicIds || []).some((id) => selectedTopicIds.has(id));
-    return linked || (params.includeUnlinkedTerms === true && !(term.linkedTopicIds || []).length);
+    const contentMatched = resolvedTopicTermIds ? resolvedTopicTermIds.has(term.id) : false;
+    return linked || contentMatched || (params.includeUnlinkedTerms === true && !(term.linkedTopicIds || []).length);
   });
   const workloadControl = computeWorkloadControlDecision({
     terms: scopedTerms,
@@ -1385,9 +1591,15 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
 
-  // Order unstudied terms within each bucket: favorites first, then stable richness
+  // Order unstudied terms within each bucket: reading-picked priority terms first (in pick order), then favorites, then richness
   for (const cat of VOCABULARY_CATEGORIES) {
     newBuckets[cat].sort((a, b) => {
+      const aRank = priorityRankMap.get(a.id);
+      const bRank = priorityRankMap.get(b.id);
+      const aPrio = aRank !== undefined;
+      const bPrio = bRank !== undefined;
+      if (aPrio !== bPrio) return aPrio ? -1 : 1;
+      if (aPrio && bPrio && aRank !== bRank) return aRank - bRank;
       if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
       const aRich = (a.definitionEn ? 1 : 0) + (a.examples?.length ? 1 : 0);
       const bRich = (b.definitionEn ? 1 : 0) + (b.examples?.length ? 1 : 0);
@@ -1415,31 +1627,60 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     Scientific: []
   };
 
-  // First pass: satisfy each category up to its proportional target without duplicating
-  let unfilledSlots = 0;
-  for (const cat of VOCABULARY_CATEGORIES) {
-    const share = targetShares[cat];
-    const pool = newBuckets[cat];
-    const takeCount = Math.min(share, pool.length);
-    for (let i = 0; i < takeCount; i += 1) {
-      const candidate = pool[i];
-      if (!chosenNewIds.has(candidate.id)) {
-        chosenNewIds.add(candidate.id);
-        allocatedByCat[cat].push(candidate);
+  // Pass 0: Guarantee user-picked terms from any topic / triage enter today's daily targets (up to effectiveNewQuota)
+  if (effectiveNewQuota > 0 && priorityTermOrder.length > 0) {
+    const unstudiedById = new Map<string, { term: DictionaryTerm; cat: VocabularyCategory }>();
+    for (const cat of VOCABULARY_CATEGORIES) {
+      for (const term of newBuckets[cat]) {
+        unstudiedById.set(term.id, { term, cat });
       }
     }
-    if (takeCount < share) {
-      unfilledSlots += share - takeCount;
+    for (const prioId of priorityTermOrder) {
+      if (chosenNewIds.size >= effectiveNewQuota) break;
+      const found = unstudiedById.get(prioId);
+      if (!found || chosenNewIds.has(found.term.id)) continue;
+      chosenNewIds.add(found.term.id);
+      allocatedByCat[found.cat].push(found.term);
     }
   }
 
-  // Second pass: adaptively redistribute unfilled slots across categories that still have unused terms
+  // Pass 1: Satisfy remaining proportional category targets according to user's categoryWeights
+  const remainingAfterPriority = Math.max(0, effectiveNewQuota - chosenNewIds.size);
+  if (remainingAfterPriority > 0) {
+    const rawDeficits: Record<VocabularyCategory, number> = {
+      Medical: Math.max(0, targetShares.Medical - allocatedByCat.Medical.length),
+      General: Math.max(0, targetShares.General - allocatedByCat.General.length),
+      Academic: Math.max(0, targetShares.Academic - allocatedByCat.Academic.length),
+      Scientific: Math.max(0, targetShares.Scientific - allocatedByCat.Scientific.length)
+    };
+    const totalDeficit = VOCABULARY_CATEGORIES.reduce((sum, cat) => sum + rawDeficits[cat], 0);
+    const pass1Targets =
+      totalDeficit <= remainingAfterPriority
+        ? rawDeficits
+        : allocateProportionalTargets(remainingAfterPriority, rawDeficits);
+
+    for (const cat of VOCABULARY_CATEGORIES) {
+      let need = pass1Targets[cat];
+      if (need <= 0) continue;
+      for (const candidate of newBuckets[cat]) {
+        if (need <= 0) break;
+        if (!chosenNewIds.has(candidate.id)) {
+          chosenNewIds.add(candidate.id);
+          allocatedByCat[cat].push(candidate);
+          need -= 1;
+        }
+      }
+    }
+  }
+
+  // Pass 2: Adaptively redistribute any unfilled slots across categories with unused terms, ordered by weight
+  let unfilledSlots = Math.max(0, effectiveNewQuota - chosenNewIds.size);
   if (unfilledSlots > 0) {
     const cursors: Record<VocabularyCategory, number> = {
-      Medical: allocatedByCat.Medical.length,
-      General: allocatedByCat.General.length,
-      Academic: allocatedByCat.Academic.length,
-      Scientific: allocatedByCat.Scientific.length
+      Medical: 0,
+      General: 0,
+      Academic: 0,
+      Scientific: 0
     };
     const orderedCats = [...VOCABULARY_CATEGORIES].sort(
       (a, b) => (targetWeights[b] || 0) - (targetWeights[a] || 0)
@@ -1465,8 +1706,8 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     }
   }
 
-  // Interleave allocated new terms across categories so session feels balanced
-  const newTerms: DictionaryTerm[] = [];
+  // Interleave allocated new terms across categories (keeping user-picked terms at the front for instant visibility)
+  const interleavedNew: DictionaryTerm[] = [];
   const maxBucketLen = Math.max(
     ...VOCABULARY_CATEGORIES.map((c) => allocatedByCat[c].length),
     0
@@ -1474,10 +1715,19 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   for (let row = 0; row < maxBucketLen; row += 1) {
     for (const cat of VOCABULARY_CATEGORIES) {
       if (row < allocatedByCat[cat].length) {
-        newTerms.push(allocatedByCat[cat][row]);
+        interleavedNew.push(allocatedByCat[cat][row]);
       }
     }
   }
+  const newTerms =
+    priorityTermSet.size === 0
+      ? interleavedNew
+      : [
+          ...interleavedNew
+            .filter((t) => priorityTermSet.has(t.id))
+            .sort((a, b) => (priorityRankMap.get(a.id) ?? 0) - (priorityRankMap.get(b.id) ?? 0)),
+          ...interleavedNew.filter((t) => !priorityTermSet.has(t.id))
+        ];
 
   const categoryBreakdown = {} as Record<VocabularyCategory, CategoryAllocationSummary>;
   for (const cat of VOCABULARY_CATEGORIES) {
@@ -1494,8 +1744,20 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     };
   }
 
-  // 2. Build Prioritized Review Queue (overdue -> previously failed -> weak -> remaining learned terms)
+  // 2. Build Prioritized Review Queue & Accurate Due-Now / Next-Scheduled Timers
   const prioritizedLearned = sortTermsByAdaptivePriority(learnedCandidates, now);
+  const dueNowReviewTerms = prioritizedLearned.filter((t) => (t.srsData?.nextReviewAt ?? 0) <= now);
+  let nextReviewDueAt: number | null = null;
+  let scheduledLaterReviewCount = 0;
+  for (const t of learnedCandidates) {
+    const nextAt = t.srsData?.nextReviewAt ?? 0;
+    if (nextAt > now) {
+      scheduledLaterReviewCount += 1;
+      if (nextReviewDueAt === null || nextAt < nextReviewDueAt) {
+        nextReviewDueAt = nextAt;
+      }
+    }
+  }
   const reviewTerms = prioritizedLearned.slice(0, workloadControl.remainingReviewQuota);
 
   // 3. Interleave Review & New Terms (front-load highest priority overdue/failed items first)
@@ -1529,6 +1791,11 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     totalStudyDays: syncedPlan.weeklyCycle.totalStudyDays,
     newTerms,
     reviewTerms,
+    dueNowReviewTerms,
+    dueNowCount: dueNowReviewTerms.length,
+    scheduledLaterReviewCount,
+    nextReviewDueAt,
+    msUntilNextDayReset: getMsUntilLocalMidnight(now),
     queue,
     requestedNewTarget: workloadControl.requestedNewTarget,
     effectiveNewQuota,

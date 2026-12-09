@@ -27,6 +27,7 @@ import {
   GraduationCap,
   History,
   BookmarkCheck,
+  BookmarkPlus,
   ListFilter,
   SlidersHorizontal,
   MoreHorizontal,
@@ -36,6 +37,12 @@ import {
   Pill
 } from 'lucide-react';
 import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
+import {
+  loadStudyStudioPrefs,
+  addTermToStudyQueue,
+  addMultipleTermsToStudyQueue,
+  toggleTermInStudyQueue
+} from '../utils/studyStudioEngine';
 import {
   DictionaryTerm,
   LinkedSentence,
@@ -306,6 +313,52 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   const [newNoteTitle, setNewNoteTitle] = useState<string>('');
   const [newNoteContent, setNewNoteContent] = useState<string>('');
   const [isNotesPanelOpen, setIsNotesPanelOpen] = useState<boolean>(false);
+  const [studyQueueTermIds, setStudyQueueTermIds] = useState<string[]>(() => {
+    const p = loadStudyStudioPrefs();
+    return Array.from(new Set([...p.selectedTermIds, ...p.confirmedLearnTermIds]));
+  });
+
+  useEffect(() => {
+    const syncStudyQueue = () => {
+      const p = loadStudyStudioPrefs();
+      setStudyQueueTermIds(Array.from(new Set([...p.selectedTermIds, ...p.confirmedLearnTermIds])));
+    };
+    window.addEventListener('umed:study-prefs-updated', syncStudyQueue);
+    return () => window.removeEventListener('umed:study-prefs-updated', syncStudyQueue);
+  }, []);
+
+  const handleToggleTermDailyTarget = (dt: DictionaryTerm) => {
+    const res = toggleTermInStudyQueue(dt.id);
+    setStudyQueueTermIds(
+      Array.from(new Set([...res.prefs.selectedTermIds, ...res.prefs.confirmedLearnTermIds]))
+    );
+    if (res.inQueue && dt.alreadyKnown && onToggleAlreadyKnownTerm) {
+      onToggleAlreadyKnownTerm(dt.id, false);
+    }
+    showToast(
+      res.inQueue
+        ? `Added "${dt.term}" to Today's Daily Targets`
+        : `Removed "${dt.term}" from Today's Daily Targets`,
+      res.inQueue ? 'success' : 'info'
+    );
+    return res.inQueue;
+  };
+
+  const handleAddAllTopicTermsToDailyTarget = (topicTerms: DictionaryTerm[]) => {
+    const unstudiedIds = topicTerms
+      .filter((t) => !t.srsData && !t.alreadyKnown)
+      .map((t) => t.id);
+    const targetIds = unstudiedIds.length > 0 ? unstudiedIds : topicTerms.map((t) => t.id);
+    if (targetIds.length === 0) return;
+    const updated = addMultipleTermsToStudyQueue(targetIds);
+    setStudyQueueTermIds(
+      Array.from(new Set([...updated.selectedTermIds, ...updated.confirmedLearnTermIds]))
+    );
+    showToast(
+      `Added ${targetIds.length} topic terms to Today's Daily Targets`,
+      'success'
+    );
+  };
 
   useEffect(() => {
     setBlocks(loadMedicalBlocks());
@@ -1646,6 +1699,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       : [];
 
     onSaveNewTermFromTopic(newTermObj, newLinkedSentences);
+    const updatedStudyPrefs = addTermToStudyQueue(newTermId);
+    setStudyQueueTermIds(updatedStudyPrefs.selectedTermIds);
 
     const updatedLog = recordStudiedTermEvent({
       termId: newTermId,
@@ -3542,69 +3597,113 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   {popupTargetTopic.titleAr || popupTargetTopic.subtitle}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setTermsPopupTopicId(null)}
-                className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {(detectedTermsByTopicId[popupTargetTopic.id] || []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAddAllTopicTermsToDailyTarget(
+                        detectedTermsByTopicId[popupTargetTopic.id] || []
+                      )
+                    }
+                    className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                    <span>Add All</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTermsPopupTopicId(null)}
+                  className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {(detectedTermsByTopicId[popupTargetTopic.id] || []).length > 0 ? (
               <div className="space-y-2 max-h-[55dvh] overflow-y-auto pr-1">
-                {(detectedTermsByTopicId[popupTargetTopic.id] || []).map((dt) => (
-                  <div
-                    key={dt.id}
-                    onClick={() => {
-                      setTermsPopupTopicId(null);
-                      handleOpenTermWithStudyLog(dt);
-                    }}
-                    className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 cursor-pointer flex items-center justify-between gap-3 transition-colors"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
-                        {dt.translation}
-                      </div>
-                      <div dir="auto" className="text-[11px] text-slate-500 line-clamp-2">
-                        {dt.definitionAr}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        dir="ltr"
-                        className="text-xs font-mono font-extrabold text-slate-900 dark:text-white"
-                      >
-                        {dt.term}
-                      </span>
-                      {dt.alreadyKnown && (
-                        <span className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">Known</span>
-                      )}
-                      {onToggleAlreadyKnownTerm && (
+                {(detectedTermsByTopicId[popupTargetTopic.id] || []).map((dt) => {
+                  const inTarget = studyQueueTermIds.includes(dt.id);
+                  return (
+                    <div
+                      key={dt.id}
+                      onClick={() => {
+                        setTermsPopupTopicId(null);
+                        handleOpenTermWithStudyLog(dt);
+                      }}
+                      className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 cursor-pointer space-y-2 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div
+                            dir="ltr"
+                            className="text-xs font-mono font-extrabold text-slate-900 dark:text-white break-words text-left"
+                          >
+                            {dt.term}
+                          </div>
+                          <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
+                            {dt.translation}
+                          </div>
+                        </div>
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onToggleAlreadyKnownTerm(dt.id, !dt.alreadyKnown);
+                            onTriggerTTS(dt.term, `popup-term-tts-${dt.id}`);
                           }}
-                          className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300"
+                          aria-label={`Pronounce ${dt.term}`}
+                          className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0"
                         >
-                          {dt.alreadyKnown ? 'Undo' : 'Known'}
+                          <Volume2 className="w-3.5 h-3.5" />
                         </button>
+                      </div>
+                      {dt.definitionAr && (
+                        <div dir="auto" className="text-[11px] text-slate-500 line-clamp-2">
+                          {dt.definitionAr}
+                        </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onTriggerTTS(dt.term, `popup-term-tts-${dt.id}`);
-                        }}
-                        className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-800/80">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleTermDailyTarget(dt);
+                          }}
+                          className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors ${
+                            inTarget
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+                          }`}
+                        >
+                          {inTarget ? (
+                            <BookmarkCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          ) : (
+                            <BookmarkPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          )}
+                          <span>{inTarget ? 'In Daily Target' : 'Add to Target'}</span>
+                        </button>
+                        {onToggleAlreadyKnownTerm && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleAlreadyKnownTerm(dt.id, !dt.alreadyKnown);
+                            }}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-colors ${
+                              dt.alreadyKnown
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {dt.alreadyKnown ? 'Known (Undo)' : 'Mark Known'}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="p-6 text-center text-xs text-slate-500">
@@ -5161,71 +5260,116 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     Tap any term to preview its contextual translation or open its full card
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsReaderTermsPopupOpen(false)}
-                  className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {detectedTerms.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleAddAllTopicTermsToDailyTarget(detectedTerms)}
+                      className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
+                      <span>Add All</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsReaderTermsPopupOpen(false)}
+                    className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {detectedTerms.length > 0 ? (
                 <div className="space-y-2 max-h-[58dvh] overflow-y-auto pr-1">
-                  {detectedTerms.map((dt) => (
-                    <button
-                      key={dt.id}
-                      type="button"
-                      onClick={() => {
-                        setIsReaderTermsPopupOpen(false);
-                        const updatedLog = recordStudiedTermEvent({
-                          termId: dt.id,
-                          term: dt.term,
-                          translationAr: dt.translation,
-                          topicId: activeTopic.id,
-                          subjectId: activeTopic.subjectId,
-                          blockId: activeTopic.blockId,
-                          action: 'viewed'
-                        });
-                        setStudiedTermsLog(updatedLog);
+                  {detectedTerms.map((dt) => {
+                    const inTarget = studyQueueTermIds.includes(dt.id);
+                    return (
+                      <div
+                        key={dt.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setIsReaderTermsPopupOpen(false);
+                          const updatedLog = recordStudiedTermEvent({
+                            termId: dt.id,
+                            term: dt.term,
+                            translationAr: dt.translation,
+                            topicId: activeTopic.id,
+                            subjectId: activeTopic.subjectId,
+                            blockId: activeTopic.blockId,
+                            action: 'viewed'
+                          });
+                          setStudiedTermsLog(updatedLog);
 
-                        const fullCorpus = activeTopic.sections
-                          .map((s) => (s.paragraphs || []).join('\n\n'))
-                          .join('\n\n');
-                        const sentEn = extractContainingSentence(fullCorpus, dt.term);
-                        const sentAr =
-                          runHybridGcNmtPipeline(sentEn, terms, sentences)
-                            .layer4FinalOutputAr || sentEn;
+                          const fullCorpus = activeTopic.sections
+                            .map((s) => (s.paragraphs || []).join('\n\n'))
+                            .join('\n\n');
+                          const sentEn = extractContainingSentence(fullCorpus, dt.term);
+                          const sentAr =
+                            runHybridGcNmtPipeline(sentEn, terms, sentences)
+                              .layer4FinalOutputAr || sentEn;
 
-                        setSelectionState({
-                          selectedText: dt.term,
-                          quotedSentenceEn: sentEn,
-                          quotedSentenceAr: sentAr,
-                          matchedTerm: dt,
-                          suggestedTranslationAr: dt.translation,
-                          suggestedDefinitionAr: dt.definitionAr,
-                          suggestedPhonetic: dt.phonetic,
-                          suggestedPos: dt.pos
-                        });
-                      }}
-                      className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500 border border-slate-200/80 dark:border-slate-800 text-left transition-colors flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
-                          {dt.translation}
-                        </div>
-                        <div dir="auto" className="text-[11px] text-slate-500 break-words line-clamp-1">
-                          {dt.definitionAr}
-                        </div>
-                      </div>
-                      <span
-                        dir="ltr"
-                        className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0"
+                          setSelectionState({
+                            selectedText: dt.term,
+                            quotedSentenceEn: sentEn,
+                            quotedSentenceAr: sentAr,
+                            matchedTerm: dt,
+                            suggestedTranslationAr: dt.translation,
+                            suggestedDefinitionAr: dt.definitionAr,
+                            suggestedPhonetic: dt.phonetic,
+                            suggestedPos: dt.pos
+                          });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            (e.currentTarget as HTMLDivElement).click();
+                          }
+                        }}
+                        className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500 border border-slate-200/80 dark:border-slate-800 text-left transition-colors cursor-pointer space-y-2"
                       >
-                        {dt.term}
-                      </span>
-                    </button>
-                  ))}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div
+                              dir="ltr"
+                              className="text-xs font-mono font-extrabold text-slate-900 dark:text-white break-words text-left"
+                            >
+                              {dt.term}
+                            </div>
+                            <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
+                              {dt.translation}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleTermDailyTarget(dt);
+                            }}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors ${
+                              inTarget
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+                            }`}
+                          >
+                            {inTarget ? (
+                              <BookmarkCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            ) : (
+                              <BookmarkPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            )}
+                            <span>{inTarget ? 'In Target' : 'Target'}</span>
+                          </button>
+                        </div>
+                        {dt.definitionAr && (
+                          <div dir="auto" className="text-[11px] text-slate-500 break-words line-clamp-1">
+                            {dt.definitionAr}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="p-6 text-center text-xs text-slate-500">
@@ -5472,6 +5616,41 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {(() => {
+                      const matched = selectionState.matchedTerm!;
+                      const inStudyQueue = studyQueueTermIds.includes(matched.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const added = handleToggleTermDailyTarget(matched);
+                            if (added && matched.alreadyKnown) {
+                              setSelectionState((prev) =>
+                                prev && prev.matchedTerm
+                                  ? {
+                                      ...prev,
+                                      matchedTerm: { ...prev.matchedTerm, alreadyKnown: false }
+                                    }
+                                  : prev
+                              );
+                            }
+                          }}
+                          className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                            inStudyQueue
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+                          }`}
+                        >
+                          {inStudyQueue ? (
+                            <BookmarkCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <BookmarkPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                          )}
+                          <span>{inStudyQueue ? 'In Daily Target' : 'Add to Daily Target'}</span>
+                        </button>
+                      );
+                    })()}
+
                     {onToggleFavoriteTerm && (
                       <button
                         type="button"

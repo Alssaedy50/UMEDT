@@ -4,7 +4,9 @@ import {
   computeNextSm2Rated,
   computeTermSrsPriorityScore,
   computeWorkloadControlDecision,
+  formatNextIntervalAr,
   recordVocabularyPlanActivity,
+  resolveTermVocabCategory,
   sortTermsByAdaptivePriority,
   syncWeeklyCycleForDate,
   VOCABULARY_CATEGORIES
@@ -283,6 +285,92 @@ function makeTerm(
   const mergedPlan = mergeVocabularyPlanState(local, incoming, true);
   assert(mergedPlan.dailyReviewTarget >= 80, 'merged review target must remain at least 80');
   assert(VOCABULARY_CATEGORIES.every((cat) => typeof mergedPlan.categoryWeights[cat] === 'number'), 'all four category weights must survive merge');
+}
+
+// Direct topic term picking, legacy medical classification, category weight balance, and SM-2 timers.
+{
+  const legacyAneurysm = makeTerm('legacy-aneurysm', 'Aneurysm', undefined, {
+    category: 'General',
+    specialty: '',
+    translation: 'تمدد وعائي (أم الدم)',
+    definitionEn: 'Localized abnormal dilation of a blood vessel wall'
+  });
+  const legacyAthero = makeTerm('legacy-athero', 'Atherosclerosis', undefined, {
+    category: 'General',
+    specialty: '',
+    translation: 'تصلب الشرايين العصيدي',
+    definitionEn: 'Build-up of plaques in arterial walls'
+  });
+  const everydayWord = makeTerm('legacy-everyday', 'Schedule', undefined, {
+    category: 'General',
+    specialty: '',
+    translation: 'جدول زمني',
+    definitionEn: 'A plan for carrying out a process or procedure'
+  });
+  assert(resolveTermVocabCategory(legacyAneurysm) === 'Medical', 'Aneurysm without vocabCategory must resolve to Medical');
+  assert(resolveTermVocabCategory(legacyAthero) === 'Medical', 'Atherosclerosis without vocabCategory must resolve to Medical');
+  assert(resolveTermVocabCategory(everydayWord) === 'General', 'Ordinary general word must remain General');
+
+  // Direct cross-topic term picking: picked term from topic-b must enter today's target even when topic-a is active
+  const tA = makeTerm('pick-a', 'Brachial artery', 'Medical', { linkedTopicIds: ['topic-a'] });
+  const tB = makeTerm('pick-b', 'Carotid stenosis', 'Medical', { linkedTopicIds: ['topic-b'] });
+  const pickedResult = buildUnifiedVocabularyDailyPlanQueue({
+    terms: [tA, tB],
+    plan: { ...createDefaultVocabularyPlan('2026-12-04'), dailyNewTarget: 10 },
+    selectedTopicIds: ['topic-a'],
+    priorityTermIds: [tB.id],
+    dateKey: '2026-12-04'
+  });
+  assert(
+    pickedResult.newTerms[0]?.id === tB.id,
+    'term picked directly from any topic must enter Today Targeted Daily Terms at the front'
+  );
+
+  // Custom category weights (60/20/10/10 of 20 -> 12/4/2/2)
+  const mixedPool: DictionaryTerm[] = [
+    ...Array.from({ length: 15 }, (_, i) => makeTerm(`m-${i}`, `ClinicalTerm${i}`, 'Medical')),
+    ...Array.from({ length: 10 }, (_, i) => makeTerm(`g-${i}`, `CommonWord${i}`, 'General')),
+    ...Array.from({ length: 8 }, (_, i) => makeTerm(`a-${i}`, `AcademicWord${i}`, 'Academic')),
+    ...Array.from({ length: 8 }, (_, i) => makeTerm(`s-${i}`, `ScientificWord${i}`, 'Scientific'))
+  ];
+  const weightedPlan: VocabularyStudyPlanState = {
+    ...createDefaultVocabularyPlan('2026-12-04'),
+    dailyNewTarget: 20,
+    categoryWeights: { Medical: 60, General: 20, Academic: 10, Scientific: 10 }
+  };
+  const balanced = buildUnifiedVocabularyDailyPlanQueue({
+    terms: mixedPool,
+    plan: weightedPlan,
+    dateKey: '2026-12-04'
+  });
+  assert(balanced.categoryBreakdown.Medical.allocatedCount === 12, 'Medical 60% of 20 must allocate 12');
+  assert(balanced.categoryBreakdown.General.allocatedCount === 4, 'General 20% of 20 must allocate 4');
+  assert(balanced.categoryBreakdown.Academic.allocatedCount === 2, 'Academic 10% of 20 must allocate 2');
+  assert(balanced.categoryBreakdown.Scientific.allocatedCount === 2, 'Scientific 10% of 20 must allocate 2');
+
+  // SM-2 exact timers: first miss = 10m, repeated miss = 5m, due-now vs scheduled-later tracking
+  const fixedNow = new Date('2026-12-04T15:00:00').getTime();
+  const firstMiss = computeNextSm2Rated(undefined, 'again', { studyCount: 0, now: fixedNow });
+  assert(formatNextIntervalAr(firstMiss, 'again', fixedNow) === 'in 10m', 'first miss must schedule in 10m');
+  const repeatedMiss = computeNextSm2Rated(firstMiss, 'again', { studyCount: 3, now: fixedNow });
+  assert(formatNextIntervalAr(repeatedMiss, 'again', fixedNow) === 'in 5m', 'repeated miss must shorten delay to 5m');
+
+  const dueNowTerm = makeTerm('due-now', 'Arrhythmia', 'Medical', {
+    srsData: { interval: 1, easeFactor: 2.3, repetitions: 1, nextReviewAt: fixedNow - 60_000 }
+  });
+  const soonTerm = makeTerm('due-soon', 'Syncope', 'Medical', {
+    srsData: { interval: 1, easeFactor: 2.3, repetitions: 0, nextReviewAt: fixedNow + 5 * 60_000 }
+  });
+  const timerPlan = buildUnifiedVocabularyDailyPlanQueue({
+    terms: [dueNowTerm, soonTerm],
+    plan: createDefaultVocabularyPlan('2026-12-04'),
+    now: fixedNow,
+    dateKey: '2026-12-04'
+  });
+  assert(timerPlan.dueNowCount === 1 && timerPlan.dueNowReviewTerms[0].id === dueNowTerm.id, 'dueNowReviewTerms must isolate strictly due items');
+  assert(timerPlan.scheduledLaterReviewCount === 1, 'scheduledLaterReviewCount must count future scheduled items');
+  assert(timerPlan.nextReviewDueAt === fixedNow + 5 * 60_000, 'nextReviewDueAt must point to earliest upcoming review');
+  assert(timerPlan.msUntilNextDayReset > 0 && timerPlan.msUntilNextDayReset <= DAY_MS, 'msUntilNextDayReset must report positive remaining day duration');
 }
 
 console.log('[PASS] Unified Vocabulary Learning System tests passed');

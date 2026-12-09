@@ -9,21 +9,20 @@ import {
   Shuffle,
   Star,
   BookOpen,
-  Layers,
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
   Sparkles,
-  Keyboard,
-  ArrowLeftRight,
   SlidersHorizontal,
   GraduationCap,
   MessageSquareQuote,
   ExternalLink,
-  Wand2,
   CheckCheck,
+  ListChecks,
+  Play,
+  ClipboardCheck,
   Image as ImageIcon,
-  ListChecks
+  Clock
 } from 'lucide-react';
 import {
   DictionaryTerm,
@@ -53,25 +52,31 @@ import {
   Sm2RatingGrade,
   StudyQueueItem,
   StudyStudioPersistedPrefs,
+  VOCABULARY_CATEGORIES,
   loadStudyStudioPrefs,
   saveStudyStudioPrefs,
   computeNextSm2Rated,
   formatNextIntervalAr,
+  formatDurationShort,
+  getLocalDateKeyFromNow,
+  resolveTermVocabCategory,
   buildSmartTermDistractors,
   buildSmartSentenceDistractors,
   buildSentenceClozeTarget,
   buildSpellingHint,
   buildDynamicStudyQueue,
   buildUnifiedVocabularyDailyPlanQueue,
+  resolveTopicMatchedTermIds,
   syncWeeklyCycleForDate,
-  VOCABULARY_CATEGORIES,
   resolveEffectiveModeForItem,
   getTopicTitleForQuestion,
   shuffleCopy
 } from '../utils/studyStudioEngine';
-import { MobileSafeInput, MobileSafeNumericInput } from './MobileSafeInput';
+import { MobileSafeInput } from './MobileSafeInput';
 import { StudySourcePickerModal, PickerTabKey } from './StudySourcePickerModal';
 import { TargetedNewTermsModal, TargetedTermsModalTab } from './TargetedNewTermsModal';
+import { StudyOptionsModal } from './StudyOptionsModal';
+import { StudyTriageSession } from './StudyTriageSession';
 
 export type {
   MemorizationMode,
@@ -127,16 +132,36 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     showToast
   }) => {
     const [prefs, setPrefs] = useState<StudyStudioPersistedPrefs>(() => loadStudyStudioPrefs());
+    const [studioView, setStudioView] = useState<'hub' | 'triage' | 'practice'>('hub');
     const [studyMode, setStudyMode] = useState<MemorizationMode>('adaptive');
     const [studyScope, setStudyScope] = useState<MemorizationScope>('due');
     const [direction, setDirection] = useState<MemorizationDirection>('en-ar');
+
+    // Live clock for accurate due-review timers and automatic local-midnight Day 1-7 rollover
+    const [nowMs, setNowMs] = useState<number>(() => Date.now());
+    useEffect(() => {
+      const tick = () => setNowMs(Date.now());
+      const timerId = window.setInterval(tick, 30_000);
+      const onVis = () => {
+        if (document.visibilityState === 'visible') tick();
+      };
+      document.addEventListener('visibilitychange', onVis);
+      return () => {
+        window.clearInterval(timerId);
+        document.removeEventListener('visibilitychange', onVis);
+      };
+    }, []);
+    const currentDateKey = useMemo(() => getLocalDateKeyFromNow(new Date(nowMs)), [nowMs]);
 
     // Unified daily vocabulary plan shared with the app's persistent storage.
     const [localPlan, setLocalPlan] = useState<VocabularyStudyPlanState>(() =>
       syncWeeklyCycleForDate(loadVocabularyPlan())
     );
-    const [isPlanConfigOpen, setIsPlanConfigOpen] = useState(false);
-    const activePlan = useMemo(() => syncWeeklyCycleForDate(localPlan), [localPlan]);
+    const [isOptionsOpen, setIsOptionsOpen] = useState(false);
+    const activePlan = useMemo(
+      () => syncWeeklyCycleForDate(localPlan, currentDateKey),
+      [localPlan, currentDateKey]
+    );
 
     useEffect(() => {
       const onPlanUpdate = (ev: Event) => {
@@ -145,8 +170,15 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           setLocalPlan(normalizeVocabularyPlanState(detail));
         }
       };
+      const onPrefsUpdate = () => {
+        setPrefs(loadStudyStudioPrefs());
+      };
       window.addEventListener('umed:vocabulary-plan-updated', onPlanUpdate);
-      return () => window.removeEventListener('umed:vocabulary-plan-updated', onPlanUpdate);
+      window.addEventListener('umed:study-prefs-updated', onPrefsUpdate);
+      return () => {
+        window.removeEventListener('umed:vocabulary-plan-updated', onPlanUpdate);
+        window.removeEventListener('umed:study-prefs-updated', onPrefsUpdate);
+      };
     }, []);
 
     const applyPlanUpdate = (partial: Partial<VocabularyStudyPlanState>) => {
@@ -209,41 +241,6 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       [sentences]
     );
 
-    const activeTopicSourceIds = activePlan.selectedTopicIds ?? prefs.selectedTopicIds;
-    const categoryWeightsKey = useMemo(
-      () => JSON.stringify(activePlan.categoryWeights),
-      [activePlan.categoryWeights]
-    );
-    const topicSourceIdsKey = useMemo(
-      () => JSON.stringify(activeTopicSourceIds),
-      [activeTopicSourceIds]
-    );
-
-    const dailyPlanResult = useMemo(
-      () => buildUnifiedVocabularyDailyPlanQueue({ terms: validStudyTerms, plan: activePlan, selectedTopicIds: activeTopicSourceIds }),
-      [validStudyTerms, activePlan, activeTopicSourceIds]
-    );
-
-    // Upcoming unstudied terms pool (ensures user can always preview & export HD sheets even on Day 7 or after meeting daily quota)
-    const upcomingNewTerms = useMemo(() => {
-      const selectedTopicSet = new Set(activeTopicSourceIds || []);
-      const filtered = validStudyTerms.filter((t) => {
-        if (t.alreadyKnown) return false;
-        if (t.srsData) return false;
-        if (selectedTopicSet.size === 0) return true;
-        const tIds = t.linkedTopicIds || [];
-        return tIds.some((id) => selectedTopicSet.has(id));
-      });
-      const richness = (t: DictionaryTerm) =>
-        (t.favorite ? 100 : 0) +
-        (t.phonetic?.trim() ? 4 : 0) +
-        (t.definitionAr?.trim() ? 4 : 0) +
-        (Array.isArray(t.examples) && t.examples.length > 0 ? 3 : 0);
-      return [...filtered]
-        .sort((a, b) => richness(b) - richness(a))
-        .slice(0, Math.max(activePlan.dailyNewTarget, 20));
-    }, [validStudyTerms, activeTopicSourceIds, activePlan.dailyNewTarget]);
-
     const termById = useMemo(() => {
       const map = new Map<string, DictionaryTerm>();
       for (const t of validStudyTerms) map.set(t.id, t);
@@ -280,6 +277,125 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       () => prefs.selectedTopicQuizIds.filter((id) => quizById.has(id)),
       [prefs.selectedTopicQuizIds, quizById]
     );
+
+    // Terms the user explicitly marked "Don't Know — Add to Learn" during Check What You Know
+    const activeConfirmedLearnTermIds = useMemo(
+      () =>
+        (prefs.confirmedLearnTermIds || []).filter((id) => {
+          const term = termById.get(id);
+          return Boolean(term && !term.alreadyKnown && !term.srsData);
+        }),
+      [prefs.confirmedLearnTermIds, termById]
+    );
+
+    // Filter out any stale/deleted topic IDs so daily plan never silently locks at 0/20
+    const activeTopicSourceIds = useMemo(() => {
+      const raw = activePlan.selectedTopicIds ?? prefs.selectedTopicIds;
+      if (!Array.isArray(raw) || raw.length === 0) return [];
+      return raw.filter((id) => topicById.has(id));
+    }, [activePlan.selectedTopicIds, prefs.selectedTopicIds, topicById]);
+
+    // Comprehensive topic-to-term matcher combining explicit linkedTopicIds + in-text matches
+    const topicTermIds = useMemo(
+      () => resolveTopicMatchedTermIds(topics, validStudyTerms),
+      [topics, validStudyTerms]
+    );
+
+    const topicTermCounts = useMemo(() => {
+      const counts = new Map<string, number>();
+      for (const [topicId, ids] of topicTermIds) counts.set(topicId, ids.size);
+      return counts;
+    }, [topicTermIds]);
+
+    const resolvedSelectedTopicTermIds = useMemo(() => {
+      const merged = new Set<string>();
+      for (const topicId of activeTopicSourceIds) {
+        const ids = topicTermIds.get(topicId);
+        if (ids) {
+          for (const id of ids) merged.add(id);
+        }
+      }
+      return merged;
+    }, [activeTopicSourceIds, topicTermIds]);
+
+    // Priority order: 1) Confirmed unknown terms from Knowledge Check, 2) Reading-picked terms
+    const combinedPriorityTermIds = useMemo(
+      () => Array.from(new Set([...activeConfirmedLearnTermIds, ...activeSelectedTermIds])),
+      [activeConfirmedLearnTermIds, activeSelectedTermIds]
+    );
+
+    const categoryWeightsKey = useMemo(
+      () => JSON.stringify(activePlan.categoryWeights),
+      [activePlan.categoryWeights]
+    );
+    const topicSourceIdsKey = useMemo(
+      () => JSON.stringify(activeTopicSourceIds),
+      [activeTopicSourceIds]
+    );
+    const selectedTermIdsKey = useMemo(
+      () => combinedPriorityTermIds.join(','),
+      [combinedPriorityTermIds]
+    );
+
+    const dailyPlanResult = useMemo(
+      () =>
+        buildUnifiedVocabularyDailyPlanQueue({
+          terms: validStudyTerms,
+          plan: activePlan,
+          now: nowMs,
+          dateKey: currentDateKey,
+          selectedTopicIds: activeTopicSourceIds,
+          resolvedTopicTermIds: resolvedSelectedTopicTermIds,
+          priorityTermIds: combinedPriorityTermIds
+        }),
+      [
+        validStudyTerms,
+        activePlan,
+        nowMs,
+        currentDateKey,
+        activeTopicSourceIds,
+        resolvedSelectedTopicTermIds,
+        combinedPriorityTermIds
+      ]
+    );
+
+    // All unstudied, not-yet-known terms in the active topic(s) or full library for Check What You Know screening
+    const triageCandidateTerms = useMemo(() => {
+      const selectedTopicSet = new Set(activeTopicSourceIds);
+      const readingSet = new Set(activeSelectedTermIds);
+      const filtered = validStudyTerms.filter((t) => {
+        if (t.alreadyKnown) return false;
+        if (t.srsData) return false;
+        if (selectedTopicSet.size === 0) return true;
+        const tIds = t.linkedTopicIds || [];
+        return tIds.some((id) => selectedTopicSet.has(id)) || resolvedSelectedTopicTermIds.has(t.id);
+      });
+      const score = (t: DictionaryTerm) =>
+        (readingSet.has(t.id) ? 400 : 0) +
+        (t.favorite ? 100 : 0) +
+        (t.phonetic?.trim() ? 4 : 0) +
+        (t.definitionAr?.trim() ? 4 : 0) +
+        (Array.isArray(t.examples) && t.examples.length > 0 ? 3 : 0);
+      return [...filtered].sort((a, b) => score(b) - score(a));
+    }, [validStudyTerms, activeTopicSourceIds, activeSelectedTermIds, resolvedSelectedTopicTermIds]);
+
+    const knownTermsCount = useMemo(() => {
+      const selectedTopicSet = new Set(activeTopicSourceIds);
+      return validStudyTerms.filter((t) => {
+        if (!t.alreadyKnown) return false;
+        if (selectedTopicSet.size === 0) return true;
+        const tIds = t.linkedTopicIds || [];
+        return tIds.some((id) => selectedTopicSet.has(id)) || resolvedSelectedTopicTermIds.has(t.id);
+      }).length;
+    }, [validStudyTerms, activeTopicSourceIds, resolvedSelectedTopicTermIds]);
+
+    // Upcoming unstudied terms pool (ensures user can always preview & export HD sheets even on Day 7 or after meeting daily quota)
+    const upcomingNewTerms = useMemo(() => {
+      const prioritySet = new Set(combinedPriorityTermIds);
+      return [...triageCandidateTerms]
+        .sort((a, b) => (prioritySet.has(b.id) ? 1 : 0) - (prioritySet.has(a.id) ? 1 : 0))
+        .slice(0, Math.max(activePlan.dailyNewTarget, 20));
+    }, [triageCandidateTerms, combinedPriorityTermIds, activePlan.dailyNewTarget]);
 
     const totalCustomSelectedCount =
       activeSelectedTermIds.length +
@@ -368,7 +484,11 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
         const planQueue = buildUnifiedVocabularyDailyPlanQueue({
           terms: validStudyTerms,
           plan: activePlan,
-          selectedTopicIds: activeTopicSourceIds
+          now: Date.now(),
+          dateKey: currentDateKey,
+          selectedTopicIds: activeTopicSourceIds,
+          resolvedTopicTermIds: resolvedSelectedTopicTermIds,
+          priorityTermIds: options?.customTermIdsOverride ?? combinedPriorityTermIds
         });
         setSessionQueue(planQueue.queue);
       } else {
@@ -380,7 +500,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           selectedCategory: 'الكل',
           selectedSpecialty: 'الكل',
           selectedCollection: 'الكل',
-          sessionSize: activeScope === 'favorites' ? 35 : 15,
+          sessionSize: activeScope === 'favorites' ? 35 : 20,
           selectedTermIds: options?.customTermIdsOverride ?? activeSelectedTermIds,
           selectedSentenceIds: options?.customSentenceIdsOverride ?? activeSelectedSentenceIds,
           selectedTopicQuizIds: options?.customTopicQuizIdsOverride ?? activeSelectedTopicQuizIds,
@@ -410,11 +530,14 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       studyScope,
       prefs.autoIncludeMatchedTopicQuizzes,
       dataRevision,
+      validStudyTerms.length,
       activePlan.dailyNewTarget,
       activePlan.dailyReviewTarget,
       dailyPlanResult.isReviewOnlyDay,
       categoryWeightsKey,
-      topicSourceIdsKey
+      topicSourceIdsKey,
+      resolvedSelectedTopicTermIds.size,
+      selectedTermIdsKey
     ]);
 
     useEffect(() => {
@@ -506,21 +629,60 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       return undefined;
     }, [currentTerm, currentSentence, currentTopicQuiz, prefs.topicQuizSrs]);
 
+    const currentSm2Options = useMemo(() => {
+      const studyCount = currentTerm?.studyCount ?? 0;
+      const nextAt = currentSrsData?.nextReviewAt ?? nowMs;
+      const overdueDays =
+        currentSrsData && nextAt < nowMs
+          ? Math.max(0, (nowMs - nextAt) / (24 * 60 * 60 * 1000))
+          : 0;
+      const dailyReviewLoadRatio =
+        dailyPlanResult.workloadControl.dueCount / Math.max(1, activePlan.dailyReviewTarget);
+      return {
+        studyCount,
+        overdueDays,
+        dailyReviewLoadRatio,
+        now: nowMs
+      };
+    }, [
+      currentTerm?.studyCount,
+      currentSrsData,
+      nowMs,
+      dailyPlanResult.workloadControl.dueCount,
+      activePlan.dailyReviewTarget
+    ]);
+
     const ratingPreviews = useMemo(() => {
       if (!currentItem) return null;
       return {
-        again: formatNextIntervalAr(computeNextSm2Rated(currentSrsData, 'again'), 'again'),
-        hard: formatNextIntervalAr(computeNextSm2Rated(currentSrsData, 'hard'), 'hard'),
-        mastered: formatNextIntervalAr(computeNextSm2Rated(currentSrsData, 'mastered'), 'mastered')
+        again: formatNextIntervalAr(
+          computeNextSm2Rated(currentSrsData, 'again', currentSm2Options),
+          'again',
+          currentSm2Options.now
+        ),
+        hard: formatNextIntervalAr(
+          computeNextSm2Rated(currentSrsData, 'hard', currentSm2Options),
+          'hard',
+          currentSm2Options.now
+        ),
+        mastered: formatNextIntervalAr(
+          computeNextSm2Rated(currentSrsData, 'mastered', currentSm2Options),
+          'mastered',
+          currentSm2Options.now
+        )
       };
-    }, [currentItem, currentSrsData]);
+    }, [currentItem, currentSrsData, currentSm2Options]);
 
     const recordOutcomeForCurrentItem = (
       item: StudyQueueItem,
       grade: Sm2RatingGrade,
       autoAdvance: boolean
     ) => {
-      const nextSrs = computeNextSm2Rated(currentSrsData, grade);
+      const actionNow = Date.now();
+      const nextSrs = computeNextSm2Rated(currentSrsData, grade, {
+        ...currentSm2Options,
+        now: actionNow
+      });
       const isSuccess = grade !== 'again';
 
       if (item.kind === 'term') {
@@ -537,6 +699,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
         }));
       }
 
+      setNowMs(actionNow);
       setStreak((prev) => (isSuccess ? prev + 1 : 0));
 
       setSessionStats((prev) => ({
@@ -549,11 +712,17 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             : prev.mistakes
       }));
 
-      // Automatically bring back missed items once later in the session to lock in memory
+      // Active-recall short-term spacing: bring missed cards back 3-4 cards ahead (up to 2 retries)
+      // so the brain re-tests quickly while SM-2 also schedules the +5m/+10m lapse review timer.
       if (grade === 'again') {
         const appearances = sessionQueue.filter((qItem) => qItem.key === item.key).length;
-        if (appearances < 2) {
-          setSessionQueue((prev) => [...prev, item]);
+        if (appearances < 3) {
+          setSessionQueue((prev) => {
+            const insertAt = Math.min(prev.length, queueCursor + 4);
+            const next = [...prev];
+            next.splice(insertAt, 0, item);
+            return next;
+          });
         }
       }
 
@@ -647,7 +816,16 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     // Desktop keyboard shortcuts (Space flip, 1/2/3 grade flashcards, Enter advance after answer)
     useEffect(() => {
       const onKeyDown = (e: KeyboardEvent) => {
-        if (isPickerOpen || targetTermsModal.open || isSessionComplete || !currentItem) return;
+        if (
+          studioView !== 'practice' ||
+          isOptionsOpen ||
+          isPickerOpen ||
+          targetTermsModal.open ||
+          isSessionComplete ||
+          !currentItem
+        ) {
+          return;
+        }
         const target = e.target as HTMLElement | null;
         if (
           target &&
@@ -697,6 +875,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       return () => window.removeEventListener('keydown', onKeyDown);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
+      studioView,
+      isOptionsOpen,
       isPickerOpen,
       targetTermsModal.open,
       isSessionComplete,
@@ -710,15 +890,6 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       quizSubmittedResult
     ]);
 
-    const categoryWeightsSum = useMemo(
-      () =>
-        VOCABULARY_CATEGORIES.reduce(
-          (acc, cat) => acc + (Number(activePlan.categoryWeights[cat]) || 0),
-          0
-        ),
-      [activePlan.categoryWeights]
-    );
-
     const totalAnswered = sessionStats.mastered + sessionStats.hard + sessionStats.again;
     const accuracyPercent =
       totalAnswered > 0
@@ -729,353 +900,520 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
         ? Math.min(100, Math.round((queueCursor / sessionQueue.length) * 100))
         : 0;
 
-    return (
-      <div className="space-y-3.5 max-w-2xl mx-auto">
+    const scopeLabel =
+      studyScope === 'due'
+        ? 'Daily Plan'
+        : studyScope === 'custom'
+        ? 'Reading Queue'
+        : 'Favorites';
+
+    const modeLabel =
+      studyMode === 'adaptive'
+        ? 'Smart Mix'
+        : studyMode === 'flashcards'
+        ? 'Flashcards'
+        : 'Typing';
+
+    const activeTopicSummary = useMemo(() => {
+      if (activeTopicSourceIds.length === 0) return 'All Library';
+      if (activeTopicSourceIds.length === 1) {
+        const t = topicById.get(activeTopicSourceIds[0]);
+        return t?.titleEn || t?.title || t?.titleAr || '1 Topic';
+      }
+      return `${activeTopicSourceIds.length} Topics`;
+    }, [activeTopicSourceIds, topicById]);
+
+    const handleChangeTopicFocus = (ids: string[]) => {
+      updatePrefs((prev) => ({ ...prev, selectedTopicIds: ids }));
+      applyPlanUpdate({ selectedTopicIds: ids });
+    };
+
+    const handleAddConfirmedLearnTerm = (termId: string) => {
+      updatePrefs((prev) => ({
+        ...prev,
+        confirmedLearnTermIds: prev.confirmedLearnTermIds.includes(termId)
+          ? prev.confirmedLearnTermIds
+          : [termId, ...prev.confirmedLearnTermIds]
+      }));
+    };
+
+    const handleRemoveConfirmedLearnTerm = (termId: string) => {
+      updatePrefs((prev) => ({
+        ...prev,
+        confirmedLearnTermIds: prev.confirmedLearnTermIds.filter((id) => id !== termId)
+      }));
+    };
+
+    const handleTriageMarkKnown = (termId: string, known: boolean) => {
+      onToggleAlreadyKnownTerm?.(termId, known);
+      if (known) {
+        handleRemoveConfirmedLearnTerm(termId);
+      }
+    };
+
+    const activeModals = (
+      <>
         {/* ==================================================================
-            CALM, STREAMLINED 2-ROW TOP CONTROL BAR
+            UNIFIED STUDY OPTIONS POPUP (SOURCES, TOPICS, MODE, DAILY GOALS)
            ================================================================== */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-3.5 sm:p-4 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
-          {/* Row 1: Navigation + Counter + Essential Actions */}
+        <StudyOptionsModal
+          isOpen={isOptionsOpen}
+          onClose={() => setIsOptionsOpen(false)}
+          studyScope={studyScope}
+          onChangeStudyScope={setStudyScope}
+          studyMode={studyMode}
+          onChangeStudyMode={setStudyMode}
+          direction={direction}
+          onChangeDirection={setDirection}
+          activePlan={activePlan}
+          dailyPlanResult={dailyPlanResult}
+          onUpdatePlan={applyPlanUpdate}
+          topics={topics}
+          topicTermCounts={topicTermCounts}
+          selectedTopicIds={activeTopicSourceIds}
+          onChangeSelectedTopicIds={handleChangeTopicFocus}
+          totalCustomSelectedCount={totalCustomSelectedCount}
+          totalFavCount={totalFavCount}
+          onOpenGranularPicker={() => openPickerOn('terms')}
+        />
+
+        {/* ==================================================================
+            STREAMLINED SOURCE PICKER MODAL
+           ================================================================== */}
+        <StudySourcePickerModal
+          isOpen={isPickerOpen}
+          initialTab={pickerInitialTab}
+          onClose={() => setIsPickerOpen(false)}
+          terms={validStudyTerms}
+          sentences={validStudySentences}
+          topics={topics}
+          topicQuestions={topicQuestions}
+          quizAttempts={quizAttempts}
+          selectedTermIds={activeSelectedTermIds}
+          selectedSentenceIds={activeSelectedSentenceIds}
+          selectedTopicQuizIds={activeSelectedTopicQuizIds}
+          selectedTopicIds={activeTopicSourceIds}
+          onChangeSelectedTopicIds={handleChangeTopicFocus}
+          onMarkTermKnown={(termId) => onToggleAlreadyKnownTerm?.(termId, true)}
+          autoIncludeMatchedTopicQuizzes={prefs.autoIncludeMatchedTopicQuizzes}
+          onChangeSelectedTermIds={(ids) =>
+            updatePrefs((prev) => ({ ...prev, selectedTermIds: ids }))
+          }
+          onChangeSelectedSentenceIds={(ids) =>
+            updatePrefs((prev) => ({ ...prev, selectedSentenceIds: ids }))
+          }
+          onChangeSelectedTopicQuizIds={(ids) =>
+            updatePrefs((prev) => ({ ...prev, selectedTopicQuizIds: ids }))
+          }
+          onChangeAutoIncludeMatchedTopicQuizzes={(enabled) =>
+            updatePrefs((prev) => ({ ...prev, autoIncludeMatchedTopicQuizzes: enabled }))
+          }
+          onStartCustomSession={() => {
+            setStudyScope('custom');
+            setStudioView('practice');
+            buildFreshQueue({
+              scopeOverride: 'custom',
+              customTermIdsOverride: activeSelectedTermIds,
+              customSentenceIdsOverride: activeSelectedSentenceIds,
+              customTopicQuizIdsOverride: activeSelectedTopicQuizIds
+            });
+          }}
+        />
+
+        {/* ==================================================================
+            TARGETED NEW TERMS VIEWER & HIGH-RES STUDY POSTER STUDIO
+           ================================================================== */}
+        <TargetedNewTermsModal
+          isOpen={targetTermsModal.open}
+          initialTab={targetTermsModal.initialTab}
+          onClose={() => setTargetTermsModal((prev) => ({ ...prev, open: false }))}
+          todayTargetTerms={dailyPlanResult.newTerms}
+          upcomingNewTerms={upcomingNewTerms}
+          sessionTerms={sessionTerms}
+          cycleDayIndex={dailyPlanResult.cycleDayIndex}
+          dailyNewTarget={activePlan.dailyNewTarget}
+          isReviewOnlyDay={dailyPlanResult.isReviewOnlyDay}
+          onTriggerTTS={onTriggerTTS}
+          onOpenTermDetail={onOpenTermDetail}
+          onMarkTermKnown={
+            onToggleAlreadyKnownTerm
+              ? (termId) => handleTriageMarkKnown(termId, true)
+              : undefined
+          }
+          onPracticeTerms={(pickedTerms) => {
+            setStudioView('practice');
+            buildFreshQueue({
+              explicitItems: pickedTerms.map((t) => ({
+                kind: 'term',
+                id: t.id,
+                key: `term:${t.id}`
+              }))
+            });
+            showToast?.(
+              `Started focused session with ${pickedTerms.length} targeted terms.`,
+              'success'
+            );
+          }}
+          showToast={showToast}
+        />
+      </>
+    );
+
+    /* ======================================================================
+       VIEW 1: CLEAR DAILY STUDY HUB (ENTRY POINT — NO SURPRISE QUIZZES!)
+       ====================================================================== */
+    if (studioView === 'hub') {
+      return (
+        <div className="space-y-3.5 max-w-2xl mx-auto">
+          {/* Compact Top Bar */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={onBack}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shrink-0 transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back</span>
-              </button>
-              <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                  Study &amp; Recall Studio
-                </h2>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums flex items-center gap-1.5">
-                  <span>
-                    {sessionQueue.length > 0
-                      ? `${Math.min(queueCursor + 1, sessionQueue.length)} / ${sessionQueue.length}`
-                      : '0 / 0'}
-                  </span>
-                  {streak >= 2 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-sans font-extrabold text-emerald-600 dark:text-emerald-400">
-                        Streak {streak}
-                      </span>
-                    </>
-                  )}
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-h-[42px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>Back</span>
+            </button>
+
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+              Study &amp; Recall
+            </h2>
+
+            <button
+              type="button"
+              onClick={() => setIsOptionsOpen(true)}
+              aria-label="Study Options"
+              className="min-h-[42px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Options</span>
+            </button>
+          </div>
+
+          {/* Focus & Daily Progress Summary Card */}
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  {scopeLabel} · Day {dailyPlanResult.cycleDayIndex}/7
+                </div>
+                <div
+                  dir="auto"
+                  className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white break-words"
+                >
+                  {studyScope === 'due' ? activeTopicSummary : scopeLabel}
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsOptionsOpen(true)}
+                className="min-h-[36px] px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0 transition-colors"
+              >
+                Change
+              </button>
+            </div>
+
+            {/* 3 Clear Stat Tiles */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-center">
+                <div className="text-lg sm:text-xl font-mono font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {dailyPlanResult.newTerms.length}
+                </div>
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                  New Today
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-center">
+                <div className="text-lg sm:text-xl font-mono font-extrabold tabular-nums text-sky-600 dark:text-sky-400">
+                  {dailyPlanResult.dueNowCount}
+                </div>
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                  Due Now
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-center">
+                <div className="text-lg sm:text-xl font-mono font-extrabold tabular-nums text-slate-900 dark:text-white">
+                  {knownTermsCount}
+                </div>
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                  Known
+                </div>
+              </div>
+            </div>
+
+            {/* Unboxed Live Category Balance Strip */}
+            {!dailyPlanResult.isReviewOnlyDay && dailyPlanResult.newTerms.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 pt-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                  {VOCABULARY_CATEGORIES.filter(
+                    (cat) =>
+                      dailyPlanResult.categoryBreakdown[cat].allocatedCount > 0 ||
+                      dailyPlanResult.categoryBreakdown[cat].targetCount > 0
+                  ).map((cat, idx) => {
+                    const info = dailyPlanResult.categoryBreakdown[cat];
+                    return (
+                      <React.Fragment key={cat}>
+                        {idx > 0 && (
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                            ·
+                          </span>
+                        )}
+                        <span>
+                          {cat}{' '}
+                          <strong className="font-mono text-slate-800 dark:text-slate-200">
+                            {info.allocatedCount}
+                          </strong>
+                        </span>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsOptionsOpen(true)}
+                  className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline shrink-0"
+                >
+                  Balance
+                </button>
+              </div>
+            )}
+
+            {/* Unboxed Live Schedule & Plan Rollover Timer Strip */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums border-t border-slate-100 dark:border-slate-800/80 pt-2.5">
+              <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              {dailyPlanResult.dueNowCount > 0 ? (
+                <span>
+                  <strong className="font-mono text-sky-600 dark:text-sky-400">
+                    {dailyPlanResult.dueNowCount}
+                  </strong>{' '}
+                  due now
+                </span>
+              ) : dailyPlanResult.nextReviewDueAt !== null ? (
+                <span>
+                  Next review in{' '}
+                  <strong className="font-mono text-slate-800 dark:text-slate-200">
+                    {formatDurationShort(dailyPlanResult.nextReviewDueAt - nowMs)}
+                  </strong>
+                </span>
+              ) : (
+                <span>No reviews scheduled yet</span>
+              )}
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+              <span>
+                Day {dailyPlanResult.cycleDayIndex}/7 resets in{' '}
+                <strong className="font-mono text-slate-800 dark:text-slate-200">
+                  {formatDurationShort(dailyPlanResult.msUntilNextDayReset)}
+                </strong>
+              </span>
+            </div>
+
+            {(activeConfirmedLearnTermIds.length > 0 || activeSelectedTermIds.length > 0) && (
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                {activeConfirmedLearnTermIds.length > 0 && (
+                  <span>
+                    Picked to learn: <strong className="font-mono">{activeConfirmedLearnTermIds.length}</strong>
+                  </span>
+                )}
+                {activeConfirmedLearnTermIds.length > 0 && activeSelectedTermIds.length > 0 && (
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                )}
+                {activeSelectedTermIds.length > 0 && (
+                  <span>
+                    From topics: <strong className="font-mono">{activeSelectedTermIds.length}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {(dailyPlanResult.workloadControl.pacingStatus === 'paced' ||
+              dailyPlanResult.workloadControl.pacingStatus === 'throttled-backlog') && (
+              <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                Smart pacing active: {dailyPlanResult.effectiveNewQuota}/{dailyPlanResult.requestedNewTarget} new terms today while clearing {dailyPlanResult.workloadControl.dueCount} due reviews.
+              </div>
+            )}
+
+            {dailyPlanResult.isReviewOnlyDay && (
+              <div className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 text-xs font-bold">
+                Day 7 — Review day. Focus on strengthening due reviews today.
+              </div>
+            )}
+          </div>
+
+          {/* Step 1: Real Knowledge Check (Known vs Don't Know Triage) */}
+          <button
+            type="button"
+            onClick={() => setStudioView('triage')}
+            className="w-full p-4 sm:p-5 rounded-3xl bg-emerald-600 hover:bg-emerald-500 text-white text-left flex items-center gap-3.5 shadow-sm transition-colors"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+              <ClipboardCheck className="w-6 h-6" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="text-sm sm:text-base font-extrabold">
+                Check What You Know
+              </div>
+              <p className="text-xs text-white/90 leading-snug">
+                Sort terms into Known vs Don&apos;t Know to pick {activePlan.dailyNewTarget} unknown words to memorize.
+              </p>
+            </div>
+          </button>
+
+          {/* Step 2: Active Practice Session */}
+          <button
+            type="button"
+            onClick={() => {
+              if (queueCursor === 0 || isSessionComplete) {
+                buildFreshQueue();
+              }
+              setStudioView('practice');
+            }}
+            className="w-full p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 hover:border-emerald-500/50 border border-slate-200/80 dark:border-slate-800 text-left flex items-center gap-3.5 transition-colors"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Play className="w-6 h-6" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                Start Today&apos;s Session
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug tabular-nums">
+                {sessionQueue.length > 0
+                  ? `${sessionQueue.length} cards ready · ${modeLabel}`
+                  : `No cards queued yet · Tap Options to choose source`}
+              </p>
+            </div>
+          </button>
+
+          {/* Clean Secondary Actions Row */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => openTargetTermsModal('list')}
+              className="min-h-[48px] px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
+            >
+              <ListChecks className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Target List ({dailyPlanResult.newTerms.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openTargetTermsModal('export')}
+              className="min-h-[48px] px-3 py-2.5 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
+            >
+              <ImageIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>HD Study Image</span>
+            </button>
+          </div>
+
+          {activeModals}
+        </div>
+      );
+    }
+
+    /* ======================================================================
+       VIEW 2: CHECK WHAT YOU KNOW (KNOWN VS DON'T KNOW DIAGNOSTIC TRIAGE)
+       ====================================================================== */
+    if (studioView === 'triage') {
+      return (
+        <>
+          <StudyTriageSession
+            candidateTerms={triageCandidateTerms}
+            confirmedLearnTermIds={activeConfirmedLearnTermIds}
+            dailyNewTarget={activePlan.dailyNewTarget}
+            activeTopicLabel={activeTopicSummary}
+            onBackToHub={() => setStudioView('hub')}
+            onMarkKnown={handleTriageMarkKnown}
+            onAddConfirmedLearnTerm={handleAddConfirmedLearnTerm}
+            onRemoveConfirmedLearnTerm={handleRemoveConfirmedLearnTerm}
+            onTriggerTTS={onTriggerTTS}
+            onStartMemorizing={(pickedTerms) => {
+              setStudioView('practice');
+              buildFreshQueue({
+                explicitItems: pickedTerms.map((t) => ({
+                  kind: 'term',
+                  id: t.id,
+                  key: `term:${t.id}`
+                }))
+              });
+              showToast?.(
+                `Started memorizing ${pickedTerms.length} unknown terms.`,
+                'success'
+              );
+            }}
+            onOpenExportSheet={() => openTargetTermsModal('export')}
+          />
+          {activeModals}
+        </>
+      );
+    }
+
+    /* ======================================================================
+       VIEW 3: ACTIVE PRACTICE SESSION (ZERO-CLIPPING 125% SCALE TOP BAR)
+       ====================================================================== */
+    return (
+      <div className="space-y-3 max-w-2xl mx-auto">
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 space-y-2">
+          {/* Row 1: 3 clean non-colliding groups: Hub | 1 / 20 | Options + Shuffle */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setStudioView('hub')}
+              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>Hub</span>
+            </button>
+
+            <div className="text-xs sm:text-sm font-mono font-extrabold tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap">
+              {sessionQueue.length > 0
+                ? `${Math.min(queueCursor + 1, sessionQueue.length)} / ${sessionQueue.length}`
+                : '0 / 0'}
+              {streak >= 2 && (
+                <span className="hidden sm:inline font-sans font-extrabold text-emerald-600 dark:text-emerald-400">
+                  {' '}· Streak {streak}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => openPickerOn('terms')}
-                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                onClick={() => setIsOptionsOpen(true)}
+                title="Study Options"
+                aria-label="Study Options"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shrink-0 transition-colors shadow-xs"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                <span>Customize</span>
+                <SlidersHorizontal className="w-4 h-4" />
               </button>
-              {studyMode !== 'spelling' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDirection((prev) => (prev === 'en-ar' ? 'ar-en' : 'en-ar'))
-                  }
-                  title="Switch study direction"
-                  aria-label="Switch study direction"
-                  className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors"
-                >
-                  <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="hidden sm:inline">
-                    {direction === 'en-ar' ? 'EN→AR' : 'AR→EN'}
-                  </span>
-                </button>
-              )}
               <button
                 type="button"
-                onClick={() => buildFreshQueue()}
-                title="New round"
-                aria-label="Start new round"
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
+                onClick={() => {
+                  buildFreshQueue();
+                  showToast?.('Started a fresh study round.', 'success');
+                }}
+                title="Shuffle & start new round"
+                aria-label="Shuffle and start new round"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0 transition-colors"
               >
                 <Shuffle className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Row 2: 3 Clean Sources + 3 Clean Modes */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            {/* 3 Simple Sources */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/90 sm:flex-1">
-              <button
-                type="button"
-                onClick={() => setStudyScope('due')}
-                className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
-                  studyScope === 'due'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Smart Auto
-              </button>
-              <button
-                type="button"
-                onClick={() => setStudyScope('favorites')}
-                className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
-                  studyScope === 'favorites'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Favorites ({totalFavCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (totalCustomSelectedCount === 0 || studyScope === 'custom') {
-                    openPickerOn('terms');
-                  } else {
-                    setStudyScope('custom');
-                  }
-                }}
-                className={`min-h-[36px] px-2 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
-                  studyScope === 'custom'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Custom ({totalCustomSelectedCount})
-              </button>
-            </div>
-
-            {/* 3 Simple Modes */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100/80 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
-              {(
-                [
-                  { key: 'adaptive', label: 'Smart Quiz', icon: Wand2 },
-                  { key: 'flashcards', label: 'Flashcards', icon: Layers },
-                  { key: 'spelling', label: 'Typing', icon: Keyboard }
-                ] as const
-              ).map((m) => {
-                const Icon = m.icon;
-                return (
-                  <button
-                    key={m.key}
-                    type="button"
-                    onClick={() => setStudyMode(m.key)}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
-                      studyMode === m.key
-                        ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span>{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Unified daily vocabulary plan */}
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                <span>
-                  New{' '}
-                  <b className="text-emerald-600 dark:text-emerald-400">
-                    {dailyPlanResult.workloadControl.newCompletedToday}/
-                    {dailyPlanResult.isReviewOnlyDay ? 0 : activePlan.dailyNewTarget}
-                  </b>
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-                <span>
-                  Review{' '}
-                  <b className="text-sky-600 dark:text-sky-400">
-                    {dailyPlanResult.workloadControl.reviewCompletedToday}/
-                    {activePlan.dailyReviewTarget}
-                  </b>
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  Day {dailyPlanResult.cycleDayIndex}/7
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openTargetTermsModal('list')}
-                  className="min-h-[32px] px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-extrabold flex items-center gap-1.5 transition-colors tabular-nums"
-                >
-                  <ListChecks className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Target New ({dailyPlanResult.newTerms.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openTargetTermsModal('export')}
-                  className="min-h-[32px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 transition-colors shadow-xs"
-                >
-                  <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span>HD Image</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPlanConfigOpen((v) => !v)}
-                  className="min-h-[32px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-colors"
-                >
-                  {isPlanConfigOpen ? 'Hide Plan' : 'Plan Settings'}
-                </button>
-              </div>
-            </div>
-
-            {/* Clean unboxed editorial category allocation readout */}
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-              {VOCABULARY_CATEGORIES.map((cat, idx) => {
-                const info = dailyPlanResult.categoryBreakdown[cat];
-                return (
-                  <React.Fragment key={cat}>
-                    {idx > 0 && (
-                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                        ·
-                      </span>
-                    )}
-                    <span
-                      title={`${cat}: ${info.allocatedCount} selected from target ${info.targetCount}; ${info.availableCount} available in source`}
-                    >
-                      {cat}{' '}
-                      <strong className="font-mono text-slate-700 dark:text-slate-200">
-                        {info.allocatedCount}/{info.targetCount}
-                      </strong>
-                    </span>
-                  </React.Fragment>
-                );
-              })}
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                ·
-              </span>
-              <span>
-                Selected{' '}
-                <strong className="font-mono text-emerald-700 dark:text-emerald-400">
-                  {dailyPlanResult.allocatedNewCount}/{dailyPlanResult.effectiveNewQuota}
-                </strong>
-              </span>
-            </div>
-
-            {dailyPlanResult.isReviewOnlyDay && (
-              <div className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 text-[11px] font-bold">
-                Day 7 — Review only. No new terms are introduced today.
-              </div>
-            )}
-            {dailyPlanResult.workloadControl.pacingStatus === 'throttled-backlog' && (
-              <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-[11px] font-bold">
-                New-term intake is reduced because the review backlog is high.
-              </div>
-            )}
-
-            {isPlanConfigOpen && (
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                    Daily new terms
-                  </span>
-                  {[10, 20, 30, 50].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => applyPlanUpdate({ dailyNewTarget: n })}
-                      className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold tabular-nums transition-colors ${
-                        activePlan.dailyNewTarget === n
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    <span>Custom</span>
-                    <MobileSafeNumericInput
-                      value={String(activePlan.dailyNewTarget)}
-                      min={1}
-                      max={500}
-                      inputMode="numeric"
-                      aria-label="Custom daily new terms target"
-                      onRawChange={(raw) => {
-                        if (raw === '') return;
-                        const val = Number(raw);
-                        if (!Number.isFinite(val) || val < 1) return;
-                        applyPlanUpdate({ dailyNewTarget: Math.min(500, Math.round(val)) });
-                      }}
-                      className="w-16 min-h-[34px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-center"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                    Daily reviews (min 80)
-                  </span>
-                  {[80, 120, 150, 200].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => applyPlanUpdate({ dailyReviewTarget: n })}
-                      className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold tabular-nums transition-colors ${
-                        activePlan.dailyReviewTarget === n
-                          ? 'bg-sky-600 text-white'
-                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span className="text-slate-700 dark:text-slate-200">Category Weights</span>
-                    <span
-                      className={`font-mono tabular-nums ${
-                        categoryWeightsSum === 100
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-amber-600 dark:text-amber-400'
-                      }`}
-                    >
-                      Sum: {categoryWeightsSum}%
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {VOCABULARY_CATEGORIES.map((cat) => (
-                      <label key={cat} className="text-[10px] font-bold text-slate-600 dark:text-slate-300 space-y-1">
-                        <span>{cat} %</span>
-                        <MobileSafeNumericInput
-                          value={String(activePlan.categoryWeights[cat])}
-                          min={0}
-                          max={100}
-                          inputMode="numeric"
-                          aria-label={`${cat} vocabulary allocation percentage`}
-                          onRawChange={(raw) => {
-                            if (raw === '') return;
-                            const value = Number(raw);
-                            if (!Number.isFinite(value)) return;
-                            applyPlanUpdate({
-                              categoryWeights: {
-                                ...activePlan.categoryWeights,
-                                [cat]: Math.max(0, Math.min(100, value))
-                              }
-                            });
-                          }}
-                          className="w-full min-h-[34px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
+          {/* Row 2: Clean wrapping context line (never crushes or clips at 125% scale) */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 px-0.5">
+            <span dir="auto" className="truncate max-w-full">
+              <span className="text-emerald-700 dark:text-emerald-400">{scopeLabel}</span>
+              {studyScope === 'due' ? ` · ${activeTopicSummary}` : ''} · {modeLabel}
+            </span>
+            <span className="font-mono tabular-nums shrink-0">
+              New {dailyPlanResult.workloadControl.newCompletedToday}/
+              {dailyPlanResult.isReviewOnlyDay ? 0 : activePlan.dailyNewTarget} · Rev{' '}
+              {dailyPlanResult.workloadControl.reviewCompletedToday}/{activePlan.dailyReviewTarget}
+            </span>
           </div>
 
           {/* Hairline Progress Bar */}
@@ -1152,28 +1490,63 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           /* ==================================================================
              EMPTY STATE
              ================================================================== */
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200/80 dark:border-slate-800 text-center space-y-3.5">
-            <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
-              {studyScope === 'favorites'
-                ? 'No terms or sentences in Favorites yet.'
-                : 'Select the terms or questions you want to practice.'}
-            </p>
+          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 text-center space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                {studyScope === 'favorites'
+                  ? 'No favorite terms or sentences yet.'
+                  : studyScope === 'custom'
+                  ? 'Your Reading Queue is empty.'
+                  : activeTopicSourceIds.length > 0
+                  ? 'All terms in the selected topic(s) are already studied or known.'
+                  : dailyPlanResult.isReviewOnlyDay
+                  ? 'No reviews due today on Day 7.'
+                  : 'All caught up for today!'}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                {studyScope === 'custom'
+                  ? 'Tap any medical term while reading a topic to add it to your Study Queue, or pick specific items below.'
+                  : studyScope === 'due' && activeTopicSourceIds.length > 0
+                  ? 'Switch to another topic or study from the full library to continue your daily 20-term goal.'
+                  : 'Open Study Options to switch topics, adjust your daily goal, or practice favorites.'}
+              </p>
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => openPickerOn('terms')}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>Select Terms &amp; Questions</span>
-              </button>
-              {studyScope !== 'due' && (
+              {studyScope === 'due' && activeTopicSourceIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleChangeTopicFocus([])}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition-colors"
+                >
+                  Study Full Library ({activePlan.dailyNewTarget}/day)
+                </button>
+              )}
+              {studyScope === 'custom' && (
+                <button
+                  type="button"
+                  onClick={() => openPickerOn('terms')}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  <span>Pick Terms &amp; Quizzes</span>
+                </button>
+              )}
+              {studyScope !== 'due' ? (
                 <button
                   type="button"
                   onClick={() => setStudyScope('due')}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold transition-colors"
                 >
-                  Smart Auto Mode
+                  Switch to Daily Plan
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsOptionsOpen(true)}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5 transition-colors"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  <span>Study Options</span>
                 </button>
               )}
             </div>
@@ -2068,7 +2441,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             >
               <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-2 text-xs text-slate-400">
                 <span className="font-mono truncate">
-                  {currentTerm.specialty || currentTerm.category}
+                  {currentTerm.specialty || resolveTermVocabCategory(currentTerm)}
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
                   {onToggleAlreadyKnownTerm && (
@@ -2077,9 +2450,10 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       onClick={(e) => handleMarkCurrentTermKnown(currentTerm, e)}
                       title="Mark as already known"
                       aria-label="Mark as already known"
-                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-emerald-500/15 text-slate-400 hover:text-emerald-600"
+                      className="min-h-[34px] px-2.5 flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-extrabold whitespace-nowrap transition-colors"
                     >
-                      <CheckCheck className="w-4 h-4" />
+                      <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>Know It</span>
                     </button>
                   )}
                   <button
@@ -2270,7 +2644,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border border-slate-200/90 dark:border-slate-800 text-center space-y-3.5">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span className="font-mono truncate">
-                {currentTerm.specialty || currentTerm.category}
+                {currentTerm.specialty || resolveTermVocabCategory(currentTerm)}
               </span>
               <div className="flex items-center gap-1">
                 {onToggleAlreadyKnownTerm && (
@@ -2279,9 +2653,10 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     onClick={(e) => handleMarkCurrentTermKnown(currentTerm, e)}
                     title="Mark as already known"
                     aria-label="Mark as already known"
-                    className="p-1.5 rounded-xl hover:bg-emerald-500/15 text-slate-400 hover:text-emerald-600"
+                    className="min-h-[32px] px-2.5 flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-extrabold whitespace-nowrap transition-colors"
                   >
-                    <CheckCheck className="w-4 h-4" />
+                    <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Know It</span>
                   </button>
                 )}
                 <button
@@ -2413,7 +2788,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           >
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span className="font-mono truncate">
-                {currentTerm.specialty || currentTerm.category}
+                {currentTerm.specialty || resolveTermVocabCategory(currentTerm)}
               </span>
               <div className="flex items-center gap-1">
                 {onToggleAlreadyKnownTerm && (
@@ -2422,9 +2797,10 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     onClick={(e) => handleMarkCurrentTermKnown(currentTerm, e)}
                     title="Mark as already known"
                     aria-label="Mark as already known"
-                    className="p-1.5 rounded-xl hover:bg-emerald-500/15 text-slate-400 hover:text-emerald-600"
+                    className="min-h-[32px] px-2.5 flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-extrabold whitespace-nowrap transition-colors"
                   >
-                    <CheckCheck className="w-4 h-4" />
+                    <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Know It</span>
                   </button>
                 )}
                 <button
@@ -2559,86 +2935,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           </form>
         ) : null}
 
-        {/* ==================================================================
-            STREAMLINED SOURCE PICKER MODAL
-           ================================================================== */}
-        <StudySourcePickerModal
-          isOpen={isPickerOpen}
-          initialTab={pickerInitialTab}
-          onClose={() => setIsPickerOpen(false)}
-          terms={validStudyTerms}
-          sentences={validStudySentences}
-          topics={topics}
-          topicQuestions={topicQuestions}
-          quizAttempts={quizAttempts}
-          selectedTermIds={activeSelectedTermIds}
-          selectedSentenceIds={activeSelectedSentenceIds}
-          selectedTopicQuizIds={activeSelectedTopicQuizIds}
-          selectedTopicIds={activeTopicSourceIds}
-          onChangeSelectedTopicIds={(ids) => {
-            updatePrefs((prev) => ({ ...prev, selectedTopicIds: ids }));
-            applyPlanUpdate({ selectedTopicIds: ids });
-          }}
-          onMarkTermKnown={(termId) => onToggleAlreadyKnownTerm?.(termId, true)}
-          autoIncludeMatchedTopicQuizzes={prefs.autoIncludeMatchedTopicQuizzes}
-          onChangeSelectedTermIds={(ids) =>
-            updatePrefs((prev) => ({ ...prev, selectedTermIds: ids }))
-          }
-          onChangeSelectedSentenceIds={(ids) =>
-            updatePrefs((prev) => ({ ...prev, selectedSentenceIds: ids }))
-          }
-          onChangeSelectedTopicQuizIds={(ids) =>
-            updatePrefs((prev) => ({ ...prev, selectedTopicQuizIds: ids }))
-          }
-          onChangeAutoIncludeMatchedTopicQuizzes={(enabled) =>
-            updatePrefs((prev) => ({ ...prev, autoIncludeMatchedTopicQuizzes: enabled }))
-          }
-          onStartCustomSession={() => {
-            setStudyScope('custom');
-            buildFreshQueue({
-              scopeOverride: 'custom',
-              customTermIdsOverride: activeSelectedTermIds,
-              customSentenceIdsOverride: activeSelectedSentenceIds,
-              customTopicQuizIdsOverride: activeSelectedTopicQuizIds
-            });
-          }}
-        />
-
-        {/* ==================================================================
-            TARGETED NEW TERMS VIEWER & HIGH-RES STUDY POSTER STUDIO
-           ================================================================== */}
-        <TargetedNewTermsModal
-          isOpen={targetTermsModal.open}
-          initialTab={targetTermsModal.initialTab}
-          onClose={() => setTargetTermsModal((prev) => ({ ...prev, open: false }))}
-          todayTargetTerms={dailyPlanResult.newTerms}
-          upcomingNewTerms={upcomingNewTerms}
-          sessionTerms={sessionTerms}
-          cycleDayIndex={dailyPlanResult.cycleDayIndex}
-          dailyNewTarget={activePlan.dailyNewTarget}
-          isReviewOnlyDay={dailyPlanResult.isReviewOnlyDay}
-          onTriggerTTS={onTriggerTTS}
-          onOpenTermDetail={onOpenTermDetail}
-          onMarkTermKnown={
-            onToggleAlreadyKnownTerm
-              ? (termId) => onToggleAlreadyKnownTerm(termId, true)
-              : undefined
-          }
-          onPracticeTerms={(pickedTerms) => {
-            buildFreshQueue({
-              explicitItems: pickedTerms.map((t) => ({
-                kind: 'term',
-                id: t.id,
-                key: `term:${t.id}`
-              }))
-            });
-            showToast?.(
-              `Started focused session with ${pickedTerms.length} targeted terms.`,
-              'success'
-            );
-          }}
-          showToast={showToast}
-        />
+        {activeModals}
       </div>
     );
   }

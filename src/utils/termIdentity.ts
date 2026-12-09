@@ -10,8 +10,30 @@ const VALID_VOCAB_CATEGORIES: ReadonlySet<VocabularyCategory> = new Set([
 export function normalizeVocabularyCategory(value: unknown): VocabularyCategory | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
+  if (!trimmed) return undefined;
   if (VALID_VOCAB_CATEGORIES.has(trimmed as VocabularyCategory)) {
     return trimmed as VocabularyCategory;
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === 'medical' || lower === 'clinical' || lower === 'medicine' || lower === 'طبي' || lower === 'طبية' || lower === 'طب') {
+    return 'Medical';
+  }
+  if (lower === 'general' || lower === 'everyday' || lower === 'common' || lower === 'عام' || lower === 'عامة') {
+    return 'General';
+  }
+  if (lower === 'academic' || lower === 'research' || lower === 'أكاديمي' || lower === 'أكاديمية' || lower === 'اكاديمي') {
+    return 'Academic';
+  }
+  if (
+    lower === 'scientific' ||
+    lower === 'science' ||
+    lower === 'ai' ||
+    lower === 'programming' ||
+    lower === 'علمي' ||
+    lower === 'علمية' ||
+    lower === 'علوم'
+  ) {
+    return 'Scientific';
   }
   return undefined;
 }

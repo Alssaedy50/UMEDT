@@ -291,104 +291,102 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
         className="w-full max-w-5xl h-[92dvh] sm:h-[88dvh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
       >
         {/* ================================================================
-            HEADER BAR
+            COMPACT HEADER BAR (125% SCALE SAFE)
            ================================================================ */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-              Targeted New Terms
-            </h2>
-            <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              Day {cycleDayIndex}/7 · {todayTargetTerms.length} today · Goal {dailyNewTarget}/day
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Segmented Mode Switcher */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => setActiveTab('list')}
-                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                  activeTab === 'list'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <ListChecks className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Term List</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('export')}
-                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
-                  activeTab === 'export'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>HD Image</span>
-              </button>
+        <div className="px-4 sm:px-6 py-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5 shrink-0 bg-white dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+                Targeted New Terms
+              </h2>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                Day {cycleDayIndex}/7 · {todayTargetTerms.length}/{dailyNewTarget} today
+              </p>
             </div>
-
             <button
               type="button"
               onClick={onClose}
               aria-label="Close targeted terms modal"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0 transition-colors"
             >
               <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setActiveTab('list')}
+              className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                activeTab === 'list'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Term List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('export')}
+              className={`min-h-[36px] px-2.5 py-1 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                activeTab === 'export'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>HD Image</span>
             </button>
           </div>
         </div>
 
         {/* ================================================================
-            SOURCE SELECTOR STRIP
+            COMPACT 1-ROW SOURCE SWITCHER
            ================================================================ */}
-        <div className="px-4 sm:px-6 py-2.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="px-4 sm:px-6 py-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/50 shrink-0 space-y-1.5">
+          <div className={`grid gap-1.5 ${sessionTerms.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <button
               type="button"
               onClick={() => setSourceKey('today')}
-              className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-extrabold transition-colors tabular-nums ${
+              className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold transition-colors tabular-nums truncate ${
                 sourceKey === 'today'
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
-              Today&apos;s Target ({todayTargetTerms.length})
+              Today ({todayTargetTerms.length})
             </button>
             <button
               type="button"
               onClick={() => setSourceKey('upcoming')}
-              className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-extrabold transition-colors tabular-nums ${
+              className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold transition-colors tabular-nums truncate ${
                 sourceKey === 'upcoming'
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
-              Upcoming Unstudied ({upcomingNewTerms.length})
+              Next ({upcomingNewTerms.length})
             </button>
             {sessionTerms.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSourceKey('session')}
-                className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-extrabold transition-colors tabular-nums ${
+                className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold transition-colors tabular-nums truncate ${
                   sourceKey === 'session'
                     ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Active Session ({sessionTerms.length})
+                Session ({sessionTerms.length})
               </button>
             )}
           </div>
 
           {isReviewOnlyDay && sourceKey === 'today' && (
-            <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-              Day 7 is review-only · Switch to Upcoming Unstudied to preview next batch
-            </span>
+            <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+              Day 7 is review-only · Tap Next to preview upcoming terms
+            </div>
           )}
         </div>
 
@@ -397,55 +395,57 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
            ================================================================ */}
         {activeTab === 'list' ? (
           <div className="flex-1 min-h-0 flex flex-col">
-            {/* Search & Category Filter Toolbar */}
-            <div className="px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
-              <div className="relative flex-1 min-w-0">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <MobileSafeInput
-                  type="text"
-                  dir="auto"
-                  value={searchQuery}
-                  onValueChange={setSearchQuery}
-                  placeholder="Filter by term, phonetic, or translation..."
-                  className="w-full min-h-[40px] pl-10 pr-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 text-xs sm:text-sm font-medium text-slate-900 dark:text-white outline-none"
-                />
-              </div>
+            {/* Scrollable Body (includes Search & Filters so full height belongs to reading terms) */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/80">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <MobileSafeInput
+                    type="text"
+                    dir="auto"
+                    value={searchQuery}
+                    onValueChange={setSearchQuery}
+                    placeholder="Filter terms..."
+                    className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 text-xs font-medium text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
 
-              <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
-                <button
-                  type="button"
-                  onClick={() => setCategoryFilter('ALL')}
-                  className={`min-h-[36px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
-                    categoryFilter === 'ALL'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  All ({activeSourceTerms.length})
-                </button>
-                {VOCABULARY_CATEGORIES.map((cat) => {
-                  const count = categoryCounts[cat];
-                  if (count === 0) return null;
-                  return (
+                {VOCABULARY_CATEGORIES.filter((cat) => categoryCounts[cat] > 0).length > 1 && (
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
                     <button
-                      key={cat}
                       type="button"
-                      onClick={() => setCategoryFilter(cat)}
-                      className={`min-h-[36px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
-                        categoryFilter === cat
+                      onClick={() => setCategoryFilter('ALL')}
+                      className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
+                        categoryFilter === 'ALL'
                           ? 'bg-emerald-600 text-white'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      {cat} ({count})
+                      All ({activeSourceTerms.length})
                     </button>
-                  );
-                })}
+                    {VOCABULARY_CATEGORIES.map((cat) => {
+                      const count = categoryCounts[cat];
+                      if (count === 0) return null;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setCategoryFilter(cat)}
+                          className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap transition-colors tabular-nums ${
+                            categoryFilter === cat
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {cat} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
 
-            {/* Scrollable Bilingual Editorial List */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {filteredTerms.length === 0 ? (
                 <div className="py-16 text-center space-y-3 max-w-md mx-auto">
                   <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center">
@@ -560,10 +560,10 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                             }}
                             title="Mark as already known (replaces with next candidate)"
                             aria-label={`Mark ${term.term} as already known`}
-                            className="min-h-[36px] px-2.5 flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-colors"
+                            className="min-h-[36px] px-2.5 flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-extrabold transition-colors whitespace-nowrap"
                           >
                             <CheckCheck className="w-3.5 h-3.5 shrink-0" />
-                            <span className="hidden md:inline">Known</span>
+                            <span>Know</span>
                           </button>
                         )}
                       </div>
@@ -571,36 +571,32 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                   );
                 })
               )}
+              </div>
             </div>
 
-            {/* Sticky Bottom Bar */}
-            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-              <div className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                Showing {filteredTerms.length} of {activeSourceTerms.length} terms
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={filteredTerms.length === 0}
-                  onClick={() => {
-                    onPracticeTerms(filteredTerms);
-                    onClose();
-                  }}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-45 text-slate-900 dark:text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors"
-                >
-                  <Play className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Practice These Terms</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={activeSourceTerms.length === 0}
-                  onClick={() => setActiveTab('export')}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-colors"
-                >
-                  <ImageIcon className="w-4 h-4" />
-                  <span>Export High-Res Image</span>
-                </button>
-              </div>
+            {/* Compact Single-Row Sticky Bottom Bar */}
+            <div className="px-4 sm:px-6 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-2 gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={filteredTerms.length === 0}
+                onClick={() => {
+                  onPracticeTerms(filteredTerms);
+                  onClose();
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-45 text-slate-900 dark:text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Play className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Practice ({filteredTerms.length})</span>
+              </button>
+              <button
+                type="button"
+                disabled={activeSourceTerms.length === 0}
+                onClick={() => setActiveTab('export')}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
+              >
+                <ImageIcon className="w-4 h-4 shrink-0" />
+                <span>HD Image</span>
+              </button>
             </div>
           </div>
         ) : (
