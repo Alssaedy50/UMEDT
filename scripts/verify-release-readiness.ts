@@ -4891,12 +4891,13 @@ async function main() {
 
 ### Topic: Circle of Willis | دائرة ويليس الشريانية
 
-#### Clinical Overview
-The Circle of Willis provides collateral arterial circulation at the base of the brain.
+#### Clinical Overview | نظرة سريرية
+EN: The Circle of Willis provides collateral arterial circulation at the base of the brain.
+AR: توفر دائرة ويليس الشريانية دوراناً دموياً جانبياً عند قاعدة الدماغ.
 
-| Term | Translation | DefinitionAr | DefinitionEn | ExampleEn | ExampleAr |
-| --- | --- | --- | --- | --- | --- |
-| Basilar Artery | الشريان القاعدي | الشريان الناتج عن اتحاد الشريانين الفقريين. | Artery formed by union of the two vertebral arteries. | Basilar artery occlusion causes locked-in syndrome. | يؤدي انسداد الشريان القاعدي إلى متلازمة المنحبس. |
+| Term | Translation | IPA | POS | Category | DefinitionAr | DefinitionEn | ExampleEn |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Basilar Artery | الشريان القاعدي | /ˈbæs.ɪ.lər ˈɑːr.tər.i/ | noun | Medical | الشريان الناتج عن اتحاد الشريانين الفقريين. | Artery formed by union of the two vertebral arteries. | Basilar artery occlusion causes locked-in syndrome. |
 
 QUESTION || single_choice || Which vessels unite to form the basilar artery? || ما الوعاءان اللذان يتحدان لتكوين الشريان القاعدي؟ || A) Vertebral arteries; B) Internal carotid arteries; C) Middle cerebral arteries; D) Anterior spinal arteries || A || يتحد الشريانان الفقريان لتكوين الشريان القاعدي || The paired vertebral arteries join at the pontomedullary junction.`;
 
