@@ -851,7 +851,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         /^[A-Za-z0-9α-ωΑ-Ωµμ]+(?:[-'’/+.()[\],][A-Za-z0-9α-ωΑ-Ωµμ+]*)*[+²³)]?$/;
       if (
         termWords.length < 1 ||
-        termWords.length > 6 ||
+        termWords.length > 12 ||
         !/[A-Za-z]/.test(tEn) ||
         termWords.some((word) => !validTermWord.test(word))
       ) {
