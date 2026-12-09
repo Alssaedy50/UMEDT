@@ -19,19 +19,19 @@ import {
 import { MobileSafeInput } from './MobileSafeInput';
 
 const LABELS: Record<string, string> = {
-  terms: 'مصطلحات',
-  sentences: 'جمل وأمثلة',
-  topics: 'مواضيع',
-  questions: 'أسئلة تفاعلية',
-  clinicalCases: 'حالات سريرية',
-  affixes: 'جذور ولواحق',
-  abbreviations: 'اختصارات',
-  blocks: 'بلوكات',
-  subjects: 'مواد',
-  books: 'كتب',
-  exams: 'اختبارات',
-  mediaAssets: 'وسائط',
-  drugs: 'أدوية'
+  terms: 'Terms',
+  sentences: 'Sentences & Examples',
+  topics: 'Topics',
+  questions: 'Interactive Questions',
+  clinicalCases: 'Clinical Cases',
+  affixes: 'Roots & Affixes',
+  abbreviations: 'Abbreviations',
+  blocks: 'Blocks',
+  subjects: 'Subjects',
+  books: 'Books',
+  exams: 'Exams',
+  mediaAssets: 'Media',
+  drugs: 'Drugs'
 };
 
 export const ImportGroupsPanel: React.FC = () => {
@@ -83,12 +83,12 @@ export const ImportGroupsPanel: React.FC = () => {
 
   const handleCommitRename = (groupId: string) => {
     if (!renameImportGroup(groupId, renameDraft)) {
-      setFeedback('أدخل اسماً صالحاً للمجموعة.');
+      setFeedback('Enter a valid group name.');
       return;
     }
     setRenamingId(null);
     setRenameDraft('');
-    setFeedback('تم تحديث اسم المجموعة.');
+    setFeedback('Group name updated.');
     refresh();
   };
 
@@ -106,7 +106,7 @@ export const ImportGroupsPanel: React.FC = () => {
   const handleConfirmDismiss = (group: ImportGroupView) => {
     setConfirmAction(null);
     if (dismissImportGroupRecord(group.id)) {
-      setFeedback(`تمت إزالة بطاقة «${group.name}» من السجل دون المساس ببياناتك المحلية.`);
+      setFeedback(`Removed "${group.name}" from the history log without affecting your local data.`);
       refresh();
     }
   };
@@ -118,14 +118,14 @@ export const ImportGroupsPanel: React.FC = () => {
           <FolderOpen className="w-4 h-4 text-emerald-500 shrink-0" />
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-              المجموعات
+              Import Groups
             </h3>
           </div>
         </div>
         <button
           type="button"
           onClick={refresh}
-          aria-label="تحديث المجموعات"
+          aria-label="Refresh groups"
           className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <RefreshCw className="w-4 h-4" />
@@ -134,7 +134,7 @@ export const ImportGroupsPanel: React.FC = () => {
       <div className="p-3 space-y-2">
         {groups.length === 0 && (
           <p className="text-xs text-slate-500 text-center py-4">
-            لا توجد مجموعات
+            No import groups yet
           </p>
         )}
         {groups.map((group) => {
@@ -156,15 +156,16 @@ export const ImportGroupsPanel: React.FC = () => {
                     <div className="flex items-center gap-1.5">
                       <MobileSafeInput
                         type="text"
+                        dir="auto"
                         value={renameDraft}
                         onValueChange={setRenameDraft}
-                        placeholder="اسم المجموعة..."
+                        placeholder="Group name..."
                         className="flex-1 min-w-0 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-emerald-500 text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => handleCommitRename(group.id)}
-                        aria-label="حفظ الاسم"
+                        aria-label="Save name"
                         className="p-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 shrink-0"
                       >
                         <Check className="w-4 h-4" />
@@ -175,25 +176,25 @@ export const ImportGroupsPanel: React.FC = () => {
                           setRenamingId(null);
                           setRenameDraft('');
                         }}
-                        aria-label="إلغاء التعديل"
+                        aria-label="Cancel rename"
                         className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
                       >
                         <X className="w-4 h-4" />
                       </button>
                     </div>
                   ) : (
-                    <div className="font-bold text-sm text-slate-900 dark:text-white break-words">
+                    <div dir="auto" className="font-bold text-sm text-slate-900 dark:text-white break-words">
                       {group.name}
                     </div>
                   )}
                   <div className="text-[11px] text-slate-500 mt-1 break-all">
-                    {group.sourceName} ·{' '}
+                    <span dir="auto">{group.sourceName}</span> ·{' '}
                     {group.createdAt
-                      ? new Date(group.createdAt).toLocaleString()
-                      : 'تاريخ غير متاح'}
+                      ? new Date(group.createdAt).toLocaleString('en-US')
+                      : 'Date unavailable'}
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                    {group.total} عنصر مسجل · {group.ignoredDuplicates} مكرر تم تجاهله
+                    {group.total} recorded items · {group.ignoredDuplicates} duplicates skipped
                   </div>
                 </div>
                 {!group.legacy && !isRenaming && (
@@ -201,7 +202,7 @@ export const ImportGroupsPanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleStartRename(group)}
-                      aria-label="تعديل اسم المجموعة"
+                      aria-label="Rename group"
                       className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
                       <Pencil className="w-4 h-4" />
@@ -214,7 +215,7 @@ export const ImportGroupsPanel: React.FC = () => {
                           isConfirmingDelete ? null : { id: group.id, mode: 'delete' }
                         )
                       }
-                      aria-label="حذف المجموعة"
+                      aria-label="Delete group"
                       className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-30"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -226,7 +227,7 @@ export const ImportGroupsPanel: React.FC = () => {
               {isConfirmingDelete && (
                 <div className="mt-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-2.5 space-y-2">
                   <p className="text-[11px] font-bold text-red-700 dark:text-red-300 leading-relaxed">
-                    حذف مساهمات مجموعة «{group.name}» نهائياً؟ سيتم حفظ نسخة أمان تلقائياً ولن تتأثر أي عناصر أخرى.
+                    Permanently delete items imported in "{group.name}"? A safety backup will be created automatically and no other items will be affected.
                   </p>
                   <div className="flex items-center gap-2">
                     <button
@@ -235,14 +236,14 @@ export const ImportGroupsPanel: React.FC = () => {
                       onClick={() => void handleConfirmDelete(group)}
                       className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold disabled:opacity-50"
                     >
-                      {busyId === group.id ? 'جارٍ الحذف...' : 'تأكيد الحذف'}
+                      {busyId === group.id ? 'Deleting...' : 'Confirm Delete'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmAction(null)}
                       className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
                     >
-                      إلغاء
+                      Cancel
                     </button>
                   </div>
                 </div>
@@ -258,7 +259,7 @@ export const ImportGroupsPanel: React.FC = () => {
                     expandedId === group.id ? 'rotate-180' : ''
                   }`}
                 />
-                {expandedId === group.id ? 'إخفاء المحتويات' : 'معاينة المحتويات'}
+                {expandedId === group.id ? 'Hide Contents' : 'Preview Contents'}
               </button>
               {expandedId === group.id && (
                 <div className="mt-2 rounded-lg bg-slate-50 dark:bg-slate-950 p-2 space-y-2">
@@ -273,6 +274,7 @@ export const ImportGroupsPanel: React.FC = () => {
                           {(ids || []).slice(0, 40).map((recordId) => (
                             <li
                               key={recordId}
+                              dir="auto"
                               className="text-[11px] text-slate-700 dark:text-slate-300 break-words"
                             >
                               • {getRecordLabel(domain, recordId, group)}
@@ -280,7 +282,7 @@ export const ImportGroupsPanel: React.FC = () => {
                           ))}
                           {(ids || []).length > 40 && (
                             <li className="text-[10px] text-slate-500">
-                              و{(ids || []).length - 40} عناصر أخرى…
+                              and {(ids || []).length - 40} more items…
                             </li>
                           )}
                         </ul>
@@ -288,7 +290,7 @@ export const ImportGroupsPanel: React.FC = () => {
                     ))}
                   {Object.values(group.ids || {}).every((arr) => !arr?.length) && (
                     <p className="text-[11px] text-slate-500">
-                      لا توجد معرّفات عناصر فردية محفوظة في هذه الدفعة.
+                      No individual item IDs are stored for this batch.
                     </p>
                   )}
                 </div>
@@ -313,7 +315,7 @@ export const ImportGroupsPanel: React.FC = () => {
                     <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
                       {group.reviewReason ||
-                        'هذه عملية قديمة لا تحتوي على تفاصيل كافية للحذف الانتقائي. لم يتم تفعيل الحذف منعاً لفقدان بيانات أخرى.'}
+                        'This is a legacy import without enough tracking metadata for selective deletion. Deletion is disabled to protect other data.'}
                     </span>
                   </div>
                   {isConfirmingDismiss ? (
@@ -323,14 +325,14 @@ export const ImportGroupsPanel: React.FC = () => {
                         onClick={() => handleConfirmDismiss(group)}
                         className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-extrabold"
                       >
-                        تأكيد إزالة البطاقة من السجل
+                        Confirm Remove Card from Log
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmAction(null)}
                         className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold"
                       >
-                        إلغاء
+                        Cancel
                       </button>
                     </div>
                   ) : (
@@ -339,7 +341,7 @@ export const ImportGroupsPanel: React.FC = () => {
                       onClick={() => setConfirmAction({ id: group.id, mode: 'dismiss' })}
                       className="text-[11px] font-extrabold text-amber-700 dark:text-amber-300 underline underline-offset-2"
                     >
-                      إزالة هذه البطاقة من السجل فقط (دون حذف البيانات)
+                      Remove this card from log only (keep data)
                     </button>
                   )}
                 </div>

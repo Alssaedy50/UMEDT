@@ -10,7 +10,7 @@ import {
   Upload,
   Image as ImageIcon,
   FileCheck2,
-  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   Layers,
   HeartPulse,
@@ -78,6 +78,7 @@ interface DrugsDictionaryViewProps {
   onCopyToClipboard: (text: string, key: string, label?: string) => void;
   copiedId?: string | null;
   onOpenDrugImport?: () => void;
+  onSubPageOpenChange?: (isOpen: boolean) => void;
   showToast: (message: string, type?: string) => void;
 }
 
@@ -103,6 +104,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
   onCopyToClipboard,
   copiedId = null,
   onOpenDrugImport,
+  onSubPageOpenChange,
   showToast
 }) => {
   const [drugs, setDrugs] = useState<DrugRecord[]>(() => loadDrugs());
@@ -228,6 +230,24 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
     [drugs, selectedDrugId]
   );
 
+  useEffect(() => {
+    onSubPageOpenChange?.(
+      Boolean(activeDrug) ||
+        isScannerOpen ||
+        isDrawerOpen ||
+        showBeginnerGuide ||
+        Boolean(exportTargetGroup)
+    );
+    return () => onSubPageOpenChange?.(false);
+  }, [
+    activeDrug,
+    isScannerOpen,
+    isDrawerOpen,
+    showBeginnerGuide,
+    exportTargetGroup,
+    onSubPageOpenChange
+  ]);
+
   const selectedDrugsList = useMemo(() => {
     if (selectedIds.size === 0) return [];
     return drugs.filter((d) => selectedIds.has(d.id));
@@ -277,7 +297,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
       const next = await toggleFavoriteDrug(drugId);
       setDrugs(next);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'تعذر تحديث المفضلة.', 'error');
+      showToast(error instanceof Error ? error.message : 'Could not update favorites.', 'error');
     }
   };
 
@@ -286,9 +306,9 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
       const next = await deleteDrugById(drugId);
       setDrugs(next);
       setSelectedDrugId(null);
-      showToast('تم حذف الدواء من قاعدة البيانات المحلية.');
+      showToast('Drug deleted from local database.');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'تعذر حذف الدواء من التخزين الدائم.', 'error');
+      showToast(error instanceof Error ? error.message : 'Could not delete drug from persistent storage.', 'error');
     }
   };
 
@@ -299,7 +319,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
     action: 'save' | 'share' | 'telegram'
   ) => {
     if (targetDrugs.length === 0) {
-      showToast('اختر دواءً واحداً على الأقل للمشاركة أو التصدير.', 'info');
+      showToast('Select at least one drug to share or export.', 'info');
       return;
     }
     const busyId = `${format}-${action}`;
@@ -313,7 +333,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
       if (format === 'pdf') {
         bytes = await renderDrugsAsPdfBytes(targetDrugs, {
           titleAr,
-          subtitleAr: `UMEDT Clinical Pharmacology · ${targetDrugs.length} دواء`
+          subtitleAr: `UMEDT Clinical Pharmacology · ${targetDrugs.length} drugs`
         });
         ext = 'pdf';
         mime = 'application/pdf';
@@ -345,7 +365,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
           content: bytes,
           mime,
           title: titleAr,
-          text: `${titleAr} (${targetDrugs.length} دواء)`
+          text: `${titleAr} (${targetDrugs.length} drugs)`
         });
         showToast(res.messageAr, res.initiated ? 'success' : 'info');
       } else {
@@ -356,17 +376,17 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
           titleAr,
           scopeLabel:
             format === 'pdf'
-              ? 'ملف أدوية PDF متجهي'
+              ? 'Vector Drugs PDF'
               : format === 'png'
-              ? 'بطاقة/ملخص أدوية PNG'
-              : 'حزمة صور بطاقات الأدوية ZIP',
+              ? 'Drug Card / Summary PNG'
+              : 'Drug Cards Images ZIP Pack',
           recordsCount: targetDrugs.length
         });
         showToast(res.message, res.ok ? 'success' : 'info');
       }
       setExportTargetGroup(null);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذر تصدير المجموعة.', 'info');
+      showToast(err instanceof Error ? err.message : 'Failed to export group.', 'info');
     } finally {
       setGroupExportBusy(null);
     }
@@ -422,7 +442,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               type="button"
               onClick={(e) => toggleSelectDrug(item.id, e)}
               className="h-8 w-8 rounded-lg flex items-center justify-center text-emerald-600 dark:text-emerald-400"
-              aria-label={`تحديد ${item.genericName}`}
+              aria-label={`Select ${item.genericName}`}
             >
               {isChecked ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4 text-slate-400" />}
             </button>
@@ -431,7 +451,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               type="button"
               onClick={(e) => void handleToggleFav(item.id, e)}
               className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-amber-500"
-              title="المفضلة"
+              title="Favorite"
             >
               <Star className={`w-4 h-4 ${item.favorite ? 'fill-amber-400 text-amber-400' : ''}`} />
             </button>
@@ -448,7 +468,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               {item.genericName}
             </span>
             {item.genericNameAr && (
-              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+              <span dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 {item.genericNameAr}
               </span>
             )}
@@ -512,7 +532,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
         </div>
 
         {!selectionMode && (
-          <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0 group-hover:text-emerald-600" />
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 group-hover:text-emerald-600" />
         )}
       </div>
     );
@@ -520,10 +540,10 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
 
   return (
     <div className="space-y-3 w-full">
-      {/* Row 1: Clean Search Bar + Compact Right-Aligned Popup & Barcode Triggers */}
+      {/* Row 1: Clean Search Bar + Compact Popup & Barcode Triggers */}
       <div className="space-y-2">
         <div className="relative w-full min-w-0">
-          <Search className="w-4 h-4 text-emerald-600 dark:text-emerald-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-emerald-600 dark:text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="text"
@@ -533,9 +553,9 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               setQuery(e.target.value);
               setVisibleLimit(50);
             }}
-            placeholder="ابحث بالاسم العلمي أو التجاري أو المرض أو الباركود..."
-            aria-label="بحث في قاعدة الأدوية"
-            className="w-full h-11 pr-9 pl-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-xs"
+            placeholder="Search by generic name, brand, condition, or barcode..."
+            aria-label="Search drugs database"
+            className="w-full h-11 pl-9 pr-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-xs"
           />
           {query && (
             <button
@@ -544,15 +564,15 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 setQuery('');
                 searchInputRef.current?.focus();
               }}
-              aria-label="مسح البحث"
-              className="absolute left-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center"
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
 
-        {/* Right-Aligned Compact Popup Triggers (Filter/Tools & Barcode) */}
+        {/* Compact Popup Triggers (Filter/Tools & Barcode) */}
         <div className="flex items-center justify-start gap-1.5 flex-wrap">
           {drugs.length > 0 && (
             <button
@@ -563,8 +583,8 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                   ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950'
                   : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40'
               }`}
-              title="التصفية والأدوات والمشاركة"
-              aria-label="فتح بطاقة تصفية وأدوات الأدوية"
+              title="Filters, tools, and sharing"
+              aria-label="Open drug filters and tools"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
               <span>Filter</span>
@@ -617,8 +637,8 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
         {activeFiltersCount > 0 && (
           <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px]">
             <div className="flex items-center gap-1.5 min-w-0 truncate font-bold text-emerald-800 dark:text-emerald-200">
-              <span>تصفية مفعّلة:</span>
-              {favoritesOnly && <span>المفضلة</span>}
+              <span>Active filter:</span>
+              {favoritesOnly && <span>Favorites</span>}
               {favoritesOnly && selectedClass !== 'All' && <span>·</span>}
               {selectedClass !== 'All' && (
                 <span dir="ltr" className="truncate">
@@ -634,7 +654,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               }}
               className="font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
             >
-              إلغاء
+              Clear
             </button>
           </div>
         )}
@@ -644,13 +664,13 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
       {selectionMode && drugs.length > 0 && (
         <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-2.5 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-800 dark:text-emerald-200">
-            <span>المحدد: {selectedIds.size}</span>
+            <span>Selected: {selectedIds.size}</span>
             <button
               type="button"
               onClick={() => setSelectedIds(new Set(filteredDrugs.map((d) => d.id)))}
               className="h-7 px-2 rounded-lg bg-white/80 dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
             >
-              الكل ({filteredDrugs.length})
+              All ({filteredDrugs.length})
             </button>
             <button
               type="button"
@@ -660,7 +680,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               }}
               className="h-7 px-2 rounded-lg text-[11px] font-bold text-rose-600 hover:underline"
             >
-              إنهاء
+              Done
             </button>
           </div>
 
@@ -669,14 +689,14 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             disabled={selectedDrugsList.length === 0}
             onClick={() =>
               setExportTargetGroup({
-                titleAr: `مجموعة أدوية مختارة (${selectedDrugsList.length})`,
+                titleAr: `Selected Drugs (${selectedDrugsList.length})`,
                 drugs: selectedDrugsList
               })
             }
             className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5"
           >
             <Share2 className="w-3.5 h-3.5" />
-            <span>حفظ / مشاركة</span>
+            <span>Save / Share</span>
           </button>
         </div>
       )}
@@ -689,14 +709,14 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
           </div>
           <div className="space-y-1 max-w-md mx-auto">
             <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-              قاعدة بيانات الأدوية المحلية فارغة حالياً
+              Local Drugs Database is Empty
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              هذا القسم مخصص بالكامل للأدوية ومنفصل عن المصطلحات الطبية. استورد حزم الأدوية بصيغة{' '}
+              This section is dedicated exclusively to medications, separate from medical terms. Import drug packages in{' '}
               <span dir="ltr" className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                 JSON · XLSX · ZIP
               </span>{' '}
-              من المكتبة للعمل والبحث أوفلاين بالكامل.
+              format from the Library for full offline access and search.
             </p>
           </div>
           {onOpenDrugImport && (
@@ -706,7 +726,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-xs"
             >
               <Upload className="w-4 h-4" />
-              <span>استيراد بيانات الأدوية من المكتبة</span>
+              <span>Import Drugs from Library</span>
             </button>
           )}
         </div>
@@ -718,7 +738,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               <div className="flex items-center justify-between px-1">
                 <span className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-emerald-600" />
-                  <span>شوهدت مؤخراً ({recentDrugs.length})</span>
+                  <span>Recently Viewed ({recentDrugs.length})</span>
                 </span>
                 <button
                   type="button"
@@ -729,7 +749,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                   className="text-[11px] font-bold text-slate-400 hover:text-rose-500 inline-flex items-center gap-0.5"
                 >
                   <Trash2 className="w-3 h-3" />
-                  <span>مسح</span>
+                  <span>Clear</span>
                 </button>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
@@ -757,18 +777,18 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             <span className="font-bold">
               {groupingMode === 'all' ? (
                 <>
-                  الأدوية المتاحة:{' '}
+                  Available drugs:{' '}
                   <strong className="text-emerald-600 dark:text-emerald-400 font-mono">
                     {filteredDrugs.length.toLocaleString()}
                   </strong>
                 </>
               ) : (
                 <>
-                  مجموعات التصنيف:{' '}
+                  Groups:{' '}
                   <strong className="text-emerald-600 dark:text-emerald-400 font-mono">
                     {groupedSections.length}
                   </strong>{' '}
-                  · إجمالي الأدوية:{' '}
+                  · Total drugs:{' '}
                   <strong className="font-mono text-slate-700 dark:text-slate-200">
                     {filteredDrugs.length.toLocaleString()}
                   </strong>
@@ -788,7 +808,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 }}
                 className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
               >
-                {expandedGroupKeys.size > 0 ? 'طيّ الكل' : 'فتح الكل'}
+                {expandedGroupKeys.size > 0 ? 'Collapse All' : 'Expand All'}
               </button>
             )}
           </div>
@@ -797,10 +817,10 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
               <Pill className="w-7 h-7 text-slate-400 mx-auto" />
               <p className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200">
-                لا توجد أدوية مطابقة للبحث «{query}»
+                No drugs matched "{query}"
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                جرب البحث بالاسم العلمي أو التجاري أو استخدم مسح الباركود.
+                Try searching by generic name, brand name, or use the barcode scanner.
               </p>
             </div>
           ) : groupingMode === 'all' ? (
@@ -816,7 +836,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     onClick={() => setVisibleLimit((prev) => prev + 50)}
                     className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
                   >
-                    عرض المزيد ({filteredDrugs.length - visibleLimit} متبقٍ)
+                    Show More ({filteredDrugs.length - visibleLimit} remaining)
                   </button>
                 </div>
               )}
@@ -836,7 +856,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                         type="button"
                         onClick={() => toggleGroupExpand(group.key)}
                         aria-expanded={expanded}
-                        className="flex-1 min-w-0 flex items-start gap-2.5 text-right"
+                        className="flex-1 min-w-0 flex items-start gap-2.5 text-left"
                       >
                         <span className="mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0">
                           {expanded ? (
@@ -857,8 +877,8 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                           )}
 
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
-                              {group.titleAr}
+                            <h3 dir="auto" className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                              {group.titleEn || group.titleAr}
                             </h3>
                             <span className="text-[11px] font-mono font-extrabold text-emerald-700 dark:text-emerald-400">
                               ({group.drugs.length})
@@ -879,17 +899,8 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                             )}
                           </div>
 
-                          {group.titleEn && group.titleEn !== group.titleAr && (
-                            <div
-                              dir="ltr"
-                              className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate text-left"
-                            >
-                              {group.titleEn}
-                            </div>
-                          )}
-
                           {expanded && group.subtitleAr && (
-                            <p className="text-[11px] text-emerald-800 dark:text-emerald-300 pt-1 leading-relaxed">
+                            <p dir="auto" className="text-[11px] text-emerald-800 dark:text-emerald-300 pt-1 leading-relaxed">
                               {group.subtitleAr}
                             </p>
                           )}
@@ -902,13 +913,13 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                           onClick={(e) => {
                             e.stopPropagation();
                             setExportTargetGroup({
-                              titleAr: `${group.titleAr}${group.titleEn ? ` (${group.titleEn})` : ''}`,
+                              titleAr: group.titleEn || group.titleAr,
                               drugs: group.drugs
                             });
                           }}
                           className="h-8 w-8 rounded-lg hover:bg-emerald-500/10 text-slate-400 hover:text-emerald-600 flex items-center justify-center transition-colors"
-                          title="حفظ أو مشاركة هذه المجموعة"
-                          aria-label={`مشاركة مجموعة ${group.titleAr}`}
+                          title="Save or share this group"
+                          aria-label={`Share group ${group.titleEn || group.titleAr}`}
                         >
                           <Share2 className="w-3.5 h-3.5" />
                         </button>
@@ -917,12 +928,12 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                           type="button"
                           onClick={() => toggleGroupExpand(group.key)}
                           className="h-8 w-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center transition-colors"
-                          aria-label={expanded ? 'إخفاء الأدوية' : 'عرض الأدوية'}
+                          aria-label={expanded ? 'Hide drugs' : 'Show drugs'}
                         >
                           {expanded ? (
                             <ChevronDown className="w-4 h-4 text-emerald-600" />
                           ) : (
-                            <ChevronLeft className="w-4 h-4" />
+                            <ChevronRight className="w-4 h-4" />
                           )}
                         </button>
                       </div>
@@ -956,12 +967,12 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
               <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <SlidersHorizontal className="w-4 h-4 text-emerald-600" />
-                <span>أدوات وتصفية قسم الأدوية</span>
+                <span>Drugs Filters & Tools</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}
-                aria-label="إغلاق"
+                aria-label="Close"
                 className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center"
               >
                 <X className="w-3.5 h-3.5" />
@@ -971,7 +982,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
               {/* Quick Tools */}
               <div className="space-y-1.5">
-                <div className="px-1 text-[10px] font-extrabold text-slate-400">أدوات سريعة</div>
+                <div className="px-1 text-[10px] font-extrabold text-slate-400">Quick Tools</div>
 
                 <button
                   type="button"
@@ -984,7 +995,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 >
                   <span className="inline-flex items-center gap-2">
                     <Star className={`w-4 h-4 ${favoritesOnly ? 'fill-amber-400 text-amber-500' : 'text-amber-500'}`} />
-                    <span>عرض الأدوية المفضلة فقط</span>
+                    <span>Show Favorites Only</span>
                   </span>
                   {favoritesOnly && <Check className="w-4 h-4 text-amber-600" />}
                 </button>
@@ -999,9 +1010,9 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 >
                   <span className="inline-flex items-center gap-2">
                     <GraduationCap className="w-4 h-4 text-emerald-600" />
-                    <span>دليل الطالب المبتدئ لحفظ الأدوية</span>
+                    <span>Beginner Pharmacology Study Guide</span>
                   </span>
-                  <ChevronLeft className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
                 </button>
 
                 <button
@@ -1021,7 +1032,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 >
                   <span className="inline-flex items-center gap-2">
                     <CheckSquare className="w-4 h-4" />
-                    <span>{selectionMode ? 'إنهاء وضع التحديد' : 'تحديد أدوية متعددة للمشاركة'}</span>
+                    <span>{selectionMode ? 'Exit Selection Mode' : 'Select Multiple Drugs to Share'}</span>
                   </span>
                 </button>
 
@@ -1032,10 +1043,10 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     setExportTargetGroup({
                       titleAr:
                         selectedClass !== 'All'
-                          ? `أدوية فئة ${selectedClass}`
+                          ? `${selectedClass} Drugs`
                           : favoritesOnly
-                          ? 'الأدوية المفضلة'
-                          : 'قائمة الأدوية الحالية',
+                          ? 'Favorite Drugs'
+                          : 'Current Drugs List',
                       drugs: filteredDrugs
                     });
                   }}
@@ -1043,9 +1054,9 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 >
                   <span className="inline-flex items-center gap-2">
                     <Share2 className="w-4 h-4 text-emerald-600" />
-                    <span>تصدير / مشاركة القائمة ({filteredDrugs.length})</span>
+                    <span>Export / Share List ({filteredDrugs.length})</span>
                   </span>
-                  <ChevronLeft className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
                 </button>
 
                 {onOpenDrugImport && (
@@ -1059,9 +1070,9 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                   >
                     <span className="inline-flex items-center gap-2">
                       <Upload className="w-4 h-4" />
-                      <span>استيراد حزم أدوية جديدة</span>
+                      <span>Import New Drug Packages</span>
                     </span>
-                    <ChevronLeft className="w-4 h-4" />
+                    <ChevronRight className="w-4 h-4" />
                   </button>
                 )}
               </div>
@@ -1071,7 +1082,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                   <div className="flex items-center justify-between px-1">
                     <span className="text-[10px] font-extrabold text-slate-400">
-                      تصفية حسب التصنيف ({drugClassCounts.length})
+                      Filter by Class ({drugClassCounts.length})
                     </span>
                     {selectedClass !== 'All' && (
                       <button
@@ -1079,7 +1090,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                         onClick={() => setSelectedClass('All')}
                         className="text-[10px] font-bold text-emerald-600 hover:underline"
                       >
-                        عرض الكل
+                        Show All
                       </button>
                     )}
                   </div>
@@ -1089,11 +1100,11 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     dir="auto"
                     value={classSearchQuery}
                     onChange={(e) => setClassSearchQuery(e.target.value)}
-                    placeholder="ابحث عن تصنيف..."
+                    placeholder="Search drug class..."
                     className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs outline-none focus:border-emerald-500"
                   />
 
-                  <div className="space-y-1 max-h-64 overflow-y-auto pl-1">
+                  <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -1106,7 +1117,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                           : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      <span>كل التصنيفات</span>
+                      <span>All Classes</span>
                       <span className="font-mono text-[11px]">{drugs.length}</span>
                     </button>
 
@@ -1154,7 +1165,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>كيف أدرس وأحفظ الأدوية كطالب مبتدئ؟</span>
+                <span>How to Study & Memorize Pharmacology</span>
               </h3>
               <button
                 type="button"
@@ -1206,11 +1217,11 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                <h3 dir="auto" className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
                   {exportTargetGroup.titleAr}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  عدد الأدوية: {exportTargetGroup.drugs.length} · النصوص قابلة للنسخ في PDF
+                  Drugs count: {exportTargetGroup.drugs.length} · Text is selectable in PDF
                 </p>
               </div>
               <button
@@ -1228,7 +1239,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
                 <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-emerald-600" />
-                  <span>ملف PDF متجهي كامل (قابل للنسخ والبحث)</span>
+                  <span>Full Vector PDF (Searchable & Copyable)</span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
@@ -1240,7 +1251,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     className="h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>حفظ</span>
+                    <span>Save</span>
                   </button>
                   <button
                     type="button"
@@ -1251,7 +1262,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     className="h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                   >
                     <Share2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>مشاركة</span>
+                    <span>Share</span>
                   </button>
                   <button
                     type="button"
@@ -1262,7 +1273,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     className="h-8 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>تليجرام</span>
+                    <span>Telegram</span>
                   </button>
                 </div>
               </div>
@@ -1273,8 +1284,8 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                   <ImageIcon className="w-4 h-4 text-emerald-600" />
                   <span>
                     {exportTargetGroup.drugs.length === 1
-                      ? 'بطاقة صورة عالية الدقة (PNG)'
-                      : 'ورقة مقارنة ومراجعة مصورة (PNG)'}
+                      ? 'High-Resolution Card Image (PNG)'
+                      : 'Visual Comparison & Study Sheet (PNG)'}
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -1287,7 +1298,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     className="h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>حفظ</span>
+                    <span>Save</span>
                   </button>
                   <button
                     type="button"
@@ -1298,7 +1309,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     className="h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                   >
                     <Share2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>مشاركة</span>
+                    <span>Share</span>
                   </button>
                   <button
                     type="button"
@@ -1309,7 +1320,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                     className="h-8 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>تليجرام</span>
+                    <span>Telegram</span>
                   </button>
                 </div>
               </div>
@@ -1319,7 +1330,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-2">
                   <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                     <Archive className="w-4 h-4 text-emerald-600" />
-                    <span>حزمة بطاقات صور منفردة لكل دواء (ZIP)</span>
+                    <span>Individual Drug Card Images Pack (ZIP)</span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     <button
@@ -1331,7 +1342,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                       className="h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>حفظ ZIP</span>
+                      <span>Save ZIP</span>
                     </button>
                     <button
                       type="button"
@@ -1342,7 +1353,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                       className="h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                     >
                       <Share2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>مشاركة</span>
+                      <span>Share</span>
                     </button>
                     <button
                       type="button"
@@ -1353,7 +1364,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                       className="h-8 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      <span>تليجرام</span>
+                      <span>Telegram</span>
                     </button>
                   </div>
                 </div>
@@ -1361,7 +1372,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
 
               {groupExportBusy && (
                 <div className="text-center text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                  جاري تجهيز الملف عالي الدقة...
+                  Preparing high-resolution file...
                 </div>
               )}
             </div>

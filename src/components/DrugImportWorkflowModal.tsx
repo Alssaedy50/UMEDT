@@ -10,7 +10,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Sparkles,
-  ArrowUpLeft
+  ArrowUpRight
 } from 'lucide-react';
 import type { DrugImportReport } from '../types/drug';
 import { executeAtomicDrugImport } from '../services/importManagerService';
@@ -65,11 +65,11 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
             severity: 'error',
             code: 'UNSUPPORTED_DRUG_FORMAT',
             message:
-              'صيغة الملف غير مدعومة لبيانات الأدوية. يُسمح فقط بالصيغ التالية: JSON (.json) و XLSX (.xlsx) و ZIP (.zip).'
+              'Unsupported file format for drug data. Only JSON (.json), XLSX (.xlsx), and ZIP (.zip) are accepted.'
           }
         ],
         warnings: [],
-        summaryMessage: 'صيغة غير مدعومة: يُقبل فقط .json و .xlsx و .zip'
+        summaryMessage: 'Unsupported format: only .json, .xlsx, and .zip are accepted'
       });
       return;
     }
@@ -86,7 +86,7 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
       });
       setReport(result);
       if (result.success) {
-        showToast(`تم استيراد بيانات الأدوية: ${result.summaryMessage}`);
+        showToast(`Drug data imported: ${result.summaryMessage}`);
       }
     } catch (err) {
       setReport({
@@ -106,11 +106,11 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
           {
             severity: 'error',
             code: 'UNEXPECTED_IMPORT_ERROR',
-            message: err instanceof Error ? err.message : 'حدث خطأ غير متوقع أثناء استيراد الأدوية.'
+            message: err instanceof Error ? err.message : 'An unexpected error occurred while importing drug data.'
           }
         ],
         warnings: [],
-        summaryMessage: 'فشل استيراد ملف الأدوية.'
+        summaryMessage: 'Drug file import failed.'
       });
     } finally {
       setIsImporting(false);
@@ -141,21 +141,21 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
                   id="drug-import-modal-title"
                   className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white"
                 >
-                  استيراد بيانات الأدوية
+                  Import Drug Data
                 </h3>
                 <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold">
-                  نوع المحتوى: الأدوية (Drugs)
+                  Content Type: Drugs
                 </span>
               </div>
               <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                يُحفظ في قاعدة الأدوية المحلية المنفصلة تماماً عن المصطلحات الطبية
+                Stored in your dedicated local drug database, separate from medical terms
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
+            aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -170,7 +170,7 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
               <span>JSON (.json)</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              الصيغة المهيكلة الأساسية لسجلات الأدوية الكاملة والجداول والباركود.
+              Primary structured format for full drug records, clinical tables, and barcodes.
             </p>
           </div>
           <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
@@ -179,7 +179,7 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
               <span>XLSX (.xlsx)</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              جداول إكسل لاستيراد قوائم أدوية جماعية بأعمدة منظمة.
+              Excel spreadsheets for bulk importing structured drug lists.
             </p>
           </div>
           <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
@@ -188,7 +188,7 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
               <span>ZIP (.zip)</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              حزمة دوائية كاملة: <span dir="ltr" className="font-mono">manifest.json</span> +{' '}
+              Complete drug bundle: <span dir="ltr" className="font-mono">manifest.json</span> +{' '}
               <span dir="ltr" className="font-mono">data/</span> +{' '}
               <span dir="ltr" className="font-mono">media/</span>.
             </p>
@@ -198,14 +198,14 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
         {/* Duplicate / Version Update Policy */}
         <div className="space-y-1.5">
           <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
-            سياسة التعامل مع الأدوية المكررة وتحديث الإصدارات
+            Duplicate Handling & Version Update Policy
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {(
               [
-                ['newer_version', 'تحديث الإصدار الأحدث فقط (موصى به)'],
-                ['skip_duplicates', 'تخطي الأدوية الموجودة مسبقاً'],
-                ['overwrite_existing', 'استبدال السجلات المطابقة']
+                ['newer_version', 'Update Newer Versions Only (Recommended)'],
+                ['skip_duplicates', 'Skip Existing Drugs'],
+                ['overwrite_existing', 'Overwrite Matching Records']
               ] as const
             ).map(([val, label]) => (
               <button
@@ -244,7 +244,7 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
           </div>
           <div className="space-y-1">
             <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-              {isImporting ? 'جاري فحص المخطط واستيراد بيانات الأدوية...' : 'اختر ملف بيانات الأدوية'}
+              {isImporting ? 'Validating schema and importing drug data...' : 'Select Drug Data File'}
             </div>
             <div dir="ltr" className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">
               .json · .xlsx · .zip
@@ -265,10 +265,10 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
                 <div>
                   <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
                     {report.success
-                      ? 'اكتمل استيراد بيانات الأدوية'
+                      ? 'Drug Import Complete'
                       : report.addedCount + report.updatedCount > 0 && report.rejectedCount > 0
-                        ? 'اكتمل الاستيراد جزئياً — توجد سجلات مرفوضة'
-                        : 'لم يكتمل استيراد بيانات الأدوية'}
+                        ? 'Partially Imported — Some Records Rejected'
+                        : 'Drug Import Failed'}
                   </div>
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                     {report.sourceName} · {report.summaryMessage}
@@ -284,8 +284,8 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
                   }}
                   className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1 shrink-0"
                 >
-                  <span>فتح الأدوية</span>
-                  <ArrowUpLeft className="w-3.5 h-3.5" />
+                  <span>Open Drugs</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -296,31 +296,31 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
                 <div className="text-base font-black text-emerald-600 font-mono">
                   {report.addedCount}
                 </div>
-                <div className="text-[10px] font-bold text-slate-500">أُضيف</div>
+                <div className="text-[10px] font-bold text-slate-500">Added</div>
               </div>
               <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                 <div className="text-base font-black text-sky-600 font-mono">
                   {report.updatedCount}
                 </div>
-                <div className="text-[10px] font-bold text-slate-500">تحدّث</div>
+                <div className="text-[10px] font-bold text-slate-500">Updated</div>
               </div>
               <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                 <div className="text-base font-black text-amber-600 font-mono">
                   {report.skippedCount}
                 </div>
-                <div className="text-[10px] font-bold text-slate-500">مكرر متخطّى</div>
+                <div className="text-[10px] font-bold text-slate-500">Skipped</div>
               </div>
               <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
                 <div className="text-base font-black text-rose-600 font-mono">
                   {report.rejectedCount}
                 </div>
-                <div className="text-[10px] font-bold text-slate-500">مرفوض</div>
+                <div className="text-[10px] font-bold text-slate-500">Rejected</div>
               </div>
               <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
                 <div className="text-base font-black text-purple-600 font-mono">
                   {report.mediaStoredCount}
                 </div>
-                <div className="text-[10px] font-bold text-slate-500">وسائط أوفلاين</div>
+                <div className="text-[10px] font-bold text-slate-500">Offline Media</div>
               </div>
             </div>
 
@@ -329,7 +329,7 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
               <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 space-y-1 max-h-40 overflow-y-auto">
                 <div className="text-[11px] font-extrabold text-rose-700 dark:text-rose-300 flex items-center gap-1">
                   <AlertCircle className="w-3.5 h-3.5" />
-                  <span>أخطاء وسجلات مرفوضة ({report.errors.length})</span>
+                  <span>Errors & Rejected Records ({report.errors.length})</span>
                 </div>
                 {report.errors.map((err, i) => (
                   <div key={i} className="text-[11px] text-rose-800 dark:text-rose-200 leading-relaxed">
@@ -344,7 +344,7 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-1 max-h-36 overflow-y-auto">
                 <div className="text-[11px] font-extrabold text-amber-800 dark:text-amber-300 flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>ملاحظات وتنبيهات ({report.warnings.length})</span>
+                  <span>Warnings & Notes ({report.warnings.length})</span>
                 </div>
                 {report.warnings.slice(0, 20).map((w, i) => (
                   <div key={i} className="text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
@@ -367,14 +367,14 @@ export const DrugImportWorkflowModal: React.FC<DrugImportWorkflowModalProps> = (
             className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" />
-            <span>تحتاج ملفاً جاهزاً؟ ولّد برومبت الأدوية</span>
+            <span>Need a ready file? Generate Drug Prompt</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold"
           >
-            إغلاق
+            Close
           </button>
         </div>
       </div>

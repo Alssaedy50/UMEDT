@@ -10,11 +10,11 @@ export interface MedicalSimulationPromptPreset {
 export const MEDICAL_SIMULATION_PRESETS: MedicalSimulationPromptPreset[] = [
   {
     id: 'cardiac_cycle',
-    labelAr: 'الدورة القلبية والصمامات',
-    specialtyAr: 'القلب والأوعية',
+    labelAr: 'Cardiac Cycle & Valves',
+    specialtyAr: 'Cardiovascular',
     config: {
       medicalTopic: 'Human Cardiac Cycle (Wiggers Diagram & 3D Hemodynamics)',
-      medicalTopicAr: 'الدورة القلبية البشرية وتدفق الدم ثلاثي الأبعاد',
+      medicalTopicAr: 'Human Cardiac Cycle & 3D Hemodynamics',
       classification: 'validated_simulation',
       anatomicalStructures:
         'Right Atrium, Right Ventricle, Left Atrium, Left Ventricle, Tricuspid Valve, Pulmonary Valve, Mitral Valve, Aortic Valve, Coronary Arteries, Aorta, Pulmonary Trunk, Conduction System',
@@ -26,11 +26,11 @@ export const MEDICAL_SIMULATION_PRESETS: MedicalSimulationPromptPreset[] = [
   },
   {
     id: 'alveolar_gas_exchange',
-    labelAr: 'تبادل الغازات في الأسناخ',
-    specialtyAr: 'التنفسي',
+    labelAr: 'Alveolar Gas Exchange',
+    specialtyAr: 'Respiratory',
     config: {
       medicalTopic: 'Pulmonary Alveolar-Capillary Gas Exchange & Ventilation-Perfusion',
-      medicalTopicAr: 'تبادل الغازات في الأسناخ الرئوية والشعيرات الدموية',
+      medicalTopicAr: 'Pulmonary Alveolar-Capillary Gas Exchange',
       classification: 'validated_simulation',
       anatomicalStructures:
         'Alveolar Sac, Type I & II Pneumocytes, Surfactant Layer, Respiratory Membrane, Pulmonary Capillary, Erythrocytes, Deoxygenated Venous End, Oxygenated Arterial End',
@@ -42,11 +42,11 @@ export const MEDICAL_SIMULATION_PRESETS: MedicalSimulationPromptPreset[] = [
   },
   {
     id: 'nephron_filtration',
-    labelAr: 'النيفرون والترشيح الكلوي',
-    specialtyAr: 'الكلوي',
+    labelAr: 'Nephron & Renal Filtration',
+    specialtyAr: 'Renal',
     config: {
       medicalTopic: 'Renal Nephron Glomerular Filtration & Countercurrent Multiplier',
-      medicalTopicAr: 'النيفرون الكلوي والترشيح الكبيبي والتيار المعاكس',
+      medicalTopicAr: 'Renal Nephron Glomerular Filtration',
       classification: 'validated_simulation',
       anatomicalStructures:
         'Afferent Arteriole, Efferent Arteriole, Glomerular Capillaries, Bowman Capsule, Proximal Convoluted Tubule, Loop of Henle, Distal Tubule, Collecting Duct',
@@ -58,11 +58,11 @@ export const MEDICAL_SIMULATION_PRESETS: MedicalSimulationPromptPreset[] = [
   },
   {
     id: 'synaptic_transmission',
-    labelAr: 'التشابك العصبي وجهد الفعل',
-    specialtyAr: 'العصبي',
+    labelAr: 'Synaptic Transmission & AP',
+    specialtyAr: 'Neurology',
     config: {
       medicalTopic: 'Chemical Synaptic Transmission & Action Potential Propagation',
-      medicalTopicAr: 'التشابك العصبي الكيميائي وانتقال جهد الفعل',
+      medicalTopicAr: 'Chemical Synaptic Transmission & Action Potential',
       classification: 'validated_simulation',
       anatomicalStructures:
         'Presynaptic Axon Terminal, Voltage-Gated Ca2+ Channels, Synaptic Vesicles, Synaptic Cleft, Postsynaptic Ligand-Gated Receptors, Mitochondria, Reuptake Transporters',
@@ -74,11 +74,11 @@ export const MEDICAL_SIMULATION_PRESETS: MedicalSimulationPromptPreset[] = [
   },
   {
     id: 'sarcomere_contraction',
-    labelAr: 'انقباض القسيم العضلي',
-    specialtyAr: 'العضلي الهيكلي',
+    labelAr: 'Sarcomere Contraction',
+    specialtyAr: 'Musculoskeletal',
     config: {
       medicalTopic: 'Skeletal Muscle Sarcomere Cross-Bridge Cycling',
-      medicalTopicAr: 'انقباض القسيم العضلي (الأكتين والميوسين)',
+      medicalTopicAr: 'Skeletal Muscle Sarcomere Contraction',
       classification: 'validated_simulation',
       anatomicalStructures:
         'Z-Disc, Thick Myosin Filaments, Myosin Heads, Thin Actin Filaments, Tropomyosin, Troponin Complex, Sarcoplasmic Reticulum Ca2+, T-Tubules',
@@ -92,7 +92,7 @@ export const MEDICAL_SIMULATION_PRESETS: MedicalSimulationPromptPreset[] = [
 
 export const DEFAULT_CARDIAC_PROMPT_CONFIG: SimulationPromptConfig = {
   medicalTopic: 'Human Cardiac Cycle (Wiggers Diagram & 3D Hemodynamics)',
-  medicalTopicAr: 'الدورة القلبية البشرية وتدفق الدم ثلاثي الأبعاد',
+  medicalTopicAr: 'Human Cardiac Cycle & 3D Hemodynamics',
   classification: 'validated_simulation',
   outputFormat: 'html',
   detailLevel: 'high',

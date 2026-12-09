@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
+  ArrowLeft,
   Star,
   Volume2,
   ShieldAlert,
@@ -98,42 +98,42 @@ const VERIFICATION_META: Record<
   { labelAr: string; className: string }
 > = {
   verified: {
-    labelAr: 'موثّق سريرياً',
+    labelAr: 'Clinically Verified',
     className: 'text-emerald-700 dark:text-emerald-300'
   },
   peer_reviewed: {
-    labelAr: 'مُراجع علمياً',
+    labelAr: 'Peer Reviewed',
     className: 'text-sky-700 dark:text-sky-300'
   },
   draft: {
-    labelAr: 'مسودة قيد المراجعة',
+    labelAr: 'Draft Under Review',
     className: 'text-amber-700 dark:text-amber-300'
   },
   unverified: {
-    labelAr: 'غير موثّق',
+    labelAr: 'Unverified',
     className: 'text-slate-600 dark:text-slate-300'
   }
 };
 
 const INTERACTION_SEVERITY_STYLE: Record<string, { labelAr: string; badgeClass: string }> = {
   contraindicated: {
-    labelAr: 'ممنوع تماماً',
+    labelAr: 'Contraindicated',
     badgeClass: 'bg-rose-600 text-white'
   },
   major: {
-    labelAr: 'تداخل خطير',
+    labelAr: 'Major Interaction',
     badgeClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30'
   },
   moderate: {
-    labelAr: 'تداخل متوسط',
+    labelAr: 'Moderate Interaction',
     badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
   },
   minor: {
-    labelAr: 'تداخل بسيط',
+    labelAr: 'Minor Interaction',
     badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30'
   },
   unknown: {
-    labelAr: 'تداخل سريري',
+    labelAr: 'Clinical Interaction',
     badgeClass: 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
   }
 };
@@ -151,7 +151,7 @@ const READER_THEMES: Array<{
 }> = [
   {
     id: 'light',
-    labelAr: 'ورق أبيض',
+    labelAr: 'White Paper',
     swatchBg: '#ffffff',
     shellStyle: { backgroundColor: '#f4f7f6', color: '#0f172a' },
     cardClass: 'bg-white border-slate-200 text-slate-900',
@@ -162,7 +162,7 @@ const READER_THEMES: Array<{
   },
   {
     id: 'sepia',
-    labelAr: 'ورق دافئ',
+    labelAr: 'Warm Sepia',
     swatchBg: '#f6ecd2',
     shellStyle: { backgroundColor: '#f5edd6', color: '#2b2416' },
     cardClass: 'bg-[#fffcf2] border-[#e0d2ae] text-[#2b2416]',
@@ -173,7 +173,7 @@ const READER_THEMES: Array<{
   },
   {
     id: 'mint',
-    labelAr: 'أخضر مريح',
+    labelAr: 'Soft Mint',
     swatchBg: '#dff2e7',
     shellStyle: { backgroundColor: '#e9f4ee', color: '#0f2920' },
     cardClass: 'bg-[#fbfffd] border-[#c4e0d0] text-[#0f2920]',
@@ -184,7 +184,7 @@ const READER_THEMES: Array<{
   },
   {
     id: 'dark',
-    labelAr: 'ليلي داكن',
+    labelAr: 'Dark Mode',
     swatchBg: '#0f172a',
     shellStyle: { backgroundColor: '#0b1220', color: '#e2e8f0' },
     cardClass: 'bg-[#121c30] border-[#21324f] text-slate-100',
@@ -374,7 +374,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
     try {
       for (const file of files) {
         if (!file.type.startsWith('image/')) {
-          showToast(`تم تخطي «${file.name}»: يدعم الملف الصوري فقط (PNG/JPG/WEBP/SVG).`, 'info');
+          showToast(`Skipped "${file.name}": only image files (PNG/JPG/WEBP/SVG) are supported.`, 'info');
           continue;
         }
         const dataUrl = await readFileAsDataUrl(file);
@@ -393,10 +393,10 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
       }
       if (addedCount > 0) {
         onDrugUpdated(latestDrug);
-        showToast(`تم حفظ ${addedCount} صورة/مخطط محلياً ضمن ملف الدواء.`);
+        showToast(`Saved ${addedCount} image(s)/diagram(s) locally to this drug profile.`);
       }
     } catch {
-      showToast('تعذر حفظ الوسيط محلياً.', 'info');
+      showToast('Failed to save media locally.', 'info');
     } finally {
       setIsAttachingMedia(false);
     }
@@ -406,7 +406,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
     const updated = await removeMediaFromDrug(drug.id, assetId);
     if (updated) {
       onDrugUpdated(updated);
-      showToast('تمت إزالة الصورة من ملف الدواء.');
+      showToast('Removed image from drug profile.');
     }
   };
 
@@ -415,11 +415,11 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
     try {
       const saved = await updateDrugPersonalNotes(drug.id, notesDraft.trim());
       const persistedDrug = saved.find((item) => item.id === drug.id);
-      if (!persistedDrug) throw new Error('تعذر تأكيد حفظ الملاحظات.');
+      if (!persistedDrug) throw new Error('Could not verify saved notes.');
       onDrugUpdated(persistedDrug);
-      showToast('تم حفظ ملاحظاتك الدراسية للدواء أوفلاين.');
+      showToast('Saved your study notes offline.');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'فشل حفظ الملاحظات.', 'error');
+      showToast(error instanceof Error ? error.message : 'Failed to save notes.', 'error');
     } finally {
       setIsSavingNotes(false);
     }
@@ -459,8 +459,8 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           filename: fileName,
           content: bytes,
           mime,
-          title: `${drug.genericName} — ملف دوائي UMEDT`,
-          text: `مرجع الدواء السريري: ${drug.genericName}${drug.genericNameAr ? ` (${drug.genericNameAr})` : ''}`
+          title: `${drug.genericName} — UMEDT Drug Profile`,
+          text: `Clinical Drug Reference: ${drug.genericName}${drug.genericNameAr ? ` (${drug.genericNameAr})` : ''}`
         });
         showToast(res.messageAr, res.initiated ? 'success' : 'info');
       } else {
@@ -469,13 +469,13 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           content: bytes,
           mimeType: mime,
           titleAr: `${drug.genericName}${drug.genericNameAr ? ` · ${drug.genericNameAr}` : ''}`,
-          scopeLabel: format === 'pdf' ? 'بطاقة دواء (PDF متجهي)' : 'بطاقة دواء (صورة عالية الدقة)',
+          scopeLabel: format === 'pdf' ? 'Drug Card (Vector PDF)' : 'Drug Card (High-Res PNG)',
           recordsCount: 1
         });
         showToast(res.message, res.ok ? 'success' : 'info');
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذر تصدير ملف الدواء.', 'info');
+      showToast(err instanceof Error ? err.message : 'Failed to export drug profile.', 'info');
     } finally {
       setExportBusy(null);
     }
@@ -515,13 +515,13 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         { id: 'sec-classifications', label: 'Classifications', visible: true },
         { id: 'sec-properties', label: 'Properties', visible: hasSeparatedProperties },
         { id: 'sec-atc', label: 'WHO ATC', visible: Boolean(atcReference) },
-        { id: 'sec-chain', label: 'خريطة الفهم (5 خطوات)', visible: true },
-        { id: 'sec-pd', label: 'آلية العمل والديناميكا (MOA)', visible: true },
-        { id: 'sec-pk', label: 'الحركية الدوائية (ADME)', visible: hasPk },
-        { id: 'sec-indications', label: 'الاستطبابات والجرعات', visible: true },
+        { id: 'sec-chain', label: '5-Step Study Map', visible: true },
+        { id: 'sec-pd', label: 'Pharmacodynamics & MOA', visible: true },
+        { id: 'sec-pk', label: 'Pharmacokinetics (ADME)', visible: hasPk },
+        { id: 'sec-indications', label: 'Indications & Dosage', visible: true },
         {
           id: 'sec-safety',
-          label: 'الموانع والأعراض الجانبية',
+          label: 'Contraindications & Adverse Effects',
           visible:
             drug.contraindications.length > 0 ||
             drug.precautions.length > 0 ||
@@ -530,21 +530,21 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         },
         {
           id: 'sec-interactions',
-          label: `التداخلات الدوائية (${drug.drugInteractions.length})`,
+          label: `Drug Interactions (${drug.drugInteractions.length})`,
           visible: drug.drugInteractions.length > 0
         },
         {
           id: 'sec-special',
-          label: 'الفئات الخاصة والسمية والمراقبة',
+          label: 'Special Populations, Toxicity & Monitoring',
           visible:
             hasSpecialPopulations ||
             Boolean(drug.toxicityAndOverdose) ||
             Boolean(drug.antidote) ||
             drug.monitoringParameters.length > 0
         },
-        { id: 'sec-media', label: `المخططات والوسائط (${drug.media?.length || 0})`, visible: true },
-        { id: 'sec-notes', label: 'ملاحظاتي الدراسية', visible: true },
-        { id: 'sec-refs', label: 'المراجع والتوثيق', visible: true }
+        { id: 'sec-media', label: `Diagrams & Media (${drug.media?.length || 0})`, visible: true },
+        { id: 'sec-notes', label: 'Personal Study Notes', visible: true },
+        { id: 'sec-refs', label: 'References & Verification', visible: true }
       ].filter((item) => item.visible),
     [drug, hasPk, hasAdverse, hasSpecialPopulations, hasSeparatedProperties, atcReference]
   );
@@ -566,75 +566,75 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         disabled={Boolean(exportBusy)}
         onClick={() => setShowShareMenu((v) => !v)}
         className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
-        title="حفظ أو مشاركة الدواء"
+        title="Save or share drug"
       >
         <Share2 className="w-3.5 h-3.5" />
-        <span className="hidden sm:inline">{exportBusy ? 'جاري التجهيز...' : 'مشاركة'}</span>
+        <span className="hidden sm:inline">{exportBusy ? 'Preparing...' : 'Share'}</span>
       </button>
 
       {showShareMenu && (
         <div
-          className={`absolute left-0 top-10 z-50 w-56 rounded-xl border shadow-xl p-1.5 space-y-1 ${
+          className={`absolute right-0 top-10 z-50 w-56 rounded-xl border shadow-xl p-1.5 space-y-1 ${
             isFullscreen
               ? activeThemeSpec.cardClass
               : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
           }`}
         >
           <div className="px-2.5 py-1 text-[10px] font-extrabold opacity-70">
-            PDF متجهي (نص قابل للنسخ)
+            Vector PDF (Selectable Text)
           </div>
           <button
             type="button"
             onClick={() => void handleExportSingleDrug('pdf', 'save')}
-            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-right"
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-left"
           >
             <Download className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>حفظ ملف PDF</span>
+            <span>Save PDF</span>
           </button>
           <button
             type="button"
             onClick={() => void handleExportSingleDrug('pdf', 'share')}
-            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-right"
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-left"
           >
             <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>مشاركة ملف PDF</span>
+            <span>Share PDF</span>
           </button>
           <button
             type="button"
             onClick={() => void handleExportSingleDrug('pdf', 'telegram')}
-            className="w-full px-2.5 py-2 rounded-lg hover:bg-sky-500/10 text-xs font-bold flex items-center gap-2 text-right"
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-sky-500/10 text-xs font-bold flex items-center gap-2 text-left"
           >
             <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-            <span>إرسال PDF إلى تليجرام</span>
+            <span>Send PDF to Telegram</span>
           </button>
 
           <div className="my-1 border-t border-slate-200/70 dark:border-slate-800" />
           <div className="px-2.5 py-1 text-[10px] font-extrabold opacity-70">
-            بطاقة صورة عالية الدقة (PNG)
+            High-Res Image Card (PNG)
           </div>
           <button
             type="button"
             onClick={() => void handleExportSingleDrug('png', 'save')}
-            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-right"
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-left"
           >
             <ImageIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>حفظ صورة PNG</span>
+            <span>Save PNG Image</span>
           </button>
           <button
             type="button"
             onClick={() => void handleExportSingleDrug('png', 'share')}
-            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-right"
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-xs font-bold flex items-center gap-2 text-left"
           >
             <Share2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>مشاركة صورة PNG</span>
+            <span>Share PNG Image</span>
           </button>
           <button
             type="button"
             onClick={() => void handleExportSingleDrug('png', 'telegram')}
-            className="w-full px-2.5 py-2 rounded-lg hover:bg-sky-500/10 text-xs font-bold flex items-center gap-2 text-right"
+            className="w-full px-2.5 py-2 rounded-lg hover:bg-sky-500/10 text-xs font-bold flex items-center gap-2 text-left"
           >
             <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-            <span>إرسال الصورة إلى تليجرام</span>
+            <span>Send Image to Telegram</span>
           </button>
         </div>
       )}
@@ -655,7 +655,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   onClick={onBack}
                   className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors"
                 >
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Back</span>
                 </button>
 
@@ -679,8 +679,8 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                       ? 'bg-emerald-600 text-white'
                       : 'bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15'
                   }`}
-                  title="نطق الاسم العلمي"
-                  aria-label={`نطق ${drug.genericName}`}
+                  title="Pronounce generic name"
+                  aria-label={`Pronounce ${drug.genericName}`}
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                 </button>
@@ -689,8 +689,8 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   type="button"
                   onClick={() => onToggleFavorite(drug.id)}
                   className="h-8 w-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-500/15 text-amber-500 flex items-center justify-center transition-colors"
-                  title="المفضلة"
-                  aria-label="إضافة أو إزالة من المفضلة"
+                  title="Favorite"
+                  aria-label="Toggle favorite"
                 >
                   <Star className={`w-3.5 h-3.5 ${drug.favorite ? 'fill-amber-400' : ''}`} />
                 </button>
@@ -735,6 +735,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
 
             {drug.genericNameAr && (
               <div
+                dir="auto"
                 className={`text-sm sm:text-base font-extrabold ${
                   isFullscreen ? activeThemeSpec.accentClass : 'text-emerald-700 dark:text-emerald-400'
                 }`}
@@ -750,11 +751,11 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             <div className={`text-[11px] font-semibold flex items-center gap-1.5 flex-wrap ${mutedText}`}>
               {drug.drugClassAr && (
                 <>
-                  <span>{drug.drugClassAr}</span>
+                  <span dir="auto">{drug.drugClassAr}</span>
                   <span>·</span>
                 </>
               )}
-              <span>{bodySystem.nameAr}</span>
+              <span>{bodySystem.nameEn || bodySystem.nameAr}</span>
               <span>·</span>
               <span className={`inline-flex items-center gap-1 font-bold ${verification.className}`}>
                 <FileCheck2 className="w-3 h-3" />
@@ -772,7 +773,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {drug.brandNames.length > 0 && (
                 <div className={subCard}>
                   <div className={`text-[10px] font-extrabold mb-0.5 ${mutedText}`}>
-                    الأسماء التجارية (Brand Names)
+                    Brand Names
                   </div>
                   <div dir="ltr" className="text-xs font-bold text-left">
                     {drug.brandNames.join(' · ')}
@@ -783,7 +784,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {(drug.strengths.length > 0 || drug.dosageForms.length > 0) && (
                 <div className={subCard}>
                   <div className={`text-[10px] font-extrabold mb-0.5 ${mutedText}`}>
-                    التراكيز والأشكال الصيدلانية
+                    Strengths & Dosage Forms
                   </div>
                   <div dir="ltr" className="text-xs font-bold text-left">
                     {[
@@ -800,7 +801,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {drug.manufacturers.length > 0 && (
                 <div className={subCard}>
                   <div className={`text-[10px] font-extrabold mb-0.5 ${mutedText}`}>
-                    الشركات المصنعة
+                    Manufacturers
                   </div>
                   <div dir="ltr" className="text-xs font-bold text-left">
                     {drug.manufacturers.join(' · ')}
@@ -815,13 +816,13 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-200/60 dark:border-slate-800">
               <span className={`inline-flex items-center gap-1 text-[11px] font-extrabold ${mutedText}`}>
                 <ScanBarcode className="w-3.5 h-3.5 text-emerald-600" />
-                <span>الباركود:</span>
+                <span>Barcodes:</span>
               </span>
               {drug.barcodes.map((bc) => (
                 <button
                   key={bc}
                   type="button"
-                  onClick={() => onCopyToClipboard(bc, `bc-${bc}`, 'الباركود')}
+                  onClick={() => onCopyToClipboard(bc, `bc-${bc}`, 'Barcode')}
                   className="h-7 px-2 rounded-lg bg-slate-100/80 hover:bg-emerald-500/15 dark:bg-slate-800/80 text-[11px] font-mono font-bold inline-flex items-center gap-1 transition-colors"
                 >
                   <span dir="ltr">{bc}</span>
@@ -842,7 +843,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         <div className="rounded-2xl bg-rose-500/10 border-2 border-rose-500/50 p-4 space-y-1">
           <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-black text-xs sm:text-sm">
             <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>تحذير سريري هام (Boxed Warning)</span>
+            <span>Boxed Warning</span>
           </div>
           <p dir="auto" className="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-100 leading-relaxed">
             {drug.boxedWarning}
@@ -908,16 +909,16 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         <button
           type="button"
           onClick={() => setShowLearningChain((v) => !v)}
-          className="w-full flex items-center justify-between gap-2 text-right"
+          className="w-full flex items-center justify-between gap-2 text-left"
         >
           <div className="flex items-center gap-2 min-w-0">
             <GraduationCap className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <div className="min-w-0">
               <h2 className="text-xs sm:text-sm font-extrabold">
-                خريطة فهم وحفظ الدواء (5 خطوات متسلسلة)
+                5-Step Clinical Study Map
               </h2>
               <p className={`text-[11px] truncate ${mutedText}`}>
-                اضغط لعرض تسلسل الفهم والأدوية المشابهة في نفس العائلة والجهاز
+                Expand to view the learning sequence and related drugs in the same class or system
               </p>
             </div>
           </div>
@@ -935,7 +936,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 key={step.stepNumber}
                 type="button"
                 onClick={() => step.targetSectionId && scrollToSection(step.targetSectionId)}
-                className={`w-full text-right flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors hover:border-emerald-500/50 ${
+                className={`w-full text-left flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors hover:border-emerald-500/50 ${
                   isFullscreen
                     ? activeThemeSpec.subCardClass
                     : 'bg-slate-50/70 dark:bg-slate-950/70 border-slate-200/70 dark:border-slate-800'
@@ -964,7 +965,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`text-[11px] font-extrabold inline-flex items-center gap-1 ${mutedText}`}>
                       <GitBranch className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>نفس العائلة:</span>
+                      <span>Same Class:</span>
                     </span>
                     {related.sameFamily.map((rel) => (
                       <button
@@ -981,7 +982,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 {related.sameSystem.length > 0 && (
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`text-[11px] font-bold ${mutedText}`}>
-                      نفس الجهاز ({bodySystem.shortAr}):
+                      Same System ({bodySystem.nameEn || bodySystem.shortAr}):
                     </span>
                     {related.sameSystem.map((rel) => (
                       <button
@@ -1006,7 +1007,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         <section className={surfaceCard}>
           <h2 className="text-sm font-extrabold flex items-center gap-2 mb-2">
             <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>نظرة عامة (Overview)</span>
+            <span>Overview</span>
           </h2>
           {drug.overview && (
             <p dir="ltr" className={`text-xs sm:text-sm leading-relaxed text-left ${bodyText}`}>
@@ -1014,7 +1015,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             </p>
           )}
           {drug.overviewAr && (
-            <p className={`text-xs sm:text-sm leading-relaxed mt-2 p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/15 ${bodyText}`}>
+            <p dir="auto" className={`text-xs sm:text-sm leading-relaxed mt-2 p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/15 ${bodyText}`}>
               {drug.overviewAr}
             </p>
           )}
@@ -1227,19 +1228,19 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
       <section id="sec-pd" className={`${surfaceCard} scroll-mt-20 space-y-3`}>
         <h2 className="text-sm font-extrabold flex items-center gap-2">
           <Activity className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>الديناميكا الدوائية وآلية العمل (Pharmacodynamics & MOA)</span>
+          <span>Pharmacodynamics & Mechanism of Action (MOA)</span>
         </h2>
 
         <div className="space-y-2.5">
           <div className={subCard}>
             <div className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 mb-1">
-              آلية العمل (Mechanism of Action)
+              Mechanism of Action
             </div>
             <p dir="ltr" className="text-xs sm:text-sm leading-relaxed text-left">
               {drug.mechanismOfAction}
             </p>
             {drug.mechanismOfActionAr && (
-              <p className={`text-xs leading-relaxed pt-1.5 mt-1.5 border-t border-slate-200/70 dark:border-slate-800 ${mutedText}`}>
+              <p dir="auto" className={`text-xs leading-relaxed pt-1.5 mt-1.5 border-t border-slate-200/70 dark:border-slate-800 ${mutedText}`}>
                 {drug.mechanismOfActionAr}
               </p>
             )}
@@ -1248,7 +1249,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           {(drug.pharmacodynamics || drug.pharmacodynamicsAr) && (
             <div className={subCard}>
               <div className={`text-[11px] font-extrabold mb-1 ${mutedText}`}>
-                الديناميكا الدوائية (Pharmacodynamics)
+                Pharmacodynamics
               </div>
               {drug.pharmacodynamics && (
                 <p dir="ltr" className="text-xs sm:text-sm leading-relaxed text-left">
@@ -1256,7 +1257,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 </p>
               )}
               {drug.pharmacodynamicsAr && (
-                <p className={`text-xs leading-relaxed mt-1 ${mutedText}`}>
+                <p dir="auto" className={`text-xs leading-relaxed mt-1 ${mutedText}`}>
                   {drug.pharmacodynamicsAr}
                 </p>
               )}
@@ -1270,7 +1271,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         <section id="sec-pk" className={`${surfaceCard} scroll-mt-20 space-y-3`}>
           <h2 className="text-sm font-extrabold flex items-center gap-2">
             <FlaskConical className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <span>الحركية الدوائية (Pharmacokinetics — ADME)</span>
+            <span>Pharmacokinetics (ADME)</span>
           </h2>
 
           {(drug.pharmacokinetics.halfLife ||
@@ -1280,11 +1281,11 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             drug.pharmacokinetics.proteinBinding) && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
               {[
-                ['نصف العمر (t½)', drug.pharmacokinetics.halfLife],
-                ['التوافر الحيوي', drug.pharmacokinetics.bioavailability],
-                ['بداية المفعول', drug.pharmacokinetics.onsetOfAction],
-                ['مدة المفعول', drug.pharmacokinetics.durationOfAction],
-                ['الارتباط بالبروتين', drug.pharmacokinetics.proteinBinding]
+                ['Half-Life (t½)', drug.pharmacokinetics.halfLife],
+                ['Bioavailability', drug.pharmacokinetics.bioavailability],
+                ['Onset of Action', drug.pharmacokinetics.onsetOfAction],
+                ['Duration of Action', drug.pharmacokinetics.durationOfAction],
+                ['Protein Binding', drug.pharmacokinetics.proteinBinding]
               ]
                 .filter(([, val]) => Boolean(val))
                 .map(([label, val]) => (
@@ -1305,10 +1306,10 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[
-              ['A · الامتصاص (Absorption)', drug.pharmacokinetics.absorption],
-              ['D · التوزّع (Distribution)', drug.pharmacokinetics.distribution],
-              ['M · الأيض (Metabolism)', drug.pharmacokinetics.metabolism],
-              ['E · الإطراح (Elimination)', drug.pharmacokinetics.elimination]
+              ['A · Absorption', drug.pharmacokinetics.absorption],
+              ['D · Distribution', drug.pharmacokinetics.distribution],
+              ['M · Metabolism', drug.pharmacokinetics.metabolism],
+              ['E · Elimination', drug.pharmacokinetics.elimination]
             ]
               .filter(([, val]) => Boolean(val))
               .map(([label, val]) => (
@@ -1328,7 +1329,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   {drug.pharmacokinetics.summary}
                 </p>
               )}
-              {drug.pharmacokinetics.summaryAr && <p>{drug.pharmacokinetics.summaryAr}</p>}
+              {drug.pharmacokinetics.summaryAr && <p dir="auto">{drug.pharmacokinetics.summaryAr}</p>}
             </div>
           )}
         </section>
@@ -1340,7 +1341,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           <div className="space-y-2">
             <h2 className="text-sm font-extrabold flex items-center gap-2">
               <Stethoscope className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>الاستطبابات والاستخدامات السريرية (Indications)</span>
+              <span>Clinical Indications</span>
             </h2>
             <ul className={`space-y-1.5 list-disc list-inside text-xs sm:text-sm ${bodyText}`}>
               {drug.indications.map((ind, i) => (
@@ -1350,7 +1351,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               ))}
             </ul>
             {drug.indicationsAr && drug.indicationsAr.length > 0 && (
-              <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-xs space-y-1">
+              <div dir="auto" className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-xs space-y-1">
                 {drug.indicationsAr.map((ar, idx) => (
                   <div key={idx}>• {ar}</div>
                 ))}
@@ -1363,16 +1364,16 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           <div className="space-y-2.5 pt-3 border-t border-slate-200/60 dark:border-slate-800">
             <h3 className="text-sm font-extrabold flex items-center gap-2">
               <ClipboardList className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>الجرعة وطريقة الإعطاء (Dosage & Administration)</span>
+              <span>Dosage & Administration</span>
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[
-                ['البالغون (Adult)', drug.dosageAndAdministration.adult],
-                ['الأطفال (Pediatric)', drug.dosageAndAdministration.pediatric],
-                ['التعديل الكلوي (Renal)', drug.dosageAndAdministration.renalAdjustment],
-                ['التعديل الكبدي (Hepatic)', drug.dosageAndAdministration.hepaticAdjustment],
-                ['الجرعة القصوى اليومية (Max Dose)', drug.dosageAndAdministration.maxDailyDose],
-                ['إرشادات الإعطاء', drug.dosageAndAdministration.administrationNotes]
+                ['Adult', drug.dosageAndAdministration.adult],
+                ['Pediatric', drug.dosageAndAdministration.pediatric],
+                ['Renal Adjustment', drug.dosageAndAdministration.renalAdjustment],
+                ['Hepatic Adjustment', drug.dosageAndAdministration.hepaticAdjustment],
+                ['Max Daily Dose', drug.dosageAndAdministration.maxDailyDose],
+                ['Administration Notes', drug.dosageAndAdministration.administrationNotes]
               ]
                 .filter(([, val]) => Boolean(val))
                 .map(([label, val]) => (
@@ -1387,7 +1388,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 ))}
             </div>
             {drug.dosageAndAdministration.notesAr && (
-              <p className={`${subCard} text-xs`}>{drug.dosageAndAdministration.notesAr}</p>
+              <p dir="auto" className={`${subCard} text-xs`}>{drug.dosageAndAdministration.notesAr}</p>
             )}
           </div>
         )}
@@ -1401,13 +1402,13 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         <section id="sec-safety" className={`${surfaceCard} scroll-mt-20 space-y-3.5`}>
           <h2 className="text-sm font-extrabold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            <span>موانع الاستعمال والاحتياطات والأعراض الجانبية</span>
+            <span>Contraindications, Precautions & Adverse Effects</span>
           </h2>
 
           {drug.contraindications.length > 0 && (
             <div className="p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/25 space-y-1.5">
               <div className="text-xs font-extrabold text-rose-700 dark:text-rose-300">
-                موانع الاستعمال (Contraindications)
+                Contraindications
               </div>
               <ul className="space-y-1 list-disc list-inside text-xs">
                 {drug.contraindications.map((item, i) => (
@@ -1417,7 +1418,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 ))}
               </ul>
               {drug.contraindicationsAr && drug.contraindicationsAr.length > 0 && (
-                <div className="pt-1 text-xs text-rose-700 dark:text-rose-200 space-y-0.5">
+                <div dir="auto" className="pt-1 text-xs text-rose-700 dark:text-rose-200 space-y-0.5">
                   {drug.contraindicationsAr.map((ar, i) => (
                     <div key={i}>• {ar}</div>
                   ))}
@@ -1429,7 +1430,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           {(drug.precautions.length > 0 || (drug.warnings?.length || 0) > 0) && (
             <div className="p-3.5 rounded-xl bg-amber-500/5 border border-amber-500/25 space-y-1.5">
               <div className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
-                الاحتياطات والتحذيرات (Precautions & Warnings)
+                Precautions & Warnings
               </div>
               <ul className="space-y-1 list-disc list-inside text-xs">
                 {[...drug.precautions, ...(drug.warnings || [])].map((item, i) => (
@@ -1445,7 +1446,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {(drug.adverseEffects.common?.length || 0) > 0 && (
                 <div className={subCard}>
-                  <div className={`text-[11px] font-extrabold mb-1 ${mutedText}`}>شائعة (Common)</div>
+                  <div className={`text-[11px] font-extrabold mb-1 ${mutedText}`}>Common</div>
                   <ul className="space-y-1 text-xs">
                     {drug.adverseEffects.common!.map((ae, i) => (
                       <li key={i} dir="ltr" className="text-left">
@@ -1458,7 +1459,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {(drug.adverseEffects.serious?.length || 0) > 0 && (
                 <div className="p-3 rounded-xl bg-rose-500/5 border border-rose-500/25 space-y-1">
                   <div className="text-[11px] font-extrabold text-rose-700 dark:text-rose-300">
-                    خطيرة (Serious)
+                    Serious
                   </div>
                   <ul className="space-y-1 text-xs">
                     {drug.adverseEffects.serious!.map((ae, i) => (
@@ -1471,7 +1472,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               )}
               {(drug.adverseEffects.rare?.length || 0) > 0 && (
                 <div className={subCard}>
-                  <div className={`text-[11px] font-extrabold mb-1 ${mutedText}`}>نادرة (Rare)</div>
+                  <div className={`text-[11px] font-extrabold mb-1 ${mutedText}`}>Rare</div>
                   <ul className="space-y-1 text-xs">
                     {drug.adverseEffects.rare!.map((ae, i) => (
                       <li key={i} dir="ltr" className="text-left">
@@ -1484,7 +1485,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             </div>
           )}
           {drug.adverseEffects.summaryAr && (
-            <p className={`text-xs ${mutedText}`}>{drug.adverseEffects.summaryAr}</p>
+            <p dir="auto" className={`text-xs ${mutedText}`}>{drug.adverseEffects.summaryAr}</p>
           )}
         </section>
       )}
@@ -1494,7 +1495,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         <section id="sec-interactions" className={`${surfaceCard} scroll-mt-20 space-y-3`}>
           <h2 className="text-sm font-extrabold flex items-center gap-2">
             <Zap className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-            <span>التداخلات الدوائية (Drug Interactions · {drug.drugInteractions.length})</span>
+            <span>Drug Interactions ({drug.drugInteractions.length})</span>
           </h2>
           <div className="space-y-2.5">
             {drug.drugInteractions.map((inter, idx) => {
@@ -1543,16 +1544,16 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             <div className="space-y-2.5">
               <h2 className="text-sm font-extrabold flex items-center gap-2">
                 <Users className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                <span>الفئات الخاصة (Special Populations)</span>
+                <span>Special Populations</span>
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {[
-                  ['الحمل (Pregnancy)', drug.specialPopulations.pregnancy],
-                  ['الرضاعة (Lactation)', drug.specialPopulations.lactation],
-                  ['الأطفال (Pediatric)', drug.specialPopulations.pediatric],
-                  ['كبار السن (Geriatric)', drug.specialPopulations.geriatric],
-                  ['القصور الكلوي (Renal)', drug.specialPopulations.renalImpairment],
-                  ['القصور الكبدي (Hepatic)', drug.specialPopulations.hepaticImpairment]
+                  ['Pregnancy', drug.specialPopulations.pregnancy],
+                  ['Lactation', drug.specialPopulations.lactation],
+                  ['Pediatric', drug.specialPopulations.pediatric],
+                  ['Geriatric', drug.specialPopulations.geriatric],
+                  ['Renal Impairment', drug.specialPopulations.renalImpairment],
+                  ['Hepatic Impairment', drug.specialPopulations.hepaticImpairment]
                 ]
                   .filter(([, v]) => Boolean(v))
                   .map(([label, val]) => (
@@ -1573,7 +1574,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             <div className="p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/25 space-y-1.5">
               <div className="text-xs font-extrabold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
                 <Skull className="w-4 h-4" />
-                <span>السمية والجرعة الزائدة والترياق (Toxicity & Antidote)</span>
+                <span>Toxicity, Overdose & Antidote</span>
               </div>
               {drug.toxicityAndOverdose && (
                 <p dir="ltr" className="text-xs text-left leading-relaxed">
@@ -1592,7 +1593,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             <div className="space-y-1.5">
               <div className="text-xs font-extrabold flex items-center gap-1.5">
                 <Eye className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                <span>معايير المراقبة السريرية (Monitoring)</span>
+                <span>Clinical Monitoring Parameters</span>
               </div>
               <p dir="ltr" className={`text-xs font-semibold text-left leading-relaxed ${bodyText}`}>
                 {drug.monitoringParameters.join(' · ')}
@@ -1608,7 +1609,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
           <button
             type="button"
             onClick={() => setShowExtendedDetails((v) => !v)}
-            className="w-full flex items-center justify-between gap-2 text-right"
+            className="w-full flex items-center justify-between gap-2 text-left"
           >
             <div className="flex items-center gap-2 min-w-0">
               <Table2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -1711,7 +1712,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h2 className="text-sm font-extrabold flex items-center gap-2">
             <ImageIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>المخططات العلمية والوسائط ({drug.media?.length || 0})</span>
+            <span>Scientific Diagrams & Media ({drug.media?.length || 0})</span>
           </h2>
           <button
             type="button"
@@ -1720,7 +1721,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             className="h-8 px-2.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{isAttachingMedia ? 'جاري الحفظ...' : 'إرفاق مخطط / صورة'}</span>
+            <span>{isAttachingMedia ? 'Saving...' : 'Attach Image / Diagram'}</span>
           </button>
           <input
             ref={mediaUploadInputRef}
@@ -1739,7 +1740,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
 
         {!drug.media || drug.media.length === 0 ? (
           <div className={`${subCard} border-dashed text-center text-xs py-4 ${mutedText}`}>
-            لا توجد مخططات أو صور مرفقة لهذا الدواء حالياً.
+            No diagrams or images attached to this drug yet.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1764,24 +1765,24 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                     </button>
                   ) : (
                     <div className="w-full h-36 flex items-center justify-center text-xs text-slate-400">
-                      جاري تحميل الوسيط المحلي...
+                      Loading local media...
                     </div>
                   )}
                   <div className="p-2.5 flex items-start justify-between gap-2 border-t border-slate-200/70 dark:border-slate-800">
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold truncate">
-                        {asset.titleAr || asset.title}
+                      <div dir="auto" className="text-xs font-extrabold truncate">
+                        {asset.title || asset.titleAr}
                       </div>
-                      {(asset.captionAr || asset.caption) && (
-                        <div className={`text-[11px] mt-0.5 ${mutedText}`}>
-                          {asset.captionAr || asset.caption}
+                      {(asset.caption || asset.captionAr) && (
+                        <div dir="auto" className={`text-[11px] mt-0.5 ${mutedText}`}>
+                          {asset.caption || asset.captionAr}
                         </div>
                       )}
                     </div>
                     <button
                       type="button"
                       onClick={() => handleRemoveMedia(asset.id)}
-                      title="حذف الصورة"
+                      title="Remove image"
                       className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1798,14 +1799,14 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
       <section id="sec-notes" className={`${surfaceCard} scroll-mt-20 space-y-2.5`}>
         <h2 className="text-sm font-extrabold flex items-center gap-2">
           <StickyNote className="w-4 h-4 text-amber-500" />
-          <span>ملاحظاتي الدراسية الخاصة (محفوظة محلياً)</span>
+          <span>Personal Study Notes (Saved Offline)</span>
         </h2>
         <MobileSafeTextarea
           rows={3}
           dir="auto"
           value={notesDraft}
           onValueChange={setNotesDraft}
-          placeholder="أضف ملاحظاتك السريرية أو نقاط الامتحان الخاصة بهذا الدواء..."
+          placeholder="Add your clinical notes or exam pearls for this drug..."
           className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs leading-relaxed text-slate-900 dark:text-white"
         />
         <div className="flex justify-end">
@@ -1815,7 +1816,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
             onClick={handleSaveNotes}
             className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
           >
-            {isSavingNotes ? 'جاري الحفظ...' : 'حفظ الملاحظة'}
+            {isSavingNotes ? 'Saving...' : 'Save Note'}
           </button>
         </div>
       </section>
@@ -1824,7 +1825,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
       <section id="sec-refs" className={`${surfaceCard} scroll-mt-20 space-y-3`}>
         <h2 className="text-sm font-extrabold flex items-center gap-2">
           <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>المراجع والتوثيق ومعلومات السجل</span>
+          <span>References, Verification & Record Info</span>
         </h2>
 
         {drug.references.length > 0 && (
@@ -1840,10 +1841,10 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         )}
 
         <div className={`text-[11px] pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center gap-2 flex-wrap ${mutedText}`}>
-          <span>المصدر: {drug.dataSource}</span>
+          <span>Source: {drug.dataSource}</span>
           <span>·</span>
           <span>
-            المراجعة: <span dir="ltr" className="font-mono">{drug.lastReviewDate}</span>
+            Reviewed: <span dir="ltr" className="font-mono">{drug.lastReviewDate}</span>
           </span>
           <span>·</span>
           <span dir="ltr" className="font-mono">v{drug.version}</span>
@@ -1860,14 +1861,14 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 onClick={() => setConfirmDelete(false)}
                 className="h-8 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold"
               >
-                إلغاء
+                Cancel
               </button>
               <button
                 type="button"
                 onClick={() => onDeleteDrug(drug.id)}
                 className="h-8 px-3 rounded-lg bg-rose-600 text-white text-xs font-extrabold"
               >
-                تأكيد الحذف
+                Confirm Delete
               </button>
             </div>
           ) : (
@@ -1877,7 +1878,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               className="h-8 px-2.5 rounded-lg text-rose-600 hover:bg-rose-500/10 text-[11px] font-bold inline-flex items-center gap-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>حذف الدواء</span>
+              <span>Delete Drug</span>
             </button>
           )}
         </div>
@@ -1900,16 +1901,16 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   type="button"
                   onClick={() => setIsFullscreen(false)}
                   className="h-8 px-2.5 rounded-lg border border-current/20 hover:bg-black/5 dark:hover:bg-white/10 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
-                  title="إنهاء وضع القراءة الكاملة (Esc)"
+                  title="Exit fullscreen reader (Esc)"
                 >
                   <Minimize2 className="w-3.5 h-3.5" />
-                  <span>تصغير</span>
+                  <span>Exit</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsProfileDrawerOpen(true)}
                   className="h-8 w-8 rounded-lg border border-current/20 hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center shrink-0"
-                  title="فهرس الأقسام"
+                  title="Section index"
                 >
                   <ListTree className="w-3.5 h-3.5" />
                 </button>
@@ -1926,8 +1927,8 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                     onClick={() => setZoomPercent((z) => Math.max(80, z - 10))}
                     disabled={zoomPercent <= 80}
                     className="h-7 w-7 rounded flex items-center justify-center hover:bg-black/5 disabled:opacity-40"
-                    title="تصغير الخط"
-                    aria-label="تصغير النص"
+                    title="Zoom out"
+                    aria-label="Zoom out"
                   >
                     <ZoomOut className="w-3.5 h-3.5" />
                   </button>
@@ -1935,7 +1936,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                     type="button"
                     onClick={() => setZoomPercent(100)}
                     className="px-1 text-[11px] font-mono font-extrabold"
-                    title="إعادة الحجم الطبيعي 100%"
+                    title="Reset zoom to 100%"
                   >
                     {zoomPercent}%
                   </button>
@@ -1944,8 +1945,8 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                     onClick={() => setZoomPercent((z) => Math.min(170, z + 10))}
                     disabled={zoomPercent >= 170}
                     className="h-7 w-7 rounded flex items-center justify-center hover:bg-black/5 disabled:opacity-40"
-                    title="تكبير الخط"
-                    aria-label="تكبير النص"
+                    title="Zoom in"
+                    aria-label="Zoom in"
                   >
                     <ZoomIn className="w-3.5 h-3.5" />
                   </button>
@@ -1955,7 +1956,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 <div
                   className="flex items-center gap-1.5 border border-current/15 rounded-lg px-2 py-1"
                   role="radiogroup"
-                  aria-label="لون خلفية القراءة"
+                  aria-label="Reading background theme"
                 >
                   {READER_THEMES.map((themeItem) => (
                     <button
@@ -2008,7 +2009,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <ListTree className="w-4 h-4 text-emerald-600" />
-                  <span>فهرس الدواء وأدوات القراءة</span>
+                  <span>Drug Index & Reader Tools</span>
                 </div>
                 <div dir="ltr" className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate text-left">
                   {drug.genericName}
@@ -2017,7 +2018,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsProfileDrawerOpen(false)}
-                aria-label="إغلاق"
+                aria-label="Close"
                 className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
@@ -2028,17 +2029,17 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {/* Quick Section Jump List */}
               <div className="space-y-1">
                 <div className="px-1 text-[10px] font-extrabold text-slate-400">
-                  الانتقال السريع للأقسام
+                  Quick Section Jump
                 </div>
                 {sectionIndexItems.map((sec) => (
                   <button
                     key={sec.id}
                     type="button"
                     onClick={() => scrollToSection(sec.id)}
-                    className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/10 text-xs font-bold text-slate-700 dark:text-slate-200 text-right flex items-center justify-between transition-colors"
+                    className="w-full px-3 py-2 rounded-xl hover:bg-emerald-500/10 text-xs font-bold text-slate-700 dark:text-slate-200 text-left flex items-center justify-between transition-colors"
                   >
                     <span>{sec.label}</span>
-                    <span className="text-emerald-600 opacity-60">←</span>
+                    <span className="text-emerald-600 opacity-60">→</span>
                   </button>
                 ))}
               </div>
@@ -2046,7 +2047,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {/* Reader Display Preferences */}
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
                 <div className="px-1 text-[10px] font-extrabold text-slate-400">
-                  إعدادات وضع القراءة الكاملة
+                  Fullscreen Reader Settings
                 </div>
                 <button
                   type="button"
@@ -2057,7 +2058,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                   className="w-full h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
                 >
                   {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-                  <span>{isFullscreen ? 'إنهاء الشاشة الكاملة' : 'تفعيل الشاشة الكاملة'}</span>
+                  <span>{isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}</span>
                 </button>
 
                 <div className="grid grid-cols-4 gap-1.5">
@@ -2085,7 +2086,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">حجم النص</span>
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Text Size</span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -2111,7 +2112,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
               {/* Direct Export & Share */}
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
                 <div className="px-1 text-[10px] font-extrabold text-slate-400">
-                  تصدير ومشاركة الدواء
+                  Export & Share Drug
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -2120,7 +2121,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                     className="h-8 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-[11px] font-bold flex items-center justify-center gap-1"
                   >
                     <FileText className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>حفظ PDF</span>
+                    <span>Save PDF</span>
                   </button>
                   <button
                     type="button"
@@ -2128,7 +2129,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                     className="h-8 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-[11px] font-bold flex items-center justify-center gap-1"
                   >
                     <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>حفظ صورة</span>
+                    <span>Save PNG</span>
                   </button>
                   <button
                     type="button"
@@ -2136,7 +2137,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                     className="col-span-2 h-8 px-2 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold flex items-center justify-center gap-1.5"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>إرسال PDF إلى تليجرام</span>
+                    <span>Send PDF to Telegram</span>
                   </button>
                 </div>
               </div>
@@ -2229,7 +2230,7 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
                       key={topic.id}
                       type="button"
                       onClick={() => void onToggleTopicLink(drug.id, topic.id)}
-                      className={`w-full px-3 py-2 rounded-lg border text-right text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+                      className={`w-full px-3 py-2 rounded-lg border text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
                         isExplicitlyLinked
                           ? 'bg-emerald-500/10 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'

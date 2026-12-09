@@ -65,12 +65,12 @@ export async function parseUploadedFile(file: File): Promise<ParsedFileResult> {
         return parseImageFile(file, bytes, defaultResult);
       default:
         defaultResult.extractedText = new TextDecoder().decode(bytes.slice(0, 50000));
-        defaultResult.parseWarnings.push(`نوع الملف (${ext}) غير معروف رسمياً، تم استخراجه كنص عام.`);
+        defaultResult.parseWarnings.push(`Unrecognized file type (${ext}); extracted as plain text.`);
         return defaultResult;
     }
   } catch (err) {
     defaultResult.parseWarnings.push(
-      `فشلت معالجة بعض أجزاء الملف: ${err instanceof Error ? err.message : String(err)}`
+      `Failed to parse some parts of the file: ${err instanceof Error ? err.message : String(err)}`
     );
     return defaultResult;
   }
@@ -89,7 +89,7 @@ async function parsePdfFile(
 
   // Check PDF signature
   if (!rawString.startsWith('%PDF-')) {
-    base.parseWarnings.push('الملف لا يبدأ بترويسة PDF القياسية (%PDF-).');
+    base.parseWarnings.push('File does not start with a standard PDF header (%PDF-).');
   }
 
   // Find page objects
@@ -162,7 +162,7 @@ async function parsePdfFile(
     fullText = readableChunks.join('\n');
     if (!fullText) {
       base.parseWarnings.push(
-        'الملف قد يكون PDF مصوراً (Scanned PDF) بدون طبقة نصية. يمكنك استخدام مساعد الذكاء الاصطناعي السحابي لتحليله.'
+        'This file may be a scanned PDF without an embedded text layer.'
       );
     }
   }
@@ -178,7 +178,7 @@ async function parsePdfFile(
     const pageText = paragraphs.slice(i * itemsPerPage, (i + 1) * itemsPerPage).join('\n\n');
     pages.push({
       pageNumber: i + 1,
-      text: pageText || `[صفحة ${i + 1} - نص محدود أو عناصر رسومية]`,
+      text: pageText || `[Page ${i + 1} - limited text or graphical elements]`,
       charCount: pageText.length
     });
   }
@@ -201,7 +201,7 @@ async function parseDocxFile(
   const docXmlBytes = zipEntries['word/document.xml'];
 
   if (!docXmlBytes) {
-    base.parseWarnings.push('تعذر العثور على word/document.xml داخل ملف DOCX.');
+    base.parseWarnings.push('Could not find word/document.xml inside the DOCX file.');
     return base;
   }
 
@@ -298,7 +298,7 @@ export async function parseXlsxBytesToTables(bytes: Uint8Array): Promise<{
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   if (sheetKeys.length === 0) {
-    warnings.push('تعذر العثور على ورقة عمل (xl/worksheets/sheet1.xml) داخل ملف XLSX.');
+    warnings.push('Could not find a worksheet (xl/worksheets/sheet1.xml) inside the XLSX file.');
     return { tables: [], warnings };
   }
 
@@ -490,7 +490,7 @@ function parseJsonFile(bytes: Uint8Array, base: ParsedFileResult): ParsedFileRes
   try {
     parsedJson = JSON.parse(text);
   } catch (err) {
-    base.parseWarnings.push(`صيغة JSON غير صالحة: ${err instanceof Error ? err.message : String(err)}`);
+    base.parseWarnings.push(`Invalid JSON format: ${err instanceof Error ? err.message : String(err)}`);
     base.extractedText = text;
     return base;
   }
@@ -533,14 +533,14 @@ async function parseZipOrUmedpackFile(
   base.rawMetadata.zipFileList = fileNames.join(', ');
 
   const summaryParts: string[] = [
-    `أرشيف مضغوط (${type.toUpperCase()}): يحتوي على ${fileNames.length} ملفاً.\nقائمة الملفات:`,
-    ...fileNames.map((fn) => ` - ${fn} (${entries[fn].byteLength} بايت)`)
+    `Compressed Archive (${type.toUpperCase()}): contains ${fileNames.length} file(s).\nFile list:`,
+    ...fileNames.map((fn) => ` - ${fn} (${entries[fn].byteLength} bytes)`)
   ];
 
   if (entries['manifest.json']) {
     try {
       const manifestText = new TextDecoder().decode(entries['manifest.json']);
-      summaryParts.push('\n--- محتويات manifest.json ---\n' + manifestText);
+      summaryParts.push('\n--- manifest.json contents ---\n' + manifestText);
     } catch {
       // ignore
     }
@@ -558,16 +558,16 @@ async function parseZipOrUmedpackFile(
 function parseSqliteFile(bytes: Uint8Array, base: ParsedFileResult): ParsedFileResult {
   const header = new TextDecoder('latin1').decode(bytes.slice(0, 16));
   if (!header.startsWith('SQLite format 3')) {
-    base.parseWarnings.push('الملف لا يحمل ترويسة SQLite 3 الصالحة.');
+    base.parseWarnings.push('File does not carry a valid SQLite 3 header.');
     return base;
   }
 
   base.rawMetadata.isSqliteDatabase = true;
   base.rawMetadata.header = header;
   base.extractedText =
-    'قاعدة بيانات SQLite 3 محلية.\nملاحظة أمنية: قواعد بيانات SQLite تتطلب معالجة خاصة لضمان عدم تعارض المخططات مع مخطط UMED-2 المقيد.';
+    'Local SQLite 3 database.\nSecurity note: SQLite databases require dedicated handling to avoid schema conflicts with the strict UMED-2 contract.';
   base.parseWarnings.push(
-    'تنبيه أمني: لا يتم تنفيذ أي استعلامات SQL عشوائية في التطبيق. يتم استخراج البيانات ومطابقتها مع مخطط UMED-2 قبل أي إدخال.'
+    'Security notice: arbitrary SQL queries are never executed in the app. Data is extracted and validated against the UMED-2 schema before import.'
   );
   return base;
 }
@@ -591,7 +591,7 @@ async function parseImageFile(
     }
   ];
 
-  base.extractedText = `ملف صورة طبية: ${file.name}\nالحجم: ${Math.round(file.size / 1024)} KB\nالنوع: ${mimeType}\nيمكنك إرسال هذه الصورة لمساعد الذكاء الاصطناعي السحابي لتحليل المخططات أو الشرائح السريرية.`;
+  base.extractedText = `Medical image file: ${file.name}\nSize: ${Math.round(file.size / 1024)} KB\nType: ${mimeType}`;
   base.pages = [{ pageNumber: 1, text: base.extractedText, charCount: base.extractedText.length }];
   return base;
 }
@@ -786,7 +786,7 @@ export async function extractZipEntriesAsync(zipBytes: Uint8Array): Promise<{
   const warnings: string[] = [];
 
   if (zipBytes.byteLength < 22) {
-    warnings.push('الملف صغير جداً ولا يطابق بنية أرشيف ZIP صالحة.');
+    warnings.push('File is too small to be a valid ZIP archive.');
     return { files, warnings };
   }
 
@@ -802,12 +802,12 @@ export async function extractZipEntriesAsync(zipBytes: Uint8Array): Promise<{
   const cdOffset = view.getUint32(eocdOffset + 16, true);
 
   if (totalEntries > MAX_SHARED_ZIP_FILES) {
-    warnings.push(`عدد الملفات داخل الأرشيف (${totalEntries}) يتجاوز الحد الآمن (${MAX_SHARED_ZIP_FILES}).`);
+    warnings.push(`Archive entry count (${totalEntries}) exceeds the safe limit (${MAX_SHARED_ZIP_FILES}).`);
     return { files, warnings };
   }
 
   if (cdOffset + cdSize > zipBytes.byteLength) {
-    warnings.push('فهرس أرشيف ZIP تالف أو غير مكتمل.');
+    warnings.push('ZIP archive directory is corrupted or incomplete.');
     return { files, warnings };
   }
 
@@ -817,7 +817,7 @@ export async function extractZipEntriesAsync(zipBytes: Uint8Array): Promise<{
 
   for (let idx = 0; idx < totalEntries; idx++) {
     if (pos + 46 > zipBytes.byteLength || view.getUint32(pos, true) !== 0x02014b50) {
-      warnings.push('توقف قراءة فهرس أرشيف ZIP بسبب توقيع غير صالح.');
+      warnings.push('Stopped reading ZIP directory due to an invalid signature.');
       break;
     }
 
@@ -839,23 +839,23 @@ export async function extractZipEntriesAsync(zipBytes: Uint8Array): Promise<{
 
     const pathCheck = sanitizeZipEntryPath(rawName);
     if (!pathCheck.safe || !pathCheck.normalized) {
-      warnings.push(`تم رفض مسار غير آمن داخل الأرشيف: ${rawName}`);
+      warnings.push(`Rejected unsafe path inside archive: ${rawName}`);
       continue;
     }
 
     if (uncompressedSize > MAX_SHARED_SINGLE_FILE_BYTES) {
-      warnings.push(`تم تجاوز الحد الأقصى لحجم الملف: ${pathCheck.normalized}`);
+      warnings.push(`File exceeds maximum allowed size: ${pathCheck.normalized}`);
       continue;
     }
 
     if (compressedSize > 0 && uncompressedSize / compressedSize > MAX_SHARED_COMPRESSION_RATIO) {
-      warnings.push(`تم رفض ملف بنسبة ضغط غير آمنة (Zip-Bomb): ${pathCheck.normalized}`);
+      warnings.push(`Rejected file with unsafe compression ratio (Zip-Bomb): ${pathCheck.normalized}`);
       continue;
     }
 
     totalUncompressed += uncompressedSize;
     if (totalUncompressed > MAX_SHARED_TOTAL_BYTES) {
-      warnings.push('تجاوز إجمالي حجم الملفات المستخرجة الحد الأقصى المسموح (120MB).');
+      warnings.push('Total extracted size exceeded the allowed limit (120MB).');
       break;
     }
 
@@ -863,7 +863,7 @@ export async function extractZipEntriesAsync(zipBytes: Uint8Array): Promise<{
       localHeaderOffset + 30 > zipBytes.byteLength ||
       view.getUint32(localHeaderOffset, true) !== 0x04034b50
     ) {
-      warnings.push(`ترويسة محلية غير صالحة للملف: ${pathCheck.normalized}`);
+      warnings.push(`Invalid local header for file: ${pathCheck.normalized}`);
       continue;
     }
 
@@ -873,7 +873,7 @@ export async function extractZipEntriesAsync(zipBytes: Uint8Array): Promise<{
     const dataEnd = dataStart + compressedSize;
 
     if (dataEnd > zipBytes.byteLength) {
-      warnings.push(`بيانات الملف مقطوعة داخل الأرشيف: ${pathCheck.normalized}`);
+      warnings.push(`Truncated file data inside archive: ${pathCheck.normalized}`);
       continue;
     }
 
@@ -884,10 +884,10 @@ export async function extractZipEntriesAsync(zipBytes: Uint8Array): Promise<{
       try {
         files[pathCheck.normalized] = await inflateRawDeflateBytes(rawSlice);
       } catch {
-        warnings.push(`تعذر فك ضغط الملف (${pathCheck.normalized}).`);
+        warnings.push(`Failed to decompress file (${pathCheck.normalized}).`);
       }
     } else {
-      warnings.push(`طريقة الضغط (${compression}) غير مدعومة للملف: ${pathCheck.normalized}`);
+      warnings.push(`Unsupported compression method (${compression}) for file: ${pathCheck.normalized}`);
     }
   }
 

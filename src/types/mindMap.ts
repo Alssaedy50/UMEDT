@@ -46,16 +46,16 @@ export const MIND_MAP_CARD_SHAPES: ReadonlyArray<{
   category: 'geometric' | 'medical';
   icon: string;
 }> = [
-  { id: 'rounded', labelAr: 'مستطيل مستدير', shortLabelAr: 'مستدير', category: 'geometric', icon: '▭' },
-  { id: 'pill', labelAr: 'كبسولة دوائية (بيضاوي)', shortLabelAr: 'كبسولة', category: 'geometric', icon: '💊' },
-  { id: 'diamond', labelAr: 'مُعين هندسي', shortLabelAr: 'مُعين', category: 'geometric', icon: '◆' },
-  { id: 'hexagon', labelAr: 'خلية سداسية', shortLabelAr: 'سداسي', category: 'geometric', icon: '⬡' },
-  { id: 'circle', labelAr: 'دائري / بؤرة', shortLabelAr: 'دائري', category: 'geometric', icon: '●' },
-  { id: 'heart', labelAr: 'قلب طبي (Cardio)', shortLabelAr: 'قلب طبي', category: 'medical', icon: '♥' },
-  { id: 'shield', labelAr: 'درع مناعي / وقائي', shortLabelAr: 'درع مناعي', category: 'medical', icon: '🛡' },
-  { id: 'cloud', labelAr: 'سحابة عصبية / دماغية', shortLabelAr: 'سحابة عصبية', category: 'medical', icon: '☁' },
-  { id: 'cross', labelAr: 'شارة طبية / إسعاف', shortLabelAr: 'شارة طبية', category: 'medical', icon: '✚' },
-  { id: 'octagon', labelAr: 'ثماني تحذيري / طوارئ', shortLabelAr: 'ثماني طوارئ', category: 'medical', icon: '🛑' }
+  { id: 'rounded', labelAr: 'Rounded Rectangle', shortLabelAr: 'Rounded', category: 'geometric', icon: '▭' },
+  { id: 'pill', labelAr: 'Capsule (Pill)', shortLabelAr: 'Capsule', category: 'geometric', icon: '💊' },
+  { id: 'diamond', labelAr: 'Diamond', shortLabelAr: 'Diamond', category: 'geometric', icon: '◆' },
+  { id: 'hexagon', labelAr: 'Hexagon Cell', shortLabelAr: 'Hexagon', category: 'geometric', icon: '⬡' },
+  { id: 'circle', labelAr: 'Circle / Focus', shortLabelAr: 'Circle', category: 'geometric', icon: '●' },
+  { id: 'heart', labelAr: 'Cardio Heart', shortLabelAr: 'Heart', category: 'medical', icon: '♥' },
+  { id: 'shield', labelAr: 'Immune Shield', shortLabelAr: 'Shield', category: 'medical', icon: '🛡' },
+  { id: 'cloud', labelAr: 'Neural Cloud', shortLabelAr: 'Cloud', category: 'medical', icon: '☁' },
+  { id: 'cross', labelAr: 'Medical Cross', shortLabelAr: 'Cross', category: 'medical', icon: '✚' },
+  { id: 'octagon', labelAr: 'Alert Octagon', shortLabelAr: 'Octagon', category: 'medical', icon: '🛑' }
 ] as const;
 
 /**

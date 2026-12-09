@@ -61,7 +61,7 @@ export const SandboxedSimulationRunner: React.FC<SandboxedSimulationRunnerProps>
     const entryAsset = assetIndex.get(entryPath);
     if (!entryAsset) {
       setBundleUrl(null);
-      setLoadError(`ملف التشغيل الرئيسي (${entryPath}) غير موجود داخل الحزمة المحلية.`);
+      setLoadError(`Entry file (${entryPath}) is missing from the local package.`);
       return;
     }
 
@@ -194,7 +194,7 @@ export const SandboxedSimulationRunner: React.FC<SandboxedSimulationRunnerProps>
   if (!bundleUrl) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-[#071318] text-slate-300 text-xs font-bold">
-        جاري تهيئة بيئة التشغيل المحلية المعزولة...
+        Preparing isolated local runtime...
       </div>
     );
   }

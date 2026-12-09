@@ -61,8 +61,8 @@ type Gesture =
   | null;
 
 const STYLE_OPTIONS: Array<{ id: MindMapStyle; labelAr: string }> = [
-  { id: 'hierarchical', labelAr: 'أفقي' },
-  { id: 'radial', labelAr: 'عمودي' }
+  { id: 'hierarchical', labelAr: 'Horizontal' },
+  { id: 'radial', labelAr: 'Vertical' }
 ];
 
 function distance(a: PointerPoint, b: PointerPoint): number {
@@ -704,7 +704,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       nodes: nextNodes,
       updatedAt: new Date().toISOString()
     });
-    showToast?.('تم توحيد لون جميع بطاقات الخريطة');
+    showToast?.('Applied unified color to all cards');
   }, [mapDocument, activeStyle, localNodes, persistDocumentUpdate, showToast]);
 
   const applyColorToSelectedNode = useCallback((color: string) => {
@@ -751,7 +751,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       updatedAt: new Date().toISOString()
     });
     if (activeColorMode === 'single') setActiveColorMode('branch');
-    showToast?.('تم تطبيق اللون على القسم وجميع فروعه');
+    showToast?.('Applied color to branch and all sub-nodes');
   }, [mapDocument, activeStyle, activeColorMode, localNodes, selectedNodeId, selectedSwatchColor, persistDocumentUpdate, showToast]);
 
   const handleStyleSwitch = useCallback(
@@ -1221,7 +1221,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       content: buildStandaloneMindMapHtml(styledDocument, fullLayout, isDark),
       mime: 'text/html;charset=utf-8'
     });
-    showToast?.(result.initiated ? result.messageAr : result.error || 'تعذر حفظ ملف الخريطة');
+    showToast?.(result.initiated ? result.messageAr : result.error || 'Failed to save mind map file');
   };
 
   const handleExitFullscreenViewer = async () => {
@@ -1290,12 +1290,12 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       className={`fixed inset-0 z-[120] flex flex-col overflow-hidden ${
         isDark ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900'
       }`}
-      dir="rtl"
+      dir="ltr"
     >
       <style>{`
-        .mm-node { cursor: pointer; outline: none; font-family: 'IBM Plex Sans Arabic', Inter, Cairo, sans-serif; }
+        .mm-node { cursor: pointer; outline: none; font-family: var(--app-font-family, 'IBM Plex Sans Arabic', Inter, Cairo, sans-serif); }
         .mm-node rect, .mm-node polygon, .mm-node ellipse { filter: drop-shadow(0 3px 7px rgba(0,0,0,.22)); }
-        .mm-node text { font-family: 'IBM Plex Sans Arabic', Inter, Cairo, sans-serif; unicode-bidi: isolate; }
+        .mm-node text { font-family: var(--app-font-family, 'IBM Plex Sans Arabic', Inter, Cairo, sans-serif); unicode-bidi: isolate; }
         .mm-edge-label { pointer-events: none; }
         .mm-node:focus rect, .mm-node.selected rect,
         .mm-node:focus polygon, .mm-node.selected polygon,
@@ -1321,7 +1321,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               titleIsLatin ? 'text-left' : 'text-right'
             }`}
           >
-            {mapDocument.title || 'الخريطة الذهنية'}
+            {mapDocument.title || 'Mind Map'}
           </div>
         </div>
 
@@ -1339,7 +1339,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               });
             }}
             aria-expanded={showToolsMenu}
-            aria-label="القائمة الجانبية الموحدة لخيارات الخريطة"
+            aria-label="Map options and tools"
             className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold shadow-sm ${
               showToolsMenu || hiddenNodeIds.size > 0
                 ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
@@ -1347,7 +1347,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             }`}
           >
             <MoreVertical className="h-4 w-4 text-emerald-400" />
-            <span>الخيارات والأدوات</span>
+            <span>Options & Tools</span>
             {hiddenNodeIds.size > 0 && (
               <span className="rounded-full bg-emerald-400 px-1.5 py-0.2 text-[10px] font-black text-slate-950">
                 {hiddenNodeIds.size}
@@ -1358,9 +1358,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
           <button
             type="button"
             onClick={requestClose}
-            aria-label="إغلاق الخريطة"
+            aria-label="Close mind map"
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white hover:bg-rose-500/20"
-            title="إغلاق"
+            title="Close"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1396,7 +1396,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
         {/* Floating Zoom In / Zoom Out / Fit Controls */}
         <div
-          dir="rtl"
+          dir="ltr"
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute top-3 left-3 z-10 flex flex-col gap-1.5 rounded-2xl border border-slate-700/80 bg-[#0d1826] p-1.5 text-white shadow-xl"
         >
@@ -1404,8 +1404,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             type="button"
             onClick={() => zoomByFactor(1.22)}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-transparent hover:border-emerald-400/40 hover:bg-emerald-500/10"
-            title="تكبير الشاشة"
-            aria-label="تكبير الشاشة"
+            title="Zoom in"
+            aria-label="Zoom in"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -1413,7 +1413,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             type="button"
             onClick={() => fitToView()}
             className="rounded-lg py-0.5 text-center font-mono text-[10px] font-bold opacity-85 hover:bg-white/10"
-            title="ملاءمة"
+            title="Fit to view"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -1421,8 +1421,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             type="button"
             onClick={() => zoomByFactor(0.82)}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-transparent hover:border-emerald-400/40 hover:bg-emerald-500/10"
-            title="تصغير الشاشة لإظهار المزيد من البطائق"
-            aria-label="تصغير الشاشة"
+            title="Zoom out"
+            aria-label="Zoom out"
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -1431,7 +1431,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
         {/* Bottom Dock: Collapsible Detail Sheet + Thumb-Friendly Sequential Step-by-Step Bar */}
         {(selectedNode || isSequentialMode) && (
           <div
-            dir="rtl"
+            dir="ltr"
             onPointerDown={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
             className="pointer-events-none absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-2 right-2 z-10 mx-auto flex max-w-3xl flex-col gap-1.5 sm:bottom-4"
@@ -1497,17 +1497,17 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                           ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
                           : 'border-emerald-600/30 bg-emerald-50 text-emerald-800'
                       }`}
-                      title="تغيير حجم بطاقة الشرح"
+                      title="Toggle details height"
                     >
                       {sheetSnap === 'minimized' ? (
                         <>
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>إظهار الشرح</span>
+                          <span>Show Details</span>
                         </>
                       ) : (
                         <>
                           <ChevronDown className="h-3.5 w-3.5" />
-                          <span>إخفاء الشرح</span>
+                          <span>Hide Details</span>
                         </>
                       )}
                     </button>
@@ -1553,11 +1553,11 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         key={item.id}
                         type="button"
                         onClick={() => setActiveRelationshipId(item.id)}
-                        className="mt-2 flex w-full items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-right text-[11px] font-semibold text-amber-200 hover:bg-amber-400/15"
+                        className="mt-2 flex w-full items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-left text-[11px] font-semibold text-amber-200 hover:bg-amber-400/15"
                       >
                         <span className="shrink-0 text-amber-400">↔</span>
-                        <span className="min-w-0 flex-1 break-words" dir="auto">{item.label || 'ملاحظة ارتباط'}</span>
-                        <span className="shrink-0 text-amber-400">عرض</span>
+                        <span className="min-w-0 flex-1 break-words" dir="auto">{item.label || 'Relationship note'}</span>
+                        <span className="shrink-0 text-amber-400">View</span>
                       </button>
                     ))}
 
@@ -1579,8 +1579,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                             <GitBranch className="h-3 w-3" />
                             <span>
                               {collapsedIds.has(selectedNode.id)
-                                ? `إظهار الفروع (${selectedChildNodes.length})`
-                                : `إخفاء الفروع (${selectedChildNodes.length})`}
+                                ? `Show Branches (${selectedChildNodes.length})`
+                                : `Hide Branches (${selectedChildNodes.length})`}
                             </span>
                           </button>
                         )}
@@ -1616,32 +1616,13 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                             currSeqIdx > 0 ? sequenceNodes[currSeqIdx - 1] : siblingNav.prev;
                           return (
                             <>
-                              {/* Right side in RTL: التالي (Next Card) */}
-                              <button
-                                type="button"
-                                disabled={!nextCard}
-                                onClick={() => nextCard && selectNodeAndRevealChildren(nextCard.id)}
-                                className="flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-300 disabled:opacity-35"
-                              >
-                                <span className="shrink-0">البطاقة التالية:</span>
-                                {nextCard && (
-                                  <span
-                                    dir="auto"
-                                    style={{ unicodeBidi: 'isolate' }}
-                                    className="min-w-0 truncate font-extrabold"
-                                  >
-                                    {nextCard.label}
-                                  </span>
-                                )}
-                              </button>
-                              {/* Left side in RTL: السابق (Previous / Return Card) */}
                               <button
                                 type="button"
                                 disabled={!prevCard}
                                 onClick={() => prevCard && selectNodeAndRevealChildren(prevCard.id)}
                                 className="flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-extrabold text-slate-100 hover:bg-white/10 disabled:opacity-35"
                               >
-                                <span className="shrink-0 text-emerald-300">السابقة:</span>
+                                <span className="shrink-0 text-emerald-300">Prev:</span>
                                 {prevCard && (
                                   <span
                                     dir="auto"
@@ -1649,6 +1630,23 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                                     className="min-w-0 truncate"
                                   >
                                     {prevCard.label}
+                                  </span>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!nextCard}
+                                onClick={() => nextCard && selectNodeAndRevealChildren(nextCard.id)}
+                                className="flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-300 disabled:opacity-35"
+                              >
+                                <span className="shrink-0">Next:</span>
+                                {nextCard && (
+                                  <span
+                                    dir="auto"
+                                    style={{ unicodeBidi: 'isolate' }}
+                                    className="min-w-0 truncate font-extrabold"
+                                  >
+                                    {nextCard.label}
                                   </span>
                                 )}
                               </button>
@@ -1662,20 +1660,20 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               </div>
             )}
 
-            {/* Sequential Step-by-Step Navigation Bar: Next (التالي) on the RIGHT, Previous (السابق) on the LEFT */}
+            {/* Sequential Step-by-Step Navigation Bar */}
             {isSequentialMode && (
               <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-2.5 rounded-2xl border border-emerald-400/35 bg-[#0b1623] p-2.5 text-white shadow-2xl">
                 <button
                   type="button"
-                  disabled={sequenceIndex >= sequenceNodes.length - 1}
+                  disabled={sequenceIndex <= 0}
                   onClick={() => {
-                    const next = Math.min(sequenceNodes.length - 1, sequenceIndex + 1);
+                    const next = Math.max(0, sequenceIndex - 1);
                     setSequenceIndex(next);
                     setSelectedNodeId(sequenceNodes[next]?.id || null);
                   }}
-                  className="min-h-10 min-w-[92px] shrink-0 rounded-xl bg-emerald-400 px-4 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-300 disabled:opacity-40"
+                  className="min-h-10 min-w-[92px] shrink-0 rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-extrabold hover:bg-white/10 disabled:opacity-40"
                 >
-                  التالي
+                  Previous
                 </button>
                 <div className="min-w-0 flex-1 text-center">
                   <div
@@ -1691,15 +1689,15 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 </div>
                 <button
                   type="button"
-                  disabled={sequenceIndex <= 0}
+                  disabled={sequenceIndex >= sequenceNodes.length - 1}
                   onClick={() => {
-                    const next = Math.max(0, sequenceIndex - 1);
+                    const next = Math.min(sequenceNodes.length - 1, sequenceIndex + 1);
                     setSequenceIndex(next);
                     setSelectedNodeId(sequenceNodes[next]?.id || null);
                   }}
-                  className="min-h-10 min-w-[92px] shrink-0 rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-extrabold hover:bg-white/10 disabled:opacity-40"
+                  className="min-h-10 min-w-[92px] shrink-0 rounded-xl bg-emerald-400 px-4 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-300 disabled:opacity-40"
                 >
-                  السابق
+                  Next
                 </button>
               </div>
             )}
@@ -1710,10 +1708,10 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
           if (!relation?.sourceNode || !relation?.targetNode) return null;
           return (
             <div className="fixed inset-0 z-[180] flex items-end justify-center bg-black/65 p-3" onClick={() => setActiveRelationshipId(null)}>
-              <section dir="rtl" className="w-full max-w-lg rounded-2xl border border-amber-400/30 bg-slate-900 p-4 text-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+              <section dir="ltr" className="w-full max-w-lg rounded-2xl border border-amber-400/30 bg-slate-900 p-4 text-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
                 <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-sm font-black text-amber-300">البطاقتان المرتبطتان</h3>
-                  <button type="button" onClick={() => setActiveRelationshipId(null)} className="rounded-lg bg-white/10 p-2" aria-label="إغلاق"><X className="h-4 w-4" /></button>
+                  <h3 className="text-sm font-black text-amber-300">Linked Cards</h3>
+                  <button type="button" onClick={() => setActiveRelationshipId(null)} className="rounded-lg bg-white/10 p-2" aria-label="Close"><X className="h-4 w-4" /></button>
                 </div>
                 <div dir="ltr" style={{ unicodeBidi: 'isolate' }} className="flex min-w-0 items-stretch gap-2">
                   <button type="button" onClick={() => { selectNodeAndRevealChildren(relation.sourceNode!.id); setActiveRelationshipId(null); }} className="min-h-20 min-w-0 flex-1 break-words rounded-xl border border-sky-400/25 bg-sky-500/10 p-3 text-center text-xs font-extrabold text-sky-100" dir="auto" style={{ unicodeBidi: 'isolate' }}>
@@ -1734,7 +1732,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
       {/* Unified Centered In-Page Popup Card for Viewer Options */}
       {showToolsMenu && (
         <div
-          dir="rtl"
+          dir="ltr"
           className="fixed inset-0 z-[190] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setShowToolsMenu(false)}
           onPointerDown={(event) => event.stopPropagation()}
@@ -1766,7 +1764,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
             <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
               {/* 1. Orientation */}
               <section className="space-y-1.5">
-                <div className="text-[11px] font-black text-slate-300">اتجاه عرض الخريطة</div>
+                <div className="text-[11px] font-black text-slate-300">Map Orientation</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {STYLE_OPTIONS.map((opt) => (
                     <button
@@ -1789,7 +1787,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               {/* 2. Coloring System (5 Distinct Modes + Rich Non-Repeating Swatches) */}
               <section className="space-y-2 border-t border-slate-800 pt-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black text-slate-300">نظام تلوين الخريطة</span>
+                  <span className="text-[11px] font-black text-slate-300">Map Coloring Mode</span>
                   <span className="text-[10px] font-bold text-emerald-400">
                     {MIND_MAP_COLOR_MODES.find((m) => m.id === activeColorMode)?.labelAr}
                   </span>
@@ -1800,7 +1798,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       key={cm.id}
                       type="button"
                       onClick={() => handleColorModeSwitch(cm.id)}
-                      className={`min-h-9 rounded-xl px-2.5 py-1.5 text-right text-[11px] font-extrabold leading-snug ${
+                      className={`min-h-9 rounded-xl px-2.5 py-1.5 text-left text-[11px] font-extrabold leading-snug ${
                         activeColorMode === cm.id
                           ? 'bg-emerald-400 text-slate-950'
                           : 'border border-white/10 bg-white/5 hover:bg-white/10'
@@ -1816,8 +1814,8 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 <div className="space-y-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
                   <div className="text-[10px] font-bold text-slate-300">
                     {activeColorMode === 'single'
-                      ? 'اختر اللون الموحد للخريطة:'
-                      : 'تخصيص لون البطاقة المحددة أو القسم:'}
+                      ? 'Choose a unified map color:'
+                      : 'Customize selected card or branch color:'}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {MIND_MAP_COLOR_SWATCHES.map((swatch) => (
@@ -1826,7 +1824,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         type="button"
                         onClick={() => applyColorToSelectedNode(swatch.base)}
                         title={swatch.name}
-                        aria-label={`لون ${swatch.name}`}
+                        aria-label={`Color ${swatch.name}`}
                         className={`h-6 w-6 rounded-full border-2 ${
                           selectedSwatchColor === swatch.base
                             ? 'border-white ring-2 ring-emerald-400'
@@ -1843,14 +1841,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       onClick={applyColorToSelectedBranch}
                       className="min-h-8 rounded-xl bg-emerald-400 px-2 py-1.5 text-[11px] font-black text-slate-950 disabled:opacity-40"
                     >
-                      تلوين القسم بالكامل
+                      Color Entire Branch
                     </button>
                     <button
                       type="button"
                       onClick={() => applyUnifiedMapColor(selectedSwatchColor)}
                       className="min-h-8 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-black text-emerald-300"
                     >
-                      توحيد لون الخريطة
+                      Unify Map Color
                     </button>
                   </div>
                 </div>
@@ -1859,7 +1857,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                 <div className="space-y-2.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-black text-emerald-300">
-                      شكل وإطار البطاقات وحجم الأسهم
+                      Card Shape, Border & Arrow Size
                     </span>
                     <button
                       type="button"
@@ -1871,7 +1869,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       }
                       className="text-[10px] font-extrabold text-emerald-400 hover:underline"
                     >
-                      تعميم الشكل للكل
+                      Apply Shape to All
                     </button>
                   </div>
 
@@ -1962,7 +1960,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   <div className="grid grid-cols-2 gap-1.5 pt-1">
                     <div>
                       <label className="text-[10px] font-bold text-slate-300 block mb-1">
-                        سمك الإطار
+                        Border Width
                       </label>
                       <select
                         value={String(
@@ -1976,16 +1974,16 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         }
                         className="w-full min-h-[32px] rounded-lg border border-white/15 bg-slate-900 px-2 text-[11px] font-bold text-white"
                       >
-                        <option value="1">رفيع (1px)</option>
-                        <option value="1.5">قياسي (1.5px)</option>
-                        <option value="2.2">متوسط (2.2px)</option>
-                        <option value="3.2">عريض (3.2px)</option>
-                        <option value="4.5">بارز (4.5px)</option>
+                        <option value="1">Thin (1px)</option>
+                        <option value="1.5">Standard (1.5px)</option>
+                        <option value="2.2">Medium (2.2px)</option>
+                        <option value="3.2">Thick (3.2px)</option>
+                        <option value="4.5">Bold (4.5px)</option>
                       </select>
                     </div>
                     <div>
                       <label className="text-[10px] font-bold text-slate-300 block mb-1">
-                        نمط الإطار
+                        Border Style
                       </label>
                       <select
                         value={
@@ -2003,9 +2001,9 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         }
                         className="w-full min-h-[32px] rounded-lg border border-white/15 bg-slate-900 px-2 text-[11px] font-bold text-white"
                       >
-                        <option value="solid">متصل</option>
-                        <option value="dashed">متقطع</option>
-                        <option value="dotted">منقط</option>
+                        <option value="solid">Solid</option>
+                        <option value="dashed">Dashed</option>
+                        <option value="dotted">Dotted</option>
                       </select>
                     </div>
                   </div>
@@ -2013,7 +2011,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   {/* Border Color Quick Swatches */}
                   <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
                     <div className="flex items-center gap-1">
-                      <span className="text-[10px] font-bold text-slate-300">لون الإطار:</span>
+                      <span className="text-[10px] font-bold text-slate-300">Border Color:</span>
                       {(
                         [
                           '#ffffff',
@@ -2045,7 +2043,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         }
                         className="text-[10px] font-bold text-amber-300 hover:underline px-1"
                       >
-                        تلقائي
+                        Auto
                       </button>
                     </div>
                     <button
@@ -2066,7 +2064,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       }
                       className="text-[10px] font-extrabold text-emerald-400 hover:underline"
                     >
-                      تعميم الإطار
+                      Apply Border to All
                     </button>
                   </div>
 
@@ -2074,7 +2072,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   <div className="space-y-1.5 border-t border-white/10 pt-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-black text-slate-200">
-                        حجم الأسهم والروابط
+                        Connector & Arrow Size
                       </span>
                       <button
                         type="button"
@@ -2085,16 +2083,16 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                             : 'bg-white/5 border-white/15 text-slate-200'
                         }`}
                       >
-                        {activeShowTreeArrows ? '✓ رؤوس أسهم الفروع' : 'إظهار رؤوس الأسهم'}
+                        {activeShowTreeArrows ? '✓ Branch Arrowheads' : 'Show Arrowheads'}
                       </button>
                     </div>
                     <div className="grid grid-cols-4 gap-1">
                       {(
                         [
-                          { val: 1.2, label: 'صغير' },
-                          { val: 2, label: 'متوسط' },
-                          { val: 3, label: 'كبير' },
-                          { val: 4, label: 'عريض' }
+                          { val: 1.2, label: 'Small' },
+                          { val: 2, label: 'Medium' },
+                          { val: 3, label: 'Large' },
+                          { val: 4, label: 'Bold' }
                         ] as const
                       ).map((item) => {
                         const isCurrent = Math.abs(activeArrowSize - item.val) < 0.35;
@@ -2120,7 +2118,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
               {/* 3. Camera, Sequential Mode & Layout Actions */}
               <section className="space-y-2 border-t border-slate-800 pt-3">
-                <div className="text-[11px] font-black text-slate-300">الكاميرا وطريقة التصفح</div>
+                <div className="text-[11px] font-black text-slate-300">Camera & Navigation</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
@@ -2140,7 +2138,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         : 'border border-white/10 bg-white/5 hover:bg-white/10'
                     }`}
                   >
-                    {smartFocusEnabled ? '✓ تركيز ذكي' : 'تحكم يدوي حر'}
+                    {smartFocusEnabled ? '✓ Smart Focus' : 'Free Pan Mode'}
                   </button>
 
                   <button
@@ -2162,7 +2160,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         : 'border border-white/10 bg-white/5 hover:bg-white/10'
                     }`}
                   >
-                    {isSequentialMode ? '✓ عرض تسلسلي' : 'عرض تسلسلي'}
+                    {isSequentialMode ? '✓ Step-by-Step' : 'Step-by-Step'}
                   </button>
                 </div>
 
@@ -2175,7 +2173,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     }}
                     className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-[11px] font-extrabold hover:bg-white/10"
                   >
-                    توسيع الكل
+                    Expand All
                   </button>
                   <button
                     type="button"
@@ -2185,14 +2183,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     }}
                     className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-[11px] font-extrabold hover:bg-white/10"
                   >
-                    طي الفروع
+                    Collapse Branches
                   </button>
                   <button
                     type="button"
                     onClick={() => window.requestAnimationFrame(() => fitToView())}
                     className="min-h-9 rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 text-center text-[11px] font-extrabold hover:bg-white/10"
                   >
-                    ملاءمة الشاشة
+                    Fit to Screen
                   </button>
                 </div>
 
@@ -2207,7 +2205,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                         : 'border border-white/10 bg-white/5 hover:bg-white/10'
                     }`}
                   >
-                    {showRelationships ? '✓ إخفاء الروابط العرضية' : 'إظهار الروابط العرضية'}
+                    {showRelationships ? '✓ Hide Cross-Links' : 'Show Cross-Links'}
                   </button>
                 )}
               </section>
@@ -2216,14 +2214,14 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
               <section className="space-y-2 border-t border-slate-800 pt-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-black text-slate-300">
-                    إظهار وإخفاء البطاقات ({treeRows.length})
+                    Show / Hide Cards ({treeRows.length})
                   </span>
                   <button
                     type="button"
                     onClick={() => setShowNodesPanel((v) => !v)}
                     className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-extrabold text-emerald-300"
                   >
-                    {showNodesPanel ? 'طي القائمة' : 'عرض قائمة البطاقات'}
+                    {showNodesPanel ? 'Hide List' : 'Show Card List'}
                   </button>
                 </div>
 
@@ -2237,7 +2235,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                       return (
                         <div
                           key={node.id}
-                          style={{ marginRight: `${Math.min(depth * 10, 40)}px` }}
+                          style={{ marginLeft: `${Math.min(depth * 10, 40)}px` }}
                           className={`flex items-center justify-between gap-1.5 rounded-xl border px-2 py-1.5 text-xs ${
                             selectedNodeId === node.id
                               ? 'border-emerald-400 bg-emerald-500/15'
@@ -2256,7 +2254,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                               }
                               selectNodeAndRevealChildren(node.id);
                             }}
-                            className="min-w-0 flex-1 text-right font-bold"
+                            className="min-w-0 flex-1 text-left font-bold"
                           >
                             <div
                               dir="auto"
@@ -2277,7 +2275,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                                     : 'border-white/15 bg-white/5 text-emerald-300'
                                 }`}
                               >
-                                {isFolded ? `+${childCount}` : 'طي'}
+                                {isFolded ? `+${childCount}` : 'Fold'}
                               </button>
                             )}
                             {!isRoot && (
@@ -2289,7 +2287,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                                     ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
                                     : 'border-white/15 bg-white/5 text-slate-200'
                                 }`}
-                                title={isDirectHidden ? 'إظهار العقدة' : 'إخفاء العقدة وفروعها'}
+                                title={isDirectHidden ? 'Show node' : 'Hide node and branches'}
                               >
                                 {isDirectHidden ? (
                                   <EyeOff className="h-3.5 w-3.5" />
@@ -2316,7 +2314,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   }}
                   className="w-full min-h-10 rounded-xl bg-emerald-400 px-3 py-2 text-center text-xs font-black text-slate-950"
                 >
-                  حفظ ومشاركة ملف HTML التفاعلي
+                  Save & Share Interactive HTML File
                 </button>
 
                 {onEdit && (
@@ -2335,7 +2333,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                     }}
                     className="w-full min-h-10 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-center text-xs font-extrabold text-emerald-300 hover:bg-emerald-500/25"
                   >
-                    الانتقال إلى صفحة إعداد وتعديل الخريطة
+                    Open Mind Map Editor
                   </button>
                 )}
 
@@ -2347,7 +2345,7 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
                   }}
                   className="w-full min-h-9 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-center text-xs font-bold text-rose-300 hover:bg-rose-500/20"
                 >
-                  إغلاق الخريطة
+                  Close Mind Map
                 </button>
               </section>
             </div>

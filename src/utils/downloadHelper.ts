@@ -295,13 +295,13 @@ function isAndroidWebViewEnvironment(): boolean {
 
 function buildPreviewSnippet(content: string | Uint8Array, mime: string): string {
   if (content instanceof Uint8Array) {
-    return `[ملف حزمة مضغوطة ثنائي (${mime}) — الحجم: ${content.byteLength} بايت]`;
+    return `[Binary archive file (${mime}) — Size: ${content.byteLength} bytes]`;
   }
   const trimmed = content.trim();
   if (trimmed.length <= 2400) {
     return trimmed;
   }
-  return `${trimmed.slice(0, 2400)}\n\n... [تم عرض أول 2400 حرف من أصل ${trimmed.length} حرف]`;
+  return `${trimmed.slice(0, 2400)}\n\n... [Showing first 2,400 of ${trimmed.length} characters]`;
 }
 
 export async function prepareAndDownloadFile(options: {
@@ -345,7 +345,7 @@ export async function prepareAndDownloadFile(options: {
       verifiedOnDisk: false,
       method: 'client-blob'
     };
-    const errorMsg = 'محتوى الملف فارغ ولا يمكن حفظه';
+    const errorMsg = 'File content is empty and cannot be saved.';
     return {
       verified: false,
       verifiedOnDisk: false,
@@ -418,10 +418,10 @@ export async function prepareAndDownloadFile(options: {
           sizeKB: finalKB,
           method: 'android-native-storage',
           record: rec,
-          messageAr: `تم التحقق وحفظ الملف فعلياً في "${finalPath}" (${finalKB} KB) بنجاح.`
+          messageAr: `Verified and saved file to "${finalPath}" (${finalKB} KB).`
         };
       } else {
-        throw new Error(parsed.error || 'فشل التحقق من حفظ الملف في ذاكرة الهاتف');
+        throw new Error(parsed.error || 'Failed to verify file save on device storage.');
       }
     } catch (err) {
       console.warn('[UMEDNativeDownloader] Fallback after native save error:', err);
@@ -485,7 +485,7 @@ export async function prepareAndDownloadFile(options: {
             sizeKB,
             method: 'server-attachment',
             record: rec,
-            messageAr: `تم تجهيز الملف "${finalName}" (${sizeKB} KB) وإرسال طلب التنزيل إلى المتصفح — راجع مجلد التنزيلات في جهازك.`
+            messageAr: `Prepared "${finalName}" (${sizeKB} KB) and started browser download — check your device Downloads folder.`
           };
         }
       }
@@ -524,7 +524,7 @@ export async function prepareAndDownloadFile(options: {
         sizeKB,
         method: 'android-data-uri',
         record: rec,
-        messageAr: `تم إرسال الملف "${safeFilename}" (${sizeKB} KB) إلى مدير التنزيلات في النظام — تحقق من اكتمال الحفظ في الجهاز.`
+        messageAr: `Sent "${safeFilename}" (${sizeKB} KB) to the system download manager — verify completion on your device.`
       };
     } catch {
       // Continue to standard Blob download
@@ -578,8 +578,8 @@ export async function prepareAndDownloadFile(options: {
     method: 'client-blob',
     record: rec,
     messageAr: payloadReady
-      ? `تم تجهيز الملف "${safeFilename}" (${sizeKB} KB) وإرساله إلى تنزيلات المتصفح — لا يمكن لمتصفح الويب التحقق تلقائياً من مسار القرص.`
-      : 'تعذر تجهيز بيانات الملف للتنزيل.'
+      ? `Prepared "${safeFilename}" (${sizeKB} KB) and sent it to browser downloads.`
+      : 'Could not prepare file data for download.'
   };
 }
 
@@ -600,7 +600,7 @@ export function openSavedDownloadFile(record: LocalDownloadRecord): {
         return {
           openedNatively: true,
           previewText: record.previewText || '',
-          messageAr: `تم فتح الملف "${record.filename}" من المسار ${record.savedPath}`
+          messageAr: `Opened "${record.filename}" from ${record.savedPath}`
         };
       }
     } catch {
@@ -624,8 +624,8 @@ export function openSavedDownloadFile(record: LocalDownloadRecord): {
     openedNatively: false,
     previewText:
       record.previewText ||
-      `ملف محفوظ في ${record.savedPath} (${record.sizeKB} KB)`,
-    messageAr: `معاينة الملف "${record.filename}" (${record.savedPath})`
+      `Saved file at ${record.savedPath} (${record.sizeKB} KB)`,
+    messageAr: `Previewing "${record.filename}" (${record.savedPath})`
   };
 }
 
@@ -647,7 +647,7 @@ export async function shareSavedDownloadFile(
       if (parsed.ok) {
         return {
           shared: true,
-          messageAr: `تم فتح نافذة مشاركة الملف "${record.filename}" من ${record.savedPath}`
+          messageAr: `Opened share sheet for "${record.filename}" from ${record.savedPath}`
         };
       }
     } catch {
@@ -671,12 +671,12 @@ export async function shareSavedDownloadFile(
       ) {
         await navigator.share({
           title: record.filename,
-          text: `ملف من تطبيق UMEDT (${record.savedPath} · ${record.sizeKB} KB)`,
+          text: `File from UMEDT (${record.savedPath} · ${record.sizeKB} KB)`,
           files: [file]
         });
         return {
           shared: true,
-          messageAr: `تمت مشاركة الملف "${record.filename}" بنجاح`
+          messageAr: `Shared "${record.filename}" successfully.`
         };
       }
     } catch {
@@ -693,13 +693,13 @@ export async function shareSavedDownloadFile(
     });
     return {
       shared: false,
-      messageAr: `تم حفظ نسخة من الملف "${record.filename}" في ${record.savedPath}`
+      messageAr: `Saved a copy of "${record.filename}" to ${record.savedPath}`
     };
   }
 
   return {
     shared: false,
-    messageAr: `الملف محفوظ في المسار: ${record.savedPath}`
+    messageAr: `File saved at: ${record.savedPath}`
   };
 }
 
@@ -722,7 +722,7 @@ export async function shareFileWithVerification(options: {
     content,
     mime = 'application/octet-stream',
     title = filename,
-    text = `ملف من تطبيق UMEDT: ${filename}`
+    text = `File from UMEDT: ${filename}`
   } = options;
 
   const savedRes = await prepareAndDownloadFile({
@@ -737,7 +737,7 @@ export async function shareFileWithVerification(options: {
       sharedViaNativeSheet: false,
       verifiedOnDisk: false,
       savedPath: savedRes.savedPath,
-      messageAr: savedRes.error || 'تعذر تجهيز الملف للمشاركة أو الحفظ.',
+      messageAr: savedRes.error || 'Could not prepare file for sharing or saving.',
       record: savedRes.record
     };
   }
@@ -754,8 +754,8 @@ export async function shareFileWithVerification(options: {
           verifiedOnDisk: savedRes.verifiedOnDisk,
           savedPath: savedRes.savedPath,
           messageAr: savedRes.verifiedOnDisk
-            ? `تم حفظ الملف فعلياً في ${savedRes.savedPath} وفتح نافذة المشاركة.`
-            : `تم فتح نافذة مشاركة الملف "${savedRes.filename}".`,
+            ? `Saved file to ${savedRes.savedPath} and opened share sheet.`
+            : `Opened share sheet for "${savedRes.filename}".`,
           record: savedRes.record
         };
       }
@@ -782,7 +782,7 @@ export async function shareFileWithVerification(options: {
         sharedViaNativeSheet: true,
         verifiedOnDisk: savedRes.verifiedOnDisk,
         savedPath: savedRes.savedPath,
-        messageAr: `تمت مشاركة الملف "${savedRes.filename}" (${savedRes.sizeKB} KB) عبر قائمة المشاركة.`,
+        messageAr: `Shared "${savedRes.filename}" (${savedRes.sizeKB} KB) via share sheet.`,
         record: savedRes.record
       };
     }

@@ -834,23 +834,23 @@ export function buildConciseDataSummary(params: {
 
   const sizeKB = Math.max(1, Math.round((estimatedBytes / 1024) * 10) / 10);
   const timestamp = new Date().toISOString();
-  const sourceLabel = params.sourceLabel || 'نسخة بيانات شاملة';
+  const sourceLabel = params.sourceLabel || 'Full Data Snapshot';
 
   const parts: string[] = [];
-  if (terms.length > 0) parts.push(`${terms.length} مصطلح`);
-  if (drugs.length > 0) parts.push(`${drugs.length} دواء`);
-  if (topics.length > 0) parts.push(`${topics.length} موضوع`);
-  if (blocks.length > 0) parts.push(`${blocks.length} بلوك`);
-  if (subjects.length > 0) parts.push(`${subjects.length} مادة`);
-  if (sentences.length > 0) parts.push(`${sentences.length} جملة`);
-  if (questions.length > 0) parts.push(`${questions.length} سؤال`);
-  if (books.length > 0) parts.push(`${books.length} كتاب`);
-  if (exams.length > 0) parts.push(`${exams.length} اختبار`);
-  if (mindMaps.length > 0) parts.push(`${mindMaps.length} خريطة ذهنية`);
-  if (medicalDrawings.length > 0) parts.push(`${medicalDrawings.length} مذكرة`);
+  if (terms.length > 0) parts.push(`${terms.length} term(s)`);
+  if (drugs.length > 0) parts.push(`${drugs.length} drug(s)`);
+  if (topics.length > 0) parts.push(`${topics.length} topic(s)`);
+  if (blocks.length > 0) parts.push(`${blocks.length} block(s)`);
+  if (subjects.length > 0) parts.push(`${subjects.length} subject(s)`);
+  if (sentences.length > 0) parts.push(`${sentences.length} sentence(s)`);
+  if (questions.length > 0) parts.push(`${questions.length} question(s)`);
+  if (books.length > 0) parts.push(`${books.length} book(s)`);
+  if (exams.length > 0) parts.push(`${exams.length} exam(s)`);
+  if (mindMaps.length > 0) parts.push(`${mindMaps.length} mind map(s)`);
+  if (medicalDrawings.length > 0) parts.push(`${medicalDrawings.length} note(s)`);
 
   const shortText =
-    parts.length > 0 ? parts.join(' · ') : 'لا توجد سجلات مضافة';
+    parts.length > 0 ? parts.join(' · ') : 'No records added';
 
   return {
     termsCount: terms.length,
@@ -894,7 +894,7 @@ export function createUnifiedBackupPackage(
   terms: DictionaryTerm[],
   sentences: LinkedSentence[],
   topics: TopicArticle[],
-  sourceLabel = 'نسخة احتياطية كاملة',
+  sourceLabel = 'Full Backup',
   studyStats?: StudyStats,
   versionMetadata?: VersionMetadata
 ): {
@@ -972,7 +972,7 @@ export function createUnifiedZipBackupBytes(
   terms: DictionaryTerm[],
   sentences: LinkedSentence[],
   topics: TopicArticle[],
-  sourceLabel = 'نسخة احتياطية كاملة (ZIP)',
+  sourceLabel = 'Full Backup (ZIP)',
   studyStats?: StudyStats,
   versionMetadata?: VersionMetadata
 ): {
@@ -1064,21 +1064,21 @@ function formatTelegramErrorAr(rawDesc?: string, status?: number, tokenToRedact?
   const desc = redactBotTokenFromText(String(rawDesc || '').trim(), tokenToRedact);
   const lower = desc.toLowerCase();
   if (lower.includes('chat not found')) {
-    return 'لم يتم العثور على المحادثة أو القناة (Chat ID غير صحيح أو البوت غير مضاف كمشرف في القناة).';
+    return 'Chat or channel not found (invalid Chat ID or bot is not added as an admin in the channel).';
   }
   if (lower.includes('unauthorized') || status === 401) {
-    return 'رمز البوت (Bot Token) غير صالح. تأكد من نسخه كاملاً من @BotFather.';
+    return 'Invalid Bot Token. Please make sure you copied the full token from @BotFather.';
   }
   if (lower.includes('not enough rights') || lower.includes('need administrator rights')) {
-    return 'البوت لا يملك صلاحية نشر الرسائل والملفات في القناة. يرجى منحه صلاحية Post Messages.';
+    return 'The bot does not have permission to post messages and files in the channel. Please grant Post Messages permission.';
   }
   if (lower.includes('bot was kicked') || lower.includes('bot is not a member')) {
-    return 'البوت غير موجود في القناة. يرجى إضافة البوت كمشرف (Admin) في القناة أولاً.';
+    return 'The bot is not in the channel. Please add the bot as an Admin in the channel first.';
   }
   if (desc) {
-    return `خطأ من تليجرام: ${desc}`;
+    return `Telegram error: ${desc}`;
   }
-  return status ? `فشل الإرسال إلى تليجرام (رمز الحالة ${status})` : 'تعذر الإرسال إلى تليجرام.';
+  return status ? `Failed to send to Telegram (HTTP ${status})` : 'Could not send to Telegram.';
 }
 
 export async function testTelegramConnection(
@@ -1089,7 +1089,7 @@ export async function testTelegramConnection(
   const cleanToken = decryptBotTokenFromStorage(botToken);
   const cleanChatId = sanitizeTelegramInput(chatId);
   if (!cleanToken || !cleanChatId) {
-    return { ok: false, message: 'يرجى إدخال Bot Token و Chat ID أولاً.' };
+    return { ok: false, message: 'Please enter Bot Token and Chat ID first.' };
   }
 
   // Persist encrypted credentials immediately so they never disappear after clicking Check
@@ -1101,7 +1101,7 @@ export async function testTelegramConnection(
     enabled: currentCfg.schedule !== 'off'
   });
 
-  const messageText = '✅ تم ربط تطبيق UMEDT بنجاح لعمل النسخ الاحتياطية التلقائية واليدوية.';
+  const messageText = '✅ UMEDT app connected successfully for automatic and manual backups.';
   const fetchFn = options?.customFetch || fetch;
 
   // Direct client-to-Telegram Bot API call (Token NEVER leaves the device to any intermediate server)
@@ -1126,10 +1126,10 @@ export async function testTelegramConnection(
     }
     return {
       ok: true,
-      message: 'تم الاتصال وإرسال رسالة تأكيد إلى قناة/محادثة تليجرام وحفظ البيانات بنجاح.'
+      message: 'Connected, confirmation message sent to Telegram chat/channel, and settings saved.'
     };
   } catch (err: unknown) {
-    const rawErr = err instanceof Error ? err.message : 'تعذر الوصول إلى خادم تليجرام. تحقق من اتصال الإنترنت.';
+    const rawErr = err instanceof Error ? err.message : 'Could not reach Telegram server. Please check your internet connection.';
     return {
       ok: false,
       message: redactBotTokenFromText(rawErr, cleanToken)
@@ -1202,7 +1202,7 @@ export async function uploadPendingMediaToTelegramChannel(
   if (options?.skipIfSimulatedOffline) {
     return {
       ok: true,
-      message: 'تم تخطي مزامنة الوسائط في وضع عدم الاتصال.',
+      message: 'Skipped media sync while in offline mode.',
       uploadedCount: 0,
       skippedDeduplicatedCount: 0,
       failedCount: 0,
@@ -1217,7 +1217,7 @@ export async function uploadPendingMediaToTelegramChannel(
   if (!cleanToken || !cleanChatId) {
     return {
       ok: false,
-      message: 'يرجى إدخال رمز البوت (Bot Token) ومعرف المحادثة (Chat ID) في إعدادات تليجرام.',
+      message: 'Please enter Bot Token and Chat ID in Telegram settings.',
       uploadedCount: 0,
       skippedDeduplicatedCount: 0,
       failedCount: 0,
@@ -1244,7 +1244,7 @@ export async function uploadPendingMediaToTelegramChannel(
 
     const fileName = record.fileName || `${key}.bin`;
     const mimeType = record.mimeType || 'application/octet-stream';
-    const caption = `📎 وسائط UMEDT (${fileName}) · SHA-256: ${sha.slice(0, 12)}`;
+    const caption = `📎 UMEDT Media (${fileName}) · SHA-256: ${sha.slice(0, 12)}`;
 
     try {
       const formData = new FormData();
@@ -1305,12 +1305,12 @@ export async function uploadPendingMediaToTelegramChannel(
     ok: true,
     message:
       uploadedCount > 0
-        ? `تم رفع ${uploadedCount} ملف وسائط إلى القناة${
-            skippedDeduplicatedCount > 0 ? ` (تخطي ${skippedDeduplicatedCount} مكرر)` : ''
+        ? `Uploaded ${uploadedCount} media file(s) to the channel${
+            skippedDeduplicatedCount > 0 ? ` (skipped ${skippedDeduplicatedCount} duplicate(s))` : ''
           }.`
         : skippedDeduplicatedCount > 0
-          ? `جميع ملفات الوسائط (${skippedDeduplicatedCount}) مرفوعة مسبقاً ولا يوجد تكرار.`
-          : 'لا توجد ملفات وسائط محلية جديدة للمزامنة.',
+          ? `All media files (${skippedDeduplicatedCount}) are already uploaded with no duplicates.`
+          : 'No new local media files to sync.',
     uploadedCount,
     skippedDeduplicatedCount,
     failedCount,
@@ -1351,7 +1351,7 @@ export async function sendBackupToTelegram(
   terms: DictionaryTerm[],
   sentences: LinkedSentence[],
   topics: TopicArticle[],
-  reasonLabel = 'نسخة احتياطية يدوية',
+  reasonLabel = 'Manual Backup',
   studyStats?: StudyStats,
   versionMetadata?: VersionMetadata,
   options?: {
@@ -1386,17 +1386,17 @@ export async function sendBackupToTelegram(
     return {
       ok: false,
       message:
-        'يرجى إدخال رمز البوت (Bot Token) ومعرف المحادثة (Chat ID) في إعدادات تليجرام.'
+        'Please enter Bot Token and Chat ID in Telegram settings.'
     };
   }
   if (options?.simulatedOffline) {
     return {
       ok: false,
-      message: 'الوضع الأوفلاين مفعل؛ تعذر إرسال النسخة الاحتياطية إلى تليجرام حالياً.'
+      message: 'Offline mode is enabled; cannot send backup to Telegram right now.'
     };
   }
 
-  reportProgress(5, 'جاري تجهيز النسخة الاحتياطية...');
+  reportProgress(5, 'Preparing backup...');
 
   const mergedConfig = saveTelegramBackupConfig({
     ...latestSaved,
@@ -1418,7 +1418,7 @@ export async function sendBackupToTelegram(
       ? `UMEDT-Backup-${dateStr}.zip`
       : `UMEDT-Backup-${dateStr}.json`;
 
-    reportProgress(15, useZipFormat ? 'جاري ضغط الحزمة الشاملة (ZIP)...' : 'جاري تجميع ملف النسخة الشاملة...');
+    reportProgress(15, useZipFormat ? 'Compressing unified package (ZIP)...' : 'Building unified backup file...');
 
     let summary: ConciseDataSummary;
     let jsonString = '';
@@ -1450,16 +1450,16 @@ export async function sendBackupToTelegram(
 
     const mediaPolicyLabel =
       mergedConfig.backupMode === 'with_separate_media'
-        ? 'ملف شامل + مزامنة الوسائط منفصلة'
-        : 'ملف واحد شامل (روابط الوسائط فقط)';
+        ? 'Unified file + separate media sync'
+        : 'Single unified file (media links only)';
 
     const captionLines = [
-      `📦 نسخة احتياطية UMEDT (${reasonLabel})`,
-      `🗂️ النمط: ${mediaPolicyLabel}`,
-      `📋 تعريف البيانات: ${summary.shortText}`,
-      `⭐ المفضلة: ${summary.favoritesCount} · الحجم: ${summary.sizeKB} KB`,
-      `🕒 التاريخ: ${new Date(summary.timestamp).toLocaleString('ar-SA')}`,
-      `♻️ قابلة للاستيراد والدمج مباشرة من داخل التطبيق أو عبر رفع الملف.`
+      `📦 UMEDT Backup (${reasonLabel})`,
+      `🗂️ Mode: ${mediaPolicyLabel}`,
+      `📋 Data Summary: ${summary.shortText}`,
+      `⭐ Favorites: ${summary.favoritesCount} · Size: ${summary.sizeKB} KB`,
+      `🕒 Date: ${new Date(summary.timestamp).toLocaleString('en-US')}`,
+      `♻️ Can be imported and merged directly inside the app or by uploading the file.`
     ];
     const rawCaption = captionLines.join('\n');
     const caption = rawCaption.length > 1000 ? `${rawCaption.slice(0, 997)}...` : rawCaption;
@@ -1572,7 +1572,7 @@ export async function sendBackupToTelegram(
         return { ok: false };
       }
       try {
-        reportProgress(55, 'جاري الرفع عبر محرك أندرويد المباشر...');
+        reportProgress(55, 'Uploading via native Android bridge...');
         const b64 =
           rawPayload instanceof Uint8Array
             ? uint8ArrayToBase64(rawPayload)
@@ -1598,7 +1598,7 @@ export async function sendBackupToTelegram(
             result?: { message_id?: number; document?: { file_id?: string } };
           };
           if (wrapper.ok && tgJson?.ok === true && typeof tgJson?.result?.message_id === 'number') {
-            reportProgress(90, 'تم استلام النسخة في تليجرام...');
+            reportProgress(90, 'Backup received by Telegram...');
             return {
               ok: true,
               messageId: tgJson.result.message_id,
@@ -1624,7 +1624,7 @@ export async function sendBackupToTelegram(
     let firstAttemptDidTimeout = false;
     let firstAttemptElapsedMs = 0;
     try {
-      reportProgress(22, 'جاري رفع ملف النسخة إلى تليجرام...');
+      reportProgress(22, 'Uploading backup file to Telegram...');
       const formData = new FormData();
       formData.append('chat_id', cleanChatId);
       const payloadData = zipBytes
@@ -1643,7 +1643,7 @@ export async function sendBackupToTelegram(
         formData,
         22,
         88,
-        'جاري رفع ملف النسخة إلى تليجرام...'
+        'Uploading backup file to Telegram...'
       );
       firstAttemptStatus = uploadRes.status;
       firstAttemptDidTimeout = Boolean(uploadRes.didTimeout);
@@ -1705,7 +1705,7 @@ export async function sendBackupToTelegram(
       firstAttemptStatus === 413 ||
       /file is too big|request entity too large|413/i.test(lastErrorDescription);
     if (!sentSuccessfully && !isAuthOrChatErrorAfterNative && !useZipFormat && isPayloadTooLarge) {
-      reportProgress(60, 'جاري المحاولة بنسخة مضغوطة لتقليص الحجم...');
+      reportProgress(60, 'Retrying with a compact backup to reduce size...');
       const compactTerms = filteredTerms.filter(
         (t) =>
           t.favorite ||
@@ -1722,7 +1722,7 @@ export async function sendBackupToTelegram(
         compactTerms,
         compactSentences,
         filteredTopics,
-        `${reasonLabel} — مضغوط لتقليص الحجم`,
+        `${reasonLabel} — Compact`,
         studyStats,
         versionMetadata
       );
@@ -1737,7 +1737,7 @@ export async function sendBackupToTelegram(
           compactForm,
           62,
           88,
-          'جاري رفع النسخة المضغوطة...'
+          'Uploading compact backup...'
         );
         const compactData = compactRes.data as {
           ok?: boolean;
@@ -1768,7 +1768,7 @@ export async function sendBackupToTelegram(
       };
     }
 
-    reportProgress(92, 'جاري تثبيت أحدث نسخة وتنظيف النسخة السابقة...');
+    reportProgress(92, 'Pinning latest backup and cleaning up previous copy...');
 
     // Automatically pin the newly verified official backup message so freshly installed apps
     // or other devices can always discover the exact latest backup via getChat.pinned_message.
@@ -1862,9 +1862,9 @@ export async function sendBackupToTelegram(
 
     return {
       ok: true,
-      message: `تم إرسال ملف النسخة الشاملة (${filename}) إلى تليجرام بنجاح والاحتفاظ بنسخة حديثة واحدة.${
+      message: `Unified backup (${filename}) uploaded to Telegram and previous copy replaced.${
         mediaSyncResult && mediaSyncResult.uploadedCount > 0
-          ? ` (+ رفع ${mediaSyncResult.uploadedCount} وسائط منفصلة)`
+          ? ` (+ uploaded ${mediaSyncResult.uploadedCount} separate media file(s))`
           : ''
       }`,
       summary,
@@ -1876,7 +1876,7 @@ export async function sendBackupToTelegram(
     const rawMsg =
       err instanceof Error
         ? err.message
-        : 'حدث خطأ أثناء رفع النسخة الاحتياطية إلى تليجرام.';
+        : 'An error occurred while uploading the backup to Telegram.';
     return {
       ok: false,
       message: redactBotTokenFromText(rawMsg, cleanToken)
@@ -1905,10 +1905,10 @@ export interface TelegramChangeNoteEntry {
 }
 
 const ACTION_BADGE_MAP: Record<TelegramChangeAction, string> = {
-  add: '➕ إضافة',
-  update: '✏️ تحديث',
-  delete: '🗑️ حذف',
-  import: '📥 استيراد'
+  add: '➕ Added',
+  update: '✏️ Updated',
+  delete: '🗑️ Deleted',
+  import: '📥 Imported'
 };
 
 let pendingChangeNotesTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1939,10 +1939,10 @@ export async function sendChangeNotesToTelegram(
   options?: { customFetch?: typeof fetch; simulatedOffline?: boolean }
 ): Promise<{ ok: boolean; messageId?: number; message: string }> {
   if (!entries || entries.length === 0) {
-    return { ok: false, message: 'لا توجد تغييرات لإرسالها.' };
+    return { ok: false, message: 'No changes to send.' };
   }
   if (options?.simulatedOffline) {
-    return { ok: false, message: 'تم تأجيل النوتة في وضع عدم الاتصال.' };
+    return { ok: false, message: 'Change note deferred while in offline mode.' };
   }
   const latestSaved = loadTelegramBackupConfig();
   const cleanToken = decryptBotTokenFromStorage(
@@ -1950,7 +1950,7 @@ export async function sendChangeNotesToTelegram(
   );
   const cleanChatId = sanitizeTelegramInput(config.chatId || latestSaved.chatId || '');
   if (!cleanToken || !cleanChatId) {
-    return { ok: false, message: 'إعدادات تليجرام غير مكتملة.' };
+    return { ok: false, message: 'Telegram settings are incomplete.' };
   }
 
   const uniqueEntries: TelegramChangeNoteEntry[] = [];
@@ -1963,9 +1963,9 @@ export async function sendChangeNotesToTelegram(
   }
 
   const lines = [
-    `📝 نوتة تحديث فورية — UMEDT`,
+    `📝 Instant Update Note — UMEDT`,
     ...uniqueEntries.slice(0, 12).map((e) => `• ${ACTION_BADGE_MAP[e.action] || '✏️'} ${e.label}`),
-    ...(uniqueEntries.length > 12 ? [`• ... و ${uniqueEntries.length - 12} تعديلات إضافية`] : [])
+    ...(uniqueEntries.length > 12 ? [`• ... and ${uniqueEntries.length - 12} more change(s)`] : [])
   ];
 
   if (summaryContext) {
@@ -1974,9 +1974,9 @@ export async function sendChangeNotesToTelegram(
       sentences: summaryContext.sentences,
       topics: summaryContext.topics
     });
-    lines.push(`📊 الملخص الحالي: ${summary.shortText}`);
+    lines.push(`📊 Current Summary: ${summary.shortText}`);
   }
-  lines.push(`🕒 ${new Date().toLocaleString('ar-SA')}`);
+  lines.push(`🕒 ${new Date().toLocaleString('en-US')}`);
 
   const fetchFn = options?.customFetch || fetch;
   try {
@@ -1997,7 +1997,7 @@ export async function sendChangeNotesToTelegram(
       return {
         ok: true,
         messageId: data?.result?.message_id,
-        message: 'تم نشر نوتة التحديث في قناة تليجرام.'
+        message: 'Update note published to Telegram channel.'
       };
     }
     return {
@@ -2008,7 +2008,7 @@ export async function sendChangeNotesToTelegram(
     return {
       ok: false,
       message: redactBotTokenFromText(
-        err instanceof Error ? err.message : 'تعذر إرسال نوتة التحديث.',
+        err instanceof Error ? err.message : 'Failed to send update note.',
         cleanToken
       )
     };
@@ -2201,7 +2201,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
   if (options?.simulatedOffline) {
     return {
       ok: false,
-      message: 'الوضع الأوفلاين مفعل؛ لا يمكن الجلب من تليجرام حالياً.'
+      message: 'Offline mode is enabled; cannot fetch from Telegram right now.'
     };
   }
   const latestSaved = loadTelegramBackupConfig();
@@ -2216,11 +2216,11 @@ export async function fetchLatestBackupPayloadFromTelegram(
   if (!cleanToken || !cleanChatId) {
     return {
       ok: false,
-      message: 'يرجى إدخال رمز البوت (Bot Token) ومعرف المحادثة/القناة (Chat ID) أولاً.'
+      message: 'Please enter Bot Token and Chat/Channel ID first.'
     };
   }
 
-  reportProgress(15, 'جاري البحث عن أحدث نسخة في تليجرام...');
+  reportProgress(15, 'Searching for the latest backup on Telegram...');
 
   const fetchFn = options?.customFetch || fetch;
 
@@ -2321,7 +2321,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
     return {
       ok: false,
       message:
-        'لم يتم العثور على ملف نسخة احتياطية في القناة (تأكد من تثبيت رسالة آخر نسخة احتياطية في القناة أو إنشاء نسخة جديدة، أو نزّل الملف من القناة واستورده محلياً).'
+        'No backup file found in the channel (make sure the latest backup message is pinned or create a new backup, or download the file manually and import it locally).'
     };
   }
 
@@ -2340,7 +2340,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
 
   for (const candidate of candidates) {
     try {
-      reportProgress(45, `جاري تجهيز رابط تنزيل (${candidate.fileName})...`);
+      reportProgress(45, `Preparing download link (${candidate.fileName})...`);
       const fileMetaRes = await fetchFn(
         `https://api.telegram.org/bot${cleanToken}/getFile?file_id=${encodeURIComponent(
           candidate.fileId
@@ -2357,11 +2357,11 @@ export async function fetchLatestBackupPayloadFromTelegram(
         continue;
       }
 
-      reportProgress(65, 'جاري تنزيل ملف النسخة من تليجرام...');
+      reportProgress(65, 'Downloading backup file from Telegram...');
       const downloadUrl = `https://api.telegram.org/file/bot${cleanToken}/${filePath}`;
       const bytes = await fetchTelegramBinaryViaNativeOrFetch(downloadUrl, fetchFn);
       if (!bytes || bytes.byteLength < 2) {
-        lastErrorMessage = 'تم استلام ملف فارغ من تليجرام.';
+        lastErrorMessage = 'Received an empty file from Telegram.';
         continue;
       }
 
@@ -2381,7 +2381,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
         // non-fatal
       }
 
-      reportProgress(82, 'تم التنزيل؛ جاري فحص البيانات...');
+      reportProgress(82, 'Download complete; verifying data...');
       return {
         ok: true,
         bytes,
@@ -2389,14 +2389,14 @@ export async function fetchLatestBackupPayloadFromTelegram(
         format: detectedZip ? 'zip' : 'json',
         discoveredMessageId: candidate.messageId || undefined,
         source: candidate.source,
-        message: `تم تنزيل النسخة (${candidate.fileName}) من تليجرام بنجاح.`
+        message: `Backup (${candidate.fileName}) downloaded from Telegram successfully.`
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const isCorsOrNetwork = /failed to fetch|cors|network|load failed/i.test(msg);
       lastErrorMessage = isCorsOrNetwork
-        ? 'المتصفح يمنع تنزيل ملفات Telegram مباشرة عبر CORS. حمّل ملف النسخة من قناة تليجرام إلى هاتفك ثم استخدم زر «استيراد بيانات أوفلاين» (أو افتح عبر تطبيق أندرويد للتنزيل المباشر).'
-        : redactBotTokenFromText(`تعذر جلب النسخة من تليجرام: ${msg}`, cleanToken);
+        ? 'Browser CORS policy blocks direct Telegram file downloads. Download the backup file from your Telegram channel and use "Import Offline Data" (or use the Android app for direct download).'
+        : redactBotTokenFromText(`Failed to fetch backup from Telegram: ${msg}`, cleanToken);
       if (isCorsOrNetwork) {
         break;
       }
@@ -2407,7 +2407,7 @@ export async function fetchLatestBackupPayloadFromTelegram(
     ok: false,
     message:
       lastErrorMessage ||
-      'تعذر تنزيل النسخة الاحتياطية من تليجرام. يمكنك تنزيلها يدوياً من القناة واستيرادها محلياً.'
+      'Could not download the backup from Telegram. You can download it manually from the channel and import it locally.'
   };
 }
 
@@ -2434,7 +2434,7 @@ export async function sendInteractiveFileToTelegram(params: {
   if (params.simulatedOffline) {
     return {
       ok: false,
-      message: 'الوضع الأوفلاين مفعل؛ تعذر إرسال الملف إلى تليجرام حالياً.'
+      message: 'Offline mode is enabled; cannot send file to Telegram right now.'
     };
   }
 
@@ -2453,7 +2453,7 @@ export async function sendInteractiveFileToTelegram(params: {
     return {
       ok: false,
       message:
-        'يرجى ضبط رمز البوت (Bot Token) ومعرف القناة (Chat ID) في الإعدادات > النسخ الاحتياطي لتليجرام أولاً.'
+        'Please configure Bot Token and Chat ID in Settings > Telegram Backup first.'
     };
   }
 
@@ -2472,18 +2472,18 @@ export async function sendInteractiveFileToTelegram(params: {
   if (byteSize < 2) {
     return {
       ok: false,
-      message: 'الملف المولّد فارغ ولا يمكن إرساله.'
+      message: 'The generated file is empty and cannot be sent.'
     };
   }
 
   const sizeKB = Math.max(1, Math.round(byteSize / 1024));
   const captionLines = [
-    `📘 ملف تفاعلي UMEDT · ${params.titleAr}`,
-    ...(params.scopeLabel ? [`📂 النوع: ${params.scopeLabel}`] : []),
+    `📘 UMEDT Interactive File · ${params.titleAr}`,
+    ...(params.scopeLabel ? [`📂 Type: ${params.scopeLabel}`] : []),
     ...(typeof params.recordsCount === 'number'
-      ? [`📊 المحتوى: ${params.recordsCount} عنصر · الحجم: ${sizeKB} KB`]
-      : [`📊 الحجم: ${sizeKB} KB`]),
-    `🕒 ${new Date().toLocaleString('ar-SA')}`
+      ? [`📊 Content: ${params.recordsCount} item(s) · Size: ${sizeKB} KB`]
+      : [`📊 Size: ${sizeKB} KB`]),
+    `🕒 ${new Date().toLocaleString('en-US')}`
   ];
 
   const fetchFn = params.customFetch || fetch;
@@ -2513,7 +2513,7 @@ export async function sendInteractiveFileToTelegram(params: {
       return {
         ok: true,
         uploadedMessageId: data.result.message_id,
-        message: `تم إرسال "${params.fileName}" (${sizeKB} KB) مباشرة إلى قناة تليجرام بنجاح.`
+        message: `"${params.fileName}" (${sizeKB} KB) sent directly to Telegram channel.`
       };
     }
     return {
@@ -2524,7 +2524,7 @@ export async function sendInteractiveFileToTelegram(params: {
     return {
       ok: false,
       message: redactBotTokenFromText(
-        err instanceof Error ? err.message : 'تعذر إرسال الملف إلى قناة تليجرام.',
+        err instanceof Error ? err.message : 'Failed to send file to Telegram channel.',
         cleanToken
       )
     };
@@ -2595,7 +2595,7 @@ export function scheduleDebouncedTelegramAutoSync(params: {
     return;
   }
 
-  const resolvedReason = params.reason || params.triggerReason || 'تحديث المحتوى';
+  const resolvedReason = params.reason || params.triggerReason || 'Content Update';
   if (resolvedReason && !pendingAutoSyncReasons.includes(resolvedReason)) {
     pendingAutoSyncReasons.push(resolvedReason);
   }
@@ -2654,8 +2654,8 @@ export async function flushPendingTelegramAutoSync(): Promise<{
   const cfg = loadTelegramBackupConfig();
   const combinedLabel =
     reasons.length > 1
-      ? `مزامنة تلقائية مجمعة (${reasons.length} تعديلات: ${reasons.slice(0, 2).join(' + ')})`
-      : reasons[0] || 'مزامنة تلقائية عند تحديث المحتوى';
+      ? `Batched Auto-Sync (${reasons.length} edits: ${reasons.slice(0, 2).join(' + ')})`
+      : reasons[0] || 'Auto-Sync on Content Update';
 
   const result = await sendBackupToTelegram(
     cfg,
@@ -2710,14 +2710,14 @@ export function isTelegramScheduledBackupDue(
 }
 
 export const SCHEDULE_LABELS_AR: Record<TelegramBackupSchedule, string> = {
-  off: 'يدوي',
-  '1h': 'كل ساعة',
-  '6h': 'كل 6 ساعات',
-  '12h': 'كل 12 ساعة',
-  daily: 'يومياً',
-  weekly: 'أسبوعياً',
-  custom_hours: 'مخصص',
-  on_change: 'عند التغيير'
+  off: 'Manual',
+  '1h': 'Every Hour',
+  '6h': 'Every 6 Hours',
+  '12h': 'Every 12 Hours',
+  daily: 'Daily',
+  weekly: 'Weekly',
+  custom_hours: 'Custom',
+  on_change: 'On Change'
 };
 
 export const BACKUP_MODE_LABELS_AR: Record<
@@ -2725,15 +2725,15 @@ export const BACKUP_MODE_LABELS_AR: Record<
   { title: string; desc: string }
 > = {
   single_complete_file: {
-    title: 'ملف شامل',
-    desc: 'يرسل ملفاً واحداً شاملاً لكل البيانات مع حفظ روابط ومراجع الوسائط فقط دون إرسال ملفات وسائط إضافية.'
+    title: 'Unified File',
+    desc: 'Sends one complete file containing all data while keeping media URLs and references only, without uploading extra media files.'
   },
   notes_and_scheduled_full: {
-    title: 'فوري + مجدول',
-    desc: 'ينشر نوتات فورية في القناة عند كل إضافة أو تعديل أو حذف، ويرسل النسخة الشاملة الكاملة تلقائياً حسب التوقيت المحدد.'
+    title: 'Instant + Scheduled',
+    desc: 'Posts instant change notes in the channel on every add, edit, or delete, and sends the complete unified backup on the selected schedule.'
   },
   with_separate_media: {
-    title: 'ملف + وسائط',
-    desc: 'يرسل ملف النسخة الشاملة بالإضافة إلى رفع ملفات الوسائط المحلية المخزنة منفصلة ببصمة SHA-256.'
+    title: 'File + Media',
+    desc: 'Sends the unified backup file and also uploads locally stored media files separately with SHA-256 deduplication.'
   }
 };

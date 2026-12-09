@@ -91,12 +91,12 @@ export async function downloadUmedtDataSimulationZip(
 ): Promise<Uint8Array> {
   const safePath = entry.packagePath.replace(/^\/+/, '');
   if (!safePath || safePath.includes('..') || !safePath.toLowerCase().endsWith('.zip')) {
-    throw new Error('مسار حزمة المحاكاة في UMEDT-DATA غير صالح.');
+    throw new Error('Invalid simulation package path in UMEDT-DATA.');
   }
   const url = getConfiguredGitHubRawUrl(safePath);
   const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) {
-    throw new Error(`تعذر تنزيل حزمة المحاكاة من UMEDT-DATA (HTTP ${res.status}).`);
+    throw new Error(`Failed to download simulation package from UMEDT-DATA (HTTP ${res.status}).`);
   }
   const buf = await res.arrayBuffer();
   return new Uint8Array(buf);

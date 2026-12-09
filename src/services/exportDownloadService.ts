@@ -235,7 +235,7 @@ export async function executeVerifiedExportDownload(params: {
       byteSize: 0,
       recordsCount: 0,
       sharedViaNativeSheet: false,
-      messageAr: 'فشل التصدير: البيانات المحددة فارغة ولا يمكن إنشاء الملف.'
+      messageAr: 'Export failed: selected data is empty and no file can be created.'
     };
   }
 
@@ -257,7 +257,7 @@ export async function executeVerifiedExportDownload(params: {
         content: sanitizedPayload,
         mime,
         title: params.titleAr,
-        text: `${params.titleAr} (${params.recordsCount} سجل · ${sizeKb} KB)`
+        text: `${params.titleAr} (${params.recordsCount} records · ${sizeKb} KB)`
       });
       return {
         success: shareRes.initiated,
@@ -291,7 +291,7 @@ export async function executeVerifiedExportDownload(params: {
         sharedViaNativeSheet: false,
         messageAr:
           res?.error ||
-          'تعذر تجهيز أو حفظ الملف على الجهاز. جرب خيار مشاركة الملف.'
+          'Unable to prepare or save the file on this device. Try using the Share option.'
       };
     }
 
@@ -306,8 +306,8 @@ export async function executeVerifiedExportDownload(params: {
       sharedViaNativeSheet: false,
       record: res.record,
       messageAr: res.verifiedOnDisk
-        ? `تم التحقق وحفظ الملف فعلياً في "${res.savedPath}" (${sizeKb} KB · ${params.recordsCount} سجل) بنجاح.`
-        : `تم تجهيز الملف "${res.filename}" (${sizeKb} KB · ${params.recordsCount} سجل) وإرساله إلى تنزيلات المتصفح.`
+        ? `File verified and saved to "${res.savedPath}" (${sizeKb} KB · ${params.recordsCount} records).`
+        : `File "${res.filename}" (${sizeKb} KB · ${params.recordsCount} records) prepared and sent to browser downloads.`
     };
   } catch (err) {
     return {
@@ -319,7 +319,7 @@ export async function executeVerifiedExportDownload(params: {
       byteSize,
       recordsCount: params.recordsCount,
       sharedViaNativeSheet: false,
-      messageAr: `حدث خطأ أثناء حفظ الملف: ${err instanceof Error ? err.message : 'Unknown error'}`
+      messageAr: `Error saving file: ${err instanceof Error ? err.message : 'Unknown error'}`
     };
   }
 }

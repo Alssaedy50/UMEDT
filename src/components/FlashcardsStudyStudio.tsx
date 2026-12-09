@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
-  ArrowRight,
+  ArrowLeft,
   Volume2,
   RotateCcw,
   Check,
@@ -20,7 +20,10 @@ import {
   GraduationCap,
   MessageSquareQuote,
   ExternalLink,
-  Wand2
+  Wand2,
+  CheckCheck,
+  Image as ImageIcon,
+  ListChecks
 } from 'lucide-react';
 import {
   DictionaryTerm,
@@ -68,6 +71,7 @@ import {
 } from '../utils/studyStudioEngine';
 import { MobileSafeInput, MobileSafeNumericInput } from './MobileSafeInput';
 import { StudySourcePickerModal, PickerTabKey } from './StudySourcePickerModal';
+import { TargetedNewTermsModal, TargetedTermsModalTab } from './TargetedNewTermsModal';
 
 export type {
   MemorizationMode,
@@ -98,13 +102,13 @@ interface FlashcardsStudyStudioProps {
 }
 
 const QUESTION_TYPE_AR: Record<string, string> = {
-  single_choice: 'اختيار من متعدد',
-  multiple_select: 'متعدد الإجابات',
-  true_false: 'صح أو خطأ',
-  matching: 'مطابقة الأزواج',
-  fill_blank: 'أكمل الفراغ',
-  short_answer: 'إجابة قصيرة',
-  image_based: 'سؤال مصوّر'
+  single_choice: 'Multiple Choice',
+  multiple_select: 'Multiple Select',
+  true_false: 'True / False',
+  matching: 'Matching',
+  fill_blank: 'Fill in the Blank',
+  short_answer: 'Short Answer',
+  image_based: 'Image Question'
 };
 
 export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React.memo(
@@ -119,7 +123,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     onToggleFavoriteSentence,
     onOpenTermDetail,
     onOpenTopicFromLibrary,
-    onToggleAlreadyKnownTerm
+    onToggleAlreadyKnownTerm,
+    showToast
   }) => {
     const [prefs, setPrefs] = useState<StudyStudioPersistedPrefs>(() => loadStudyStudioPrefs());
     const [studyMode, setStudyMode] = useState<MemorizationMode>('adaptive');
@@ -162,9 +167,13 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       window.dispatchEvent(new CustomEvent('umed:vocabulary-plan-updated', { detail: next }));
     };
 
-    // Clean Source Picker Drawer
+    // Clean Source Picker Drawer & Targeted New Terms / HD Image Studio
     const [isPickerOpen, setIsPickerOpen] = useState(false);
     const [pickerInitialTab, setPickerInitialTab] = useState<PickerTabKey>('terms');
+    const [targetTermsModal, setTargetTermsModal] = useState<{
+      open: boolean;
+      initialTab: TargetedTermsModalTab;
+    }>({ open: false, initialTab: 'list' });
 
     // Live sync with Topics Quiz Center
     const [dataRevision, setDataRevision] = useState(0);
@@ -201,10 +210,39 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     );
 
     const activeTopicSourceIds = activePlan.selectedTopicIds ?? prefs.selectedTopicIds;
+    const categoryWeightsKey = useMemo(
+      () => JSON.stringify(activePlan.categoryWeights),
+      [activePlan.categoryWeights]
+    );
+    const topicSourceIdsKey = useMemo(
+      () => JSON.stringify(activeTopicSourceIds),
+      [activeTopicSourceIds]
+    );
+
     const dailyPlanResult = useMemo(
       () => buildUnifiedVocabularyDailyPlanQueue({ terms: validStudyTerms, plan: activePlan, selectedTopicIds: activeTopicSourceIds }),
       [validStudyTerms, activePlan, activeTopicSourceIds]
     );
+
+    // Upcoming unstudied terms pool (ensures user can always preview & export HD sheets even on Day 7 or after meeting daily quota)
+    const upcomingNewTerms = useMemo(() => {
+      const selectedTopicSet = new Set(activeTopicSourceIds || []);
+      const filtered = validStudyTerms.filter((t) => {
+        if (t.alreadyKnown) return false;
+        if (t.srsData) return false;
+        if (selectedTopicSet.size === 0) return true;
+        const tIds = t.linkedTopicIds || [];
+        return tIds.some((id) => selectedTopicSet.has(id));
+      });
+      const richness = (t: DictionaryTerm) =>
+        (t.favorite ? 100 : 0) +
+        (t.phonetic?.trim() ? 4 : 0) +
+        (t.definitionAr?.trim() ? 4 : 0) +
+        (Array.isArray(t.examples) && t.examples.length > 0 ? 3 : 0);
+      return [...filtered]
+        .sort((a, b) => richness(b) - richness(a))
+        .slice(0, Math.max(activePlan.dailyNewTarget, 20));
+    }, [validStudyTerms, activeTopicSourceIds, activePlan.dailyNewTarget]);
 
     const termById = useMemo(() => {
       const map = new Map<string, DictionaryTerm>();
@@ -368,7 +406,16 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     useEffect(() => {
       buildFreshQueue();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [studyScope, prefs.autoIncludeMatchedTopicQuizzes, dataRevision, activePlan.dailyNewTarget, activePlan.dailyReviewTarget, dailyPlanResult.isReviewOnlyDay]);
+    }, [
+      studyScope,
+      prefs.autoIncludeMatchedTopicQuizzes,
+      dataRevision,
+      activePlan.dailyNewTarget,
+      activePlan.dailyReviewTarget,
+      dailyPlanResult.isReviewOnlyDay,
+      categoryWeightsKey,
+      topicSourceIdsKey
+    ]);
 
     useEffect(() => {
       resetCardLocalState();
@@ -571,6 +618,107 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
       setIsPickerOpen(true);
     };
 
+    const openTargetTermsModal = (initialTab: TargetedTermsModalTab) => {
+      setTargetTermsModal({ open: true, initialTab });
+    };
+
+    const handleMarkCurrentTermKnown = (term: DictionaryTerm, e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      if (!onToggleAlreadyKnownTerm) return;
+      onToggleAlreadyKnownTerm(term.id, true);
+      showToast?.(`Marked "${term.term}" as already known.`, 'success');
+      setQueueCursor((prev) => prev + 1);
+    };
+
+    const sessionTerms = useMemo(() => {
+      const seen = new Set<string>();
+      const list: DictionaryTerm[] = [];
+      for (const item of sessionQueue) {
+        if (item.kind !== 'term' || seen.has(item.id)) continue;
+        const found = termById.get(item.id);
+        if (found) {
+          seen.add(item.id);
+          list.push(found);
+        }
+      }
+      return list;
+    }, [sessionQueue, termById]);
+
+    // Desktop keyboard shortcuts (Space flip, 1/2/3 grade flashcards, Enter advance after answer)
+    useEffect(() => {
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (isPickerOpen || targetTermsModal.open || isSessionComplete || !currentItem) return;
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+
+        if (effectiveMode === 'flashcards' && (currentTerm || currentSentence)) {
+          if (e.code === 'Space') {
+            e.preventDefault();
+            setIsFlipped((prev) => !prev);
+            return;
+          }
+          if (e.key === '1') {
+            e.preventDefault();
+            recordOutcomeForCurrentItem(currentItem, 'again', true);
+            return;
+          }
+          if (e.key === '2') {
+            e.preventDefault();
+            recordOutcomeForCurrentItem(currentItem, 'hard', true);
+            return;
+          }
+          if (e.key === '3') {
+            e.preventDefault();
+            recordOutcomeForCurrentItem(currentItem, 'mastered', true);
+            return;
+          }
+        }
+
+        if (e.key === 'Enter') {
+          const canAdvanceMcq = effectiveMode === 'mcq' && selectedMcqId !== null;
+          const canAdvanceSpelling = effectiveMode === 'spelling' && spellingResult !== 'idle';
+          const canAdvanceQuiz = Boolean(currentTopicQuiz) && quizSubmittedResult !== 'idle';
+          if (canAdvanceMcq || canAdvanceSpelling || canAdvanceQuiz) {
+            e.preventDefault();
+            setQueueCursor((prev) => prev + 1);
+          }
+        }
+      };
+
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+      isPickerOpen,
+      targetTermsModal.open,
+      isSessionComplete,
+      currentItem,
+      currentTerm,
+      currentSentence,
+      currentTopicQuiz,
+      effectiveMode,
+      selectedMcqId,
+      spellingResult,
+      quizSubmittedResult
+    ]);
+
+    const categoryWeightsSum = useMemo(
+      () =>
+        VOCABULARY_CATEGORIES.reduce(
+          (acc, cat) => acc + (Number(activePlan.categoryWeights[cat]) || 0),
+          0
+        ),
+      [activePlan.categoryWeights]
+    );
+
     const totalAnswered = sessionStats.mastered + sessionStats.hard + sessionStats.again;
     const accuracyPercent =
       totalAnswered > 0
@@ -595,12 +743,12 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 onClick={onBack}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shrink-0 transition-colors"
               >
-                <ArrowRight className="w-4 h-4" />
-                <span>رجوع</span>
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back</span>
               </button>
               <div className="min-w-0">
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                  الاستذكار والاختبار
+                  Study &amp; Recall Studio
                 </h2>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums flex items-center gap-1.5">
                   <span>
@@ -612,7 +760,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="font-sans font-extrabold text-emerald-600 dark:text-emerald-400">
-                        متتالية {streak}
+                        Streak {streak}
                       </span>
                     </>
                   )}
@@ -627,7 +775,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                <span>تخصيص</span>
+                <span>Customize</span>
               </button>
               {studyMode !== 'spelling' && (
                 <button
@@ -635,21 +783,21 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   onClick={() =>
                     setDirection((prev) => (prev === 'en-ar' ? 'ar-en' : 'en-ar'))
                   }
-                  title="تبديل اتجاه الاختبار"
-                  aria-label="تبديل اتجاه الاختبار"
+                  title="Switch study direction"
+                  aria-label="Switch study direction"
                   className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="hidden sm:inline">
-                    {direction === 'en-ar' ? 'EN←AR' : 'AR←EN'}
+                    {direction === 'en-ar' ? 'EN→AR' : 'AR→EN'}
                   </span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => buildFreshQueue()}
-                title="جولة جديدة"
-                aria-label="بدء جولة جديدة"
+                title="New round"
+                aria-label="Start new round"
                 className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
               >
                 <Shuffle className="w-4 h-4" />
@@ -670,7 +818,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                ذكي تلقائي
+                Smart Auto
               </button>
               <button
                 type="button"
@@ -681,7 +829,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                المفضلة ({totalFavCount})
+                Favorites ({totalFavCount})
               </button>
               <button
                 type="button"
@@ -698,7 +846,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                مختار ({totalCustomSelectedCount})
+                Custom ({totalCustomSelectedCount})
               </button>
             </div>
 
@@ -706,9 +854,9 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100/80 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800">
               {(
                 [
-                  { key: 'adaptive', label: 'اختبار ذكي', icon: Wand2 },
-                  { key: 'flashcards', label: 'بطاقات', icon: Layers },
-                  { key: 'spelling', label: 'كتابة', icon: Keyboard }
+                  { key: 'adaptive', label: 'Smart Quiz', icon: Wand2 },
+                  { key: 'flashcards', label: 'Flashcards', icon: Layers },
+                  { key: 'spelling', label: 'Typing', icon: Keyboard }
                 ] as const
               ).map((m) => {
                 const Icon = m.icon;
@@ -732,27 +880,93 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           </div>
 
           {/* Unified daily vocabulary plan */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-              <div className="flex items-center gap-3">
-                <span>New <b className="text-emerald-600">{dailyPlanResult.workloadControl.newCompletedToday}/{dailyPlanResult.isReviewOnlyDay ? 0 : activePlan.dailyNewTarget}</b></span>
-                <span>Review <b className="text-sky-600">{dailyPlanResult.workloadControl.reviewCompletedToday}/{activePlan.dailyReviewTarget}</b></span>
-                <span>Day {dailyPlanResult.cycleDayIndex}/7</span>
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                <span>
+                  New{' '}
+                  <b className="text-emerald-600 dark:text-emerald-400">
+                    {dailyPlanResult.workloadControl.newCompletedToday}/
+                    {dailyPlanResult.isReviewOnlyDay ? 0 : activePlan.dailyNewTarget}
+                  </b>
+                </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span>
+                  Review{' '}
+                  <b className="text-sky-600 dark:text-sky-400">
+                    {dailyPlanResult.workloadControl.reviewCompletedToday}/
+                    {activePlan.dailyReviewTarget}
+                  </b>
+                </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  Day {dailyPlanResult.cycleDayIndex}/7
+                </span>
               </div>
-              <button type="button" onClick={() => setIsPlanConfigOpen((v) => !v)} className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-                {isPlanConfigOpen ? 'إخفاء الخطة' : 'إعدادات الخطة'}
-              </button>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openTargetTermsModal('list')}
+                  className="min-h-[32px] px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-extrabold flex items-center gap-1.5 transition-colors tabular-nums"
+                >
+                  <ListChecks className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>Target New ({dailyPlanResult.newTerms.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openTargetTermsModal('export')}
+                  className="min-h-[32px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 transition-colors shadow-xs"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>HD Image</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPlanConfigOpen((v) => !v)}
+                  className="min-h-[32px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-colors"
+                >
+                  {isPlanConfigOpen ? 'Hide Plan' : 'Plan Settings'}
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-              {VOCABULARY_CATEGORIES.map((cat) => {
+
+            {/* Clean unboxed editorial category allocation readout */}
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+              {VOCABULARY_CATEGORIES.map((cat, idx) => {
                 const info = dailyPlanResult.categoryBreakdown[cat];
-                return <span key={cat} title={`${cat}: ${info.allocatedCount} actually selected from target ${info.targetCount}; ${info.availableCount} available in source`} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">{cat} {info.allocatedCount} / {info.targetCount} target</span>;
+                return (
+                  <React.Fragment key={cat}>
+                    {idx > 0 && (
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                        ·
+                      </span>
+                    )}
+                    <span
+                      title={`${cat}: ${info.allocatedCount} selected from target ${info.targetCount}; ${info.availableCount} available in source`}
+                    >
+                      {cat}{' '}
+                      <strong className="font-mono text-slate-700 dark:text-slate-200">
+                        {info.allocatedCount}/{info.targetCount}
+                      </strong>
+                    </span>
+                  </React.Fragment>
+                );
               })}
-              <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800">Selected {dailyPlanResult.allocatedNewCount} / {dailyPlanResult.effectiveNewQuota}</span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                ·
+              </span>
+              <span>
+                Selected{' '}
+                <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                  {dailyPlanResult.allocatedNewCount}/{dailyPlanResult.effectiveNewQuota}
+                </strong>
+              </span>
             </div>
+
             {dailyPlanResult.isReviewOnlyDay && (
               <div className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 text-[11px] font-bold">
-                Day 7 — Review only. No new terms are introduced.
+                Day 7 — Review only. No new terms are introduced today.
               </div>
             )}
             {dailyPlanResult.workloadControl.pacingStatus === 'throttled-backlog' && (
@@ -760,45 +974,105 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 New-term intake is reduced because the review backlog is high.
               </div>
             )}
+
             {isPlanConfigOpen && (
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-extrabold">Daily new terms</span>
-                  {[10, 20, 50].map((n) => (
-                    <button key={n} type="button" onClick={() => applyPlanUpdate({ dailyNewTarget: n })} className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${activePlan.dailyNewTarget === n ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'}`}>{n}</button>
+                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                    Daily new terms
+                  </span>
+                  {[10, 20, 30, 50].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => applyPlanUpdate({ dailyNewTarget: n })}
+                      className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold tabular-nums transition-colors ${
+                        activePlan.dailyNewTarget === n
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    <span>Custom</span>
+                    <MobileSafeNumericInput
+                      value={String(activePlan.dailyNewTarget)}
+                      min={1}
+                      max={500}
+                      inputMode="numeric"
+                      aria-label="Custom daily new terms target"
+                      onRawChange={(raw) => {
+                        if (raw === '') return;
+                        const val = Number(raw);
+                        if (!Number.isFinite(val) || val < 1) return;
+                        applyPlanUpdate({ dailyNewTarget: Math.min(500, Math.round(val)) });
+                      }}
+                      className="w-16 min-h-[34px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-center"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                    Daily reviews (min 80)
+                  </span>
+                  {[80, 120, 150, 200].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => applyPlanUpdate({ dailyReviewTarget: n })}
+                      className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-bold tabular-nums transition-colors ${
+                        activePlan.dailyReviewTarget === n
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {n}
+                    </button>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-extrabold">Daily reviews (minimum 80)</span>
-                  {[80, 120, 150].map((n) => (
-                    <button key={n} type="button" onClick={() => applyPlanUpdate({ dailyReviewTarget: n })} className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${activePlan.dailyReviewTarget === n ? 'bg-sky-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'}`}>{n}</button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {VOCABULARY_CATEGORIES.map((cat) => (
-                    <label key={cat} className="text-[10px] font-bold space-y-1">
-                      <span>{cat} %</span>
-                      <MobileSafeNumericInput
-                        value={String(activePlan.categoryWeights[cat])}
-                        min={0}
-                        max={100}
-                        inputMode="numeric"
-                        aria-label={`${cat} vocabulary allocation percentage`}
-                        onRawChange={(raw) => {
-                          if (raw === '') return;
-                          const value = Number(raw);
-                          if (!Number.isFinite(value)) return;
-                          applyPlanUpdate({
-                            categoryWeights: {
-                              ...activePlan.categoryWeights,
-                              [cat]: Math.max(0, Math.min(100, value))
-                            }
-                          });
-                        }}
-                        className="w-full min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                      />
-                    </label>
-                  ))}
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span className="text-slate-700 dark:text-slate-200">Category Weights</span>
+                    <span
+                      className={`font-mono tabular-nums ${
+                        categoryWeightsSum === 100
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      Sum: {categoryWeightsSum}%
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {VOCABULARY_CATEGORIES.map((cat) => (
+                      <label key={cat} className="text-[10px] font-bold text-slate-600 dark:text-slate-300 space-y-1">
+                        <span>{cat} %</span>
+                        <MobileSafeNumericInput
+                          value={String(activePlan.categoryWeights[cat])}
+                          min={0}
+                          max={100}
+                          inputMode="numeric"
+                          aria-label={`${cat} vocabulary allocation percentage`}
+                          onRawChange={(raw) => {
+                            if (raw === '') return;
+                            const value = Number(raw);
+                            if (!Number.isFinite(value)) return;
+                            applyPlanUpdate({
+                              categoryWeights: {
+                                ...activePlan.categoryWeights,
+                                [cat]: Math.max(0, Math.min(100, value))
+                              }
+                            });
+                          }}
+                          className="w-full min-h-[34px] px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
+                        />
+                      </label>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -825,10 +1099,10 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             </div>
             <div className="space-y-1">
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                أحسنت! اكتملت الجولة
+                Great job! Session complete
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                تم حفظ تقدمك وتحديث جدول المراجعة الذكي تلقائياً.
+                Your progress has been saved and your spaced repetition schedule updated automatically.
               </p>
             </div>
 
@@ -837,19 +1111,19 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 <div className="text-xl font-extrabold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                   {accuracyPercent}%
                 </div>
-                <div className="text-[11px] font-bold text-slate-500 mt-0.5">الدقة</div>
+                <div className="text-[11px] font-bold text-slate-500 mt-0.5">Accuracy</div>
               </div>
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
                 <div className="text-xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white">
                   {sessionStats.mastered + sessionStats.hard}
                 </div>
-                <div className="text-[11px] font-bold text-slate-500 mt-0.5">متقن</div>
+                <div className="text-[11px] font-bold text-slate-500 mt-0.5">Mastered</div>
               </div>
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
                 <div className="text-xl font-extrabold font-mono tabular-nums text-rose-600 dark:text-rose-400">
                   {sessionStats.mistakes.length}
                 </div>
-                <div className="text-[11px] font-bold text-slate-500 mt-0.5">للمراجعة</div>
+                <div className="text-[11px] font-bold text-slate-500 mt-0.5">To Review</div>
               </div>
             </div>
 
@@ -861,7 +1135,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>مراجعة الأخطاء ({sessionStats.mistakes.length})</span>
+                  <span>Review Mistakes ({sessionStats.mistakes.length})</span>
                 </button>
               )}
               <button
@@ -870,7 +1144,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 className="min-h-[46px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-colors"
               >
                 <Shuffle className="w-4 h-4" />
-                <span>جولة جديدة</span>
+                <span>New Round</span>
               </button>
             </div>
           </div>
@@ -881,8 +1155,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200/80 dark:border-slate-800 text-center space-y-3.5">
             <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
               {studyScope === 'favorites'
-                ? 'لا توجد مصطلحات أو جمل في المفضلة حالياً.'
-                : 'اختر المصطلحات أو الأسئلة التي تريد التدرب عليها.'}
+                ? 'No terms or sentences in Favorites yet.'
+                : 'Select the terms or questions you want to practice.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
@@ -891,7 +1165,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5"
               >
                 <SlidersHorizontal className="w-4 h-4" />
-                <span>اختيار المصطلحات والأسئلة</span>
+                <span>Select Terms &amp; Questions</span>
               </button>
               {studyScope !== 'due' && (
                 <button
@@ -899,7 +1173,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   onClick={() => setStudyScope('due')}
                   className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold"
                 >
-                  الوضع الذكي التلقائي
+                  Smart Auto Mode
                 </button>
               )}
             </div>
@@ -917,12 +1191,12 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-extrabold text-indigo-700 dark:text-indigo-300 truncate">
                     <GraduationCap className="w-4 h-4 shrink-0" />
-                    <span className="truncate">
+                    <span dir="auto" className="truncate">
                       {getTopicTitleForQuestion(currentTopicQuiz, topicById)}
                     </span>
                   </span>
                   <span className="text-[11px] font-bold text-slate-400 shrink-0">
-                    {isFlipped ? 'الإجابة' : QUESTION_TYPE_AR[currentTopicQuiz.type] || 'سؤال موضوع'}
+                    {isFlipped ? 'Answer' : QUESTION_TYPE_AR[currentTopicQuiz.type] || 'Topic Question'}
                   </span>
                 </div>
 
@@ -932,7 +1206,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 max-h-52 flex items-center justify-center bg-slate-50 dark:bg-slate-950">
                         <img
                           src={offlineQuizImgSrc || currentTopicQuiz.imageUrl}
-                          alt={currentTopicQuiz.imageCaption || 'صورة السؤال'}
+                          alt={currentTopicQuiz.imageCaption || 'Question image'}
                           className="max-h-52 w-auto object-contain"
                         />
                       </div>
@@ -944,7 +1218,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       {currentTopicQuiz.questionEn}
                     </p>
                     {currentTopicQuiz.questionAr && (
-                      <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                      <p dir="auto" className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
                         {currentTopicQuiz.questionAr}
                       </p>
                     )}
@@ -954,7 +1228,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5">
                       <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>الإجابة الصحيحة</span>
+                        <span>Correct Answer</span>
                       </div>
                       {currentTopicQuiz.options.length > 0 ? (
                         <div className="space-y-1">
@@ -973,8 +1247,8 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                                 {o.key}. {o.textEn}
                                 {o.textAr ? (
                                   <span
-                                    dir="rtl"
-                                    className="block text-xs font-bold text-emerald-700 dark:text-emerald-400 text-right mt-0.5"
+                                    dir="auto"
+                                    className="block text-xs font-bold text-emerald-700 dark:text-emerald-400 mt-0.5"
                                   >
                                     {o.textAr}
                                   </span>
@@ -1008,7 +1282,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     </div>
 
                     {currentTopicQuiz.explanationAr && (
-                      <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <p dir="auto" className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                         {currentTopicQuiz.explanationAr}
                       </p>
                     )}
@@ -1038,7 +1312,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                           className="px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[11px] font-extrabold inline-flex items-center gap-1"
                         >
                           <ExternalLink className="w-3 h-3" />
-                          <span>الموضوع</span>
+                          <span>Topic</span>
                         </button>
                       )}
                     </div>
@@ -1047,7 +1321,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
 
                 <div className="flex items-center justify-center gap-1.5 text-xs text-indigo-600 dark:text-indigo-400 font-bold">
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isFlipped ? 'العودة للسؤال' : 'عرض الإجابة'}</span>
+                  <span>{isFlipped ? 'Back to Question' : 'Show Answer'}</span>
                 </div>
               </div>
 
@@ -1059,7 +1333,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                     <X className="w-3.5 h-3.5" />
-                    <span>أعدها</span>
+                    <span>Again</span>
                   </span>
                   <span className="text-[10px] opacity-80 font-mono">{ratingPreviews?.again}</span>
                 </button>
@@ -1070,7 +1344,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5" />
-                    <span>صعبة</span>
+                    <span>Hard</span>
                   </span>
                   <span className="text-[10px] opacity-80 font-mono">{ratingPreviews?.hard}</span>
                 </button>
@@ -1081,7 +1355,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                     <Check className="w-3.5 h-3.5" />
-                    <span>أتقنتها</span>
+                    <span>Mastered</span>
                   </span>
                   <span className="text-[10px] opacity-90 font-mono">
                     {ratingPreviews?.mastered}
@@ -1094,12 +1368,12 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-extrabold text-indigo-700 dark:text-indigo-300 truncate">
                   <GraduationCap className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
+                  <span dir="auto" className="truncate">
                     {getTopicTitleForQuestion(currentTopicQuiz, topicById)}
                   </span>
                 </span>
                 <span className="text-[11px] font-bold text-slate-400 shrink-0">
-                  {QUESTION_TYPE_AR[currentTopicQuiz.type] || 'سؤال موضوع'}
+                  {QUESTION_TYPE_AR[currentTopicQuiz.type] || 'Topic Question'}
                 </span>
               </div>
 
@@ -1107,7 +1381,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col items-center p-2">
                   <img
                     src={offlineQuizImgSrc || currentTopicQuiz.imageUrl}
-                    alt={currentTopicQuiz.imageCaption || 'صورة السؤال'}
+                    alt={currentTopicQuiz.imageCaption || 'Question image'}
                     className="max-h-60 w-auto object-contain rounded-xl"
                   />
                 </div>
@@ -1178,7 +1452,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                             <span>{opt.textEn}</span>
                           </div>
                           {opt.textAr && (
-                            <div className="text-[11px] opacity-85 text-right">{opt.textAr}</div>
+                            <div dir="auto" className="text-[11px] opacity-85">{opt.textAr}</div>
                           )}
                         </div>
                         {answered && isCorrectKey && (
@@ -1198,7 +1472,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       onClick={() => handleSubmitTopicQuiz()}
                       className="w-full min-h-[46px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white text-sm font-extrabold"
                     >
-                      تحقق من الإجابات ({quizSelectedKeys.length})
+                      Check Answers ({quizSelectedKeys.length})
                     </button>
                   )}
                 </div>
@@ -1216,7 +1490,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   <MobileSafeInput
                     ref={quizInputRef}
                     type="text"
-                    dir="ltr"
+                    dir="auto"
                     value={quizTextAnswer}
                     disabled={quizSubmittedResult !== 'idle'}
                     onValueChange={setQuizTextAnswer}
@@ -1230,14 +1504,14 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                         onClick={handleRevealTopicQuizAnswer}
                         className="min-h-[46px] px-3 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200"
                       >
-                        كشف
+                        Reveal
                       </button>
                       <button
                         type="submit"
                         disabled={!quizTextAnswer.trim()}
                         className="col-span-2 min-h-[46px] px-4 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 text-white text-sm font-extrabold"
                       >
-                        تحقق
+                        Check
                       </button>
                     </div>
                   )}
@@ -1278,7 +1552,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                           }
                           className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100"
                         >
-                          <option value="">اختر المطابقة الصحيحة...</option>
+                          <option value="">Select the matching answer...</option>
                           {matchingRightChoices.map((rc) => (
                             <option key={rc} value={rc}>
                               {rc}
@@ -1303,7 +1577,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       onClick={() => handleSubmitTopicQuiz()}
                       className="w-full min-h-[46px] rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-extrabold"
                     >
-                      تحقق من المطابقة
+                      Check Matching
                     </button>
                   )}
                 </div>
@@ -1321,17 +1595,17 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     {quizSubmittedResult === 'correct' ? (
                       <>
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>إجابة صحيحة</span>
+                        <span>Correct Answer</span>
                       </>
                     ) : (
                       <>
                         <AlertCircle className="w-4 h-4" />
                         <span>
-                          إجابة غير صحيحة
+                          Incorrect Answer
                           {(currentTopicQuiz.type === 'fill_blank' ||
                             currentTopicQuiz.type === 'short_answer') &&
                           currentTopicQuiz.acceptableAnswers?.length
-                            ? ` — الصحيح: ${currentTopicQuiz.acceptableAnswers[0]}`
+                            ? ` — Correct: ${currentTopicQuiz.acceptableAnswers[0]}`
                             : ''}
                         </span>
                       </>
@@ -1339,7 +1613,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   </div>
 
                   {currentTopicQuiz.explanationAr && (
-                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <p dir="auto" className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                       {currentTopicQuiz.explanationAr}
                     </p>
                   )}
@@ -1374,7 +1648,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                         className="px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[11px] font-extrabold inline-flex items-center gap-1"
                       >
                         <ExternalLink className="w-3 h-3" />
-                        <span>فتح الموضوع</span>
+                        <span>Open Topic</span>
                       </button>
                     )}
                   </div>
@@ -1384,7 +1658,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     onClick={() => setQueueCursor((prev) => prev + 1)}
                     className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold transition-colors"
                   >
-                    التالي
+                    Next
                   </button>
                 </div>
               )}
@@ -1403,7 +1677,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400 font-bold">
                     <MessageSquareQuote className="w-4 h-4 shrink-0" />
-                    <span>جملة طبية</span>
+                    <span>Medical Sentence</span>
                   </span>
                   {onToggleFavoriteSentence && (
                     <button
@@ -1412,7 +1686,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                         e.stopPropagation();
                         onToggleFavoriteSentence(currentSentence.id, e);
                       }}
-                      aria-label="تفضيل الجملة"
+                      aria-label="Favorite sentence"
                       className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
                     >
                       <Star
@@ -1449,11 +1723,11 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                           className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:text-sky-600"
                         >
                           <Volume2 className="w-4 h-4" />
-                          <span>نطق</span>
+                          <span>Pronounce</span>
                         </button>
                       </>
                     ) : (
-                      <p className="text-lg sm:text-xl font-extrabold text-emerald-700 dark:text-emerald-400 leading-relaxed">
+                      <p dir="auto" className="text-lg sm:text-xl font-extrabold text-emerald-700 dark:text-emerald-400 leading-relaxed">
                         {currentSentence.ar}
                       </p>
                     )}
@@ -1461,7 +1735,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 ) : (
                   <div className="space-y-3 my-8 max-w-lg w-full">
                     {direction === 'en-ar' ? (
-                      <p className="text-base sm:text-lg font-extrabold text-emerald-700 dark:text-emerald-400 leading-relaxed">
+                      <p dir="auto" className="text-base sm:text-lg font-extrabold text-emerald-700 dark:text-emerald-400 leading-relaxed">
                         {currentSentence.ar}
                       </p>
                     ) : (
@@ -1499,7 +1773,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
 
                 <div className="absolute bottom-3.5 flex items-center gap-1.5 text-xs text-sky-600 dark:text-sky-400 font-bold">
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isFlipped ? 'العودة' : 'قلب البطاقة'}</span>
+                  <span>{isFlipped ? 'Back' : 'Flip Card'}</span>
                 </div>
               </div>
 
@@ -1511,7 +1785,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                     <X className="w-3.5 h-3.5" />
-                    <span>أعدها</span>
+                    <span>Again</span>
                   </span>
                   <span className="text-[10px] opacity-80 font-mono">{ratingPreviews?.again}</span>
                 </button>
@@ -1522,7 +1796,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5" />
-                    <span>صعبة</span>
+                    <span>Hard</span>
                   </span>
                   <span className="text-[10px] opacity-80 font-mono">{ratingPreviews?.hard}</span>
                 </button>
@@ -1533,7 +1807,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                     <Check className="w-3.5 h-3.5" />
-                    <span>أتقنتها</span>
+                    <span>Mastered</span>
                   </span>
                   <span className="text-[10px] opacity-90 font-mono">
                     {ratingPreviews?.mastered}
@@ -1546,13 +1820,13 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 font-extrabold text-sky-600 dark:text-sky-400">
                   <MessageSquareQuote className="w-4 h-4" />
-                  <span>فهم الجملة الطبية</span>
+                  <span>Sentence Comprehension</span>
                 </span>
                 {onToggleFavoriteSentence && (
                   <button
                     type="button"
                     onClick={(e) => onToggleFavoriteSentence(currentSentence.id, e)}
-                    aria-label="تفضيل الجملة"
+                    aria-label="Favorite sentence"
                     className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <Star
@@ -1582,11 +1856,11 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>نطق</span>
+                    <span>Pronounce</span>
                   </button>
                 </div>
               ) : (
-                <p className="text-base sm:text-lg font-extrabold text-emerald-700 dark:text-emerald-400 text-center leading-relaxed py-1">
+                <p dir="auto" className="text-base sm:text-lg font-extrabold text-emerald-700 dark:text-emerald-400 text-center leading-relaxed py-1">
                   {currentSentence.ar}
                 </p>
               )}
@@ -1614,7 +1888,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       type="button"
                       disabled={answered}
                       onClick={() => handleSelectSentenceMcq(opt)}
-                      dir={direction === 'en-ar' ? 'rtl' : 'ltr'}
+                      dir={direction === 'en-ar' ? 'auto' : 'ltr'}
                       className={`w-full min-h-[50px] px-4 py-3 rounded-2xl border text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-colors ${cls}`}
                     >
                       <span className="text-start flex-1 leading-relaxed">
@@ -1637,7 +1911,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   onClick={() => setQueueCursor((prev) => prev + 1)}
                   className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold"
                 >
-                  التالي
+                  Next
                 </button>
               )}
             </div>
@@ -1649,13 +1923,13 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 font-extrabold text-sky-600 dark:text-sky-400">
                   <MessageSquareQuote className="w-4 h-4" />
-                  <span>أكمل الكلمة الطبية</span>
+                  <span>Complete the Medical Term</span>
                 </span>
                 {onToggleFavoriteSentence && (
                   <button
                     type="button"
                     onClick={(e) => onToggleFavoriteSentence(currentSentence.id, e)}
-                    aria-label="تفضيل الجملة"
+                    aria-label="Favorite sentence"
                     className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <Star
@@ -1676,7 +1950,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   {sentenceCloze?.maskedSentenceEn}
                 </p>
-                <p className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 leading-relaxed">
+                <p dir="auto" className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 leading-relaxed">
                   {currentSentence.ar}
                 </p>
 
@@ -1689,7 +1963,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>نطق</span>
+                    <span>Pronounce</span>
                   </button>
                   {spellingResult === 'idle' && hintLevel < 2 && (
                     <button
@@ -1698,7 +1972,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold"
                     >
                       <HelpCircle className="w-3.5 h-3.5" />
-                      <span>تلميح</span>
+                      <span>Hint</span>
                     </button>
                   )}
                 </div>
@@ -1735,14 +2009,14 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       }}
                       className="min-h-[48px] px-3 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200"
                     >
-                      كشف
+                      Reveal
                     </button>
                     <button
                       type="submit"
                       disabled={!spellingInput.trim()}
                       className="col-span-2 min-h-[48px] px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-sm font-extrabold"
                     >
-                      تحقق
+                      Check
                     </button>
                   </div>
                 ) : (
@@ -1758,12 +2032,12 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                         {spellingResult === 'correct' ? (
                           <>
                             <CheckCircle2 className="w-4 h-4 shrink-0" />
-                            <span>صحيح!</span>
+                            <span>Correct!</span>
                           </>
                         ) : (
                           <>
                             <AlertCircle className="w-4 h-4 shrink-0" />
-                            <span>الإجابة: {sentenceCloze?.targetWord}</span>
+                            <span>Answer: {sentenceCloze?.targetWord}</span>
                           </>
                         )}
                       </div>
@@ -1776,7 +2050,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       onClick={() => setQueueCursor((prev) => prev + 1)}
                       className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold"
                     >
-                      التالي
+                      Next
                     </button>
                   </div>
                 )}
@@ -1797,13 +2071,24 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   {currentTerm.specialty || currentTerm.category}
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
+                  {onToggleAlreadyKnownTerm && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleMarkCurrentTermKnown(currentTerm, e)}
+                      title="Mark as already known"
+                      aria-label="Mark as already known"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-emerald-500/15 text-slate-400 hover:text-emerald-600"
+                    >
+                      <CheckCheck className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleFavoriteTerm(currentTerm.id, e);
                     }}
-                    aria-label="إضافة للمفضلة"
+                    aria-label="Add to favorites"
                     className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <Star
@@ -1818,7 +2103,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       e.stopPropagation();
                       onOpenTermDetail(currentTerm.id);
                     }}
-                    aria-label="عرض تفاصيل المصطلح"
+                    aria-label="View term details"
                     className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-emerald-600"
                   >
                     <BookOpen className="w-4 h-4" />
@@ -1850,16 +2135,16 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                         className="mt-1 inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:text-emerald-600"
                       >
                         <Volume2 className="w-4 h-4" />
-                        <span>نطق</span>
+                        <span>Pronounce</span>
                       </button>
                     </>
                   ) : (
                     <>
-                      <h3 className="text-2xl sm:text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
+                      <h3 dir="auto" className="text-2xl sm:text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
                         {currentTerm.translation}
                       </h3>
                       {currentTerm.definitionAr && (
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-3">
+                        <p dir="auto" className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-3">
                           {currentTerm.definitionAr}
                         </p>
                       )}
@@ -1869,7 +2154,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               ) : (
                 <div className="space-y-3 my-8 max-w-md w-full">
                   {direction === 'en-ar' ? (
-                    <div className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
+                    <div dir="auto" className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
                       {currentTerm.translation}
                     </div>
                   ) : (
@@ -1889,7 +2174,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   )}
 
                   {currentTerm.definitionAr && (
-                    <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <p dir="auto" className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                       {currentTerm.definitionAr}
                     </p>
                   )}
@@ -1897,7 +2182,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   {Array.isArray(currentTerm.examples) && currentTerm.examples[0]?.en && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="pt-2.5 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 text-right"
+                      className="pt-2.5 mt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 text-left"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <p
@@ -1915,14 +2200,14 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                               'en-US'
                             )
                           }
-                          aria-label="نطق المثال"
+                          aria-label="Pronounce example"
                           className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shrink-0"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                       {currentTerm.examples[0].ar && (
-                        <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                        <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-400">
                           {currentTerm.examples[0].ar}
                         </p>
                       )}
@@ -1931,9 +2216,12 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 </div>
               )}
 
-              <div className="absolute bottom-3.5 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+              <div className="absolute bottom-3.5 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>{isFlipped ? 'العودة' : 'قلب البطاقة'}</span>
+                <span>{isFlipped ? 'Back' : 'Flip Card'}</span>
+                <span className="hidden sm:inline text-[10px] font-mono text-slate-400 font-semibold">
+                  · Space flip · 1/2/3 rate
+                </span>
               </div>
             </div>
 
@@ -1945,7 +2233,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               >
                 <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                   <X className="w-3.5 h-3.5" />
-                  <span>أعدها</span>
+                  <span>Again</span>
                 </span>
                 <span className="text-[10px] opacity-80 font-mono">{ratingPreviews?.again}</span>
               </button>
@@ -1956,7 +2244,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               >
                 <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                   <AlertCircle className="w-3.5 h-3.5" />
-                  <span>صعبة</span>
+                  <span>Hard</span>
                 </span>
                 <span className="text-[10px] opacity-80 font-mono">{ratingPreviews?.hard}</span>
               </button>
@@ -1967,7 +2255,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               >
                 <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1">
                   <Check className="w-3.5 h-3.5" />
-                  <span>أتقنتها</span>
+                  <span>Mastered</span>
                 </span>
                 <span className="text-[10px] opacity-90 font-mono">
                   {ratingPreviews?.mastered}
@@ -1985,10 +2273,21 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 {currentTerm.specialty || currentTerm.category}
               </span>
               <div className="flex items-center gap-1">
+                {onToggleAlreadyKnownTerm && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleMarkCurrentTermKnown(currentTerm, e)}
+                    title="Mark as already known"
+                    aria-label="Mark as already known"
+                    className="p-1.5 rounded-xl hover:bg-emerald-500/15 text-slate-400 hover:text-emerald-600"
+                  >
+                    <CheckCheck className="w-4 h-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={(e) => onToggleFavoriteTerm(currentTerm.id, e)}
-                  aria-label="إضافة للمفضلة"
+                  aria-label="Add to favorites"
                   className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <Star
@@ -2000,7 +2299,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 <button
                   type="button"
                   onClick={() => onOpenTermDetail(currentTerm.id)}
-                  aria-label="التفاصيل"
+                  aria-label="Details"
                   className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-emerald-600"
                 >
                   <BookOpen className="w-4 h-4" />
@@ -2029,23 +2328,23 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:text-emerald-600"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
-                  <span>نطق</span>
+                  <span>Pronounce</span>
                 </button>
               </div>
             ) : (
               <div className="space-y-2 py-1">
-                <h3 className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
+                <h3 dir="auto" className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
                   {currentTerm.translation}
                 </h3>
                 {currentTerm.definitionAr && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto line-clamp-2">
+                  <p dir="auto" className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto line-clamp-2">
                     {currentTerm.definitionAr}
                   </p>
                 )}
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-right">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-left">
               {termMcqOptions.map((opt) => {
                 const isSelected = selectedMcqId === opt.id;
                 const isAnswer = opt.id === currentTerm.id;
@@ -2070,7 +2369,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     type="button"
                     disabled={answered}
                     onClick={() => handleSelectTermMcq(opt)}
-                    dir={direction === 'en-ar' ? 'rtl' : 'ltr'}
+                    dir={direction === 'en-ar' ? 'auto' : 'ltr'}
                     className={`min-h-[54px] px-4 py-3 rounded-2xl border text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 transition-colors ${stateClasses}`}
                   >
                     <span className="break-words text-start flex-1">
@@ -2090,7 +2389,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             {selectedMcqId !== null && (
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                 {currentTerm.definitionAr && (
-                  <p className="text-xs text-slate-600 dark:text-slate-300 text-right leading-relaxed">
+                  <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     {currentTerm.definitionAr}
                   </p>
                 )}
@@ -2099,7 +2398,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   onClick={() => setQueueCursor((prev) => prev + 1)}
                   className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold transition-colors"
                 >
-                  التالي
+                  Next
                 </button>
               </div>
             )}
@@ -2116,26 +2415,39 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               <span className="font-mono truncate">
                 {currentTerm.specialty || currentTerm.category}
               </span>
-              <button
-                type="button"
-                onClick={(e) => onToggleFavoriteTerm(currentTerm.id, e)}
-                aria-label="إضافة للمفضلة"
-                className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Star
-                  className={`w-4 h-4 ${
-                    currentTerm.favorite ? 'fill-amber-400 text-amber-400' : 'text-slate-400'
-                  }`}
-                />
-              </button>
+              <div className="flex items-center gap-1">
+                {onToggleAlreadyKnownTerm && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleMarkCurrentTermKnown(currentTerm, e)}
+                    title="Mark as already known"
+                    aria-label="Mark as already known"
+                    className="p-1.5 rounded-xl hover:bg-emerald-500/15 text-slate-400 hover:text-emerald-600"
+                  >
+                    <CheckCheck className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => onToggleFavoriteTerm(currentTerm.id, e)}
+                  aria-label="Add to favorites"
+                  className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <Star
+                    className={`w-4 h-4 ${
+                      currentTerm.favorite ? 'fill-amber-400 text-amber-400' : 'text-slate-400'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
 
             <div className="text-center space-y-2 py-1">
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
+              <h3 dir="auto" className="text-2xl sm:text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 break-words">
                 {currentTerm.translation}
               </h3>
               {currentTerm.definitionAr && (
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
+                <p dir="auto" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
                   {currentTerm.definitionAr}
                 </p>
               )}
@@ -2149,7 +2461,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                   className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
-                  <span>نطق</span>
+                  <span>Pronounce</span>
                 </button>
                 {spellingResult === 'idle' && hintLevel < 2 && (
                   <button
@@ -2158,7 +2470,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-bold"
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
-                    <span>تلميح</span>
+                    <span>Hint</span>
                   </button>
                 )}
               </div>
@@ -2195,14 +2507,14 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     }}
                     className="min-h-[48px] px-3 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200"
                   >
-                    كشف
+                    Reveal
                   </button>
                   <button
                     type="submit"
                     disabled={!spellingInput.trim()}
                     className="col-span-2 min-h-[48px] px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-sm font-extrabold"
                   >
-                    تحقق
+                    Check
                   </button>
                 </div>
               ) : (
@@ -2218,12 +2530,12 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       {spellingResult === 'correct' ? (
                         <>
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          <span>صحيح!</span>
+                          <span>Correct!</span>
                         </>
                       ) : (
                         <>
                           <AlertCircle className="w-4 h-4 shrink-0" />
-                          <span>المصطلح الصحيح:</span>
+                          <span>Correct term:</span>
                         </>
                       )}
                     </div>
@@ -2239,7 +2551,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                     onClick={() => setQueueCursor((prev) => prev + 1)}
                     className="w-full min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold"
                   >
-                    التالي
+                    Next
                   </button>
                 </div>
               )}
@@ -2290,6 +2602,42 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               customTopicQuizIdsOverride: activeSelectedTopicQuizIds
             });
           }}
+        />
+
+        {/* ==================================================================
+            TARGETED NEW TERMS VIEWER & HIGH-RES STUDY POSTER STUDIO
+           ================================================================== */}
+        <TargetedNewTermsModal
+          isOpen={targetTermsModal.open}
+          initialTab={targetTermsModal.initialTab}
+          onClose={() => setTargetTermsModal((prev) => ({ ...prev, open: false }))}
+          todayTargetTerms={dailyPlanResult.newTerms}
+          upcomingNewTerms={upcomingNewTerms}
+          sessionTerms={sessionTerms}
+          cycleDayIndex={dailyPlanResult.cycleDayIndex}
+          dailyNewTarget={activePlan.dailyNewTarget}
+          isReviewOnlyDay={dailyPlanResult.isReviewOnlyDay}
+          onTriggerTTS={onTriggerTTS}
+          onOpenTermDetail={onOpenTermDetail}
+          onMarkTermKnown={
+            onToggleAlreadyKnownTerm
+              ? (termId) => onToggleAlreadyKnownTerm(termId, true)
+              : undefined
+          }
+          onPracticeTerms={(pickedTerms) => {
+            buildFreshQueue({
+              explicitItems: pickedTerms.map((t) => ({
+                kind: 'term',
+                id: t.id,
+                key: `term:${t.id}`
+              }))
+            });
+            showToast?.(
+              `Started focused session with ${pickedTerms.length} targeted terms.`,
+              'success'
+            );
+          }}
+          showToast={showToast}
         />
       </div>
     );

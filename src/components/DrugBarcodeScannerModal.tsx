@@ -51,7 +51,7 @@ const SCAN_FORMATS = [
 async function createSupportedBarcodeDetector(Detector: BarcodeDetectorConstructorLike): Promise<BarcodeDetectorLike> {
   const supported = Detector.getSupportedFormats ? await Detector.getSupportedFormats() : SCAN_FORMATS;
   const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
-  if (!formats.length) throw new Error('لا توجد صيغ باركود مدعومة في هذا المتصفح.');
+  if (!formats.length) throw new Error('No supported barcode formats found in this browser.');
   return new Detector({ formats });
 }
 
@@ -119,12 +119,12 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
 
     if (result.matched && result.matches.length === 1 && result.drug) {
       stopCamera();
-      showToast(`تم العثور على الدواء: ${result.drug.genericName}`);
+      showToast(`Drug found: ${result.drug.genericName}`);
       onSelectDrug(result.drug);
       onClose();
     } else if (result.matched && result.matches.length > 1) {
       stopCamera();
-      showToast(`تم العثور على ${result.matches.length} منتجات مطابقة للباركود`);
+      showToast(`Found ${result.matches.length} products matching this barcode`);
     }
   };
 
@@ -133,14 +133,14 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
     setLookupResult(null);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('الكاميرا غير متاحة في هذا المتصفح. استخدم الإدخال اليدوي للباركود أدناه.');
+      setCameraError('Camera is not available in this browser. Enter the barcode manually below.');
       return;
     }
 
     const win = window as unknown as { BarcodeDetector?: BarcodeDetectorConstructorLike };
     if (typeof win.BarcodeDetector !== 'function') {
       setCameraError(
-        'متصفح هذا الجهاز لا يدعم قراءة الباركود المباشرة عبر الكاميرا (BarcodeDetector). يمكنك إدخال رقم الباركود يدوياً أدناه.'
+        'This browser does not support live camera barcode detection (BarcodeDetector). Enter the barcode manually below.'
       );
       return;
     }
@@ -174,7 +174,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
           detector = await createSupportedBarcodeDetector(win.BarcodeDetector!);
         } catch (detectorError) {
           stopCamera();
-          setCameraError(detectorError instanceof Error ? detectorError.message : 'لا توجد صيغ باركود مدعومة في هذا المتصفح.');
+          setCameraError(detectorError instanceof Error ? detectorError.message : 'No supported barcode formats found in this browser.');
           return;
         }
         let lastScanTs = 0;
@@ -207,9 +207,9 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
       stopCamera();
       const msg = err instanceof Error ? err.message : '';
       if (/denied|permission|notallowed/i.test(msg)) {
-        setCameraError('تم رفض صلاحية الكاميرا. اسمح للتطبيق باستخدام الكاميرا أو أدخل الباركود يدوياً.');
+        setCameraError('Camera permission denied. Allow camera access or enter the barcode manually.');
       } else {
-        setCameraError('تعذر تشغيل الكاميرا الخلفية. يمكنك إدخال الباركود يدوياً أدناه.');
+        setCameraError('Could not start rear camera. You can enter the barcode manually below.');
       }
     }
   };
@@ -221,7 +221,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
 
     const win = window as unknown as { BarcodeDetector?: BarcodeDetectorConstructorLike };
     if (typeof win.BarcodeDetector !== 'function') {
-      setCameraError('قراءة الباركود من الصور غير مدعومة في هذا المتصفح. أدخل الرقم يدوياً.');
+      setCameraError('Scanning barcodes from images is not supported in this browser. Enter the number manually.');
       return;
     }
 
@@ -238,10 +238,10 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
       if (firstCode?.rawValue) {
         runBarcodeLookup(firstCode.rawValue);
       } else {
-        setCameraError('لم يتم العثور على باركود واضح في الصورة المختارة.');
+        setCameraError('No clear barcode was found in the selected image.');
       }
     } catch {
-      setCameraError('تعذر تحليل الصورة المختارة. تأكد من وضوح الباركود أو أدخل الرقم يدوياً.');
+      setCameraError('Could not analyze the selected image. Ensure the barcode is clear or enter the code manually.');
     }
   };
 
@@ -253,9 +253,9 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
         runBarcodeLookup(cleaned);
         return;
       }
-      showToast(supported ? 'الحافظة فارغة.' : 'الحافظة غير متاحة في هذا المتصفح.', 'info');
+      showToast(supported ? 'Clipboard is empty.' : 'Clipboard is unavailable in this browser.', 'info');
     } catch {
-      showToast('تعذر القراءة من الحافظة.', 'info');
+      showToast('Failed to read from clipboard.', 'info');
     }
   };
 
@@ -283,14 +283,14 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
               <ScanBarcode className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3
+                <h3
                 id="drug-barcode-scanner-title"
                 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate"
               >
-                مسح وبحث الباركود الدوائي (أوفلاين)
+                Drug Barcode Scanner & Lookup (Offline)
               </h3>
               <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                يطابق الباركود مباشرة مع السجلات المحلية للأدوية دون تخمين
+                Matches barcodes directly against your local drug database without guessing
               </p>
             </div>
           </div>
@@ -300,7 +300,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
               stopCamera();
               onClose();
             }}
-            aria-label="إغلاق"
+            aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -329,7 +329,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
                 className="absolute bottom-3 left-1/2 -translate-x-1/2 min-h-[38px] px-4 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
               >
                 <CameraOff className="w-4 h-4" />
-                <span>إيقاف الكاميرا</span>
+                <span>Stop Camera</span>
               </button>
             </div>
           ) : (
@@ -340,7 +340,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
                 className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors shadow-xs"
               >
                 <Camera className="w-4 h-4 shrink-0" />
-                <span>مسح الباركود بالكاميرا</span>
+                <span>Scan Barcode with Camera</span>
               </button>
 
               <button
@@ -350,7 +350,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
                 className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
               >
                 <ImageIcon className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>مسح من صورة باركود</span>
+                <span>Scan from Barcode Image</span>
               </button>
               <input
                 ref={imageInputRef}
@@ -379,7 +379,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
           className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800"
         >
           <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
-            إدخال الباركود يدوياً (EAN-13 / UPC / GTIN-14 / GS1 DataMatrix)
+            Enter Barcode Manually (EAN-13 / UPC / GTIN-14 / GS1 DataMatrix)
           </label>
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
@@ -391,14 +391,14 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
                   setManualCode(val);
                   if (lookupResult) setLookupResult(null);
                 }}
-                placeholder="مثال: 6281001001012"
+                placeholder="e.g. 6281001001012"
                 className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-emerald-500 text-sm font-mono font-bold text-slate-900 dark:text-white outline-none"
               />
             </div>
             <button
               type="button"
               onClick={handlePasteBarcode}
-              title="لصق"
+              title="Paste"
               className="min-h-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0"
             >
               <ClipboardPaste className="w-4 h-4" />
@@ -408,7 +408,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
               className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
             >
               <Search className="w-4 h-4" />
-              <span>بحث</span>
+              <span>Search</span>
             </button>
           </div>
         </form>
@@ -420,15 +420,15 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
               <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <div className="space-y-1 min-w-0">
                 <div className="text-xs sm:text-sm font-extrabold text-rose-800 dark:text-rose-300">
-                  لم يتم العثور على باركود مطابق في قاعدة الأدوية المحلية
+                  No matching barcode found in local drug database
                 </div>
                 <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                  الباركود المدخل:{' '}
+                  Entered barcode:{' '}
                   <span dir="ltr" className="font-mono px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
                     {lookupResult.normalizedBarcode || lookupResult.rawBarcode}
                   </span>
                   <br />
-                  الباركود لا يحتوي على المعلومات الدوائية الكاملة، ولا يقوم التطبيق بتخمين هوية الدواء أبداً. يمكنك البحث يدوياً باسم الدواء العلمي أو التجاري.
+                  Barcodes do not embed full pharmacological info, and the app never guesses drug identity. Try searching manually by generic or brand name.
                 </p>
               </div>
             </div>
@@ -443,7 +443,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span>البحث اليدوي عن الدواء</span>
+                <span>Manual Drug Search</span>
               </button>
               {onOpenDrugImport && (
                 <button
@@ -456,7 +456,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
                   className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>استيراد حزمة أدوية</span>
+                  <span>Import Drug Package</span>
                 </button>
               )}
             </div>
@@ -468,7 +468,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
           <div className="space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="w-4 h-4" />
-              <span>تم العثور على {lookupResult.matches.length} منتجات مرتبطة بهذا الباركود:</span>
+              <span>Found {lookupResult.matches.length} products linked to this barcode:</span>
             </div>
             <div className="space-y-2">
               {lookupResult.matches.map((item) => (
@@ -480,7 +480,7 @@ export const DrugBarcodeScannerModal: React.FC<DrugBarcodeScannerModalProps> = (
                     onSelectDrug(item);
                     onClose();
                   }}
-                  className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 bg-slate-50 dark:bg-slate-950 text-right flex items-center justify-between gap-3 transition-colors"
+                  className="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 bg-slate-50 dark:bg-slate-950 text-left flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="min-w-0">
                     <div dir="ltr" className="text-sm font-extrabold text-slate-900 dark:text-white text-left truncate">

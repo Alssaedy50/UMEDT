@@ -54,32 +54,14 @@ export function isolateBidiString(text?: string | null): string {
 }
 
 /**
- * Formats Arabic node & edge counts cleanly in natural RTL reading order:
- * e.g. "10 عقد • 9 علاقات" instead of reversed "عقدة: 9 علاقة: 10".
+ * Formats node & edge counts cleanly in English.
  */
 export function formatMindMapCountsAr(nodeCount: number, edgeCount: number): string {
   const n = Math.max(0, Math.floor(nodeCount));
   const e = Math.max(0, Math.floor(edgeCount));
 
-  const nodeWord =
-    n === 1
-      ? 'عقدة واحدة'
-      : n === 2
-        ? 'عقدتان'
-        : n >= 3 && n <= 10
-          ? `${n} عقد`
-          : `${n} عقدة`;
-
-  const edgeWord =
-    e === 0
-      ? '0 علاقة'
-      : e === 1
-        ? 'علاقة واحدة'
-        : e === 2
-          ? 'علاقتان'
-          : e >= 3 && e <= 10
-            ? `${e} علاقات`
-            : `${e} علاقة`;
+  const nodeWord = n === 1 ? '1 node' : `${n} nodes`;
+  const edgeWord = e === 1 ? '1 edge' : `${e} edges`;
 
   return `${nodeWord} • ${edgeWord}`;
 }

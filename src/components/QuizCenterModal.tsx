@@ -80,12 +80,12 @@ interface QuizCenterModalProps {
 
 const QUESTION_TYPE_LABELS: Record<UnifiedQuestionType, string> = {
   single_choice: 'Single Best Answer (MCQ)',
-  multiple_select: 'Multiple Select (اختيار متعدد)',
-  true_false: 'True / False (صح أو خطأ)',
-  matching: 'Matching (مطابقة الأزواج)',
-  fill_blank: 'Fill in the Blank (أكمل الفراغ)',
-  short_answer: 'Short Answer (إجابة قصيرة)',
-  image_based: 'Image-Based Question (سؤال مصوّر)'
+  multiple_select: 'Multiple Select',
+  true_false: 'True / False',
+  matching: 'Matching Pairs',
+  fill_blank: 'Fill in the Blank',
+  short_answer: 'Short Answer',
+  image_based: 'Image-Based Question'
 };
 
 function shuffleArray<T>(items: T[]): T[] {
@@ -288,7 +288,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     commitReplacedQuestions(updated);
     setConfirmDeleteUnlinked(false);
     showToast(
-      `تم ربط ${unlinkedQuestions.length} سؤال بموضوع «${targetTopic.titleAr || targetTopic.titleEn || targetTopic.title}» بنجاح.`
+      `Linked ${unlinkedQuestions.length} question(s) to "${targetTopic.titleEn || targetTopic.title || targetTopic.titleAr}".`
     );
   };
 
@@ -298,7 +298,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     const remaining = questions.filter((q) => !unlinkedIdSet.has(q.id));
     commitReplacedQuestions(remaining);
     setConfirmDeleteUnlinked(false);
-    showToast(`تم حذف ${unlinkedQuestions.length} سؤال غير مرتبط من بنك الأسئلة.`);
+    showToast(`Deleted ${unlinkedQuestions.length} unlinked question(s) from the question bank.`);
   };
 
   // Pool of available questions for the chosen scope
@@ -408,7 +408,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const startQuizSession = (customQuestionList?: UnifiedQuizQuestion[]) => {
     const sourcePool = customQuestionList || availableScopeQuestions;
     if (sourcePool.length === 0) {
-      showToast('لا توجد أسئلة مضافة في هذا النطاق بعد. يمكنك إضافة أو استيراد أسئلة من التبويب الثاني.', 'info');
+      showToast('No questions found in this scope yet. Add or import questions from the Add Questions tab.', 'info');
       return;
     }
 
@@ -491,7 +491,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     onSaveAttempt(record);
     setCompletedAttempt(record);
     setSessionState('finished');
-    showToast(`اكتمل الاختبار! النتيجة: ${record.scorePercent}% (${record.correctCount}/${record.totalQuestions})`);
+    showToast(`Quiz completed! Score: ${record.scorePercent}% (${record.correctCount}/${record.totalQuestions})`);
   };
 
   useEffect(() => {
@@ -503,20 +503,20 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
   const buildInteractiveExamExportPayload = (sourcePool: UnifiedQuizQuestion[]) => {
     const scopeTitleAr = activeExamPackage
-      ? activeExamPackage.titleAr || activeExamPackage.titleEn
+      ? activeExamPackage.titleEn || activeExamPackage.titleAr
       : scopeType === 'topic'
-        ? topics.find((t) => t.id === selectedTopicId)?.titleAr ||
-          topics.find((t) => t.id === selectedTopicId)?.titleEn ||
-          'اختبار موضوع طبي'
+        ? topics.find((t) => t.id === selectedTopicId)?.titleEn ||
+          topics.find((t) => t.id === selectedTopicId)?.titleAr ||
+          'Medical Topic Exam'
         : scopeType === 'subject'
-          ? subjects.find((s) => s.id === selectedSubjectId)?.titleAr ||
-            subjects.find((s) => s.id === selectedSubjectId)?.titleEn ||
-            'اختبار مادة دراسية'
+          ? subjects.find((s) => s.id === selectedSubjectId)?.titleEn ||
+            subjects.find((s) => s.id === selectedSubjectId)?.titleAr ||
+            'Subject Exam'
           : scopeType === 'block'
-            ? blocks.find((b) => b.id === selectedBlockId)?.titleAr ||
-              blocks.find((b) => b.id === selectedBlockId)?.titleEn ||
-              'اختبار بلوك طبي'
-            : 'اختبار طبي تفاعلي — UMEDT';
+            ? blocks.find((b) => b.id === selectedBlockId)?.titleEn ||
+              blocks.find((b) => b.id === selectedBlockId)?.titleAr ||
+              'Medical Block Exam'
+            : 'Interactive Medical Exam — UMEDT';
 
     const built = generateStandaloneExamHtmlDocument({
       titleAr: scopeTitleAr,
@@ -539,7 +539,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
   const handleDownloadInteractiveExamHtml = async (sourcePool: UnifiedQuizQuestion[]) => {
     if (sourcePool.length === 0) {
-      showToast('لا توجد أسئلة لتصديرها في هذا النطاق.', 'info');
+      showToast('No questions to export in this scope.', 'info');
       return;
     }
     const built = buildInteractiveExamExportPayload(sourcePool);
@@ -556,7 +556,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
   const handleSendInteractiveExamToTelegram = async (sourcePool: UnifiedQuizQuestion[]) => {
     if (sourcePool.length === 0) {
-      showToast('لا توجد أسئلة لإرسالها في هذا النطاق.', 'info');
+      showToast('No questions to send in this scope.', 'info');
       return;
     }
     setIsSharingQuizTelegram(true);
@@ -567,7 +567,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
         content: built.htmlText,
         mimeType: 'text/html;charset=utf-8',
         titleAr: built.titleAr,
-        scopeLabel: 'اختبار تفاعلي مستقل (HTML)',
+        scopeLabel: 'Standalone Interactive Exam (HTML)',
         recordsCount: built.recordsCount
       });
       showToast(res.message, res.ok ? 'success' : 'info');
@@ -652,7 +652,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     );
 
     if (!check.valid || !check.normalized) {
-      const firstErr = check.issues[0]?.messageAr || 'يرجى التحقق من اكتمال حقول السؤال';
+      const firstErr = check.issues[0]?.messageAr || 'Please complete all required question fields.';
       showToast(firstErr, 'info');
       setValidationReport({
         valid: false,
@@ -669,7 +669,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       topics
     });
     if (dedupCheck.addedQuestions.length === 0 && dedupCheck.updatedQuestions.length === 0) {
-      showToast('هذا السؤال موجود مسبقاً في بنك الاختبارات.', 'info');
+      showToast('This question already exists in the question bank.', 'info');
       return;
     }
 
@@ -680,7 +680,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     setManualExplanationAr('');
     setManualAcceptableText('');
     setValidationReport(null);
-    showToast('تم التحقق من السؤال وحفظه في بنك الاختبارات بنجاح');
+    showToast('Question validated and saved to the question bank.');
   };
 
   const handleValidateBulkText = () => {
@@ -693,10 +693,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     setValidationReport(report);
     setStagedPreviewQuestions(report.questions);
     if (report.valid) {
-      showToast(`تم فحص النص بنجاح: ${report.questions.length} سؤال جاهز للمعاينة والحفظ`);
+      showToast(`Validation passed: ${report.questions.length} question(s) ready to preview and save.`);
     } else {
       showToast(
-        `تم اكتشاف ${report.issues.filter((i) => i.severity === 'error').length} أخطاء تحتاج للتصحيح قبل الحفظ`,
+        `Found ${report.issues.filter((i) => i.severity === 'error').length} error(s) to fix before saving.`,
         'info'
       );
     }
@@ -718,10 +718,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       setStagedPreviewQuestions(report.questions);
       if (report.valid) {
         showToast(
-          `تم تحليل الملف "${file.name}": ${report.questions.length} سؤال جاهز للمعاينة`
+          `Parsed "${file.name}": ${report.questions.length} question(s) ready to preview.`
         );
       } else {
-        showToast(`يوجد أخطاء في الملف "${file.name}"، راجع التقرير أدناه`, 'info');
+        showToast(`Errors found in "${file.name}". Review the report below.`, 'info');
       }
     };
     reader.readAsText(file);
@@ -730,7 +730,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
   const handleCommitStagedQuestions = () => {
     if (stagedPreviewQuestions.length === 0) {
-      showToast('لا توجد أسئلة صالحة للحفظ', 'info');
+      showToast('No valid questions available to save.', 'info');
       return;
     }
     const dedupPreview = mergeAndDeduplicateQuizQuestions(questions, stagedPreviewQuestions, {
@@ -744,15 +744,15 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     const skippedCount = dedupPreview.skippedDuplicates;
 
     if (addedCount === 0 && updatedCount === 0) {
-      showToast(`جميع الأسئلة (${skippedCount}) موجودة مسبقاً دون تكرار.`, 'info');
+      showToast(`All ${skippedCount} question(s) already exist (no duplicates added).`, 'info');
       setStagedPreviewQuestions([]);
       setValidationReport(null);
       return;
     }
 
     onSaveQuestions(stagedPreviewQuestions);
-    const dupSuffix = skippedCount > 0 ? ` (تم تجاهل ${skippedCount} مكرر)` : '';
-    showToast(`تم حفظ ${addedCount + updatedCount} سؤال في قاعدة البيانات بنجاح${dupSuffix}`);
+    const dupSuffix = skippedCount > 0 ? ` (${skippedCount} duplicate(s) skipped)` : '';
+    showToast(`Saved ${addedCount + updatedCount} question(s) to the database${dupSuffix}.`);
     setStagedPreviewQuestions([]);
     setValidationReport(null);
     setActiveTab('runner');
@@ -811,17 +811,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
-              منظومة الاختبارات الطبية التفاعلية
+              Interactive Medical Quiz Center
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-              {questions.length} سؤال تفاعلي · {attempts.length} اختبار مكتمل · يدعم 7 أنماط أسئلة مع التصحيح والتفسير الفوري
+              {questions.length} questions · {attempts.length} completed · 7 question types with instant grading & explanations
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="min-h-[40px] min-w-[40px] rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 hover:text-rose-500 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 transition-colors"
-            aria-label="إغلاق"
+            aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -838,7 +838,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            بدء اختبار
+            Start Quiz
           </button>
           <button
             type="button"
@@ -849,7 +849,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            إضافة أسئلة
+            Add Questions
           </button>
           <button
             type="button"
@@ -860,7 +860,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            النتائج ({attempts.length})
+            Results ({attempts.length})
           </button>
         </div>
 
@@ -874,17 +874,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {/* Scope Selection */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    1. اختر نطاق الاختبار:
+                    1. Select Quiz Scope:
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                     {(
                       [
-                        { key: 'topic', label: 'موضوع واحد' },
-                        { key: 'subject', label: 'مادة كاملة' },
-                        { key: 'block', label: 'بلوك كامل' },
-                        { key: 'multi-topic', label: 'عدة مواضيع' },
-                        { key: 'mistakes-retry', label: 'إعادة الأخطاء' },
-                        { key: 'all', label: `كل الأسئلة (${questions.length})` }
+                        { key: 'topic', label: 'Single Topic' },
+                        { key: 'subject', label: 'Full Subject' },
+                        { key: 'block', label: 'Full Block' },
+                        { key: 'multi-topic', label: 'Multi-Topic' },
+                        { key: 'mistakes-retry', label: 'Retry Mistakes' },
+                        { key: 'all', label: `All Questions (${questions.length})` }
                       ] as const
                     ).map((sc) => (
                       <button
@@ -909,10 +909,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
                       <div className="space-y-0.5">
                         <div className="font-extrabold">
-                          يوجد {unlinkedQuestions.length} سؤال غير مرتبط بموضوع محلي محدد
+                          {unlinkedQuestions.length} question(s) are not linked to a local topic
                         </div>
                         <p className="text-[11px] opacity-90 leading-relaxed">
-                          تم استيراد هذه الأسئلة بدون معرّف موضوع مطابق لمواضيعك المحلية. يمكنك ربطها بالموضوع المحدد حالياً أو حذفها.
+                          These questions were imported without a matching local topic ID. You can link them to the selected topic or delete them.
                         </p>
                       </div>
                     </div>
@@ -922,11 +922,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         onClick={handleLinkUnlinkedToSelectedTopic}
                         className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition-colors"
                       >
-                        ربط بالموضوع المحدد (
-                        {topics.find((t) => t.id === selectedTopicId)?.titleAr ||
-                          topics.find((t) => t.id === selectedTopicId)?.titleEn ||
-                          topics[0]?.titleAr ||
-                          topics[0]?.titleEn}
+                        Link to Selected Topic (
+                        {topics.find((t) => t.id === selectedTopicId)?.titleEn ||
+                          topics.find((t) => t.id === selectedTopicId)?.titleAr ||
+                          topics[0]?.titleEn ||
+                          topics[0]?.titleAr}
                         )
                       </button>
                       {confirmDeleteUnlinked ? (
@@ -936,14 +936,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             onClick={handleDeleteAllUnlinkedQuestions}
                             className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
                           >
-                            تأكيد حذف {unlinkedQuestions.length} سؤال
+                            Confirm Delete ({unlinkedQuestions.length})
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteUnlinked(false)}
                             className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
                           >
-                            إلغاء
+                            Cancel
                           </button>
                         </>
                       ) : (
@@ -952,7 +952,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           onClick={() => setConfirmDeleteUnlinked(true)}
                           className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-extrabold transition-colors"
                         >
-                          حذف غير المرتبطة
+                          Delete Unlinked
                         </button>
                       )}
                     </div>
@@ -963,7 +963,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {scopeType === 'topic' && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                      الموضوع المحدد:
+                      Selected Topic:
                     </label>
                     <select
                       dir="auto"
@@ -973,7 +973,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     >
                       {topics.map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.titleAr || t.subtitle || t.titleEn || t.title}
+                          {t.titleEn || t.title || t.titleAr || t.subtitle}
                         </option>
                       ))}
                     </select>
@@ -983,7 +983,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {scopeType === 'subject' && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                      المادة الدراسية (Subject):
+                      Subject:
                     </label>
                     <select
                       dir="auto"
@@ -993,7 +993,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     >
                       {subjects.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.titleAr || s.titleEn}
+                          {s.titleEn || s.titleAr}
                         </option>
                       ))}
                     </select>
@@ -1003,7 +1003,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {scopeType === 'block' && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                      البلوك الطبي (Block):
+                      Medical Block:
                     </label>
                     <select
                       dir="auto"
@@ -1013,7 +1013,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     >
                       {blocks.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.titleAr || b.titleEn}
+                          {b.titleEn || b.titleAr}
                         </option>
                       ))}
                     </select>
@@ -1024,7 +1024,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   <div className="space-y-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 max-h-52 overflow-y-auto">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold">
-                        اختر المواضيع المراد دمجها في اختبار واحد ({multiSelectedTopicIds.length}):
+                        Select topics to combine into one quiz ({multiSelectedTopicIds.length}):
                       </span>
                       <button
                         type="button"
@@ -1038,8 +1038,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         className="text-xs text-emerald-600 dark:text-emerald-400 font-bold"
                       >
                         {multiSelectedTopicIds.length === topics.length
-                          ? 'إلغاء تحديد الكل'
-                          : 'تحديد الكل'}
+                          ? 'Deselect All'
+                          : 'Select All'}
                       </button>
                     </div>
                     <div className="space-y-1.5">
@@ -1056,14 +1056,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                   : [...prev, t.id]
                               )
                             }
-                            className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-right text-xs flex items-center justify-between gap-2 ${
+                            className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-left text-xs flex items-center justify-between gap-2 ${
                               checked
                                 ? 'bg-emerald-500/10 border-emerald-500 font-bold'
                                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
                             }`}
                           >
-                            <span className="truncate">
-                              {t.titleAr || t.title} ({t.titleEn})
+                            <span dir="auto" className="truncate">
+                              {t.titleEn || t.title || t.titleAr}
                             </span>
                             {checked && <Check className="w-4 h-4 text-emerald-500 shrink-0" />}
                           </button>
@@ -1077,7 +1077,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block">
-                      عدد الأسئلة (المتوفر: {availableScopeQuestions.length})
+                      Question Count (Available: {availableScopeQuestions.length})
                     </label>
                     <MobileSafeNumericInput
                       min={1}
@@ -1127,7 +1127,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                               : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
                           }`}
                         >
-                          الكل ({availableScopeQuestions.length})
+                          All ({availableScopeQuestions.length})
                         </button>
                       )}
                     </div>
@@ -1135,7 +1135,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block">
-                      نظام التصحيح
+                      Grading Mode
                     </label>
                     <select
                       value={gradingMode}
@@ -1144,25 +1144,25 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       }
                       className="w-full min-h-[42px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white"
                     >
-                      <option value="instant">تصحيح فوري بعد كل سؤال</option>
-                      <option value="exam">تصحيح في نهاية الاختبار</option>
+                      <option value="instant">Instant feedback after each question</option>
+                      <option value="exam">Grade at end of exam</option>
                     </select>
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block">
-                      المؤقت الزمني (اختياري)
+                      Timer (Optional)
                     </label>
                     <select
                       value={timerMinutes}
                       onChange={(e) => setTimerMinutes(Number(e.target.value))}
                       className="w-full min-h-[42px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white"
                     >
-                      <option value={0}>بدون مؤقت (مفتوح)</option>
-                      <option value={5}>5 دقائق</option>
-                      <option value={10}>10 دقائق</option>
-                      <option value={20}>20 دقيقة</option>
-                      <option value={35}>35 دقيقة</option>
+                      <option value={0}>Untimed (Open)</option>
+                      <option value={5}>5 minutes</option>
+                      <option value={10}>10 minutes</option>
+                      <option value={20}>20 minutes</option>
+                      <option value={35}>35 minutes</option>
                     </select>
                   </div>
 
@@ -1174,10 +1174,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     >
                       <span className="flex items-center gap-1.5">
                         <Shuffle className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>ترتيب عشوائي للأسئلة</span>
+                        <span>Shuffle Questions</span>
                       </span>
                       <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                        {randomizeQuestions ? 'مفعّل' : 'إيقاف'}
+                        {randomizeQuestions ? 'On' : 'Off'}
                       </span>
                     </button>
                     <button
@@ -1185,9 +1185,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       onClick={() => setRandomizeOptions((v) => !v)}
                       className="flex items-center justify-between text-xs font-bold"
                     >
-                      <span>خلط الخيارات</span>
+                      <span>Shuffle Options</span>
                       <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                        {randomizeOptions ? 'مفعّل' : 'إيقاف'}
+                        {randomizeOptions ? 'On' : 'Off'}
                       </span>
                     </button>
                   </div>
@@ -1200,7 +1200,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 >
                   <Play className="w-4 h-4" />
                   <span>
-                    بدء الاختبار الآن ({Math.min(desiredCount, availableScopeQuestions.length)} سؤال)
+                    Start Quiz Now ({Math.min(desiredCount, availableScopeQuestions.length)} questions)
                   </span>
                 </button>
 
@@ -1212,7 +1212,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     className="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     <Download className="w-4 h-4 shrink-0" />
-                    <span>تصدير اختبار تفاعلي (HTML)</span>
+                    <span>Export Interactive Exam (HTML)</span>
                   </button>
                   <button
                     type="button"
@@ -1223,8 +1223,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     <Send className="w-4 h-4 shrink-0" />
                     <span>
                       {isSharingQuizTelegram
-                        ? 'جاري الإرسال إلى تليجرام...'
-                        : 'إرسال الاختبار مباشرة إلى تليجرام'}
+                        ? 'Sending to Telegram...'
+                        : 'Send Exam Directly to Telegram'}
                     </span>
                   </button>
                 </div>
@@ -1238,7 +1238,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
                   <div className="font-extrabold">
                     <span>
-                      السؤال {currentIdx + 1} من {sessionQuestions.length}
+                      Question {currentIdx + 1} of {sessionQuestions.length}
                     </span>
                     <span className="mx-2 text-slate-400">·</span>
                     <span className="text-emerald-600 dark:text-emerald-400">
@@ -1249,7 +1249,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
                       <Clock className="w-3.5 h-3.5 text-emerald-500" />
                       {remainingSeconds !== null
-                        ? `المتبقي: ${Math.floor(remainingSeconds / 60)}:${String(
+                        ? `Left: ${Math.floor(remainingSeconds / 60)}:${String(
                             remainingSeconds % 60
                           ).padStart(2, '0')}`
                         : `${Math.floor(elapsedSeconds / 60)}:${String(
@@ -1261,7 +1261,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       onClick={() => setSessionState('setup')}
                       className="text-rose-500 font-sans font-bold hover:underline"
                     >
-                      إنهاء
+                      End
                     </button>
                   </div>
                 </div>
@@ -1269,13 +1269,13 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {/* Question Stem & Image */}
                 <div className="p-5 rounded-3xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
                   <p
-                    dir="ltr"
+                    dir="auto"
                     className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-relaxed text-left"
                   >
                     {currentQuestion.questionEn}
                   </p>
                   {currentQuestion.questionAr && (
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p dir="auto" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                       {currentQuestion.questionAr}
                     </p>
                   )}
@@ -1293,7 +1293,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       ) : (
                         <div className="p-4 text-center space-y-2">
                           <p className="text-xs text-slate-300">
-                            تعذر تحميل الصورة مباشرة داخل التطبيق (قد يتطلب اتصالاً بالإنترنت).
+                            Unable to load image directly in the app (an internet connection may be required).
                           </p>
                           <a
                             href={currentQuestion.imageUrl}
@@ -1301,7 +1301,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
                           >
-                            عرض الصورة من المصدر
+                            View Source Image
                           </a>
                         </div>
                       )}
@@ -1379,7 +1379,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                   {opt.textEn}
                                 </p>
                                 {opt.textAr && (
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  <p dir="auto" className="text-[11px] text-slate-500 dark:text-slate-400">
                                     {opt.textAr}
                                   </p>
                                 )}
@@ -1415,7 +1415,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             }
                           }))
                         }
-                        placeholder="اكتب إجابتك العلمية هنا (بالإنجليزية أو العربية)..."
+                        placeholder="Type your answer here (English or Arabic)..."
                         className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:border-emerald-500"
                       />
                     </div>
@@ -1438,16 +1438,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             >
                               <div>
                                 <p
-                                  dir="ltr"
+                                  dir="auto"
                                   className="text-xs font-extrabold text-slate-900 dark:text-white text-left"
                                 >
                                   {pair.leftEn}
                                 </p>
                                 {pair.leftAr && (
-                                  <p className="text-[11px] text-slate-500">{pair.leftAr}</p>
+                                  <p dir="auto" className="text-[11px] text-slate-500">{pair.leftAr}</p>
                                 )}
                               </div>
                               <select
+                                dir="auto"
                                 disabled={isCurrentQuestionRevealed}
                                 value={selectedRight}
                                 onChange={(e) =>
@@ -1464,7 +1465,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                 }
                                 className="w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                               >
-                                <option value="">-- اختر المطابقة الصحيحة --</option>
+                                <option value="">-- Select matching answer --</option>
                                 {allRightChoices.map((rc) => (
                                   <option key={rc} value={rc}>
                                     {rc}
@@ -1496,7 +1497,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         }
                         className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
                       >
-                        تحقق من الإجابة الآن
+                        Check Answer
                       </button>
                     )}
 
@@ -1514,14 +1515,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           <>
                             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                             <span className="text-emerald-800 dark:text-emerald-300">
-                              إجابة صحيحة!
+                              Correct Answer!
                             </span>
                           </>
                         ) : (
                           <>
                             <XCircle className="w-4 h-4 text-rose-500" />
                             <span className="text-rose-800 dark:text-rose-300">
-                              إجابة غير صحيحة — الإجابة النموذجية:{' '}
+                              Incorrect — Correct Answer:{' '}
                               {currentQuestion.correctOptionKeys?.length
                                 ? currentQuestion.correctOptionKeys.join(', ')
                                 : (currentQuestion.acceptableAnswers || []).join(' / ')}
@@ -1530,14 +1531,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         )}
                       </div>
                       <p
-                        dir="ltr"
+                        dir="auto"
                         className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed text-left"
                       >
                         {currentQuestion.explanationEn}
                       </p>
                       {currentQuestion.explanationAr &&
                         currentQuestion.explanationAr !== currentQuestion.explanationEn && (
-                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                             {currentQuestion.explanationAr}
                           </p>
                         )}
@@ -1546,7 +1547,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         currentQuestion.linkedTermIds.length > 0 && (
                           <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center flex-wrap gap-1.5">
                             <span className="text-[11px] text-slate-500">
-                              المصطلحات المرتبطة بالسؤال:
+                              Linked Dictionary Terms:
                             </span>
                             {currentQuestion.linkedTermIds.map((tid) => {
                               const tObj = termByIdMap.get(tid);
@@ -1556,9 +1557,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                   key={tid}
                                   type="button"
                                   onClick={() => onOpenTermDetail(tid)}
+                                  dir="auto"
                                   className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:border-emerald-500"
                                 >
-                                  {tObj.term} ({tObj.translation})
+                                  {tObj.term} {tObj.translation ? `(${tObj.translation})` : ''}
                                 </button>
                               );
                             })}
@@ -1576,7 +1578,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
                     className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-40 text-xs font-bold"
                   >
-                    السؤال السابق
+                    Previous Question
                   </button>
 
                   {currentIdx < sessionQuestions.length - 1 ? (
@@ -1587,7 +1589,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       }
                       className="min-h-[44px] px-5 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-950 text-xs font-extrabold"
                     >
-                      السؤال التالي
+                      Next Question
                     </button>
                   ) : (
                     <button
@@ -1595,7 +1597,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       onClick={finishAndGradeQuizSession}
                       className="min-h-[44px] px-6 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
                     >
-                      إنهاء الاختبار وعرض النتيجة
+                      Finish & Grade Quiz
                     </button>
                   )}
                 </div>
@@ -1608,11 +1610,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 <div className="p-6 rounded-3xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-center space-y-3">
                   <Award className="w-10 h-10 text-emerald-500 mx-auto" />
                   <h3 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                    النتيجة النهائية: {completedAttempt.scorePercent}%
+                    Final Score: {completedAttempt.scorePercent}%
                   </h3>
                   {activeExamPackage && (
-                    <p className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                      {activeExamPackage.titleAr || activeExamPackage.titleEn} · نسبة النجاح:{' '}
+                    <p dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                      {activeExamPackage.titleEn || activeExamPackage.titleAr} · Passing Score:{' '}
                       {activeExamPackage.passingScorePercent ??
                         activeExamPackage.passingPercent ??
                         60}
@@ -1621,14 +1623,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       (activeExamPackage.passingScorePercent ??
                         activeExamPackage.passingPercent ??
                         60)
-                        ? '(ناجح)'
-                        : '(يحتاج مراجعة)'}
+                        ? '(Passed)'
+                        : '(Needs Review)'}
                     </p>
                   )}
                   <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
-                    إجابات صحيحة: {completedAttempt.correctCount} · إجابات خاطئة:{' '}
-                    {completedAttempt.wrongCount} · المدة:{' '}
-                    {completedAttempt.durationSeconds} ثانية
+                    Correct: {completedAttempt.correctCount} · Wrong:{' '}
+                    {completedAttempt.wrongCount} · Duration:{' '}
+                    {completedAttempt.durationSeconds}s
                   </p>
 
                   <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
@@ -1638,7 +1640,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
                     >
                       <RotateCcw className="w-4 h-4" />
-                      <span>إعادة الاختبار</span>
+                      <span>Retake Quiz</span>
                     </button>
 
                     {completedAttempt.wrongCount > 0 && (
@@ -1657,7 +1659,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         }}
                         className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold flex items-center gap-1.5"
                       >
-                        <span>إعادة الأسئلة الخاطئة فقط ({completedAttempt.wrongCount})</span>
+                        <span>Retry Mistakes Only ({completedAttempt.wrongCount})</span>
                       </button>
                     )}
 
@@ -1666,7 +1668,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       onClick={() => setSessionState('setup')}
                       className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold"
                     >
-                      اختبار جديد
+                      New Quiz
                     </button>
 
                     <button
@@ -1677,7 +1679,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     >
                       <Send className="w-4 h-4 shrink-0" />
                       <span>
-                        {isSharingQuizTelegram ? 'جاري الإرسال...' : 'إرسال الاختبار لتليجرام'}
+                        {isSharingQuizTelegram ? 'Sending...' : 'Send Exam to Telegram'}
                       </span>
                     </button>
                   </div>
@@ -1686,7 +1688,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {/* Detailed Review of All Questions in Session */}
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
-                    مراجعة الإجابات والتفسير العلمي:
+                    Answer Review & Explanations:
                   </h4>
                   {sessionQuestions.map((q, idx) => {
                     const ans = completedAttempt.answers.find(
@@ -1700,7 +1702,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <p
-                            dir="ltr"
+                            dir="auto"
                             className="text-xs font-extrabold text-slate-900 dark:text-white text-left"
                           >
                             {idx + 1}. {q.questionEn}
@@ -1712,7 +1714,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                 : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >
-                            {ok ? 'صحيحة' : 'خاطئة'}
+                            {ok ? 'Correct' : 'Wrong'}
                           </span>
                         </div>
                         <p
@@ -1725,7 +1727,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             : (q.acceptableAnswers || []).join(' | ')}
                         </p>
                         <p
-                          dir="ltr"
+                          dir="auto"
                           className="text-xs text-slate-600 dark:text-slate-400 text-left"
                         >
                           {q.explanationEn}
@@ -1748,18 +1750,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-slate-500 block">
-                  البلوك المرتبط (Block):
+                  Block:
                 </label>
                 <select
+                  dir="auto"
                   value={targetBlockId}
                   onChange={(e) => setTargetBlockId(e.target.value)}
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
                   {blocks.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.titleAr && b.titleAr !== b.titleEn
-                        ? `${b.titleAr} — ${b.titleEn}`
-                        : b.titleAr || b.titleEn}
+                      {b.titleEn || b.titleAr}
                     </option>
                   ))}
                 </select>
@@ -1767,18 +1768,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-slate-500 block">
-                  المادة المرتبطة (Subject):
+                  Subject:
                 </label>
                 <select
+                  dir="auto"
                   value={targetSubjectId}
                   onChange={(e) => setTargetSubjectId(e.target.value)}
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
                   {subjects.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.titleAr && s.titleAr !== s.titleEn
-                        ? `${s.titleAr} — ${s.titleEn}`
-                        : s.titleAr || s.titleEn}
+                      {s.titleEn || s.titleAr}
                     </option>
                   ))}
                 </select>
@@ -1786,16 +1786,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-slate-500 block">
-                  الموضوع المرتبط (Topic):
+                  Topic:
                 </label>
                 <select
+                  dir="auto"
                   value={targetTopicId}
                   onChange={(e) => setTargetTopicId(e.target.value)}
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
                   {topics.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.titleEn || t.title}
+                      {t.titleEn || t.title || t.titleAr}
                     </option>
                   ))}
                 </select>
@@ -1814,7 +1815,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 }`}
               >
                 <Plus className="w-4 h-4" />
-                <span>إدخال يدوي</span>
+                <span>Manual Entry</span>
               </button>
 
               <button
@@ -1827,7 +1828,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 }`}
               >
                 <FileText className="w-4 h-4" />
-                <span>لصق نص</span>
+                <span>Bulk Paste</span>
               </button>
 
               <button
@@ -1840,7 +1841,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 }`}
               >
                 <Upload className="w-4 h-4" />
-                <span>استيراد ملف</span>
+                <span>Import File</span>
               </button>
             </div>
 
@@ -1852,7 +1853,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold block">نوع السؤال:</label>
+                    <label className="text-xs font-bold block">Question Type:</label>
                     <select
                       value={manualType}
                       onChange={(e) => {
@@ -1878,7 +1879,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
                   {manualType === 'image_based' && (
                     <div className="space-y-1">
-                      <label className="text-xs font-bold block">رابط الصورة التشخيصية:</label>
+                      <label className="text-xs font-bold block">Diagnostic Image URL:</label>
                       <MobileSafeInput
                         type="text"
                         dir="ltr"
@@ -1894,7 +1895,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-xs font-bold block">
-                      نص السؤال بالإنجليزية (Academic English Question):
+                      Question Stem (Academic English):
                     </label>
                     <MobileSafeTextarea
                       rows={3}
@@ -1908,14 +1909,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-bold block">
-                      ترجمة السؤال بالعربية (اختياري):
+                      Arabic Translation (Optional):
                     </label>
                     <MobileSafeTextarea
                       rows={3}
                       dir="auto"
                       value={manualQuestionAr}
                       onValueChange={setManualQuestionAr}
-                      placeholder="ترجمة السؤال بالعربية..."
+                      placeholder="Optional Arabic translation..."
                       className="w-full p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
                     />
                   </div>
@@ -1927,7 +1928,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   manualType === 'image_based') && (
                   <div className="space-y-2">
                     <label className="text-xs font-bold block">
-                      الخيارات (حدد الخيار أو الخيارات الصحيحة):
+                      Options (select correct answer(s)):
                     </label>
                     {manualOptions.map((opt, idx) => {
                       const isChecked = manualCorrectKeys.includes(opt.key);
@@ -1965,7 +1966,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                 )
                               );
                             }}
-                            placeholder={`Option ${opt.key} in English...`}
+                            placeholder={`Option ${opt.key}...`}
                             className="flex-1 min-w-0 w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
                           />
                         </div>
@@ -1976,7 +1977,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
                 {manualType === 'true_false' && (
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold">الإجابة الصحيحة:</span>
+                    <span className="text-xs font-bold">Correct Answer:</span>
                     <button
                       type="button"
                       onClick={() => setManualCorrectKeys(['T'])}
@@ -1986,7 +1987,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
                       }`}
                     >
-                      True (صحيح)
+                      True
                     </button>
                     <button
                       type="button"
@@ -1997,7 +1998,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
                       }`}
                     >
-                      False (خطأ)
+                      False
                     </button>
                   </div>
                 )}
@@ -2005,7 +2006,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {(manualType === 'fill_blank' || manualType === 'short_answer') && (
                   <div className="space-y-1">
                     <label className="text-xs font-bold block">
-                      الإجابات المقبولة (افصل بين المرادفات بعلامة | ):
+                      Accepted Answers (separate synonyms with | ):
                     </label>
                     <MobileSafeInput
                       type="text"
@@ -2021,7 +2022,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 {manualType === 'matching' && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold">أزواج المطابقة (Matching Pairs):</label>
+                      <label className="text-xs font-bold">Matching Pairs:</label>
                       <button
                         type="button"
                         onClick={() =>
@@ -2032,7 +2033,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         }
                         className="text-xs text-emerald-600 font-bold"
                       >
-                        + إضافة زوج
+                        + Add Pair
                       </button>
                     </div>
                     {manualMatchingPairs.map((pair, pIdx) => (
@@ -2048,7 +2049,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                               )
                             );
                           }}
-                          placeholder="العنصر الأول (Left)..."
+                          placeholder="Left item..."
                           className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
                         />
                         <MobileSafeInput
@@ -2062,7 +2063,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                               )
                             );
                           }}
-                          placeholder="المطابقة الصحيحة (Right)..."
+                          placeholder="Correct match (Right)..."
                           className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
                         />
                       </div>
@@ -2073,7 +2074,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-xs font-bold block">
-                      التفسير العلمي (Explanation in English):
+                      Scientific Explanation (English):
                     </label>
                     <MobileSafeTextarea
                       rows={2}
@@ -2086,14 +2087,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-bold block">
-                      التفسير بالعربية (اختياري):
+                      Arabic Explanation (Optional):
                     </label>
                     <MobileSafeTextarea
                       rows={2}
                       dir="auto"
                       value={manualExplanationAr}
                       onValueChange={setManualExplanationAr}
-                      placeholder="شرح سبب الإجابة بالعربية..."
+                      placeholder="Optional Arabic explanation..."
                       className="w-full p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
                     />
                   </div>
@@ -2103,7 +2104,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   type="submit"
                   className="min-h-[46px] px-6 py-2.5 rounded-2xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
                 >
-                  فحص وحفظ السؤال في بنك الاختبارات
+                  Validate & Save Question
                 </button>
               </form>
             )}
@@ -2117,7 +2118,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     onClick={() => setBulkPasteText(BULK_QUIZ_TEXT_TEMPLATE)}
                     className="text-xs font-bold text-emerald-600 dark:text-emerald-400"
                   >
-                    استعادة القالب التوضيحي
+                    Restore Sample Template
                   </button>
                 </div>
 
@@ -2136,7 +2137,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-2"
                   >
                     <Eye className="w-4 h-4" />
-                    <span>فحص ومعاينة</span>
+                    <span>Validate & Preview</span>
                   </button>
                 </div>
               </div>
@@ -2159,7 +2160,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   className="min-h-[48px] px-5 py-3 rounded-2xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4" />
-                  <span>اختيار ملف (.json / .txt / .csv)</span>
+                  <span>Choose File (.json / .txt / .csv)</span>
                 </button>
               </div>
             )}
@@ -2175,8 +2176,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       <AlertTriangle className="w-4 h-4 text-amber-500" />
                     )}
                     <span>
-                      تقرير الفحص والمعاينة قبل الحفظ ({stagedPreviewQuestions.length} سؤال صالح ·{' '}
-                      {validationReport.issues.length} تنبيه/خطأ)
+                      Validation & Preview Report ({stagedPreviewQuestions.length} valid ·{' '}
+                      {validationReport.issues.length} warning/error)
                     </span>
                   </h4>
 
@@ -2186,7 +2187,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       onClick={handleCommitStagedQuestions}
                       className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
                     >
-                      تأكيد وحفظ الأسئلة ({stagedPreviewQuestions.length})
+                      Confirm & Save Questions ({stagedPreviewQuestions.length})
                     </button>
                   )}
                 </div>
@@ -2222,7 +2223,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                            سؤال #{sIdx + 1} · {QUESTION_TYPE_LABELS[sq.type]}
+                            Question #{sIdx + 1} · {QUESTION_TYPE_LABELS[sq.type]}
                           </span>
                           <button
                             type="button"
@@ -2233,7 +2234,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             }
                             className="text-rose-500 text-xs font-bold"
                           >
-                            استبعاد
+                            Exclude
                           </button>
                         </div>
                         <MobileSafeInput
@@ -2273,13 +2274,13 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
               <div className="p-8 rounded-3xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-center space-y-2">
                 <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
                 <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  لم تقم بإجراء أي اختبار بعد. ابدأ اختباراً جديداً ليتم حفظ نتيجتك وسجل تقدمك هنا.
+                  No quizzes completed yet. Start a new quiz to track your scores and progress here.
                 </p>
               </div>
             ) : (
               <div className="space-y-2.5">
                 <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
-                  سجل نتائج الاختبارات السابقة ({attempts.length}):
+                  Previous Quiz Results ({attempts.length}):
                 </h3>
                 {attempts.map((att) => (
                   <div
@@ -2287,12 +2288,12 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap"
                   >
                     <div>
-                      <h4 dir="ltr" className="text-xs font-extrabold text-left">
+                      <h4 dir="auto" className="text-xs font-extrabold text-left">
                         {att.title}
                       </h4>
                       <p className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
-                        الدرجة: {att.scorePercent}% ({att.correctCount}/{att.totalQuestions}) ·
-                        الأخطاء: {att.wrongCount} · {att.completedAt.slice(0, 10)}
+                        Score: {att.scorePercent}% ({att.correctCount}/{att.totalQuestions}) ·
+                        Mistakes: {att.wrongCount} · {att.completedAt.slice(0, 10)}
                       </p>
                     </div>
                     {att.wrongCount > 0 && (
@@ -2308,7 +2309,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         }}
                         className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold"
                       >
-                        إعادة الأسئلة الخاطئة ({att.wrongCount})
+                        Retry Mistakes ({att.wrongCount})
                       </button>
                     )}
                   </div>
@@ -2319,7 +2320,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
             {/* Question Bank Browser with Delete option */}
             <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
               <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
-                بنك الأسئلة المحفوظ حالياً ({questions.length} سؤال):
+                Saved Question Bank ({questions.length} questions):
               </h3>
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {questions.slice(0, 40).map((q) => (
@@ -2328,11 +2329,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p dir="ltr" className="text-xs font-bold truncate text-left">
+                      <p dir="auto" className="text-xs font-bold truncate text-left">
                         {q.questionEn}
                       </p>
                       <p className="text-[11px] text-slate-500">
-                        {QUESTION_TYPE_LABELS[q.type]} · الإجابة:{' '}
+                        {QUESTION_TYPE_LABELS[q.type]} · Answer:{' '}
                         {q.correctOptionKeys?.length
                           ? q.correctOptionKeys.join(', ')
                           : (q.acceptableAnswers || []).join(' | ')}
@@ -2342,7 +2343,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       type="button"
                       onClick={() => onDeleteQuestion(q.id)}
                       className="min-h-[36px] min-w-[36px] rounded-xl text-rose-500 hover:bg-rose-500/10 flex items-center justify-center shrink-0"
-                      title="حذف السؤال"
+                      title="Delete Question"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

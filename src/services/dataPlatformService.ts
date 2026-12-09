@@ -168,13 +168,13 @@ export function inspectAndSanitizeSvgArchiveText(
   if (!trimmed || !/<svg\b/i.test(trimmed)) {
     return {
       safe: false,
-      reason: `ملف SVG '${entryName}' غير صالح أو لا يحتوي على عنصر <svg>.`
+      reason: `SVG file '${entryName}' is invalid or missing an <svg> element.`
     };
   }
   const dangerousPatterns: Array<[RegExp, string]> = [
     [/<script\b/i, '<script>'],
     [/<foreignObject\b/i, '<foreignObject>'],
-    [/\son[a-z]+\s*=/i, 'معالج أحداث (on*=)'],
+    [/\son[a-z]+\s*=/i, 'event handler (on*=)'],
     [/javascript\s*:/i, 'javascript: URI'],
     [/<iframe\b/i, '<iframe>'],
     [/<object\b/i, '<object>'],
@@ -185,7 +185,7 @@ export function inspectAndSanitizeSvgArchiveText(
     if (pattern.test(trimmed)) {
       return {
         safe: false,
-        reason: `حماية أمنية لملفات SVG: تم رفض '${entryName}' لاحتوائه على محتوى نشط أو غير آمن (${label}).`
+        reason: `SVG Security Guard: rejected '${entryName}' because it contains active or unsafe content (${label}).`
       };
     }
   }
@@ -271,14 +271,14 @@ export function checkManifestCompatibility(manifest: Partial<DataPackageManifest
   if (typeof manifest.schemaVersion === 'number' && manifest.schemaVersion !== DB_SCHEMA_VERSION) {
     return {
       compatible: false,
-      reason: `عدم توافق إصدار المخطط (Schema): الحزمة تتطلب المخطط v${manifest.schemaVersion} بينما التطبيق يعمل بالمخطط v${DB_SCHEMA_VERSION}.`
+      reason: `Schema version mismatch: package requires Schema v${manifest.schemaVersion} while the app runs Schema v${DB_SCHEMA_VERSION}.`
     };
   }
   if (typeof manifest.minAppVersion === 'string' && manifest.minAppVersion.trim() !== '') {
     if (compareSemver(APP_VERSION, manifest.minAppVersion) < 0) {
       return {
         compatible: false,
-        reason: `إصدار التطبيق قديم: تتطلب الحزمة إصدار التطبيق v${manifest.minAppVersion} على الأقل (الإصدار الحالي v${APP_VERSION}).`
+        reason: `App version is outdated: package requires at least app v${manifest.minAppVersion} (current v${APP_VERSION}).`
       };
     }
   }
@@ -315,7 +315,7 @@ export function assertNotSqlitePayload(bytesOrText: Uint8Array | string, fileNam
       lower.endsWith('.db3')
     ) {
       throw new Error(
-        'ملفات قواعد بيانات SQLite (.db / .sqlite) غير مدعومة كصيغة استيراد للمستخدم. يرجى استخدام حزم البيانات المعتمدة بصيغة JSON أو ZIP فقط.'
+        'SQLite database files (.db / .sqlite) are not supported as user import formats. Please use approved JSON or ZIP data packages only.'
       );
     }
   }
@@ -323,14 +323,14 @@ export function assertNotSqlitePayload(bytesOrText: Uint8Array | string, fileNam
   if (typeof bytesOrText === 'string') {
     if (bytesOrText.startsWith(SQLITE_MAGIC_HEADER)) {
       throw new Error(
-        'تم رفض ملف SQLite ثنائي. يُسمح فقط باستيراد حزم البيانات الطبية بصيغة JSON (.json) أو ZIP (.zip).'
+        'Binary SQLite file rejected. Only JSON (.json) or ZIP (.zip) medical data packages are allowed.'
       );
     }
   } else if (bytesOrText.byteLength >= 15) {
     const header = new TextDecoder('ascii').decode(bytesOrText.subarray(0, 15));
     if (header === SQLITE_MAGIC_HEADER) {
       throw new Error(
-        'تم رفض ملف SQLite ثنائي. يُسمح فقط باستيراد حزم البيانات الطبية بصيغة JSON (.json) أو ZIP (.zip).'
+        'Binary SQLite file rejected. Only JSON (.json) or ZIP (.zip) medical data packages are allowed.'
       );
     }
   }
@@ -349,35 +349,35 @@ function normalizeLexiconCategory(val: unknown): LexiconCategory {
 
 function validateTermEntry(raw: unknown, index: number, errors: string[]): DictionaryTerm | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push(`terms[${index}]: العنصر ليس كائناً صالحاً.`);
+    errors.push(`terms[${index}]: item is not a valid object.`);
     return null;
   }
   const item = raw as Record<string, unknown>;
   const itemErrors: string[] = [];
 
   if (!isNonEmptyString(item.term)) {
-    itemErrors.push(`terms[${index}]: الحقل 'term' مفقود أو فارغ.`);
+    itemErrors.push(`terms[${index}]: 'term' field is missing or empty.`);
   }
   if (!isNonEmptyString(item.translation)) {
-    itemErrors.push(`terms[${index}] (${String(item.term || '')}): الحقل 'translation' مفقود أو فارغ.`);
+    itemErrors.push(`terms[${index}] (${String(item.term || '')}): 'translation' field is missing or empty.`);
   }
 
   if (item.category !== undefined && typeof item.category === 'string') {
     if (!VALID_LEXICON_CATEGORIES.has(item.category as LexiconCategory)) {
       itemErrors.push(
-        `terms[${index}] (${String(item.term || '')}): التصنيف '${item.category}' غير صالح.`
+        `terms[${index}] (${String(item.term || '')}): category '${item.category}' is invalid.`
       );
     }
   }
 
   if (item.examples !== undefined) {
     if (!Array.isArray(item.examples)) {
-      itemErrors.push(`terms[${index}] (${String(item.term || '')}): الحقل 'examples' يجب أن يكون مصفوفة.`);
+      itemErrors.push(`terms[${index}] (${String(item.term || '')}): 'examples' field must be an array.`);
     } else {
       item.examples.forEach((ex, exIdx) => {
         if (!ex || typeof ex !== 'object' || !isNonEmptyString((ex as Record<string, unknown>).en)) {
           itemErrors.push(
-            `terms[${index}].examples[${exIdx}]: المثال السياقي يجب أن يحتوي على نص إنجليزي 'en' صالح.`
+            `terms[${index}].examples[${exIdx}]: contextual example must include a valid English 'en' text.`
           );
         }
       });
@@ -385,7 +385,7 @@ function validateTermEntry(raw: unknown, index: number, errors: string[]): Dicti
   }
 
   if (item.relations !== undefined && (!item.relations || typeof item.relations !== 'object' || Array.isArray(item.relations))) {
-    itemErrors.push(`terms[${index}] (${String(item.term || '')}): الحقل 'relations' يجب أن يكون كائناً.`);
+    itemErrors.push(`terms[${index}] (${String(item.term || '')}): 'relations' field must be an object.`);
   }
 
   if (itemErrors.length > 0) {
@@ -405,14 +405,14 @@ function validateTermEntry(raw: unknown, index: number, errors: string[]): Dicti
       : termStr.toLowerCase(),
     translation: translationStr,
     phonetic: isNonEmptyString(item.phonetic) ? item.phonetic.trim() : isNonEmptyString(item.pronunciation) ? item.pronunciation.trim() : '/.../',
-    pos: isNonEmptyString(item.pos) ? item.pos.trim() : 'Noun · مصطلح طبي',
+    pos: isNonEmptyString(item.pos) ? item.pos.trim() : 'Noun · Medical Term',
     category: normalizeLexiconCategory(item.category),
     specialty: isNonEmptyString(item.specialty) ? item.specialty.trim() : undefined,
     umdCode: isNonEmptyString(item.umdCode) ? item.umdCode.trim() : undefined,
     keepEnglish: item.keepEnglish !== undefined ? Boolean(item.keepEnglish) : true,
     favorite: Boolean(item.favorite),
     collections: Array.isArray(item.collections) ? item.collections.map(String) : [],
-    ingestedAt: isNonEmptyString(item.ingestedAt) ? item.ingestedAt.trim() : 'حزمة بيانات محدثة',
+    ingestedAt: isNonEmptyString(item.ingestedAt) ? item.ingestedAt.trim() : 'Updated Data Package',
     definitionAr: isNonEmptyString(item.definitionAr) ? item.definitionAr.trim() : translationStr,
     definitionEn: isNonEmptyString(item.definitionEn) ? item.definitionEn.trim() : termStr,
     clinicalNote: isNonEmptyString(item.clinicalNote) ? item.clinicalNote.trim() : undefined,
@@ -452,21 +452,21 @@ function validateSentenceEntry(
   errors: string[]
 ): LinkedSentence | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push(`sentences[${index}]: العنصر ليس كائناً صالحاً.`);
+    errors.push(`sentences[${index}]: item is not a valid object.`);
     return null;
   }
   const item = raw as Record<string, unknown>;
   const itemErrors: string[] = [];
 
   if (!isNonEmptyString(item.en)) {
-    itemErrors.push(`sentences[${index}]: النص الإنجليزي 'en' مفقود أو فارغ.`);
+    itemErrors.push(`sentences[${index}]: English text 'en' is missing or empty.`);
   }
   if (!isNonEmptyString(item.ar)) {
-    itemErrors.push(`sentences[${index}]: الترجمة العربية 'ar' مفقودة أو فارغة.`);
+    itemErrors.push(`sentences[${index}]: Arabic translation 'ar' is missing or empty.`);
   }
   if (item.category !== undefined && typeof item.category === 'string') {
     if (!VALID_LEXICON_CATEGORIES.has(item.category as LexiconCategory)) {
-      itemErrors.push(`sentences[${index}]: التصنيف '${item.category}' غير صالح.`);
+      itemErrors.push(`sentences[${index}]: category '${item.category}' is invalid.`);
     }
   }
 
@@ -492,7 +492,7 @@ function validateSentenceEntry(
     linkedTermIds: Array.isArray(item.linkedTermIds) ? item.linkedTermIds.map(String) : [],
     tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
     favorite: Boolean(item.favorite),
-    createdAt: isNonEmptyString(item.createdAt) ? item.createdAt.trim() : 'حزمة بيانات محدثة',
+    createdAt: isNonEmptyString(item.createdAt) ? item.createdAt.trim() : 'Updated Data Package',
     notes: isNonEmptyString(item.notes) ? item.notes.trim() : undefined,
     srsData:
       item.srsData && typeof item.srsData === 'object'
@@ -503,7 +503,7 @@ function validateSentenceEntry(
 
 function validateTopicEntry(raw: unknown, index: number, errors: string[]): TopicArticle | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push(`topics[${index}]: العنصر ليس كائناً صالحاً.`);
+    errors.push(`topics[${index}]: item is not a valid object.`);
     return null;
   }
   const item = raw as Record<string, unknown>;
@@ -518,13 +518,13 @@ function validateTopicEntry(raw: unknown, index: number, errors: string[]): Topi
         : '';
 
   if (!isNonEmptyString(item.id)) {
-    itemErrors.push(`topics[${index}]: المعرف 'id' مفقود.`);
+    itemErrors.push(`topics[${index}]: 'id' field is missing.`);
   }
   if (!resolvedTitle) {
-    itemErrors.push(`topics[${index}]: العنوان 'title' مفقود.`);
+    itemErrors.push(`topics[${index}]: 'title' field is missing.`);
   }
   if (!Array.isArray(item.sections)) {
-    itemErrors.push(`topics[${index}]: الحقل 'sections' يجب أن يكون مصفوفة.`);
+    itemErrors.push(`topics[${index}]: 'sections' field must be an array.`);
   }
 
   if (itemErrors.length > 0) {
@@ -598,7 +598,7 @@ function validateAffixEntry(
   errors: string[]
 ): MorphologicalAffix | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push(`customAffixes[${index}]: العنصر ليس كائناً صالحاً.`);
+    errors.push(`customAffixes[${index}]: item is not a valid object.`);
     return null;
   }
   const item = raw as Record<string, unknown>;
@@ -611,14 +611,14 @@ function validateAffixEntry(
     : '';
 
   if (!affixText) {
-    itemErrors.push(`customAffixes[${index}]: الحقل 'affix' مفقود.`);
+    itemErrors.push(`customAffixes[${index}]: 'affix' field is missing.`);
   }
   if (!isNonEmptyString(item.meaningAr)) {
-    itemErrors.push(`customAffixes[${index}]: الحقل 'meaningAr' مفقود.`);
+    itemErrors.push(`customAffixes[${index}]: 'meaningAr' field is missing.`);
   }
   const type = isNonEmptyString(item.type) ? item.type.trim().toLowerCase() : '';
   if (!VALID_AFFIX_TYPES.has(type as MorphologicalAffix['type'])) {
-    itemErrors.push(`customAffixes[${index}]: النوع '${String(item.type)}' غير صالح.`);
+    itemErrors.push(`customAffixes[${index}]: type '${String(item.type)}' is invalid.`);
   }
 
   if (itemErrors.length > 0) {
@@ -639,7 +639,7 @@ function validateAffixEntry(
     meaningEn: isNonEmptyString(item.meaningEn) ? item.meaningEn.trim() : affixText,
     combiningRule: isNonEmptyString(item.combiningRule)
       ? item.combiningRule.trim()
-      : 'دمج قياسي للمركبات الطبية (WHO UMD)',
+      : 'Standard medical compound combining rule (WHO UMD)',
     examples: Array.isArray(item.examples) ? item.examples.map(String) : []
   };
 }
@@ -650,7 +650,7 @@ function validateAbbreviationEntry(
   errors: string[]
 ): ClinicalAbbreviation | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push(`customAbbreviations[${index}]: العنصر ليس كائناً صالحاً.`);
+    errors.push(`customAbbreviations[${index}]: item is not a valid object.`);
     return null;
   }
   const item = raw as Record<string, unknown>;
@@ -668,13 +668,13 @@ function validateAbbreviationEntry(
     : '';
 
   if (!isNonEmptyString(item.abbr)) {
-    itemErrors.push(`customAbbreviations[${index}]: الاختصار 'abbr' مفقود.`);
+    itemErrors.push(`customAbbreviations[${index}]: 'abbr' field is missing.`);
   }
   if (!expEn) {
-    itemErrors.push(`customAbbreviations[${index}]: الحقل 'defaultExpansionEn' مفقود.`);
+    itemErrors.push(`customAbbreviations[${index}]: 'defaultExpansionEn' field is missing.`);
   }
   if (!transAr) {
-    itemErrors.push(`customAbbreviations[${index}]: الحقل 'defaultTranslationAr' مفقود.`);
+    itemErrors.push(`customAbbreviations[${index}]: 'defaultTranslationAr' field is missing.`);
   }
 
   if (itemErrors.length > 0) {
@@ -723,7 +723,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   if (!raw || typeof raw !== 'object') {
     return {
       valid: false,
-      errors: ['جذر ملف البيانات يجب أن يكون كائن JSON أو مصفوفة مصطلحات صالحة.'],
+      errors: ['Root of the data file must be a JSON object or a valid array of terms.'],
       warnings: [],
       manifest: {
         packageId: 'invalid',
@@ -814,22 +814,22 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   }
 
   if (obj.terms !== undefined && !Array.isArray(obj.terms)) {
-    errors.push("الحقل 'terms' يجب أن يكون مصفوفة.");
+    errors.push("'terms' field must be an array.");
   }
   if (obj.sentences !== undefined && !Array.isArray(obj.sentences)) {
-    errors.push("الحقل 'sentences' يجب أن يكون مصفوفة.");
+    errors.push("'sentences' field must be an array.");
   }
   if (obj.topics !== undefined && !Array.isArray(obj.topics)) {
-    errors.push("الحقل 'topics' يجب أن يكون مصفوفة.");
+    errors.push("'topics' field must be an array.");
   }
   if (obj.customAffixes !== undefined && !Array.isArray(obj.customAffixes)) {
-    errors.push("الحقل 'customAffixes' يجب أن يكون مصفوفة.");
+    errors.push("'customAffixes' field must be an array.");
   }
   if (obj.customAbbreviations !== undefined && !Array.isArray(obj.customAbbreviations)) {
-    errors.push("الحقل 'customAbbreviations' يجب أن يكون مصفوفة.");
+    errors.push("'customAbbreviations' field must be an array.");
   }
   if (obj.publicDeletions !== undefined && !Array.isArray(obj.publicDeletions)) {
-    errors.push("الحقل 'publicDeletions' يجب أن يكون مصفوفة.");
+    errors.push("'publicDeletions' field must be an array.");
   }
 
   const rawTerms = Array.isArray(obj.terms) ? obj.terms : [];
@@ -905,7 +905,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
 
   if (totalItems === 0 && errors.length === 0) {
     errors.push(
-      'حزمة البيانات فارغة ولا تحتوي على أي سجلات طبية (مصطلحات، جمل، مواضيع، مذكرات، خرائط، جذور صرفية، أو اختصارات).'
+      'Data package is empty and contains no medical records (terms, sentences, topics, notes, mind maps, affixes, or abbreviations).'
     );
   }
 
@@ -1001,7 +1001,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
   for (let i = 0; i < rawPublicDeletions.length; i++) {
     const rawDeletion = rawPublicDeletions[i];
     if (!rawDeletion || typeof rawDeletion !== 'object' || Array.isArray(rawDeletion)) {
-      errors.push(`publicDeletions[${i}]: يجب أن يكون كائناً صالحاً.`);
+      errors.push(`publicDeletions[${i}]: must be a valid object.`);
       continue;
     }
     const deletion = rawDeletion as Record<string, unknown>;
@@ -1013,7 +1013,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
         !deletedAt || Number.isNaN(Date.parse(deletedAt)) ||
         reason.length < 8 || reason.length > 500 ||
         (recordSha256 !== undefined && (typeof recordSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(recordSha256)))) {
-      errors.push(`publicDeletions[${i}]: domain وid وdeletedAt وreason وrecordSha256 حقول غير صالحة أو ناقصة.`);
+      errors.push(`publicDeletions[${i}]: domain, id, deletedAt, reason, or recordSha256 fields are invalid or missing.`);
       continue;
     }
     validatedPublicDeletions.push({
@@ -1030,7 +1030,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
     const declared = rawManifest.counts as Record<string, unknown>;
     if (typeof declared.terms === 'number' && declared.terms !== validatedTerms.length) {
       errors.push(
-        `عدم تطابق عدد المصطلحات مع بيان الحزمة (Manifest): المتوقع ${declared.terms}، والفعلي الصالح ${validatedTerms.length}.`
+        `Terms count mismatch with package manifest: expected ${declared.terms}, got ${validatedTerms.length} valid.`
       );
     }
     if (
@@ -1038,7 +1038,7 @@ export function validateDataPackageObject(raw: unknown): DataValidationResult {
       declared.sentences !== validatedSentences.length
     ) {
       errors.push(
-        `عدم تطابق عدد الجمل مع بيان الحزمة (Manifest): المتوقع ${declared.sentences}، والفعلي الصالح ${validatedSentences.length}.`
+        `Sentences count mismatch with package manifest: expected ${declared.sentences}, got ${validatedSentences.length} valid.`
       );
     }
   }
@@ -1258,7 +1258,7 @@ export function validateSafeZipEntryPath(
     return {
       safe: false,
       violationCode: 'ZIP_SLIP_TRAVERSAL',
-      reason: `تم حظر ملف مشبوه داخل الأرشيف يحتوي على محارف غير صالحة (Null Byte).`
+      reason: `Blocked suspicious archive entry containing invalid characters (Null Byte).`
     };
   }
 
@@ -1271,7 +1271,7 @@ export function validateSafeZipEntryPath(
     return {
       safe: false,
       violationCode: 'ZIP_SLIP_TRAVERSAL',
-      reason: `حماية Zip Slip: تم رفض المسار المطلق أو غير الآمن '${rawFileName}' داخل ملف ZIP.`
+      reason: `Zip Slip Protection: rejected absolute or unsafe path '${rawFileName}' inside ZIP archive.`
     };
   }
 
@@ -1280,7 +1280,7 @@ export function validateSafeZipEntryPath(
     return {
       safe: false,
       violationCode: 'ZIP_SLIP_TRAVERSAL',
-      reason: `حماية Zip Slip: تم اكتشاف محاولة اختراق مسارات (Path Traversal '../') في المدخل '${rawFileName}'.`
+      reason: `Zip Slip Protection: path traversal attempt ('../') detected in entry '${rawFileName}'.`
     };
   }
 
@@ -1288,7 +1288,7 @@ export function validateSafeZipEntryPath(
     return {
       safe: false,
       violationCode: 'ZIP_SLIP_TRAVERSAL',
-      reason: `تم رفض المدخل '${rawFileName}': عمق المجلدات (${segments.length}) يتجاوز الحد الأمني المسموح (${maxPathDepth}).`
+      reason: `Rejected entry '${rawFileName}': folder nesting depth (${segments.length}) exceeds allowed security limit (${maxPathDepth}).`
     };
   }
 
@@ -1298,7 +1298,7 @@ export function validateSafeZipEntryPath(
       return {
         safe: false,
         violationCode: 'DANGEROUS_FILE_TYPE',
-        reason: `حماية أمنية: تم حظر ملف تنفيذي أو برمجي ضار ('${rawFileName}') داخل أرشيف البيانات.`
+        reason: `Security Guard: blocked potentially malicious executable or script ('${rawFileName}') inside data archive.`
       };
     }
   }
@@ -1322,7 +1322,7 @@ async function inflateRawBytesBounded(
   }
 ): Promise<Uint8Array> {
   if (typeof DecompressionStream === 'undefined') {
-    throw new Error('DecompressionStream غير متوفر في هذه البيئة لفك ضغط ملفات ZIP.');
+    throw new Error('DecompressionStream is unavailable in this environment for ZIP decompression.');
   }
 
   const ds = new DecompressionStream('deflate-raw');
@@ -1349,9 +1349,9 @@ async function inflateRawBytesBounded(
         if (totalOut > options.maxUncompressedBytes) {
           await reader.cancel().catch(() => {});
           throw new Error(
-            `حماية Zip Bomb: تجاوز الملف '${options.entryName}' الحد الأقصى للحجم بعد فك الضغط (${Math.round(
+            `Zip Bomb Protection: entry '${options.entryName}' exceeded maximum uncompressed size (${Math.round(
               options.maxUncompressedBytes / 1024
-            )} KB). تم إجهاض العملية فوراً.`
+            )} KB). Operation aborted immediately.`
           );
         }
 
@@ -1359,9 +1359,9 @@ async function inflateRawBytesBounded(
         if (totalOut > 2048 && currentRatio > options.maxCompressionRatio) {
           await reader.cancel().catch(() => {});
           throw new Error(
-            `حماية Zip Bomb: تم اكتشاف نسبة تمدد خطيرة (${Math.round(
+            `Zip Bomb Protection: dangerous expansion ratio (${Math.round(
               currentRatio
-            )}:1) في الملف '${options.entryName}' تتجاوز الحد الآمن (${
+            )}:1) detected in '${options.entryName}', exceeding safe limit (${
               options.maxCompressionRatio
             }:1).`
           );
@@ -1434,9 +1434,9 @@ export async function inspectAndExtractSafeZipPackage(
         entryCount: 0,
         maxObservedCompressionRatio: 0,
         violationCode: 'ARCHIVE_TOO_LARGE',
-        reason: `حجم أرشيف ZIP المضغوط (${(zipBytes.byteLength / (1024 * 1024)).toFixed(
+        reason: `Compressed ZIP archive size (${(zipBytes.byteLength / (1024 * 1024)).toFixed(
           2
-        )} MB) يتجاوز الحد الأمني المسموح (${(
+        )} MB) exceeds the allowed security limit (${(
           policy.maxCompressedArchiveBytes /
           (1024 * 1024)
         ).toFixed(1)} MB).`
@@ -1458,7 +1458,7 @@ export async function inspectAndExtractSafeZipPackage(
         entryCount: 0,
         maxObservedCompressionRatio: 0,
         violationCode: 'CORRUPT_HEADER',
-        reason: 'ملف ZIP غير صالح: ترويسة PK مفقودة.'
+        reason: 'Invalid ZIP file: PK header is missing.'
       },
       jsonFiles: {}
     };
@@ -1485,7 +1485,7 @@ export async function inspectAndExtractSafeZipPackage(
         entryCount: 0,
         maxObservedCompressionRatio: 0,
         violationCode: 'CORRUPT_HEADER',
-        reason: 'ملف ZIP تالف أو غير مكتمل: لم يتم العثور على دليل الأرشيف المركزي (EOCD).'
+        reason: 'Corrupt or incomplete ZIP file: End of Central Directory (EOCD) not found.'
       },
       jsonFiles: {}
     };
@@ -1503,7 +1503,7 @@ export async function inspectAndExtractSafeZipPackage(
         entryCount: totalEntries,
         maxObservedCompressionRatio: 0,
         violationCode: 'TOO_MANY_ENTRIES',
-        reason: `تم رفض أرشيف ZIP: عدد الملفات بداخله (${totalEntries}) يتجاوز الحد الأقصى المسموح به (${policy.maxEntryCount} ملف).`
+        reason: `ZIP archive rejected: entry count (${totalEntries}) exceeds maximum allowed (${policy.maxEntryCount} files).`
       },
       jsonFiles: {}
     };
@@ -1528,7 +1528,7 @@ export async function inspectAndExtractSafeZipPackage(
           entryCount: totalEntries,
           maxObservedCompressionRatio: maxObservedRatio,
           violationCode: 'CORRUPT_HEADER',
-          reason: 'ترويسة الدليل المركزي داخل ملف ZIP تالفة.'
+          reason: 'Central directory header inside the ZIP file is corrupted.'
         },
         jsonFiles: {}
       };
@@ -1552,7 +1552,7 @@ export async function inspectAndExtractSafeZipPackage(
           entryCount: totalEntries,
           maxObservedCompressionRatio: maxObservedRatio,
           violationCode: 'CORRUPT_HEADER',
-          reason: 'اسم ملف مقطوع أو تالف في الدليل المركزي لأرشيف ZIP.'
+          reason: 'Truncated or corrupted filename in the ZIP central directory.'
         },
         jsonFiles: {}
       };
@@ -1598,10 +1598,10 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'ENTRY_TOO_LARGE',
-          reason: `حماية Zip Bomb: الحجم المعلن للملف '${rawFileName}' (${(
+          reason: `Zip Bomb Protection: declared size for '${rawFileName}' (${(
             declaredUncompressedSize /
             (1024 * 1024)
-          ).toFixed(2)} MB) يتجاوز الحد الأقصى المسموح للملف الواحد (${(
+          ).toFixed(2)} MB) exceeds single-file maximum (${(
             policy.maxSingleEntryUncompressedBytes /
             (1024 * 1024)
           ).toFixed(1)} MB).`
@@ -1620,9 +1620,9 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'ZIP_BOMB_RATIO',
-          reason: `حماية Zip Bomb: نسبة الضغط للملف '${rawFileName}' (${Math.round(
+          reason: `Zip Bomb Protection: compression ratio for '${rawFileName}' (${Math.round(
             headerRatio
-          )}:1) تتجاوز الحد الأمني المسموح (${policy.maxCompressionRatio}:1).`
+          )}:1) exceeds allowed security limit (${policy.maxCompressionRatio}:1).`
         },
         jsonFiles: {}
       };
@@ -1641,7 +1641,7 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'TOTAL_UNCOMPRESSED_EXCEEDED',
-          reason: `حماية Zip Bomb: إجمالي حجم البيانات بعد فك الضغط يتجاوز الحد الأقصى المسموح به (${(
+          reason: `Zip Bomb Protection: total uncompressed data size exceeds maximum allowed (${(
             policy.maxTotalUncompressedBytes /
             (1024 * 1024)
           ).toFixed(1)} MB).`
@@ -1696,7 +1696,7 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'CORRUPT_HEADER',
-          reason: `ترويسة الملف المحلي داخل ZIP تالفة للملف '${rawFileName}'.`
+          reason: `Local ZIP file header is corrupted for '${rawFileName}'.`
         },
         jsonFiles: {}
       };
@@ -1717,7 +1717,7 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'CORRUPT_HEADER',
-          reason: `بيانات الملف '${rawFileName}' داخل ZIP تتجاوز حدود الأرشيف.`
+          reason: `Data for '${rawFileName}' inside ZIP exceeds archive bounds.`
         },
         jsonFiles: {}
       };
@@ -1742,7 +1742,7 @@ export async function inspectAndExtractSafeZipPackage(
             maxObservedCompressionRatio: maxObservedRatio,
             blockedEntryName: rawFileName,
             violationCode: 'ENTRY_TOO_LARGE',
-            reason: `حجم الملف '${rawFileName}' يتجاوز الحد الأقصى المسموح.`
+            reason: `File size for '${rawFileName}' exceeds maximum allowed limit.`
           },
           jsonFiles: {}
         };
@@ -1765,7 +1765,7 @@ export async function inspectAndExtractSafeZipPackage(
             entryCount: totalEntries,
             maxObservedCompressionRatio: maxObservedRatio,
             blockedEntryName: rawFileName,
-            violationCode: msg.includes('نسبة تمدد') ? 'ZIP_BOMB_RATIO' : 'ENTRY_TOO_LARGE',
+            violationCode: msg.includes('expansion ratio') ? 'ZIP_BOMB_RATIO' : 'ENTRY_TOO_LARGE',
             reason: msg
           },
           jsonFiles: {}
@@ -1781,7 +1781,7 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'CORRUPT_HEADER',
-          reason: `طريقة ضغط ZIP غير مدعومة (${compressionMethod}) في الملف '${rawFileName}'. يرجى استخدام Store أو Deflate القياسي.`
+          reason: `Unsupported ZIP compression method (${compressionMethod}) in '${rawFileName}'. Please use standard Store or Deflate.`
         },
         jsonFiles: {}
       };
@@ -1807,7 +1807,7 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'TOTAL_UNCOMPRESSED_EXCEEDED',
-          reason: `حماية Zip Bomb: تجاوز إجمالي البيانات المستخرجة الحد الأقصى المسموح (${Math.round(
+          reason: `Zip Bomb Protection: total extracted data exceeded maximum allowed (${Math.round(
             policy.maxTotalUncompressedBytes / 1024
           )} KB).`
         },
@@ -1826,9 +1826,9 @@ export async function inspectAndExtractSafeZipPackage(
           maxObservedCompressionRatio: maxObservedRatio,
           blockedEntryName: rawFileName,
           violationCode: 'CRC32_MISMATCH',
-          reason: `فشل التحقق من سلامة الملف '${rawFileName}' داخل الأرشيف (CRC-32 Mismatch: المتوقع 0x${expectedCrc32.toString(
+          reason: `Integrity verification failed for '${rawFileName}' inside archive (CRC-32 Mismatch: expected 0x${expectedCrc32.toString(
             16
-          )}، والفعلي 0x${actualCrc32.toString(16)}).`
+          )}, got 0x${actualCrc32.toString(16)}).`
         },
         jsonFiles: {}
       };
@@ -1848,7 +1848,7 @@ export async function inspectAndExtractSafeZipPackage(
         parsedJson = JSON.parse(jsonText);
       } catch (err) {
         throw new Error(
-          `خطأ في بناء JSON داخل ملف الأرشيف '${rawFileName}': ${
+          `JSON syntax error inside archive entry '${rawFileName}': ${
             err instanceof Error ? err.message : String(err)
           }`
         );
@@ -1877,7 +1877,7 @@ export async function inspectAndExtractSafeZipPackage(
               maxObservedCompressionRatio: maxObservedRatio,
               blockedEntryName: rawFileName,
               violationCode: 'DANGEROUS_FILE_TYPE',
-              reason: svgCheck.reason || `ملف SVG '${rawFileName}' مرفوض أمنياً.`
+              reason: svgCheck.reason || `SVG file '${rawFileName}' rejected by security policy.`
             },
             jsonFiles: {}
           };
@@ -1900,7 +1900,7 @@ export async function inspectAndExtractSafeZipPackage(
   }
 
   if (Object.keys(jsonFiles).length === 0) {
-    throw new Error('أرشيف ZIP لا يحتوي على أي ملفات بيانات طبية بصيغة .json.');
+    throw new Error('ZIP archive does not contain any .json medical data files.');
   }
 
   return {
@@ -1930,7 +1930,7 @@ export async function extractJsonFilesFromZipBytes(
   const { inspection, jsonFiles } = await inspectAndExtractSafeZipPackage(zipBytes, customPolicy);
   if (!inspection.safe) {
     throw new Error(
-      inspection.reason || 'تم رفض ملف ZIP بواسطة درع الحماية الأمنية (ZIP Security Guard).'
+      inspection.reason || 'ZIP file rejected by the ZIP Security Guard.'
     );
   }
   return jsonFiles;
@@ -2232,7 +2232,7 @@ export async function parseAndValidateImportInput(
     assertNotSqlitePayload(new Uint8Array(0), lower);
     if (!lower.endsWith('.json') && !lower.endsWith('.zip')) {
       throw new Error(
-        `صيغة الملف '${fileName}' غير مدعومة لحزم البيانات الموحدة. يُسمح فقط بملفات .json و .zip.`
+        `File format '${fileName}' is not supported for unified data packages. Only .json and .zip files are allowed.`
       );
     }
   }
@@ -2241,9 +2241,9 @@ export async function parseAndValidateImportInput(
     const byteLen = new TextEncoder().encode(input).byteLength;
     if (byteLen > effectivePolicy.maxTotalUncompressedBytes) {
       throw new Error(
-        `حجم ملف JSON (${(byteLen / (1024 * 1024)).toFixed(
+        `JSON file size (${(byteLen / (1024 * 1024)).toFixed(
           2
-        )} MB) يتجاوز الحد الأقصى المسموح به (${(
+        )} MB) exceeds maximum allowed (${(
           effectivePolicy.maxTotalUncompressedBytes /
           (1024 * 1024)
         ).toFixed(1)} MB).`
@@ -2255,7 +2255,7 @@ export async function parseAndValidateImportInput(
       parsed = JSON.parse(input);
     } catch (err) {
       throw new Error(
-        `ملف JSON غير صالح: ${err instanceof Error ? err.message : String(err)}`
+        `Invalid JSON file: ${err instanceof Error ? err.message : String(err)}`
       );
     }
     return {
@@ -2270,9 +2270,9 @@ export async function parseAndValidateImportInput(
     input.size > effectivePolicy.maxDownloadBytes
   ) {
     throw new Error(
-      `حجم الملف '${input.name}' (${(input.size / (1024 * 1024)).toFixed(
+      `File size for '${input.name}' (${(input.size / (1024 * 1024)).toFixed(
         2
-      )} MB) يتجاوز الحد الأمني الأقصى المسموح (${(
+      )} MB) exceeds maximum security limit (${(
         effectivePolicy.maxDownloadBytes /
         (1024 * 1024)
       ).toFixed(1)} MB).`
@@ -2297,7 +2297,7 @@ export async function parseAndValidateImportInput(
     if (!extracted.inspection.safe) {
       throw new Error(
         extracted.inspection.reason ||
-          'تم رفض ملف ZIP بواسطة درع الحماية الأمنية (ZIP Security Guard).'
+          'ZIP file rejected by the ZIP Security Guard.'
       );
     }
     const combinedObject = assemblePackageFromZipJsonMap(
@@ -2320,7 +2320,7 @@ export async function parseAndValidateImportInput(
           )?.[1];
         if (!actualDigest) {
           validation.errors.push(
-            `ملف '${declaredPath}' المعلن في manifest.filesSha256 مفقود من الأرشيف.`
+            `File '${declaredPath}' declared in manifest.filesSha256 is missing from the archive.`
           );
           validation.valid = false;
           continue;
@@ -2328,7 +2328,7 @@ export async function parseAndValidateImportInput(
         const expectedNorm = normalizeExpectedSha256Hex(rawExpected);
         if (actualDigest.toLowerCase() !== expectedNorm) {
           validation.errors.push(
-            `فشل التحقق من بصمة SHA-256 للملف '${declaredPath}' داخل الأرشيف.`
+            `SHA-256 verification failed for file '${declaredPath}' inside the archive.`
           );
           validation.valid = false;
         }
@@ -2345,9 +2345,9 @@ export async function parseAndValidateImportInput(
 
   if (bytes.byteLength > effectivePolicy.maxTotalUncompressedBytes) {
     throw new Error(
-      `حجم ملف JSON (${(bytes.byteLength / (1024 * 1024)).toFixed(
+      `JSON file size (${(bytes.byteLength / (1024 * 1024)).toFixed(
         2
-      )} MB) يتجاوز الحد الأقصى المسموح (${(
+      )} MB) exceeds maximum allowed (${(
         effectivePolicy.maxTotalUncompressedBytes /
         (1024 * 1024)
       ).toFixed(1)} MB).`
@@ -2361,7 +2361,7 @@ export async function parseAndValidateImportInput(
     parsed = JSON.parse(text);
   } catch (err) {
     throw new Error(
-      `ملف JSON تالف أو غير صالح: ${err instanceof Error ? err.message : String(err)}`
+      `Corrupted or invalid JSON file: ${err instanceof Error ? err.message : String(err)}`
     );
   }
 
@@ -2544,7 +2544,7 @@ export function buildDataPackageZipBytes(
  */
 export async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
   if (!globalThis.crypto || !globalThis.crypto.subtle) {
-    throw new Error('واجهة Web Crypto API غير متوفرة لحساب بصمة التحقق SHA-256.');
+    throw new Error('Web Crypto API is unavailable for computing SHA-256 checksums.');
   }
   const slice = bytes.buffer.slice(
     bytes.byteOffset,
@@ -2570,7 +2570,7 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
     }
     return out;
   }
-  throw new Error('فك ترميز Base64 غير مدعوم في هذه البيئة.');
+  throw new Error('Base64 decoding is not supported in this environment.');
 }
 
 function normalizeExpectedSha256Hex(rawExpected: string): string {
@@ -2618,7 +2618,7 @@ export async function verifyPackageChecksum(
       actualHex,
       expectedHex: '',
       reason:
-        'بيان التحديث السحابي (Manifest) لا يحتوي على بصمة التحقق الإلزامية SHA-256 (checksum / sha256).'
+        'Cloud update manifest is missing the mandatory SHA-256 checksum (checksum / sha256).'
     };
   }
 
@@ -2628,7 +2628,7 @@ export async function verifyPackageChecksum(
       valid: false,
       actualHex,
       expectedHex,
-      reason: `صيغة بصمة SHA-256 في بيان التحديث غير صالحة (${expectedChecksum}).`
+      reason: `Invalid SHA-256 checksum format in update manifest (${expectedChecksum}).`
     };
   }
 
@@ -2637,10 +2637,10 @@ export async function verifyPackageChecksum(
       valid: false,
       actualHex,
       expectedHex,
-      reason: `فشل التحقق من تكامل الحزمة (SHA-256 Mismatch): البصمة المتوقعة ${expectedHex.slice(
+      reason: `Package integrity check failed (SHA-256 Mismatch): expected ${expectedHex.slice(
         0,
         12
-      )}... لا تطابق البصمة الفعلية للملف المحمّل ${actualHex.slice(0, 12)}...`
+      )}... does not match downloaded file ${actualHex.slice(0, 12)}...`
     };
   }
 
@@ -2668,14 +2668,14 @@ export function assertValidSignatureAlgorithm(
   const algoStr = typeof algorithm === 'string' ? algorithm.trim() : '';
   if (!algoStr || !SUPPORTED_SIGNATURE_ALGORITHMS.has(algoStr)) {
     throw new Error(
-      `خوارزمية التوقيع الرقمي غير مدعومة أو غير صالحة (${String(
-        algorithm || 'فارغة'
-      )}). الخوارزمية المعتمدة للإنتاج هي ECDSA-P256-SHA256.`
+      `Unsupported or invalid digital signature algorithm (${String(
+        algorithm || 'empty'
+      )}). Production standard is ECDSA-P256-SHA256.`
     );
   }
   if (options?.requireProductionEcdsa && algoStr !== PRODUCTION_SIGNATURE_ALGORITHM) {
     throw new Error(
-      `يُشترط استخدام خوارزمية التوقيع القياسية ${PRODUCTION_SIGNATURE_ALGORITHM} حصراً لإصدارات الإنتاج (تم تمرير: ${algoStr}).`
+      `Production releases strictly require ${PRODUCTION_SIGNATURE_ALGORITHM} (received: ${algoStr}).`
     );
   }
   return algoStr as SignatureAlgorithm;
@@ -2719,11 +2719,11 @@ export function parsePublicKeyPemToSpkiBuffer(
 ): ArrayBuffer {
   const trimmed = normalizePemString(publicKeyPem);
   if (!trimmed) {
-    throw new Error('المفتاح العام (Public Key PEM) فارغ أو غير صالح.');
+    throw new Error('Public Key PEM is empty or invalid.');
   }
   if (trimmed.includes('PRIVATE KEY')) {
     throw new Error(
-      'خطأ أمني: يُمنع إدخال مفاتيح خاصة (Private Keys) داخل التطبيق أو حقل المفتاح العام. يرجى استخدام المفتاح العام (PUBLIC KEY) فقط.'
+      'Security Error: Private Keys are forbidden inside the app or Public Key field. Use PUBLIC KEY only.'
     );
   }
   if (
@@ -2731,7 +2731,7 @@ export function parsePublicKeyPemToSpkiBuffer(
     trimmed.includes('-----BEGIN EC PUBLIC KEY-----')
   ) {
     throw new Error(
-      'صيغة المفتاح العام غير مدعومة: يجب تصدير المفتاح العام بصيغة SPKI PEM القياسية (-----BEGIN PUBLIC KEY-----).'
+      'Unsupported Public Key format: export the public key in standard SPKI PEM format (-----BEGIN PUBLIC KEY-----).'
     );
   }
   if (
@@ -2740,7 +2740,7 @@ export function parsePublicKeyPemToSpkiBuffer(
       !trimmed.includes('-----END PUBLIC KEY-----'))
   ) {
     throw new Error(
-      'صيغة المفتاح العام غير صالحة: يجب أن يكون بصيغة SPKI PEM ويحتوي على الترويسة -----BEGIN PUBLIC KEY----- و -----END PUBLIC KEY-----.'
+      'Invalid Public Key format: must be SPKI PEM containing -----BEGIN PUBLIC KEY----- and -----END PUBLIC KEY----- headers.'
     );
   }
   const stripped = trimmed
@@ -2748,11 +2748,11 @@ export function parsePublicKeyPemToSpkiBuffer(
     .replace(/-----END PUBLIC KEY-----/g, '')
     .replace(/\s+/g, '');
   if (!stripped || !/^[A-Za-z0-9+/=_-]+$/.test(stripped)) {
-    throw new Error('المفتاح العام (Public Key PEM) فارغ أو يحتوي على محارف غير صالحة.');
+    throw new Error('Public Key PEM is empty or contains invalid characters.');
   }
   const bytes = decodeBase64ToBytes(stripped);
   if (bytes.byteLength < 32) {
-    throw new Error('بيانات المفتاح العام (SPKI) قصيرة جداً أو تالفة.');
+    throw new Error('Public Key (SPKI) data is too short or corrupted.');
   }
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
@@ -2852,7 +2852,7 @@ export async function verifyPackageSignature(options: {
       verified: false,
       skipped: false,
       reason:
-        'تم تفعيل اشتراط التوقيع الرقمي للحزم السحابية ولكن لم يتم تكوين المفتاح العام (Public Key PEM) في إعدادات التحديث.'
+        'Digital signature verification is required for cloud packages, but no Public Key PEM is configured in update settings.'
     };
   }
 
@@ -2861,7 +2861,7 @@ export async function verifyPackageSignature(options: {
       verified: false,
       skipped: false,
       reason:
-        'تم رفض التحديث: المفتاح العام مفعّل ولكن بيان الحزمة (Manifest) لا يحتوي على توقيع رقمي (signature).'
+        'Update rejected: Public Key is configured, but the package manifest does not contain a digital signature.'
     };
   }
 
@@ -2938,7 +2938,7 @@ export async function verifyPackageSignature(options: {
         verified: false,
         skipped: false,
         reason:
-          'فشل التحقق من التوقيع الرقمي للحزمة باستخدام المفتاح العام المُعدّ. تم رفض الحزمة لحماية سلامة البيانات.'
+          'Digital signature verification failed using the configured Public Key. Package rejected to protect data integrity.'
       };
     }
 
@@ -2950,7 +2950,7 @@ export async function verifyPackageSignature(options: {
     return {
       verified: false,
       skipped: false,
-      reason: `خطأ أثناء التحقق من التوقيع الرقمي بالمفتاح العام: ${
+      reason: `Error verifying digital signature with Public Key: ${
         err instanceof Error ? err.message : String(err)
       }`
     };
@@ -3063,7 +3063,7 @@ async function performRemoteFetch(
   if (fallbackRes) {
     return fallbackRes;
   }
-  throw new Error('تعذر الاتصال بخادم التحديثات السحابية.');
+  throw new Error('Could not connect to the cloud updates server.');
 }
 
 interface ParsedGitHubLocation {
@@ -3361,7 +3361,7 @@ export async function checkRemoteDataManifest(
 }> {
   const cleanUrl = normalizeManifestUrl(manifestUrl);
   if (!cleanUrl) {
-    throw new Error('لم يتم تحديد رابط بيان التحديث السحابي (Manifest URL).');
+    throw new Error('Cloud update Manifest URL is not configured.');
   }
 
   let effectiveManifestUrl = cleanUrl;
@@ -3425,15 +3425,15 @@ export async function checkRemoteDataManifest(
       .join(' ');
     if (response.status === 404 && cleanUrl.includes('manifest.json')) {
       throw new Error(
-        `لا يوجد بيان تحديث سحابي منشور حالياً في هذا الرابط (${statusDesc}). التطبيق يعمل بشكل كامل بالبيانات المدمجة أوفلاين، أو يمكنك استيراد حزمة .zip / .json يدوياً.`
+        `No cloud update manifest is currently published at this URL (${statusDesc}). The app works fully offline with bundled data, or you can import a .zip / .json package manually.`
       );
     }
-    throw new Error(`تعذر جلب بيان التحديث من الخادم (${statusDesc}).`);
+    throw new Error(`Failed to fetch update manifest from server (${statusDesc}).`);
   }
 
   const raw = (await response.json()) as Partial<DataPackageManifest> & Record<string, unknown>;
   if (!raw || typeof raw !== 'object' || !isNonEmptyString(raw.dataVersion)) {
-    throw new Error('صيغة ملف بيان التحديث (manifest.json) غير صالحة: الحقل dataVersion مفقود.');
+    throw new Error('Invalid update manifest (manifest.json): dataVersion field is missing.');
   }
 
   const compat = checkManifestCompatibility(raw);
@@ -3517,7 +3517,7 @@ export async function downloadRemotePackageBytes(
 ): Promise<Uint8Array> {
   const cleanUrl = downloadUrl.trim();
   if (!cleanUrl) {
-    throw new Error('بيان التحديث لا يحتوي على رابط تنزيل صالح (downloadUrl).');
+    throw new Error('Update manifest does not contain a valid downloadUrl.');
   }
 
   const maxDownloadBytes =
@@ -3608,7 +3608,7 @@ export async function downloadRemotePackageBytes(
 
   if (!response || !response.ok) {
     throw new Error(
-      `فشل تنزيل حزمة البيانات الطبية (${lastError?.message || 'تعذر الاتصال بخادم التحديثات'}). تأكد من اتصال الإنترنت.`
+      `Failed to download medical data package (${lastError?.message || 'Could not reach update server'}). Please check your internet connection.`
     );
   }
 
@@ -3620,10 +3620,10 @@ export async function downloadRemotePackageBytes(
       await response.body.cancel().catch(() => {});
     }
     throw new Error(
-      `حماية التنزيل الأمني: حجم الحزمة المعلن في الترويسة (${(
+      `Download Security Guard: declared package size (${(
         totalBytes /
         (1024 * 1024)
-      ).toFixed(2)} MB) يتجاوز الحد الأقصى المسموح للتنزيل (${(
+      ).toFixed(2)} MB) exceeds maximum allowed download limit (${(
         maxDownloadBytes /
         (1024 * 1024)
       ).toFixed(2)} MB).`
@@ -3643,9 +3643,9 @@ export async function downloadRemotePackageBytes(
         if (receivedLength > maxDownloadBytes) {
           await reader.cancel().catch(() => {});
           throw new Error(
-            `حماية التنزيل المتدفق: تم قطع الاتصال فوراً لأن البيانات المتدفقة (${Math.round(
+            `Download Security Guard: stream aborted immediately because incoming data (${Math.round(
               receivedLength / 1024
-            )} KB) تجاوزت السقف الأمني المسموح (${Math.round(maxDownloadBytes / 1024)} KB).`
+            )} KB) exceeded the allowed safety cap (${Math.round(maxDownloadBytes / 1024)} KB).`
           );
         }
         chunks.push(value);
@@ -3671,9 +3671,9 @@ export async function downloadRemotePackageBytes(
   const bytes = new Uint8Array(ab);
   if (bytes.byteLength > maxDownloadBytes) {
     throw new Error(
-      `حماية التنزيل الأمني: حجم الحزمة المحمّلة (${Math.round(
+      `Download Security Guard: downloaded package size (${Math.round(
         bytes.byteLength / 1024
-      )} KB) يتجاوز الحد الأقصى المسموح (${Math.round(maxDownloadBytes / 1024)} KB).`
+      )} KB) exceeds maximum allowed (${Math.round(maxDownloadBytes / 1024)} KB).`
     );
   }
   options?.onProgress?.(100);
@@ -3724,7 +3724,7 @@ export async function verifyBackupRecordIntegrity(
       expectedSha256: record?.sha256Checksum || '',
       actualSha256: '',
       schemaCompatible: false,
-      errors: ['سجل النسخة الاحتياطية مفقود أو تالف هيكلياً.']
+      errors: ['Backup record is missing or structurally corrupted.']
     };
   }
 
@@ -3732,13 +3732,13 @@ export async function verifyBackupRecordIntegrity(
   const expectedSha256 = (record.sha256Checksum || '').trim().toLowerCase();
 
   if (!expectedSha256 || !/^[0-9a-f]{64}$/.test(expectedSha256)) {
-    errors.push('بصمة التحقق SHA-256 المخزنة في النسخة الاحتياطية مفقودة أو غير صالحة.');
+    errors.push('Stored SHA-256 checksum in the backup record is missing or invalid.');
   } else if (actualSha256 !== expectedSha256) {
     errors.push(
-      `فشل التحقق من سلامة النسخة الاحتياطية (SHA-256 Mismatch): البصمة المتوقعة ${expectedSha256.slice(
+      `Backup integrity check failed (SHA-256 Mismatch): expected ${expectedSha256.slice(
         0,
         12
-      )}... لا تطابق البصمة الفعلية ${actualSha256.slice(0, 12)}...`
+      )}... does not match actual ${actualSha256.slice(0, 12)}...`
     );
   }
 
@@ -3787,7 +3787,7 @@ function encodeBytesToBase64(bytes: Uint8Array): string {
   if (nodeBuf) {
     return nodeBuf.from(bytes).toString('base64');
   }
-  throw new Error('تعذر ترميز Base64 في بيئة التشغيل الحالية.');
+  throw new Error('Base64 encoding is unavailable in the current runtime environment.');
 }
 
 function formatPemBlock(base64Str: string, label: 'PUBLIC KEY' | 'PRIVATE KEY'): string {
@@ -3809,11 +3809,11 @@ export function parsePrivateKeyPemToPkcs8Buffer(
 ): ArrayBuffer {
   const trimmed = normalizePemString(privateKeyPem);
   if (!trimmed) {
-    throw new Error('مفتاح التوقيع الخاص (Private Key PEM) فارغ.');
+    throw new Error('Private Key PEM is empty.');
   }
   if (trimmed.includes('BEGIN PUBLIC KEY') && !trimmed.includes('PRIVATE KEY')) {
     throw new Error(
-      'تم تمرير مفتاح عام (PUBLIC KEY) بدلاً من مفتاح التوقيع الخاص (PRIVATE KEY).'
+      'A PUBLIC KEY was passed instead of a PRIVATE KEY.'
     );
   }
   if (
@@ -3822,7 +3822,7 @@ export function parsePrivateKeyPemToPkcs8Buffer(
     trimmed.includes('-----BEGIN ENCRYPTED PRIVATE KEY-----')
   ) {
     throw new Error(
-      'صيغة المفتاح الخاص غير مدعومة: يجب أن يكون بصيغة PKCS#8 PEM غير المشفرة (-----BEGIN PRIVATE KEY-----).'
+      'Unsupported Private Key format: must be unencrypted PKCS#8 PEM (-----BEGIN PRIVATE KEY-----).'
     );
   }
   if (
@@ -3831,7 +3831,7 @@ export function parsePrivateKeyPemToPkcs8Buffer(
       !trimmed.includes('-----END PRIVATE KEY-----'))
   ) {
     throw new Error(
-      'صيغة مفتاح التوقيع الخاص غير صالحة: يجب أن يكون بصيغة PKCS#8 PEM ويحتوي على الترويسة -----BEGIN PRIVATE KEY----- و -----END PRIVATE KEY-----.'
+      'Invalid Private Key format: must be PKCS#8 PEM containing -----BEGIN PRIVATE KEY----- and -----END PRIVATE KEY----- headers.'
     );
   }
   const stripped = trimmed
@@ -3839,11 +3839,11 @@ export function parsePrivateKeyPemToPkcs8Buffer(
     .replace(/-----END PRIVATE KEY-----/g, '')
     .replace(/\s+/g, '');
   if (!stripped || !/^[A-Za-z0-9+/=_-]+$/.test(stripped)) {
-    throw new Error('صيغة مفتاح التوقيع الخاص (PKCS#8 PEM) غير صالحة.');
+    throw new Error('Invalid Private Key (PKCS#8 PEM) format.');
   }
   const bytes = decodeBase64ToBytes(stripped);
   if (bytes.byteLength < 32) {
-    throw new Error('بيانات مفتاح التوقيع الخاص (PKCS#8) قصيرة جداً أو تالفة.');
+    throw new Error('Private Key (PKCS#8) data is too short or corrupted.');
   }
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
@@ -3893,7 +3893,7 @@ export async function verifyPublisherKeyPairMatch(options: {
         keyId: '',
         fingerprintSha256: '',
         fullFingerprintSha256: '',
-        reason: 'مفتاح التوقيع الخاص (UMED_PUBLISHER_PRIVATE_KEY_PEM) مفقود أو فارغ.'
+        reason: 'Signing Private Key (UMED_PUBLISHER_PRIVATE_KEY_PEM) is missing or empty.'
       };
     }
 
@@ -3904,7 +3904,7 @@ export async function verifyPublisherKeyPairMatch(options: {
         keyId: '',
         fingerprintSha256: '',
         fullFingerprintSha256: '',
-        reason: 'المفتاح العام (VITE_UMED_PUBLIC_KEY_PEM) مفقود أو فارغ.'
+        reason: 'Public Key (VITE_UMED_PUBLIC_KEY_PEM) is missing or empty.'
       };
     }
 
@@ -3953,7 +3953,7 @@ export async function verifyPublisherKeyPairMatch(options: {
         fullFingerprintSha256,
         reason:
           verified.reason ||
-          'فشل التحقق التشفيري المتقاطع: المفتاح الخاص لا يطابق المفتاح العام المحدد.'
+          'Cryptographic cross-check failed: Private Key does not match the specified Public Key.'
       };
     }
 
@@ -3984,7 +3984,7 @@ export async function generatePublisherSigningKeyPair(
   algorithm: SignatureAlgorithm = 'ECDSA-P256-SHA256'
 ): Promise<PublisherSigningKeyPair> {
   if (!globalThis.crypto || !globalThis.crypto.subtle) {
-    throw new Error('واجهة التشفير القياسية Web Crypto API غير متوفرة لتوليد مفاتيح التوقيع.');
+    throw new Error('Standard Web Crypto API is unavailable to generate signing keys.');
   }
 
   const validatedAlgo = assertValidSignatureAlgorithm(algorithm);
@@ -4114,7 +4114,7 @@ export async function signPackageBytesWithPrivateKey(options: {
     if (!check.verified) {
       throw new Error(
         check.reason ||
-          'فشل التحقق المتقاطع من التوقيع الرقمي: المفتاح الخاص لا يطابق المفتاح العام المحدد.'
+          'Digital signature cross-check failed: Private Key does not match the specified Public Key.'
       );
     }
   }
@@ -4217,13 +4217,13 @@ export async function evaluateReleasePrePublishGate(options: {
   if (!targetVersion || !/^[vV]?\d+\.\d+\.\d+(-[a-zA-Z0-9._-]+)?$/.test(targetVersion)) {
     versionOrderPassed = false;
     blockingErrors.push(
-      `رقم الإصدار المستهدف (${targetVersion || 'فارغ'}) غير صالح. يجب أن يتبع الصيغة القياسية مثل 2026.10.1-umd.`
+      `Target version (${targetVersion || 'empty'}) is invalid. Must follow standard format such as 2026.10.1-umd.`
     );
   } else {
     if (compareDataVersions(targetVersion, installedVersion) <= 0) {
       versionOrderPassed = false;
       blockingErrors.push(
-        `منع النشر: رقم الإصدار الجديد (${targetVersion}) يجب أن يكون أحدث من الإصدار المثبت حالياً (${installedVersion}).`
+        `Publish blocked: new version (${targetVersion}) must be newer than the currently installed version (${installedVersion}).`
       );
     }
 
@@ -4234,7 +4234,7 @@ export async function evaluateReleasePrePublishGate(options: {
     if (duplicate) {
       versionOrderPassed = false;
       blockingErrors.push(
-        `منع النشر: الإصدار (${targetVersion}) تم نشره مسبقاً في سجل الإصدارات بتاريخ ${duplicate.releasedAt}.`
+        `Publish blocked: version (${targetVersion}) was already published in the release log on ${duplicate.releasedAt}.`
       );
     }
 
@@ -4242,7 +4242,7 @@ export async function evaluateReleasePrePublishGate(options: {
       if (compareDataVersions(targetVersion, rel.version) <= 0) {
         versionOrderPassed = false;
         blockingErrors.push(
-          `منع النشر: الإصدار المستهدف (${targetVersion}) أقدم أو مساوٍ لإصدار منشور سابقاً (${rel.version}).`
+          `Publish blocked: target version (${targetVersion}) is older than or equal to a previously published release (${rel.version}).`
         );
         break;
       }
@@ -4256,7 +4256,7 @@ export async function evaluateReleasePrePublishGate(options: {
   if (!/^\d+\.\d+\.\d+/.test(minAppVersion)) {
     compatibilityPassed = false;
     blockingErrors.push(
-      `منع النشر: صيغة الحد الأدنى لإصدار التطبيق (minAppVersion: "${minAppVersion}") غير صالحة.`
+      `Publish blocked: minAppVersion format ("${minAppVersion}") is invalid.`
     );
   }
 
@@ -4264,7 +4264,7 @@ export async function evaluateReleasePrePublishGate(options: {
     schemaPassed = false;
     compatibilityPassed = false;
     blockingErrors.push(
-      `منع النشر: مخطط قاعدة البيانات للحزمة (Schema v${schemaVersion}) غير متوافق مع مخطط المنصة المعتمد (Schema v${DB_SCHEMA_VERSION}).`
+      `Publish blocked: package database schema (Schema v${schemaVersion}) is incompatible with platform schema (Schema v${DB_SCHEMA_VERSION}).`
     );
   }
 
@@ -4276,7 +4276,7 @@ export async function evaluateReleasePrePublishGate(options: {
   if (!compatCheck.compatible) {
     compatibilityPassed = false;
     if (compatCheck.reason && !blockingErrors.includes(compatCheck.reason)) {
-      blockingErrors.push(`منع النشر (عدم توافق): ${compatCheck.reason}`);
+      blockingErrors.push(`Publish blocked (incompatibility): ${compatCheck.reason}`);
     }
   }
 
@@ -4305,7 +4305,7 @@ export async function evaluateReleasePrePublishGate(options: {
   const dataValidationPassed = validation.valid;
   if (!validation.valid) {
     for (const err of validation.errors) {
-      blockingErrors.push(`منع النشر (خلل في البيانات): ${err}`);
+      blockingErrors.push(`Publish blocked (data validation): ${err}`);
     }
   }
   warnings.push(...validation.warnings);
@@ -4319,10 +4319,10 @@ export async function evaluateReleasePrePublishGate(options: {
     signatureKeyReady = false;
     if (mustBeSigned) {
       blockingErrors.push(
-        'منع النشر: يُحظر نشر حزم غير موقعة رقمياً. يجب توفير زوج مفاتيح التوقيع (Private Key + Public Key PEM) أو توليد مفتاح معتمد قبل النشر.'
+        'Publish blocked: unsigned packages are prohibited. Provide a signing keypair (Private Key + Public Key PEM) or generate an approved key before publishing.'
       );
     } else {
-      warnings.push('تنبيه: لم يتم إرفاق مفتاح توقيع رقمي للحزمة.');
+      warnings.push('Warning: no digital signing key attached to package.');
     }
   } else {
     try {
@@ -4337,7 +4337,7 @@ export async function evaluateReleasePrePublishGate(options: {
     } catch (err) {
       signatureKeyReady = false;
       blockingErrors.push(
-        `منع النشر (فشل التوقيع الرقمي): ${
+        `Publish blocked (signature failure): ${
           err instanceof Error ? err.message : String(err)
         }`
       );
@@ -4374,14 +4374,14 @@ export function formatReleaseChangelogMarkdown(
   entries: ReleaseChangelogEntry[]
 ): string {
   const header = [
-    '# UMED-2 Medical Data Platform — سجل إصدارات البيانات الطبية (Release Changelog)',
+    '# UMED-2 Medical Data Platform — Release Changelog',
     '',
-    '> يتم إنشاء هذا السجل وملفات `manifest.json` تلقائياً عبر نظام إدارة الإصدارات الموحد مع التحقق الإلزامي من التوافق والتوقيع الرقمي.',
+    '> This changelog and `manifest.json` files are generated automatically by the unified release system with mandatory compatibility and digital signature verification.',
     ''
   ];
 
   if (entries.length === 0) {
-    return [...header, '_لا توجد إصدارات منشورة بعد._', ''].join('\n');
+    return [...header, '_No published releases yet._', ''].join('\n');
   }
 
   const sections = entries.map((entry) => {
@@ -4393,20 +4393,20 @@ export function formatReleaseChangelogMarkdown(
     return [
       `## [${entry.version}] — ${entry.releasedAt.slice(0, 10)} (${entry.channel.toUpperCase()})`,
       '',
-      `**ملخص الإصدار:** ${entry.summary}`,
+      `**Release Summary:** ${entry.summary}`,
       '',
-      '### التغييرات والتحديثات:',
+      '### Changes & Updates:',
       changeLines,
       '',
-      '### إحصائيات الحزمة والتوافق التقني:',
-      `- **الإصدار السابق:** \`${entry.previousVersion}\``,
-      `- **الحد الأدنى لإصدار التطبيق (minAppVersion):** \`v${entry.minAppVersion}\``,
-      `- **إصدار مخطط قاعدة البيانات (schemaVersion):** \`v${entry.schemaVersion}\``,
-      `- **المحتويات:** ${entry.counts.terms} مصطلح · ${entry.counts.sentences} جملة سريرية · ${entry.counts.topics} موضوع · ${entry.counts.affixes} جذر صرفي · ${entry.counts.abbreviations} اختصار`,
-      `- **ملف الحزمة:** \`${entry.packageFileName}\` (${entry.packageSizeKb} KB)`,
-      `- **رابط التنزيل المباشر (CDN):** \`${entry.downloadUrl}\``,
-      `- **بصمة التكامل (SHA-256):** \`${entry.sha256}\``,
-      `- **خوارزمية التوقيع الرقمي:** \`${entry.signatureAlgorithm}\` (Key ID: \`${entry.keyFingerprintSha256}\`)`,
+      '### Package Statistics & Compatibility:',
+      `- **Previous Version:** \`${entry.previousVersion}\``,
+      `- **Minimum App Version (minAppVersion):** \`v${entry.minAppVersion}\``,
+      `- **Database Schema Version (schemaVersion):** \`v${entry.schemaVersion}\``,
+      `- **Contents:** ${entry.counts.terms} term(s) · ${entry.counts.sentences} clinical sentence(s) · ${entry.counts.topics} topic(s) · ${entry.counts.affixes} affix(es) · ${entry.counts.abbreviations} abbreviation(s)`,
+      `- **Package File:** \`${entry.packageFileName}\` (${entry.packageSizeKb} KB)`,
+      `- **Direct Download URL (CDN):** \`${entry.downloadUrl}\``,
+      `- **Integrity Checksum (SHA-256):** \`${entry.sha256}\``,
+      `- **Digital Signature Algorithm:** \`${entry.signatureAlgorithm}\` (Key ID: \`${entry.keyFingerprintSha256}\`)`,
       ''
     ].join('\n');
   });
@@ -4469,7 +4469,7 @@ export async function buildAndSignReleaseBundle(options: {
   if (!gateResult.allowed) {
     throw new Error(
       gateResult.blockingErrors[0] ||
-        'تم منع نشر الحزمة بواسطة بوابة الفحص الأمني والتوافق (Pre-Publish Gatekeeper).'
+        'Package publication was blocked by the Pre-Publish Gatekeeper.'
     );
   }
 
@@ -4483,7 +4483,7 @@ export async function buildAndSignReleaseBundle(options: {
 
   const summary =
     (options.summary || '').trim() ||
-    `إصدار البيانات الطبية الموحد ${targetVersion} (${gateResult.counts.terms} مصطلح و ${gateResult.counts.sentences} جملة سريرية)`;
+    `Unified medical data release ${targetVersion} (${gateResult.counts.terms} term(s) and ${gateResult.counts.sentences} clinical sentence(s))`;
   const cleanChanges = (options.changes || [])
     .map((c) => c.trim())
     .filter((c) => c.length > 0);
@@ -4491,8 +4491,8 @@ export async function buildAndSignReleaseBundle(options: {
     cleanChanges.length > 0
       ? cleanChanges
       : [
-          `تحديث حزمة المعجم الطبي إلى الإصدار ${targetVersion}`,
-          `تضمين ${gateResult.counts.terms} مصطلح طبي و ${gateResult.counts.sentences} جملة سياقية و ${gateResult.counts.topics} موضوع سريري`
+          `Updated medical lexicon package to version ${targetVersion}`,
+          `Included ${gateResult.counts.terms} medical term(s), ${gateResult.counts.sentences} contextual sentence(s), and ${gateResult.counts.topics} clinical topic(s)`
         ];
   const author = (options.author || 'UMED-2 Data Release Engineering').trim();
 
@@ -4768,7 +4768,7 @@ export function compareTermRecordConflicts(
   ) {
     diffs.push({
       field: 'translation',
-      labelAr: 'الترجمة الطبية (UMD)',
+      labelAr: 'Medical Translation (UMD)',
       existingValue: norm(existing.translation),
       incomingValue: norm(incoming.translation)
     });
@@ -4780,7 +4780,7 @@ export function compareTermRecordConflicts(
   ) {
     diffs.push({
       field: 'definitionAr',
-      labelAr: 'التعريف السريري العربي',
+      labelAr: 'Arabic Clinical Definition',
       existingValue: norm(existing.definitionAr),
       incomingValue: norm(incoming.definitionAr)
     });
@@ -4792,7 +4792,7 @@ export function compareTermRecordConflicts(
   ) {
     diffs.push({
       field: 'definitionEn',
-      labelAr: 'التعريف الإنجليزي',
+      labelAr: 'English Definition',
       existingValue: norm(existing.definitionEn),
       incomingValue: norm(incoming.definitionEn)
     });
@@ -4804,7 +4804,7 @@ export function compareTermRecordConflicts(
   ) {
     diffs.push({
       field: 'umdCode',
-      labelAr: 'كود المعجم الموحد (UMD Code)',
+      labelAr: 'UMD Code',
       existingValue: norm(existing.umdCode),
       incomingValue: norm(incoming.umdCode)
     });
@@ -4812,7 +4812,7 @@ export function compareTermRecordConflicts(
   if (existing.category !== incoming.category) {
     diffs.push({
       field: 'category',
-      labelAr: 'التخصص المعجمي',
+      labelAr: 'Lexicon Category',
       existingValue: existing.category,
       incomingValue: incoming.category
     });
@@ -4829,7 +4829,7 @@ export function compareSentenceRecordConflicts(
   if (norm(existing.ar) && norm(incoming.ar) && norm(existing.ar) !== norm(incoming.ar)) {
     diffs.push({
       field: 'ar',
-      labelAr: 'الترجمة العربية للجملة السريرية',
+      labelAr: 'Clinical Sentence Translation',
       existingValue: norm(existing.ar),
       incomingValue: norm(incoming.ar)
     });
@@ -4841,7 +4841,7 @@ export function compareSentenceRecordConflicts(
   ) {
     diffs.push({
       field: 'specialty',
-      labelAr: 'التخصص السريري',
+      labelAr: 'Clinical Specialty',
       existingValue: norm(existing.specialty),
       incomingValue: norm(incoming.specialty)
     });
@@ -4862,7 +4862,7 @@ export function compareTopicRecordConflicts(
   ) {
     diffs.push({
       field: 'subtitle',
-      labelAr: 'العنوان الفرعي للموضوع',
+      labelAr: 'Topic Subtitle',
       existingValue: norm(existing.subtitle),
       incomingValue: norm(incoming.subtitle)
     });
@@ -4876,9 +4876,9 @@ export function compareTopicRecordConflicts(
   if (exSecSummary && incSecSummary && exSecSummary !== incSecSummary) {
     diffs.push({
       field: 'sections',
-      labelAr: 'أقسام ومحتوى الموضوع السريري',
-      existingValue: `${existing.sections?.length || 0} أقسام (${(existing.sections?.[0]?.paragraphs?.[0] || '').slice(0, 50)}...)`,
-      incomingValue: `${incoming.sections?.length || 0} أقسام (${(incoming.sections?.[0]?.paragraphs?.[0] || '').slice(0, 50)}...)`
+      labelAr: 'Clinical Topic Sections & Content',
+      existingValue: `${existing.sections?.length || 0} section(s) (${(existing.sections?.[0]?.paragraphs?.[0] || '').slice(0, 50)}...)`,
+      incomingValue: `${incoming.sections?.length || 0} section(s) (${(incoming.sections?.[0]?.paragraphs?.[0] || '').slice(0, 50)}...)`
     });
   }
   return diffs;
@@ -4898,7 +4898,7 @@ export function compareAbbreviationRecordConflicts(
   ) {
     diffs.push({
       field: 'defaultExpansionEn',
-      labelAr: 'المفكوك الإنجليزي الافتراضي',
+      labelAr: 'Default English Expansion',
       existingValue: norm(existing.defaultExpansionEn),
       incomingValue: norm(incoming.defaultExpansionEn)
     });
@@ -4910,7 +4910,7 @@ export function compareAbbreviationRecordConflicts(
   ) {
     diffs.push({
       field: 'defaultTranslationAr',
-      labelAr: 'الترجمة العربية للاختصار',
+      labelAr: 'Abbreviation Translation',
       existingValue: norm(existing.defaultTranslationAr),
       incomingValue: norm(incoming.defaultTranslationAr)
     });
@@ -4931,7 +4931,7 @@ export function compareAffixRecordConflicts(
   ) {
     diffs.push({
       field: 'meaningAr',
-      labelAr: 'المعنى الصرفي العربي',
+      labelAr: 'Arabic Morphological Meaning',
       existingValue: norm(existing.meaningAr),
       incomingValue: norm(incoming.meaningAr)
     });
@@ -4943,7 +4943,7 @@ export function compareAffixRecordConflicts(
   ) {
     diffs.push({
       field: 'meaningEn',
-      labelAr: 'المعنى الصرفي الإنجليزي',
+      labelAr: 'English Morphological Meaning',
       existingValue: norm(existing.meaningEn),
       incomingValue: norm(incoming.meaningEn)
     });
@@ -5007,7 +5007,7 @@ export function scanDatabaseDuplicatesAndConflicts(
               titleEn: first.term,
               subtitleAr: `${first.translation} ⇄ ${group[i].translation}`,
               severity: diffs.some((d) => d.field === 'translation') ? 'critical' : 'warning',
-              conflictReasonAr: `تعارض في ${diffs.map((d) => d.labelAr).join('، ')} للمصطلح "${first.term}".`,
+              conflictReasonAr: `Conflict in ${diffs.map((d) => d.labelAr).join(', ')} for term "${first.term}".`,
               diffs
             });
           }
@@ -5022,8 +5022,8 @@ export function scanDatabaseDuplicatesAndConflicts(
           recordIds: group.map((g) => g.id),
           count: group.length,
           summaryAr: hasFieldConflict
-            ? `تكرار للمصطلح "${first.term}" (${group.length} سجلات) مع اختلاف في الحقول التعريفية.`
-            : `تكرار مطابق للمصطلح "${first.term}" (${group.length} سجلات).`
+            ? `Duplicate term "${first.term}" (${group.length} records) with differing definition fields.`
+            : `Exact duplicate term "${first.term}" (${group.length} records).`
         });
       }
     }
@@ -5036,11 +5036,11 @@ export function scanDatabaseDuplicatesAndConflicts(
             id: `dup-term-id-${id}`,
             domain: 'terms',
             normalizedKey: id,
-            displayLabel: `تصادم المعرف ${id}: ${idGroup.map((t) => t.term).join(' / ')}`,
+            displayLabel: `ID Collision ${id}: ${idGroup.map((t) => t.term).join(' / ')}`,
             duplicateType: 'id-collision',
             recordIds: idGroup.map((t) => t.id),
             count: idGroup.length,
-            summaryAr: `تصادم في المعرف الفريد (${id}) بين مصطلحات مختلفة.`
+            summaryAr: `Unique ID collision (${id}) between different terms.`
           });
         }
       }
@@ -5076,7 +5076,7 @@ export function scanDatabaseDuplicatesAndConflicts(
               titleEn: first.en.slice(0, 70),
               subtitleAr: first.ar.slice(0, 70),
               severity: 'warning',
-              conflictReasonAr: `اختلاف في الترجمة العربية لنفس الجملة الإنجليزية.`,
+              conflictReasonAr: `Different translation for the same English sentence.`,
               diffs
             });
           }
@@ -5089,7 +5089,7 @@ export function scanDatabaseDuplicatesAndConflicts(
           duplicateType: hasFieldConflict ? 'normalized-key-duplicate' : 'exact-duplicate',
           recordIds: group.map((g) => g.id),
           count: group.length,
-          summaryAr: `تكرار للجملة السريرية (${group.length} مرات).`
+          summaryAr: `Duplicate clinical sentence (${group.length} times).`
         });
       }
     }
@@ -5124,7 +5124,7 @@ export function scanDatabaseDuplicatesAndConflicts(
               titleEn: first.title,
               subtitleAr: first.subtitle,
               severity: 'warning',
-              conflictReasonAr: `تعارض في أقسام ومحتوى الموضوع "${first.title}".`,
+              conflictReasonAr: `Conflict in sections and content of topic "${first.title}".`,
               diffs
             });
           }
@@ -5137,7 +5137,7 @@ export function scanDatabaseDuplicatesAndConflicts(
           duplicateType: hasFieldConflict ? 'normalized-key-duplicate' : 'exact-duplicate',
           recordIds: group.map((g) => g.id),
           count: group.length,
-          summaryAr: `تكرار للموضوع الموسوعي "${first.title}" (${group.length} سجلات).`
+          summaryAr: `Duplicate topic "${first.title}" (${group.length} records).`
         });
       }
     }
@@ -5172,7 +5172,7 @@ export function scanDatabaseDuplicatesAndConflicts(
               titleEn: `${first.abbr} (${first.defaultExpansionEn})`,
               subtitleAr: `${first.defaultTranslationAr} ⇄ ${group[i].defaultTranslationAr}`,
               severity: 'critical',
-              conflictReasonAr: `تعارض في المفكوك الافتراضي للاختصار الطبي "${first.abbr}".`,
+              conflictReasonAr: `Conflict in default expansion of abbreviation "${first.abbr}".`,
               diffs
             });
           }
@@ -5185,7 +5185,7 @@ export function scanDatabaseDuplicatesAndConflicts(
           duplicateType: hasFieldConflict ? 'normalized-key-duplicate' : 'exact-duplicate',
           recordIds: group.map((g) => g.id),
           count: group.length,
-          summaryAr: `تكرار للاختصار السريري "${first.abbr}" (${group.length} سجلات).`
+          summaryAr: `Duplicate clinical abbreviation "${first.abbr}" (${group.length} records).`
         });
       }
     }
@@ -5220,7 +5220,7 @@ export function scanDatabaseDuplicatesAndConflicts(
               titleEn: first.affix,
               subtitleAr: `${first.meaningAr} ⇄ ${group[i].meaningAr}`,
               severity: 'warning',
-              conflictReasonAr: `تعارض في المعنى الصرفي للجذر/البادئة "${first.affix}".`,
+              conflictReasonAr: `Conflict in morphological meaning of affix "${first.affix}".`,
               diffs
             });
           }
@@ -5233,7 +5233,7 @@ export function scanDatabaseDuplicatesAndConflicts(
           duplicateType: hasFieldConflict ? 'normalized-key-duplicate' : 'exact-duplicate',
           recordIds: group.map((g) => g.id),
           count: group.length,
-          summaryAr: `تكرار للجذر/البادئة "${first.affix}" (${group.length} سجلات).`
+          summaryAr: `Duplicate affix "${first.affix}" (${group.length} records).`
         });
       }
     }
@@ -5600,17 +5600,17 @@ export function validateMedicalTermCompletenessAndCodes(
   const definitionEn = (candidate.definitionEn || '').trim();
 
   if (!term) {
-    errors.push('حقل المصطلح الطبي الإنجليزي (term) فارغ.');
+    errors.push('English medical term field (term) is empty.');
   }
   if (!translation) {
-    errors.push(`الترجمة العربية للمصطلح "${term || '?'}" فارغة.`);
+    errors.push(`Translation for term "${term || '?'}" is empty.`);
   }
   if (options?.strict !== false) {
     if (!definitionAr || definitionAr.length < 5) {
-      errors.push(`التعريف العربي للمصطلح "${term || '?'}" ناقص أو قصير جداً.`);
+      errors.push(`Arabic definition for term "${term || '?'}" is missing or too short.`);
     }
     if (!definitionEn || definitionEn.length < 5) {
-      errors.push(`التعريف الإنجليزي للمصطلح "${term || '?'}" ناقص أو قصير جداً.`);
+      errors.push(`English definition for term "${term || '?'}" is missing or too short.`);
     }
   }
 
@@ -5620,7 +5620,7 @@ export function validateMedicalTermCompletenessAndCodes(
     fabricatedUmdCodeRejected = true;
     sanitizedUmdCode = undefined;
     if (options?.strict) {
-      errors.push(`رمز المعجم الطبي الموحد (${candidate.umdCode}) وهمي أو غير صالح.`);
+      errors.push(`Unified Medical Dictionary code (${candidate.umdCode}) is placeholder or invalid.`);
     }
   }
 
@@ -5663,7 +5663,7 @@ export function classifyMedicalTermCandidate(
       status: 'Duplicate',
       classification: 'Duplicate',
       similarityScore: 1,
-      reasonAr: 'المصطلح فارغ أو غير صالح.'
+      reasonAr: 'Term is empty or invalid.'
     };
   }
 
@@ -5688,7 +5688,7 @@ export function classifyMedicalTermCandidate(
         matchedTerm: existing,
         matchedTermName: existing.term,
         similarityScore: 1,
-        reasonAr: `تطابق مباشر في المصطلح الإنجليزي مع "${existing.term}".`
+        reasonAr: `Direct English term match with "${existing.term}".`
       };
     }
 
@@ -5699,7 +5699,7 @@ export function classifyMedicalTermCandidate(
         matchedTerm: existing,
         matchedTermName: existing.term,
         similarityScore: 1,
-        reasonAr: `تطابق في رمز المعجم الطبي الموحد (${candUmd}) مع "${existing.term}".`
+        reasonAr: `Matched UMD code (${candUmd}) with "${existing.term}".`
       };
     }
 
@@ -5720,7 +5720,7 @@ export function classifyMedicalTermCandidate(
         matchedTerm: existing,
         matchedTermName: existing.term,
         similarityScore: 0.92,
-        reasonAr: `تطابق عبر المرادفات المسجلة مع المصطلح "${existing.term}".`
+        reasonAr: `Matched via registered synonyms with "${existing.term}".`
       };
     }
 
@@ -5745,7 +5745,7 @@ export function classifyMedicalTermCandidate(
         matchedTerm: existing,
         matchedTermName: existing.term,
         similarityScore: 0.9,
-        reasonAr: `تطابق اختصار الحروف الأولى مع المصطلح "${existing.term}".`
+        reasonAr: `Initialism match with term "${existing.term}".`
       };
     }
 
@@ -5756,7 +5756,7 @@ export function classifyMedicalTermCandidate(
         matchedTerm: existing,
         matchedTermName: existing.term,
         similarityScore: 0.88,
-        reasonAr: `نفس الترجمة العربية الدقيقة مسجلة للمصطلح "${existing.term}".`
+        reasonAr: `Exact same translation is already registered for "${existing.term}".`
       };
     }
   }
@@ -5772,7 +5772,7 @@ export function classifyMedicalTermCandidate(
           matchedAbbreviation: abbr,
           matchedTermName: abbr.abbr,
           similarityScore: 0.9,
-          reasonAr: `يتطابق مع الاختصار السريري المسجل "${abbr.abbr}" (${abbr.defaultExpansionEn}).`
+          reasonAr: `Matches registered clinical abbreviation "${abbr.abbr}" (${abbr.defaultExpansionEn}).`
         };
       }
     }
@@ -5782,7 +5782,7 @@ export function classifyMedicalTermCandidate(
     status: 'New',
     classification: 'New',
     similarityScore: 0,
-    reasonAr: 'مصطلح طبي جديد غير مكرر.'
+    reasonAr: 'New unique medical term.'
   };
 }
 

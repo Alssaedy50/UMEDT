@@ -1478,7 +1478,7 @@ export async function processCloudSyncQueue(options?: {
         if (actionableIds.has(q.id)) {
           q.status = 'failed';
           q.attempts = (q.attempts || 0) + 1;
-          q.lastError = `تعذر الرفع إلى المكتبة السحابية (${remoteError})`;
+          q.lastError = `Failed to upload to Cloud Library (${remoteError})`;
           q.nextRetryAt = Date.now() + Math.min(60000, 2000 * Math.pow(2, q.attempts));
         }
       }
@@ -2882,7 +2882,7 @@ export function buildCloudLibraryCatalogView(params: {
       subjectId: bk.subjectId,
       titleEn: bk.titleEn,
       titleAr: bk.titleAr || bk.titleEn,
-      authorsLabel: Array.isArray(bk.authors) ? bk.authors.join('، ') : '',
+      authorsLabel: Array.isArray(bk.authors) ? bk.authors.join(', ') : '',
       resourceKind: bk.resourceKind,
       fileFormat: resolvedFormat,
       sizeBytes: sz,
@@ -3184,7 +3184,7 @@ export async function downloadCloudLibraryTarget(params: {
       updatedSentences: params.currentSentences,
       updatedBlocks: loadMedicalBlocks(),
       updatedSubjects: loadMedicalSubjects(),
-      messageAr: 'يلزم الاتصال بالإنترنت للتنزيل من المكتبة السحابية'
+      messageAr: 'Internet connection is required to download from the Cloud Library'
     };
   }
 
@@ -3236,7 +3236,7 @@ export async function downloadCloudLibraryTarget(params: {
         updatedSentences: params.currentSentences,
         updatedBlocks: localBlocks,
         updatedSubjects: localSubjects,
-        messageAr: 'تعذر جلب بيانات القاموس السحابي؛ يرجى التحقق من الاتصال والمحاولة مجدداً'
+        messageAr: 'Could not fetch Cloud Dictionary data; please check your connection and try again'
       };
     }
 
@@ -3383,8 +3383,8 @@ export async function downloadCloudLibraryTarget(params: {
       updatedAbbreviations,
       messageAr:
         downloadedTermsCount === 0 && skippedIdenticalCount > 0
-          ? 'بيانات القاموس منزّلة ومحدّثة مسبقاً'
-          : `تم تنزيل بيانات القاموس السحابية (${formatBytesLabel(bytesDownloaded)})`
+          ? 'Dictionary data is already downloaded and up to date'
+          : `Cloud Dictionary data downloaded (${formatBytesLabel(bytesDownloaded)})`
     };
   }
 
@@ -3404,7 +3404,7 @@ export async function downloadCloudLibraryTarget(params: {
         updatedSentences: params.currentSentences,
         updatedBlocks: localBlocks,
         updatedSubjects: localSubjects,
-        messageAr: 'الاختبار غير موجود في الفهرس السحابي'
+        messageAr: 'Exam not found in the Cloud Index'
       };
     }
 
@@ -3477,7 +3477,7 @@ export async function downloadCloudLibraryTarget(params: {
       updatedSentences: params.currentSentences,
       updatedBlocks: localBlocks,
       updatedSubjects: localSubjects,
-      messageAr: `تم تنزيل الاختبار (${formatBytesLabel(bytesDownloaded)}) للعمل دون إنترنت`
+      messageAr: `Exam downloaded (${formatBytesLabel(bytesDownloaded)}) for offline use`
     };
   }
 
@@ -3497,7 +3497,7 @@ export async function downloadCloudLibraryTarget(params: {
         updatedSentences: params.currentSentences,
         updatedBlocks: localBlocks,
         updatedSubjects: localSubjects,
-        messageAr: 'الكتاب غير موجود في الفهرس السحابي'
+        messageAr: 'Book not found in the Cloud Index'
       };
     }
 
@@ -3584,7 +3584,7 @@ export async function downloadCloudLibraryTarget(params: {
       updatedSentences: params.currentSentences,
       updatedBlocks: localBlocks,
       updatedSubjects: localSubjects,
-      messageAr: `تم تنزيل الكتاب (${formatBytesLabel(bytesDownloaded)}) للعمل دون إنترنت`
+      messageAr: `Book downloaded (${formatBytesLabel(bytesDownloaded)}) for offline use`
     };
   }
 
@@ -4071,10 +4071,10 @@ export async function downloadCloudLibraryTarget(params: {
 
   const messageAr =
     downloadedTopicsCount === 0 && downloadedTermsCount === 0 && skippedIdenticalCount > 0
-      ? 'منزّل مسبقاً'
+      ? 'Already downloaded'
       : failedMediaCount > 0
-      ? `تم التنزيل (${formatBytesLabel(bytesDownloaded)}) مع تعذر جلب ${failedMediaCount} وسيط`
-      : `تم التنزيل (${formatBytesLabel(bytesDownloaded)})`;
+      ? `Downloaded (${formatBytesLabel(bytesDownloaded)}) — ${failedMediaCount} media item(s) could not be fetched`
+      : `Downloaded (${formatBytesLabel(bytesDownloaded)})`;
 
   return {
     success: true,
@@ -4150,7 +4150,7 @@ export async function deleteCloudLibraryTargetLocally(params: {
       updatedTerms: params.currentTerms,
       updatedBlocks: localBlocks,
       updatedSubjects: localSubjects,
-      messageAr: `تم حذف الاختبار محلياً (${formatBytesLabel(freed)})`
+      messageAr: `Exam removed locally (${formatBytesLabel(freed)})`
     };
   }
 
@@ -4178,7 +4178,7 @@ export async function deleteCloudLibraryTargetLocally(params: {
       updatedTerms: params.currentTerms,
       updatedBlocks: localBlocks,
       updatedSubjects: localSubjects,
-      messageAr: `تم حذف الكتاب (${formatBytesLabel(freed)})`
+      messageAr: `Book removed locally (${formatBytesLabel(freed)})`
     };
   }
 
@@ -4275,7 +4275,7 @@ export async function deleteCloudLibraryTargetLocally(params: {
     updatedTerms: params.currentTerms,
     updatedBlocks,
     updatedSubjects,
-    messageAr: `تم الحذف (${formatBytesLabel(freedBytes)})`
+    messageAr: `Removed locally (${formatBytesLabel(freedBytes)})`
   };
 }
 
@@ -4408,7 +4408,7 @@ export async function deleteCloudLibraryTargetPermanently(params: {
       updatedSentences: [],
       updatedBlocks: [],
       updatedSubjects: [],
-      messageAr: `تم حذف جميع البيانات نهائياً من التطبيق والسحابة (${formatBytesLabel(freedBytes)})`
+      messageAr: `All data permanently deleted from app and cloud (${formatBytesLabel(freedBytes)})`
     };
   }
 
@@ -4686,13 +4686,13 @@ export async function deleteCloudLibraryTargetPermanently(params: {
   notifyCloudLibraryListeners();
 
   const labelMap: Record<string, string> = {
-    block: 'البلوك ومحتوياته',
-    subject: 'المادة ومواضيعها',
-    topic: 'الموضوع',
-    book: 'الكتاب',
-    exam: 'الاختبار',
-    term: 'المصطلح',
-    sentence: 'الجملة'
+    block: 'Block and its contents',
+    subject: 'Subject and its topics',
+    topic: 'Topic',
+    book: 'Book',
+    exam: 'Exam',
+    term: 'Term',
+    sentence: 'Sentence'
   };
 
   return {
@@ -4711,7 +4711,7 @@ export async function deleteCloudLibraryTargetPermanently(params: {
     updatedSentences,
     updatedBlocks,
     updatedSubjects,
-    messageAr: `تم حذف ${labelMap[params.targetType] || 'العنصر'} نهائياً من التطبيق والسحابة`
+    messageAr: `${labelMap[params.targetType] || 'Item'} permanently deleted from app and cloud`
   };
 }
 

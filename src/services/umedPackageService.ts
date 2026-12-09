@@ -39,20 +39,20 @@ export function validateUmedPackageManifest(manifestRaw: unknown): {
   const warnings: string[] = [];
 
   if (!manifestRaw || typeof manifestRaw !== 'object') {
-    return { valid: false, errors: ['ملف manifest.json مفقود أو بتنسيق غير صالح.'], warnings };
+    return { valid: false, errors: ['manifest.json is missing or has an invalid format.'], warnings };
   }
 
   const m = manifestRaw as Record<string, any>;
 
   if (!m.package_id || typeof m.package_id !== 'string') {
-    errors.push('حقل package_id إلزامي ويجب أن يكون نصاً فريداً.');
+    errors.push('The package_id field is required and must be a unique string.');
   }
   if (!m.package_name || typeof m.package_name !== 'string') {
-    errors.push('حقل package_name إلزامي.');
+    errors.push('The package_name field is required.');
   }
   if (m.schema_version !== DB_SCHEMA_VERSION) {
     errors.push(
-      `إصدار المخطط غير متوافق: الحزمة تستخدم schema_version=${m.schema_version}، بينما التطبيق يتطلب schema_version=${DB_SCHEMA_VERSION}.`
+      `Incompatible schema version: package uses schema_version=${m.schema_version}, while the app requires schema_version=${DB_SCHEMA_VERSION}.`
     );
   }
 
@@ -60,13 +60,13 @@ export function validateUmedPackageManifest(manifestRaw: unknown): {
   if (m.minimum_app_version && typeof m.minimum_app_version === 'string') {
     if (compareSemver(m.minimum_app_version, APP_VERSION) > 0) {
       errors.push(
-        `إصدار التطبيق الحالي (${APP_VERSION}) أقدم من الحد الأدنى المطلوب للحزمة (${m.minimum_app_version}).`
+        `Current app version (${APP_VERSION}) is older than the minimum required by this package (${m.minimum_app_version}).`
       );
     }
   }
 
   if (!m.records_count || typeof m.records_count !== 'object') {
-    warnings.push('حقل records_count غير متوفر، سيتم احتساب السجلات آلياً.');
+    warnings.push('The records_count field is missing; records will be counted automatically.');
   }
 
   const counts: UmedPackageCounts = {
@@ -81,7 +81,7 @@ export function validateUmedPackageManifest(manifestRaw: unknown): {
 
   const manifest: UmedPackageManifest = {
     package_id: String(m.package_id || `umed-pkg-${Date.now().toString(36)}`),
-    package_name: String(m.package_name || 'حزمة طبية غير معنونة'),
+    package_name: String(m.package_name || 'Untitled Medical Package'),
     description: String(m.description || ''),
     category: String(m.category || 'General Medicine'),
     subject: String(m.subject || 'Clinical Sciences'),
@@ -149,7 +149,7 @@ export async function buildUmedPackageZipBytes(payload: {
   const nowIso = new Date().toISOString();
   const fullManifest: UmedPackageManifest = {
     package_id: payload.manifest.package_id || `umed-pkg-${Date.now().toString(36)}`,
-    package_name: payload.manifest.package_name || 'حزمة طبية جديدة',
+    package_name: payload.manifest.package_name || 'New Medical Package',
     description: payload.manifest.description || '',
     category: payload.manifest.category || 'Medical',
     subject: payload.manifest.subject || 'Internal Medicine',
@@ -247,7 +247,7 @@ export async function inspectAndReadUmedPackage(
       manifest: null as any,
       payload: null as any,
       integrity: { checksumsVerified: false, filesCount: 0, signatureVerified: false },
-      errors: ['الحزمة لا تحتوي على ملف manifest.json في الجذر.'],
+      errors: ['Package does not contain a root manifest.json file.'],
       warnings
     };
   }
@@ -263,7 +263,7 @@ export async function inspectAndReadUmedPackage(
       manifest: null as any,
       payload: null as any,
       integrity: { checksumsVerified: false, filesCount: 0, signatureVerified: false },
-      errors: ['تعذر قراءة ملف manifest.json: صيغة JSON تالفة.'],
+      errors: ['Failed to read manifest.json: malformed JSON format.'],
       warnings
     };
   }
@@ -290,16 +290,16 @@ export async function inspectAndReadUmedPackage(
   for (const [filePath, expectedChecksum] of Object.entries(manifest.checksums || {})) {
     const fileBytes = extractedFiles[filePath];
     if (!fileBytes) {
-      warnings.push(`الملف ${filePath} مدرج في جدول البصمات لكنه غير موجود داخل الحزمة.`);
+      warnings.push(`File ${filePath} is listed in checksums but missing from the package.`);
       checksumsVerified = false;
-      unverifiedReason = `ملف مفقود: ${filePath}`;
+      unverifiedReason = `Missing file: ${filePath}`;
       continue;
     }
     const actualChecksum = await computeSha256Hex(fileBytes);
     if (actualChecksum !== expectedChecksum) {
-      errors.push(`خطأ سلامة البيانات: بصمة الملف ${filePath} لا تطابق البصمة المعتمدة في الحزمة.`);
+      errors.push(`Integrity error: checksum for ${filePath} does not match the manifest checksum.`);
       checksumsVerified = false;
-      unverifiedReason = `تلف في بصمة ${filePath}`;
+      unverifiedReason = `Checksum mismatch for ${filePath}`;
     }
   }
 
@@ -315,10 +315,10 @@ export async function inspectAndReadUmedPackage(
       });
       signatureVerified = sigResult.verified;
       if (!sigResult.verified) {
-        warnings.push('التوقيع الرقمي للحزمة غير متطابق مع المفتاح العام المعتمد.');
+        warnings.push('Package digital signature does not match the trusted public key.');
       }
     } catch {
-      warnings.push('تعذر التحقق من التوقيع الرقمي للحزمة.');
+      warnings.push('Unable to verify the package digital signature.');
     }
   }
 
@@ -335,7 +335,7 @@ export async function inspectAndReadUmedPackage(
         try {
           return JSON.parse(decoder.decode(extractedFiles[c])) as T;
         } catch {
-          warnings.push(`تعذر تحليل الملف ${c} كـ JSON سليم.`);
+          warnings.push(`Failed to parse ${c} as valid JSON.`);
         }
       }
     }
@@ -431,7 +431,7 @@ export function loadInstalledPackages(): InstalledPackageRecord[] {
       status: 'active',
       checksumVerified: true,
       signatureVerified: true,
-      notes: 'حزمة النظام الأساسية المدمجة مع التطبيق دون الحاجة لاتصال بالإنترنت.'
+      notes: 'Built-in core offline system package bundled with the app.'
     }
   ];
 }

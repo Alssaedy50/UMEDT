@@ -281,7 +281,7 @@ function condenseNodeText(
   }
 
   return {
-    label: clean || 'عقدة',
+    label: clean || 'Node',
     sublabel: sublabel || undefined,
     note: note || undefined,
     wasTrimmed
@@ -328,38 +328,38 @@ function extractJsonBlockFromText(raw: string): string | null {
 
 /** Validate the strict UMEDT unified JSON contract before any legacy/text parser runs. */
 function validateUnifiedMindMapJson(value: unknown): string | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return 'يجب أن يكون JSON كائناً.';
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return 'JSON root must be an object.';
   const obj = value as Record<string, unknown>;
-  if (obj.schemaVersion !== 1) return 'إصدار المخطط غير مدعوم؛ schemaVersion يجب أن يساوي 1.';
-  if (typeof obj.rootNodeId !== 'string' || !obj.rootNodeId.trim()) return 'الحقل rootNodeId مفقود أو غير صالح.';
-  if (!Array.isArray(obj.nodes) || obj.nodes.length === 0) return 'الحقل nodes يجب أن يحتوي على عقدة واحدة على الأقل.';
-  if (!Array.isArray(obj.edges)) return 'الحقل edges يجب أن يكون مصفوفة، حتى إن كانت فارغة.';
+  if (obj.schemaVersion !== 1) return 'Unsupported schema version; schemaVersion must equal 1.';
+  if (typeof obj.rootNodeId !== 'string' || !obj.rootNodeId.trim()) return 'rootNodeId is missing or invalid.';
+  if (!Array.isArray(obj.nodes) || obj.nodes.length === 0) return 'nodes must contain at least one node.';
+  if (!Array.isArray(obj.edges)) return 'edges must be an array, even if empty.';
   const ids = new Set<string>();
   for (const [index, item] of obj.nodes.entries()) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return `العقدة رقم ${index + 1} غير صالحة.`;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return `Node #${index + 1} is invalid.`;
     const node = item as Record<string, unknown>;
-    if (typeof node.id !== 'string' || !node.id.trim()) return `معرّف العقدة رقم ${index + 1} مفقود.`;
-    if (ids.has(node.id)) return `معرّف العقدة مكرر: ${node.id}.`;
+    if (typeof node.id !== 'string' || !node.id.trim()) return `Node #${index + 1} id is missing.`;
+    if (ids.has(node.id)) return `Duplicate node id: ${node.id}.`;
     ids.add(node.id);
   }
-  if (!ids.has(obj.rootNodeId)) return 'rootNodeId لا يشير إلى عقدة موجودة في nodes.';
+  if (!ids.has(obj.rootNodeId)) return 'rootNodeId does not reference an existing node.';
   for (const [index, item] of obj.nodes.entries()) {
     const node = item as Record<string, unknown>;
     if (node.parentId != null && (typeof node.parentId !== 'string' || !ids.has(node.parentId))) {
-      return `parentId في العقدة ${node.id} لا يشير إلى عقدة موجودة.`;
+      return `parentId on node ${node.id} does not reference an existing node.`;
     }
-    if (node.id === obj.rootNodeId && node.parentId != null) return 'يجب أن يكون parentId لعقدة الجذر null.';
+    if (node.id === obj.rootNodeId && node.parentId != null) return 'Root node parentId must be null.';
   }
   const edgeIds = new Set<string>();
   for (const [index, item] of obj.edges.entries()) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return `العلاقة رقم ${index + 1} غير صالحة.`;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return `Edge #${index + 1} is invalid.`;
     const edge = item as Record<string, unknown>;
-    if (typeof edge.id !== 'string' || !edge.id.trim()) return `معرّف العلاقة رقم ${index + 1} مفقود.`;
-    if (edgeIds.has(edge.id)) return `معرّف العلاقة مكرر: ${edge.id}.`;
+    if (typeof edge.id !== 'string' || !edge.id.trim()) return `Edge #${index + 1} id is missing.`;
+    if (edgeIds.has(edge.id)) return `Duplicate edge id: ${edge.id}.`;
     edgeIds.add(edge.id);
-    if (typeof edge.sourceId !== 'string' || !ids.has(edge.sourceId)) return `sourceId في العلاقة ${edge.id} غير مرتبط بعقدة موجودة.`;
-    if (typeof edge.targetId !== 'string' || !ids.has(edge.targetId)) return `targetId في العلاقة ${edge.id} غير مرتبط بعقدة موجودة.`;
-    if (edge.sourceId === edge.targetId) return `العلاقة ${edge.id} تربط العقدة بنفسها.`;
+    if (typeof edge.sourceId !== 'string' || !ids.has(edge.sourceId)) return `sourceId on edge ${edge.id} does not reference an existing node.`;
+    if (typeof edge.targetId !== 'string' || !ids.has(edge.targetId)) return `targetId on edge ${edge.id} does not reference an existing node.`;
+    if (edge.sourceId === edge.targetId) return `Edge ${edge.id} cannot connect a node to itself.`;
   }
   return null;
 }
@@ -409,7 +409,7 @@ function finalizeDocument(params: {
       document: null,
       stats: { nodeCount: 0, edgeCount: 0, maxDepth: 0, trimmedLongNodes: 0 },
       warnings: params.warnings,
-      error: 'لم يتم العثور على عقد صالحة داخل النص أو الملف.'
+      error: 'No valid nodes were found in the provided text or file.'
     };
   }
 
@@ -452,7 +452,7 @@ function finalizeDocument(params: {
 
   if (params.trimmedCount > 0) {
     params.warnings.push(
-      `تم اختصار ${params.trimmedCount} عقدة طويلة تلقائياً وحفظ النص التفصيلي داخل ملاحظة العقدة للحفاظ على وضوح الخريطة.`
+      `Automatically condensed ${params.trimmedCount} long node(s) and preserved the full details inside each node's note for clarity.`
     );
   }
 
@@ -485,11 +485,11 @@ function parseJsonMindMap(
     return {
       success: false,
       detectedFormat: 'umedt-json',
-      detectedFormatLabelAr: 'ملف JSON',
+      detectedFormatLabelAr: 'JSON File',
       document: null,
       stats: { nodeCount: 0, edgeCount: 0, maxDepth: 0, trimmedLongNodes: 0 },
       warnings: [],
-      error: `صيغة JSON غير صالحة: ${err instanceof Error ? err.message : 'خطأ في القراءة'}`
+      error: `Invalid JSON format: ${err instanceof Error ? err.message : 'Parse error'}`
     };
   }
 
@@ -497,11 +497,11 @@ function parseJsonMindMap(
     return {
       success: false,
       detectedFormat: 'umedt-json',
-      detectedFormatLabelAr: 'ملف JSON',
+      detectedFormatLabelAr: 'JSON File',
       document: null,
       stats: { nodeCount: 0, edgeCount: 0, maxDepth: 0, trimmedLongNodes: 0 },
       warnings: [],
-      error: 'محتوى JSON يجب أن يكون كائناً أو شجرة عقد صالحة.'
+      error: 'JSON content must be a valid object or node tree.'
     };
   }
 
@@ -635,7 +635,7 @@ function parseJsonMindMap(
     const isNative = Boolean(obj.schemaVersion || obj.rootNodeId);
 
     return finalizeDocument({
-      title: String(obj.title ?? obj.name ?? nodes[0]?.label ?? 'خريطة ذهنية'),
+      title: String(obj.title ?? obj.name ?? nodes[0]?.label ?? 'Mind Map'),
       titleEn: typeof obj.titleEn === 'string' ? obj.titleEn : undefined,
       subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : undefined,
       style: options?.preferredStyle || normalizeStyle(obj.style ?? obj.layout, fallbackStyle),
@@ -646,7 +646,7 @@ function parseJsonMindMap(
         options?.linkedTopicId ||
         (typeof obj.linkedTopicId === 'string' ? obj.linkedTopicId : undefined),
       detectedFormat: isNative ? 'umedt-json' : 'graph-json',
-      detectedFormatLabelAr: isNative ? 'UMEDT Mind Map JSON' : 'JSON (عقد وعلاقات)',
+      detectedFormatLabelAr: isNative ? 'UMEDT Mind Map JSON' : 'JSON (Nodes & Edges)',
       trimmedCount,
       warnings
     });
@@ -746,7 +746,7 @@ function parseJsonMindMap(
   visitTree(rootObj, null, 0, 0);
 
   return finalizeDocument({
-    title: String(obj.title ?? obj.name ?? nodes[0]?.label ?? 'خريطة ذهنية'),
+    title: String(obj.title ?? obj.name ?? nodes[0]?.label ?? 'Mind Map'),
     titleEn: typeof obj.titleEn === 'string' ? obj.titleEn : undefined,
     subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : undefined,
     style: options?.preferredStyle || normalizeStyle(obj.style ?? obj.layout, 'radial'),
@@ -755,7 +755,7 @@ function parseJsonMindMap(
     rootNodeId: nodes[0]?.id,
     linkedTopicId: options?.linkedTopicId,
     detectedFormat: 'tree-json',
-    detectedFormatLabelAr: 'شجرة JSON متداخلة',
+    detectedFormatLabelAr: 'Nested Tree JSON',
     trimmedCount,
     warnings
   });
@@ -853,14 +853,14 @@ function parseMedicalFlowText(
   }
 
   return finalizeDocument({
-    title: explicitTitle || nodes[0]?.label || 'خريطة تدفق طبية',
+    title: explicitTitle || nodes[0]?.label || 'Medical Flow Map',
     style: options?.preferredStyle || 'medical_flow',
     nodes,
     edges,
     rootNodeId: nodes[0]?.id,
     linkedTopicId: options?.linkedTopicId,
     detectedFormat: 'flow-text',
-    detectedFormatLabelAr: 'نص تدفق طبي (أسهم)',
+    detectedFormatLabelAr: 'Medical Flow Text (Arrows)',
     trimmedCount,
     warnings
   });
@@ -1000,11 +1000,11 @@ function parseOutlineOrMarkdown(
     return {
       success: false,
       detectedFormat: 'indented-text',
-      detectedFormatLabelAr: 'نص منظم',
+      detectedFormatLabelAr: 'Structured Text',
       document: null,
       stats: { nodeCount: 0, edgeCount: 0, maxDepth: 0, trimmedLongNodes: 0 },
       warnings: [],
-      error: 'النص فارغ أو لا يحتوي على بنية صالحة لإنشاء خريطة ذهنية.'
+      error: 'Text is empty or does not contain a valid mind map structure.'
     };
   }
 
@@ -1024,7 +1024,7 @@ function parseOutlineOrMarkdown(
     const rootId = 'n-root';
     nodes.push({
       id: rootId,
-      label: 'خريطة ذهنية طبية',
+      label: 'Medical Mind Map',
       parentId: null,
       role: 'root',
       order: 0
@@ -1059,7 +1059,7 @@ function parseOutlineOrMarkdown(
   const autoStyle: MindMapStyle = maxDepth >= 3 ? 'hierarchical' : 'radial';
 
   return finalizeDocument({
-    title: nodes[0]?.label || 'خريطة ذهنية',
+    title: nodes[0]?.label || 'Mind Map',
     style: options?.preferredStyle || autoStyle,
     nodes,
     edges: [],
@@ -1067,8 +1067,8 @@ function parseOutlineOrMarkdown(
     linkedTopicId: options?.linkedTopicId,
     detectedFormat: hasMarkdownSyntax ? 'markdown' : 'indented-text',
     detectedFormatLabelAr: hasMarkdownSyntax
-      ? 'Markdown (عناوين وقوائم)'
-      : 'نص هرمي (TXT / ChatGPT / Gemini)',
+      ? 'Markdown (Headings & Lists)'
+      : 'Hierarchical Text (TXT / ChatGPT / Gemini)',
     trimmedCount,
     warnings
   });
@@ -1092,11 +1092,11 @@ export function parseMindMapInput(
     return {
       success: false,
       detectedFormat: 'indented-text',
-      detectedFormatLabelAr: 'نص فارغ',
+      detectedFormatLabelAr: 'Empty Text',
       document: null,
       stats: { nodeCount: 0, edgeCount: 0, maxDepth: 0, trimmedLongNodes: 0 },
       warnings: [],
-      error: 'يرجى لصق نص الخريطة أو رفع ملف JSON / Markdown / TXT.'
+      error: 'Please paste mind map text or upload a JSON / Markdown / TXT file.'
     };
   }
 
@@ -1126,7 +1126,7 @@ export function parseMindMapInput(
         return {
           success: false,
           detectedFormat: 'umedt-json',
-          detectedFormatLabelAr: 'ملف JSON الموحد',
+          detectedFormatLabelAr: 'Unified JSON File',
           document: null,
           stats: { nodeCount: 0, edgeCount: 0, maxDepth: 0, trimmedLongNodes: 0 },
           warnings: [],
@@ -1142,11 +1142,11 @@ export function parseMindMapInput(
     return {
       success: false,
       detectedFormat: 'umedt-json',
-      detectedFormatLabelAr: 'ملف JSON',
+      detectedFormatLabelAr: 'JSON File',
       document: null,
       stats: { nodeCount: 0, edgeCount: 0, maxDepth: 0, trimmedLongNodes: 0 },
       warnings: [],
-      error: 'تعذر العثور على كائن JSON صالح في الملف. تحقق من المحتوى والأسوار الخارجية.'
+      error: 'No valid JSON object could be found in the file. Check the content and outer braces.'
     };
   }
 

@@ -90,7 +90,7 @@ export function buildStandaloneMindMapHtmlV2(
   const foreground = '#e5edf7';
 
   return `<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
@@ -105,36 +105,36 @@ button{font:inherit;color:inherit;cursor:pointer}
 .app{height:100dvh;min-height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .topbar{position:relative;z-index:30;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:#08121e;border-bottom:1px solid var(--line)}
 .brand{min-width:0;flex:1}.eyebrow{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}.title{font-size:clamp(13px,2vw,17px);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;unicode-bidi:isolate;text-align:${titleAlign}}
-.actions{position:relative;display:flex;align-items:center;flex-shrink:0;max-width:100%;direction:rtl}
+.actions{position:relative;display:flex;align-items:center;flex-shrink:0;max-width:100%;direction:ltr}
 .tools-menu{position:relative}
 .tools-menu>summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:12px;font-weight:900;cursor:pointer;list-style:none;white-space:nowrap}
 .tools-menu>summary::-webkit-details-marker{display:none}
-.tools-content{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:999;display:flex;flex-direction:column;gap:7px;width:min(300px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:min(78dvh,600px);overflow-y:auto;padding:12px;border:1px solid var(--line);border-radius:16px;background:#0c1726;box-shadow:0 20px 50px rgba(0,0,0,.55)}
+.tools-content{position:fixed;top:calc(env(safe-area-inset-top) + 56px);right:12px;z-index:999;display:flex;flex-direction:column;gap:7px;width:min(300px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:min(78dvh,600px);overflow-y:auto;padding:12px;border:1px solid var(--line);border-radius:16px;background:#0c1726;box-shadow:0 20px 50px rgba(0,0,0,.55)}
 .style-group{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.04)}
 .style-btn{min-height:32px;padding:0 9px;border:none;border-radius:8px;background:transparent;font-size:11px;font-weight:800;white-space:nowrap}
 .style-btn.active{background:#10b981;color:#042419}
-.action{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.06);font-size:11px;font-weight:800;white-space:normal;line-height:1.35;text-align:right}
+.action{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.06);font-size:11px;font-weight:800;white-space:normal;line-height:1.35;text-align:left}
 .action.active,.action.primary{background:#10b981;color:#06251d;border-color:#10b981}
 .viewport{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;overscroll-behavior:contain;cursor:grab;direction:ltr;background-color:#0b111e;background-image:radial-gradient(circle,rgba(148,163,184,.08) 1px,transparent 1px);background-size:28px 28px}
 .viewport:active{cursor:grabbing}.stage{position:absolute;top:0;left:0;transform-origin:0 0}.stage svg{display:block;max-width:none;overflow:visible}
 .mm-node{cursor:pointer;outline:none}.mm-node rect,.mm-node polygon,.mm-node ellipse{filter:drop-shadow(0 3px 7px rgba(0,0,0,.22))}.mm-node:focus rect,.mm-node.selected rect,.mm-node:focus polygon,.mm-node.selected polygon,.mm-node:focus ellipse,.mm-node.selected ellipse{stroke:#10b981!important;stroke-width:3.5px!important;filter:drop-shadow(0 4px 12px rgba(16,185,129,.32))}
-.zoom-dock{position:absolute;top:12px;left:12px;z-index:10;display:flex;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.25);direction:rtl}
+.zoom-dock{position:absolute;top:12px;left:12px;z-index:10;display:flex;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 8px 24px rgba(0,0,0,.25);direction:ltr}
 .zoom-btn{width:34px;height:34px;border:1px solid transparent;border-radius:10px;background:transparent;font-size:17px;font-weight:900;display:grid;place-items:center}
 .zoom-btn:hover{border-color:var(--accent);background:rgba(16,185,129,.12)}
 .zoom-lbl{text-align:center;font-size:10px;font-weight:800;font-family:monospace;color:var(--muted)}
-.bottom-dock{position:absolute;z-index:12;bottom:max(10px,env(safe-area-inset-bottom));left:10px;right:10px;max-width:740px;margin:0 auto;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:rtl}
+.bottom-dock{position:absolute;z-index:12;bottom:max(10px,env(safe-area-inset-bottom));left:10px;right:10px;max-width:740px;margin:0 auto;display:flex;flex-direction:column;gap:6px;pointer-events:none;direction:ltr}
 .bottom-dock>*{pointer-events:auto}
-.seq-bar{width:100%;max-width:540px;margin:0 auto;display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid rgba(16,185,129,.35);border-radius:16px;background:#0b1623;color:#fff;direction:rtl;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.seq-bar{width:100%;max-width:540px;margin:0 auto;display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid rgba(16,185,129,.35);border-radius:16px;background:#0b1623;color:#fff;direction:ltr;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .seq-center{min-width:0;flex:1;text-align:center}.seq-title{font-size:12px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:isolate}.seq-step{font-size:10px;color:#94a3b8;margin-top:2px;unicode-bidi:isolate}
-.nodes-panel{position:fixed;top:calc(env(safe-area-inset-top) + 56px);right:12px;z-index:998;width:min(340px,calc(100vw - 24px));max-height:74dvh;display:none;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 16px 44px rgba(0,0,0,.5);direction:rtl;overflow:hidden}
+.nodes-panel{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:12px;z-index:998;width:min(340px,calc(100vw - 24px));max-height:74dvh;display:none;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 16px 44px rgba(0,0,0,.5);direction:ltr;overflow:hidden}
 .nodes-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--line);font-size:12px;font-weight:900}
 .nodes-list{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:5px}
 .node-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:11px;font-size:11px;font-weight:700}
 .node-row.active{border-color:#10b981;background:rgba(16,185,129,.14)}
 .node-row.dim{opacity:.48}
-.node-row-lbl{min-width:0;flex:1;text-align:right;background:none;border:none;padding:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:isolate}
+.node-row-lbl{min-width:0;flex:1;text-align:left;background:none;border:none;padding:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:isolate}
 .mini-btn{min-height:24px;padding:0 7px;border:1px solid var(--line);border-radius:7px;background:transparent;font-size:10px;font-weight:800}
-.details{width:100%;max-height:min(48dvh,420px);overflow-y:auto;padding:8px 14px 12px;border:1px solid rgba(16,185,129,.34);border-radius:18px;background:#0b1623;box-shadow:0 14px 48px rgba(0,0,0,.35);display:none;direction:rtl;transition:max-height 180ms ease}
+.details{width:100%;max-height:min(48dvh,420px);overflow-y:auto;padding:8px 14px 12px;border:1px solid rgba(16,185,129,.34);border-radius:18px;background:#0b1623;box-shadow:0 14px 48px rgba(0,0,0,.35);display:none;direction:ltr;transition:max-height 180ms ease}
 .details.minimized{max-height:60px;overflow:hidden;padding:6px 12px}
 .details.expanded{max-height:58dvh}
 .sheet-handle{display:flex;justify-content:center;padding:2px 0 6px;cursor:pointer}
@@ -150,14 +150,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;margin-top:8px;border-top:1px solid var(--line);min-width:0}
 .chip{min-height:29px;max-width:210px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.05);font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;unicode-bidi:isolate}
 .chip.accent{background:#10b981;color:#042419;border-color:#10b981}
-.relationships{display:none;margin-top:8px;gap:6px;flex-direction:column}.relationship-note{width:100%;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid rgba(245,158,11,.28);border-radius:10px;background:rgba(245,158,11,.09);color:#fbbf24;text-align:right;font-size:11px;line-height:1.6}.relationship-note span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}.relationship-dialog{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}.relationship-dialog-card{width:100%;max-width:520px;padding:14px;border:1px solid rgba(245,158,11,.3);border-radius:18px;background:#0f172a;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}.relationship-pair{display:flex;align-items:stretch;gap:8px;direction:ltr;unicode-bidi:isolate}.relationship-target{min-width:0;min-height:64px;flex:1;padding:10px;border:1px solid rgba(56,189,248,.3);border-radius:12px;background:rgba(14,165,233,.12);color:#e0f2fe;font-size:12px;font-weight:900;overflow-wrap:anywhere;unicode-bidi:isolate}.relationship-arrow{display:grid;place-items:center;flex-shrink:0;color:#fbbf24;font-size:18px;font-weight:900}
+.relationships{display:none;margin-top:8px;gap:6px;flex-direction:column}.relationship-note{width:100%;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border:1px solid rgba(245,158,11,.28);border-radius:10px;background:rgba(245,158,11,.09);color:#fbbf24;text-align:left;font-size:11px;line-height:1.6}.relationship-note span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}.relationship-dialog{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(0,0,0,.68);backdrop-filter:blur(5px)}.relationship-dialog-card{width:100%;max-width:520px;padding:14px;border:1px solid rgba(245,158,11,.3);border-radius:18px;background:#0f172a;color:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}.relationship-pair{display:flex;align-items:stretch;gap:8px;direction:ltr;unicode-bidi:isolate}.relationship-target{min-width:0;min-height:64px;flex:1;padding:10px;border:1px solid rgba(56,189,248,.3);border-radius:12px;background:rgba(14,165,233,.12);color:#e0f2fe;font-size:12px;font-weight:900;overflow-wrap:anywhere;unicode-bidi:isolate}.relationship-arrow{display:grid;place-items:center;flex-shrink:0;color:#fbbf24;font-size:18px;font-weight:900}
 .card-nav-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .card-nav-btn{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.06);font-size:11.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;overflow:hidden}
 .card-nav-btn.primary{background:#10b981;color:#042419;border-color:#10b981;font-weight:900}
 .card-nav-btn:disabled{opacity:.35;cursor:default}
 .card-nav-btn span.lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate}
 .seq-btn{min-height:40px;min-width:92px;padding:0 16px;border-radius:12px;font-size:12.5px;font-weight:900}
-.hint{position:absolute;z-index:2;bottom:14px;left:50%;transform:translateX(-50%);padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:10px;font-weight:700;color:var(--muted);pointer-events:none;backdrop-filter:blur(12px);white-space:nowrap;direction:rtl}
+.hint{position:absolute;z-index:2;bottom:14px;left:50%;transform:translateX(-50%);padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:10px;font-weight:700;color:var(--muted);pointer-events:none;backdrop-filter:blur(12px);white-space:nowrap;direction:ltr}
 @media(max-width:600px){.topbar{padding:8px 10px}.eyebrow{display:none}.title{font-size:13px}}
 </style>
 </head>
@@ -167,20 +167,20 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="brand"><div class="eyebrow">UMEDT · INTERACTIVE MIND MAP</div><div class="title" dir="auto">${title}</div></div>
   <div class="actions">
     <details class="tools-menu">
-      <summary>☰ الأدوات <span aria-hidden="true">⌄</span></summary>
+      <summary>☰ Tools <span aria-hidden="true">⌄</span></summary>
       <div class="tools-content">
-        <div class="style-group" role="group" aria-label="الاتجاه">
-          <button class="style-btn" data-style="hierarchical" type="button">أفقي</button>
-          <button class="style-btn" data-style="radial" type="button">عمودي</button>
+        <div class="style-group" role="group" aria-label="Layout Orientation">
+          <button class="style-btn" data-style="hierarchical" type="button">Horizontal</button>
+          <button class="style-btn" data-style="radial" type="button">Vertical</button>
         </div>
-        <button class="action" id="smart-focus-toggle" type="button">تركيز ذكي</button>
-        <button class="action" id="seq-toggle" type="button">تسلسلي</button>
-        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">إظهار الروابط العرضية</button>' : ''}
-        <button class="action" id="nodes-toggle" type="button">العقد</button>
-        <button class="action" id="expand" type="button">توسيع الكل</button>
-        <button class="action" id="collapse" type="button">طي الكل</button>
-        <button class="action" id="fit" type="button">ملاءمة</button>
-        <button class="action" id="fullscreen" type="button" aria-label="ملء الشاشة" title="ملء الشاشة">ملء الشاشة</button>
+        <button class="action" id="smart-focus-toggle" type="button">Smart Focus</button>
+        <button class="action" id="seq-toggle" type="button">Sequential</button>
+        ${layout.edges.some((edge) => edge.isCrossLink) ? '<button class="action" id="cross-links-toggle" type="button">Show Cross-Links</button>' : ''}
+        <button class="action" id="nodes-toggle" type="button">Nodes</button>
+        <button class="action" id="expand" type="button">Expand All</button>
+        <button class="action" id="collapse" type="button">Collapse All</button>
+        <button class="action" id="fit" type="button">Fit View</button>
+        <button class="action" id="fullscreen" type="button" aria-label="Fullscreen" title="Fullscreen">Fullscreen</button>
       </div>
     </details>
   </div>
@@ -188,23 +188,23 @@ button{font:inherit;color:inherit;cursor:pointer}
 <main class="viewport" id="viewport">
   <div class="stage" id="stage"></div>
   <div class="zoom-dock">
-    <button class="zoom-btn" id="zoom-plus" type="button" title="تكبير">+</button>
+    <button class="zoom-btn" id="zoom-plus" type="button" title="Zoom In">+</button>
     <div class="zoom-lbl" id="zoom-pct">100%</div>
-    <button class="zoom-btn" id="zoom-minus" type="button" title="تصغير">−</button>
+    <button class="zoom-btn" id="zoom-minus" type="button" title="Zoom Out">−</button>
   </div>
   <aside class="nodes-panel" id="nodes-panel">
-    <div class="nodes-head"><span>التحكم بالعقد الرئيسية والفرعية</span><button class="mini-btn" id="nodes-close" type="button">✕</button></div>
+    <div class="nodes-head"><span>Manage Main &amp; Child Nodes</span><button class="mini-btn" id="nodes-close" type="button">✕</button></div>
     <div class="nodes-list" id="nodes-list"></div>
   </aside>
   <div class="bottom-dock">
     <aside class="details" id="details">
-      <div class="sheet-handle" id="sheet-handle" title="تغيير حجم بطاقة الشرح"><div class="sheet-pill"></div></div>
+      <div class="sheet-handle" id="sheet-handle" title="Resize details sheet"><div class="sheet-pill"></div></div>
       <div class="details-toolbar">
         <div class="crumb" id="node-crumb"></div>
         <div style="display:flex;gap:5px;flex-shrink:0">
-          <button class="mini-btn" id="node-focus-btn" type="button">تركيز ذكي</button>
-          <button class="mini-btn" id="node-hide-btn" type="button">إخفاء</button>
-          <button class="mini-btn" id="node-snap-btn" type="button">الشرح الكامل</button>
+          <button class="mini-btn" id="node-focus-btn" type="button">Smart Focus</button>
+          <button class="mini-btn" id="node-hide-btn" type="button">Hide</button>
+          <button class="mini-btn" id="node-snap-btn" type="button">Full Details</button>
           <button class="mini-btn" id="details-close" type="button">✕</button>
         </div>
       </div>
@@ -214,21 +214,21 @@ button{font:inherit;color:inherit;cursor:pointer}
           <div class="sub" id="node-sub" dir="auto"></div>
         </div>
         <p id="node-note" dir="auto"></p>
-        <section class="relationships" id="node-relationships"><div class="relationship-head">العلاقات مع البطاقات الأخرى</div><div id="relationship-list" aria-live="polite"></div></section>
+        <section class="relationships" id="node-relationships"><div class="relationship-head">Cross-Node Relationships</div><div id="relationship-list" aria-live="polite"></div></section>
         <div class="chips" id="node-chips"></div>
         <div class="card-nav-row" id="card-nav-row">
-          <button class="card-nav-btn primary" id="card-next-btn" type="button"><span>البطاقة التالية:</span><span class="lbl" id="card-next-lbl" dir="auto"></span></button>
-          <button class="card-nav-btn" id="card-prev-btn" type="button"><span style="color:var(--accent)">السابقة:</span><span class="lbl" id="card-prev-lbl" dir="auto"></span></button>
+          <button class="card-nav-btn" id="card-prev-btn" type="button"><span style="color:var(--accent)">Previous:</span><span class="lbl" id="card-prev-lbl" dir="auto"></span></button>
+          <button class="card-nav-btn primary" id="card-next-btn" type="button"><span>Next:</span><span class="lbl" id="card-next-lbl" dir="auto"></span></button>
         </div>
       </div>
     </aside>
     <div class="seq-bar" id="seq-bar">
-      <button class="action primary seq-btn" id="seq-next" type="button">التالي</button>
+      <button class="action seq-btn" id="seq-prev" type="button">Previous</button>
       <div class="seq-center"><div class="seq-title" id="seq-title" dir="auto"></div><div class="seq-step" id="seq-step"></div></div>
-      <button class="action seq-btn" id="seq-prev" type="button">السابق</button>
+      <button class="action primary seq-btn" id="seq-next" type="button">Next</button>
     </div>
   </div>
-  <div class="hint" id="hint">انقر على أي عقدة لإظهار تفاصيلها · اسحب للتحريك · إصبعان للتكبير</div>
+  <div class="hint" id="hint">Tap any node to inspect details · Drag to pan · Pinch to zoom</div>
 </main>
 </div>
 <script type="application/json" id="map-data">${payload}</script>
@@ -397,7 +397,7 @@ function renderNodesPanel(){
     var isHid=hidden.has(id);
     var isDirectHid=userHidden.has(id);
     row.className='node-row'+(selectedId===id?' active':'')+(isHid?' dim':'');
-    row.style.marginRight=Math.min(depth*12,48)+'px';
+    row.style.marginLeft=Math.min(depth*12,48)+'px';
     var lblBtn=document.createElement('button');
     lblBtn.type='button';
     lblBtn.className='node-row-lbl';
@@ -413,7 +413,7 @@ function renderNodesPanel(){
       var colBtn=document.createElement('button');
       colBtn.type='button';
       colBtn.className='mini-btn';
-      colBtn.textContent=collapsed.has(id)?('+'+kids.length):'طي';
+      colBtn.textContent=collapsed.has(id)?('+'+kids.length):'Collapse';
       colBtn.onclick=function(){toggleBranch(id);};
       row.appendChild(colBtn);
     }
@@ -421,7 +421,7 @@ function renderNodesPanel(){
       var hBtn=document.createElement('button');
       hBtn.type='button';
       hBtn.className='mini-btn';
-      hBtn.textContent=isDirectHid?'إظهار':'إخفاء';
+      hBtn.textContent=isDirectHid?'Show':'Hide';
       hBtn.onclick=function(){
         if(userHidden.has(id))userHidden.delete(id);
         else{
@@ -530,7 +530,7 @@ function renderDetails(){
   var noteEl=document.getElementById('node-note');
   var snapBtn=document.getElementById('node-snap-btn');
   var bodyEl=document.getElementById('details-body');
-  if(snapBtn)snapBtn.textContent=sheetSnap==='minimized'?'عرض الشرح':(sheetSnap==='compact'?'الشرح الكامل':'تصغير');
+  if(snapBtn)snapBtn.textContent=sheetSnap==='minimized'?'Show Details':(sheetSnap==='compact'?'Full Details':'Minimize');
   if(bodyEl)bodyEl.style.display=sheetSnap==='minimized'?'none':'block';
   if(noteText.length>260&&sheetSnap==='compact'&&!noteExpanded){
     noteEl.textContent=noteText.slice(0,260)+'…';
@@ -581,14 +581,14 @@ function renderDetails(){
       if(!sourceNode||!targetNode)return;
       var note=document.createElement('button');note.type='button';note.className='relationship-note';
       var icon=document.createElement('span');icon.textContent='↔';
-      var label=document.createElement('span');label.textContent=edge.label||'ملاحظة ارتباط';
-      var hint=document.createElement('span');hint.textContent='عرض';
+      var label=document.createElement('span');label.setAttribute('dir','auto');label.textContent=edge.label||'Link Note';
+      var hint=document.createElement('span');hint.textContent='View';
       note.appendChild(icon);note.appendChild(label);note.appendChild(hint);
       note.onclick=function(){
         var overlay=document.createElement('div');overlay.className='relationship-dialog';
         var panel=document.createElement('section');panel.className='relationship-dialog-card';
         var head=document.createElement('div');head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px;font-weight:900;color:#fbbf24';
-        var title=document.createElement('span');title.textContent='البطاقتان المرتبطتان';
+        var title=document.createElement('span');title.textContent='Linked Cards';
         var close=document.createElement('button');close.type='button';close.textContent='✕';close.className='mini-btn';close.onclick=function(){overlay.remove();};
         head.appendChild(title);head.appendChild(close);
         var pair=document.createElement('div');pair.className='relationship-pair';pair.setAttribute('dir','ltr');pair.style.unicodeBidi='isolate';
@@ -599,7 +599,7 @@ function renderDetails(){
           pair.appendChild(targetBtn);
         });
         panel.appendChild(head);panel.appendChild(pair);
-        if(edge.label){var desc=document.createElement('p');desc.style.cssText='margin-top:10px;padding:10px;border-radius:10px;background:rgba(245,158,11,.1);color:#fde68a;font-size:11px;line-height:1.7';desc.textContent=edge.label;panel.appendChild(desc);}
+        if(edge.label){var desc=document.createElement('p');desc.setAttribute('dir','auto');desc.style.cssText='margin-top:10px;padding:10px;border-radius:10px;background:rgba(245,158,11,.1);color:#fde68a;font-size:11px;line-height:1.7';desc.textContent=edge.label;panel.appendChild(desc);}
         overlay.appendChild(panel);overlay.onclick=function(event){if(event.target===overlay)overlay.remove();};
         document.body.appendChild(overlay);
       };
@@ -616,7 +616,7 @@ function renderDetails(){
       var toggleChip=document.createElement('button');
       toggleChip.type='button';
       toggleChip.className='chip accent';
-      toggleChip.textContent=collapsed.has(node.id)?('إظهار الفروع ('+kids.length+')'):('إخفاء الفروع ('+kids.length+')');
+      toggleChip.textContent=collapsed.has(node.id)?('Show Branches ('+kids.length+')'):('Hide Branches ('+kids.length+')');
       toggleChip.onclick=function(){toggleBranch(node.id);};
       chips.appendChild(toggleChip);
     }
@@ -815,21 +815,21 @@ Array.prototype.slice.call(document.querySelectorAll('.style-btn')).forEach(func
 
 var crossLinksToggle=document.getElementById('cross-links-toggle');
 if(crossLinksToggle){
-  function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ إخفاء الروابط العرضية':'إظهار الروابط العرضية';}
+  function syncCrossLinksToggle(){crossLinksToggle.classList.toggle('active',showRelationships);crossLinksToggle.textContent=showRelationships?'✓ Hide Cross-Links':'Show Cross-Links';}
   crossLinksToggle.addEventListener('click',function(){showRelationships=!showRelationships;syncCrossLinksToggle();refresh();});
 }
 
 document.getElementById('smart-focus-toggle').addEventListener('click',function(){
   smartFocus=!smartFocus;
   this.classList.toggle('active',smartFocus);
-  this.textContent=smartFocus?'✓ العرض الذكي المدمج (مفعل)':'تحكم يدوي حر (تفعيل العرض الذكي)';
+  this.textContent=smartFocus?'✓ Smart Focus (On)':'Free Pan (Enable Smart Focus)';
   if(smartFocus&&selectedId)focusCluster(selectedId);
 });
 
 document.getElementById('seq-toggle').addEventListener('click',function(){
   isSequential=!isSequential;
   this.classList.toggle('active',isSequential);
-  this.textContent=isSequential?'إيقاف العرض التسلسلي':'عرض تسلسلي خطوة بخطوة';
+  this.textContent=isSequential?'Stop Sequential Tour':'Step-by-Step Tour';
   if(isSequential){
     seqIndex=0;
     selectedId=seqOrder[0]||data.rootNodeId;
@@ -910,7 +910,7 @@ var fsBtn=document.getElementById('fullscreen');
 function syncFsLabel(){
   if(!fsBtn)return;
   var isFs=Boolean(document.fullscreenElement);
-  fsBtn.textContent=isFs?'إنهاء ملء الشاشة':'ملء الشاشة';
+  fsBtn.textContent=isFs?'Exit Fullscreen':'Fullscreen';
   fsBtn.setAttribute('aria-label',fsBtn.textContent);
   fsBtn.setAttribute('title',fsBtn.textContent);
 }

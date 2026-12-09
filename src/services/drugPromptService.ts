@@ -23,15 +23,15 @@ export interface DrugPromptConfig {
 }
 
 export const CURATED_THERAPEUTIC_CLASSES: Array<{ labelAr: string; valueEn: string }> = [
-  { labelAr: 'المضادات الحيوية (Antibiotics)', valueEn: 'Antibiotics & Antimicrobials' },
-  { labelAr: 'أدوية القلب والضغط (Cardiovascular)', valueEn: 'Cardiovascular & Antihypertensives' },
-  { labelAr: 'أدوية السكري والغدد (Endocrine & Antidiabetics)', valueEn: 'Antidiabetics & Endocrine Agents' },
-  { labelAr: 'المسكنات ومضادات الالتهاب (Analgesics & NSAIDs)', valueEn: 'Analgesics, Antipyretics & NSAIDs' },
-  { labelAr: 'مضادات التخثر (Anticoagulants & Antiplatelets)', valueEn: 'Anticoagulants & Antiplatelets' },
-  { labelAr: 'الجهاز التنفسي والربو (Respiratory)', valueEn: 'Respiratory & Asthma Medications' },
-  { labelAr: 'الجهاز الهضمي (Gastrointestinal)', valueEn: 'Gastrointestinal & Acid-Suppressive Drugs' },
-  { labelAr: 'الجهاز العصبي والنفسي (CNS & Psychotropics)', valueEn: 'CNS, Anticonvulsants & Psychotropics' },
-  { labelAr: 'أدوية الطوارئ والعناية (Emergency & ICU)', valueEn: 'Emergency Medicine & Critical Care Drugs' }
+  { labelAr: 'Antibiotics & Antimicrobials', valueEn: 'Antibiotics & Antimicrobials' },
+  { labelAr: 'Cardiovascular & Antihypertensives', valueEn: 'Cardiovascular & Antihypertensives' },
+  { labelAr: 'Antidiabetics & Endocrine Agents', valueEn: 'Antidiabetics & Endocrine Agents' },
+  { labelAr: 'Analgesics & NSAIDs', valueEn: 'Analgesics, Antipyretics & NSAIDs' },
+  { labelAr: 'Anticoagulants & Antiplatelets', valueEn: 'Anticoagulants & Antiplatelets' },
+  { labelAr: 'Respiratory & Asthma Medications', valueEn: 'Respiratory & Asthma Medications' },
+  { labelAr: 'Gastrointestinal Drugs', valueEn: 'Gastrointestinal & Acid-Suppressive Drugs' },
+  { labelAr: 'CNS & Psychotropics', valueEn: 'CNS, Anticonvulsants & Psychotropics' },
+  { labelAr: 'Emergency & ICU Drugs', valueEn: 'Emergency Medicine & Critical Care Drugs' }
 ];
 
 const DETAIL_INSTRUCTIONS: Record<DrugPromptDetailLevel, string> = {

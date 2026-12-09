@@ -91,6 +91,7 @@ interface SearchHubProps {
   onOpenTopic?: (topicId: string) => void;
   onToggleDrugTopicLink?: (drugId: string, topicId: string) => Promise<void> | void;
   onOpenDrugImport?: () => void;
+  onSubPageOpenChange?: (isOpen: boolean) => void;
   showToast: (message: string, type?: string) => void;
 }
 
@@ -124,6 +125,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   onOpenTopic,
   onToggleDrugTopicLink,
   onOpenDrugImport,
+  onSubPageOpenChange,
   showToast
 }) => {
   const [internalDictionaryCategory, setInternalDictionaryCategory] = React.useState<'terms' | 'drugs'>(
@@ -178,7 +180,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       onSearchQueryChange(cleaned);
       setActiveSuggestionIndex(-1);
       setIsSearchFocused(false);
-      showToast(`تم البحث صوتياً عن «${cleaned}»`);
+      showToast(`Voice search for "${cleaned}"`);
     },
     [onSearchQueryChange, showToast]
   );
@@ -228,15 +230,15 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         if (customMessage) {
           showToast(customMessage, 'info');
         } else if (code === 'permission_denied') {
-          showToast('يرجى السماح بصلاحية الميكروفون من إعدادات التطبيق لاستخدام البحث الصوتي.', 'info');
+          showToast('Please allow microphone permission in app settings to use voice search.', 'info');
         } else if (code === 'no_speech') {
-          showToast('لم يتم التقاط أي صوت. اضغط الميكروفون وتحدث بوضوح.', 'info');
+          showToast('No speech detected. Tap the microphone and speak clearly.', 'info');
         } else if (code === 'network') {
-          showToast('تعذر التعرف على الصوت. تحقق من اتصال الإنترنت أو حزمة الصوت على الهاتف.', 'info');
+          showToast('Voice recognition failed. Check your internet connection or device speech pack.', 'info');
         } else if (code === 'not_available') {
-          showToast('لا توجد خدمة تعرّف على الصوت مفعّلة على هذا الجهاز.', 'info');
+          showToast('No speech recognition service is enabled on this device.', 'info');
         } else {
-          showToast('تعذر التقاط الصوت. تأكد من صلاحية الميكروفون وحاول مرة أخرى.', 'info');
+          showToast('Could not capture audio. Check microphone permissions and try again.', 'info');
         }
       }
     };
@@ -320,7 +322,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         const parsed = raw ? JSON.parse(raw) : { ok: false };
         if (parsed?.permissionRequested) {
           showToast(
-            parsed.message || 'يرجى الموافقة على إذن الميكروفون ليبدأ البحث الصوتي تلقائياً.',
+            parsed.message || 'Please allow microphone access to start voice search automatically.',
             'info'
           );
           return;
@@ -331,12 +333,12 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           return;
         }
         showToast(
-          parsed?.error || 'تعذر بدء الإدخال الصوتي على هذا الجهاز. تحقق من إعدادات الصوت والميكروفون.',
+          parsed?.error || 'Could not start voice input on this device. Check audio and microphone settings.',
           'info'
         );
         return;
       } catch {
-        showToast('تعذر تشغيل الإدخال الصوتي على جهاز Android. حاول مرة أخرى.', 'info');
+        showToast('Could not start voice input on Android. Please try again.', 'info');
         return;
       }
     }
@@ -354,7 +356,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
     ).webkitSpeechRecognition;
 
     if (!SpeechRecCtor) {
-      showToast('الإدخال الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome أو تطبيق Android.', 'info');
+      showToast('Voice input is not supported in this browser. Try Chrome or the Android app.', 'info');
       return;
     }
 
@@ -397,13 +399,13 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         recognitionRef.current = null;
         const code = event?.error || '';
         if (code === 'not-allowed' || code === 'service-not-allowed') {
-          showToast('تم رفض صلاحية الميكروفون. فعّل إذن الميكروفون من إعدادات المتصفح.', 'info');
+          showToast('Microphone permission denied. Enable microphone access in browser settings.', 'info');
         } else if (code === 'no-speech') {
-          showToast('لم يتم التقاط أي صوت. اضغط الميكروفون وتحدث بوضوح.', 'info');
+          showToast('No speech detected. Tap the microphone and speak clearly.', 'info');
         } else if (code === 'network') {
-          showToast('يتطلب الإدخال الصوتي في المتصفح اتصالاً بالإنترنت.', 'info');
+          showToast('Browser voice input requires an internet connection.', 'info');
         } else if (code !== 'aborted') {
-          showToast('تعذر التعرف على الصوت. حاول مرة أخرى.', 'info');
+          showToast('Voice recognition failed. Please try again.', 'info');
         }
       };
 
@@ -419,7 +421,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       setIsVoiceListening(false);
       setVoiceInterimText('');
       recognitionRef.current = null;
-      showToast('تعذر بدء الاستماع الصوتي. تحقق من صلاحية الميكروفون.', 'info');
+      showToast('Could not start voice listening. Check microphone permissions.', 'info');
     }
   };
 
@@ -631,7 +633,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       {/* Two Completely Separated Dictionary Categories: Medical Terms vs Drugs */}
       <div
         role="tablist"
-        aria-label="فئات القاموس"
+        aria-label="Dictionary categories"
         className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
       >
         <button
@@ -687,6 +689,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           onCopyToClipboard={onCopyToClipboard}
           copiedId={copiedId}
           onOpenDrugImport={onOpenDrugImport}
+          onSubPageOpenChange={onSubPageOpenChange}
           showToast={showToast}
         />
       ) : (
@@ -699,7 +702,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           role="search"
         >
           <div className="relative flex-1 min-w-0">
-            <Search className="w-5 h-5 text-emerald-600 dark:text-emerald-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-5 h-5 text-emerald-600 dark:text-emerald-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
@@ -776,10 +779,10 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               aria-autocomplete="list"
               aria-controls="dictionary-search-suggestions"
               aria-expanded={isSearchFocused && suggestedTerms.length > 0}
-              placeholder="Search terms..."
-              className="w-full min-h-[46px] pr-10 pl-20 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-sm [user-select:text] [-webkit-user-select:text]"
+              placeholder="Search terms (English or Arabic)..."
+              className="w-full min-h-[46px] pl-10 pr-20 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-sm [user-select:text] [-webkit-user-select:text]"
             />
-            <div className="absolute left-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
               {draftQuery && (
                 <button
                   type="button"
@@ -792,8 +795,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                     searchInputRef.current?.focus();
                   }}
                   className="h-8 w-8 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                  title="مسح"
-                  aria-label="مسح البحث"
+                  title="Clear"
+                  aria-label="Clear search"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -807,8 +810,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                     ? 'bg-rose-600 text-white animate-pulse shadow-sm'
                     : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                 }`}
-                title={isVoiceListening ? 'إيقاف الإدخال الصوتي' : 'بحث صوتي (نطق الكلمة)'}
-                aria-label={isVoiceListening ? 'إيقاف الإدخال الصوتي' : 'إدخال الكلمة صوتياً'}
+                title={isVoiceListening ? 'Stop voice input' : 'Voice search'}
+                aria-label={isVoiceListening ? 'Stop voice input' : 'Start voice search'}
               >
                 {isVoiceListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
               </button>
@@ -818,11 +821,11 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               <div
                 id="dictionary-search-suggestions"
                 role="listbox"
-                aria-label="اقتراحات البحث"
+                aria-label="Search suggestions"
                 className="absolute top-full right-0 left-0 z-40 mt-2 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl"
               >
                 <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  اقتراحات مطابقة · اختر كلمة لعرض ترجمتها
+                  Matching suggestions · Select a term to view details
                 </div>
                 {suggestedTerms.map((item, index) => (
                   <div
@@ -831,7 +834,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                     aria-selected={activeSuggestionIndex === index}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => handleSelectSuggestion(item)}
-                    className={`w-full min-h-[54px] px-3.5 py-2 flex items-center justify-between gap-2.5 text-right border-b last:border-b-0 border-slate-100 dark:border-slate-800 transition-colors cursor-pointer ${
+                    className={`w-full min-h-[54px] px-3.5 py-2 flex items-center justify-between gap-2.5 text-left border-b last:border-b-0 border-slate-100 dark:border-slate-800 transition-colors cursor-pointer ${
                       activeSuggestionIndex === index
                         ? 'bg-emerald-500/10'
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
@@ -849,8 +852,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                           ? 'bg-emerald-600 text-white'
                           : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400'
                       }`}
-                      title="نطق المصطلح"
-                      aria-label={`نطق ${item.term}`}
+                      title="Pronounce term"
+                      aria-label={`Pronounce ${item.term}`}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
@@ -858,12 +861,12 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                       <span dir="ltr" className="block text-left text-sm font-bold text-slate-900 dark:text-white truncate">
                         {item.term}
                       </span>
-                      <span className="block text-xs text-emerald-700 dark:text-emerald-300 truncate mt-0.5">
+                      <span dir="auto" className="block text-xs text-emerald-700 dark:text-emerald-300 truncate mt-0.5">
                         {item.translation}
                       </span>
                     </span>
                     <span className="shrink-0 text-[10px] text-slate-400">
-                      {item.category === 'General' ? 'عام' : item.category === 'Medical' ? 'طبي' : item.category}
+                      {item.category}
                     </span>
                   </div>
                 ))}
@@ -879,7 +882,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-rose-700 dark:text-rose-300">
-                  جاري الاستماع ({voiceLang === 'en-US' ? 'إنجليزي' : 'عربي'})... انطق الكلمة أو المصطلح
+                  Listening ({voiceLang === 'en-US' ? 'English' : 'Arabic'})... Speak the word or term
                 </div>
                 {voiceInterimText ? (
                   <div dir="auto" className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate mt-0.5">
@@ -893,7 +896,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               onClick={stopVoiceSearch}
               className="min-h-[34px] px-3 rounded-xl bg-rose-600 text-white text-xs font-extrabold shrink-0"
             >
-              إيقاف
+              Stop
             </button>
           </div>
         )}
@@ -956,8 +959,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                       ? 'bg-emerald-600 text-white'
                       : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-emerald-600 dark:text-emerald-400'
                   }`}
-                  title="نطق مصطلح اليوم"
-                  aria-label="نطق مصطلح اليوم"
+                  title="Pronounce featured term"
+                  aria-label="Pronounce featured term"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                 </button>
@@ -965,7 +968,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   type="button"
                   onClick={onShuffleTermOfDay}
                   className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
-                  title="تبديل المصطلح"
+                  title="Shuffle term"
                 >
                   <Shuffle className="w-3.5 h-3.5" />
                 </button>
@@ -973,7 +976,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   type="button"
                   onClick={(e) => onToggleFavoriteTerm(termOfDay.id, e)}
                   className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-amber-500"
-                  title="المفضلة"
+                  title="Favorite"
                 >
                   <Star
                     className={`w-3.5 h-3.5 ${
@@ -1000,10 +1003,10 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   type="button"
                   onClick={onClearRecentTerms}
                   className="text-[11px] font-bold text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
-                  title="مسح سجل البحث الأخير"
+                  title="Clear recent search history"
                 >
                   <Trash2 className="w-3 h-3 shrink-0" />
-                  <span>مسح السجل</span>
+                  <span>Clear History</span>
                 </button>
               )}
             </div>
@@ -1028,8 +1031,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                             ? 'bg-emerald-600 text-white'
                             : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400'
                         }`}
-                        title="نطق المصطلح"
-                        aria-label={`نطق ${item.term}`}
+                        title="Pronounce term"
+                        aria-label={`Pronounce ${item.term}`}
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                       </button>
@@ -1037,7 +1040,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                         type="button"
                         onClick={(e) => onToggleFavoriteTerm(item.id, e)}
                         className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:text-amber-500"
-                        title="المفضلة"
+                        title="Favorite"
                       >
                         <Star
                           className={`w-3.5 h-3.5 ${
@@ -1050,7 +1053,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                           type="button"
                           onClick={(e) => onRemoveRecentTerm(item.id, e)}
                           className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-300 hover:text-rose-500 dark:text-slate-600 dark:hover:text-rose-400 transition-colors"
-                          title="إزالة من السجل الأخير"
+                          title="Remove from recent"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -1064,7 +1067,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                       >
                         {item.term}
                       </span>
-                      <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 text-right sm:text-left break-words">
+                      <span dir="auto" className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 break-words">
                         {item.translation}
                       </span>
                     </div>
@@ -1075,10 +1078,10 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-center space-y-1.5 shadow-xs">
                 <Clock className="w-6 h-6 text-slate-400 mx-auto" />
                 <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  لا توجد مصطلحات تم البحث عنها مؤخراً
+                  No recently searched terms yet
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  ابحث عن أي مصطلح طبي في شريط البحث أعلاه، وسيظهر هنا تلقائياً لسرعة الرجوع إليه.
+                  Search for any medical term above and it will appear here automatically for quick access.
                 </p>
               </div>
             )}
@@ -1089,7 +1092,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-              المصطلحات المطابقة:{' '}
+              Matching terms:{' '}
               <strong className="text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
                 {filteredTerms.length.toLocaleString()}
               </strong>
@@ -1109,7 +1112,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                 onClick={() => { setSelectedVocabCategory('All'); onResetFilters(); }}
                 className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-bold"
               >
-                إعادة ضبط الفلاتر
+                Reset Filters
               </button>
             </div>
           </div>
@@ -1118,10 +1121,10 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
               <AlertCircle className="w-8 h-8 text-slate-400 mx-auto" />
               <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
-                لا توجد ترجمة محفوظة مطابقة لكلمة «{searchQuery}»
+                No saved translation found for "{searchQuery}"
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                يمكنك توليد ترجمتها الجذرية وإضافتها للقاموس أوفلاين من صفحة مكتبتي:
+                You can generate its morphological breakdown and add it offline from your Library:
               </p>
               <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
                 <button
@@ -1129,7 +1132,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   onClick={() => onAddNewTermFromQuery(searchQuery)}
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs"
                 >
-                  إضافة «{searchQuery}» أوفلاين في مكتبتي
+                  Add "{searchQuery}" Offline in Library
                 </button>
               </div>
             </div>
@@ -1154,8 +1157,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                             ? 'bg-emerald-600 text-white'
                             : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400'
                         }`}
-                        title="نطق المصطلح"
-                        aria-label={`نطق ${item.term}`}
+                        title="Pronounce term"
+                        aria-label={`Pronounce ${item.term}`}
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                       </button>
@@ -1163,7 +1166,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                         type="button"
                         onClick={(e) => onToggleFavoriteTerm(item.id, e)}
                         className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:text-amber-500 shrink-0"
-                        title="المفضلة"
+                        title="Favorite"
                       >
                         <Star
                           className={`w-3.5 h-3.5 ${
@@ -1180,7 +1183,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                       >
                         {highlightMatch(item.term, searchQuery)}
                       </span>
-                      <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 text-right sm:text-left break-words">
+                      <span dir="auto" className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 break-words">
                         {highlightMatch(item.translation, searchQuery)}
                       </span>
                     </div>
@@ -1195,7 +1198,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                     onClick={() => setVisibleLimit((prev) => prev + 80)}
                     className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold transition-colors"
                   >
-                    عرض {Math.min(80, filteredTerms.length - visibleLimit).toLocaleString()} نتيجة إضافية (المتبقي {(filteredTerms.length - visibleLimit).toLocaleString()})
+                    Show {Math.min(80, filteredTerms.length - visibleLimit).toLocaleString()} more results ({(filteredTerms.length - visibleLimit).toLocaleString()} remaining)
                   </button>
                   {filteredTerms.length - visibleLimit > 80 && (
                     <button
@@ -1205,7 +1208,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                       }
                       className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold transition-colors"
                     >
-                      +{Math.min(250, filteredTerms.length - visibleLimit).toLocaleString()} نتيجة
+                      +{Math.min(250, filteredTerms.length - visibleLimit).toLocaleString()} results
                     </button>
                   )}
                 </div>

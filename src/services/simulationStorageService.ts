@@ -255,7 +255,7 @@ export async function saveInstalledSimulationPackage(
       };
 
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('فشل حفظ حزمة المحاكاة في IndexedDB.'));
+      tx.onerror = () => reject(tx.error || new Error('Failed to save simulation package to IndexedDB.'));
     } catch (err) {
       reject(err);
     }
@@ -299,7 +299,7 @@ export async function updateSimulationAcademicLinks(
       const tx = db.transaction(STORE_SIMULATIONS, 'readwrite');
       tx.objectStore(STORE_SIMULATIONS).put(updated);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('فشل تحديث بيانات ربط المحاكاة.'));
+      tx.onerror = () => reject(tx.error || new Error('Failed to update simulation academic links.'));
     } catch (err) {
       reject(err);
     }
@@ -345,7 +345,7 @@ export async function deleteInstalledSimulation(simId: string): Promise<void> {
       };
 
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error || new Error('فشل حذف حزمة المحاكاة.'));
+      tx.onerror = () => reject(tx.error || new Error('Failed to delete simulation package.'));
     } catch (err) {
       reject(err);
     }

@@ -303,14 +303,14 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
   const activeTopicFeaturesList = useMemo(() => {
     const list: string[] = [];
-    if (includeImages) list.push('صور');
-    if (includeAudio) list.push('أصوات');
-    if (includeDiagrams) list.push('رسوم SVG');
-    if (includeLinks) list.push('روابط ومراجع');
-    if (includeTables) list.push('جداول');
-    if (includeClinicalNotes) list.push('ملاحظات سريرية');
-    if (includeQuestions) list.push(`أسئلة (${effectiveQuestionCount || 10})`);
-    if (includeArabicTranslation) list.push('شرح عربي مختصر للضرورة فقط');
+    if (includeImages) list.push('Images');
+    if (includeAudio) list.push('Audio');
+    if (includeDiagrams) list.push('SVG Diagrams');
+    if (includeLinks) list.push('Links & References');
+    if (includeTables) list.push('Tables');
+    if (includeClinicalNotes) list.push('Clinical Notes');
+    if (includeQuestions) list.push(`Questions (${effectiveQuestionCount || 10})`);
+    if (includeArabicTranslation) list.push('Concise Arabic Notes');
     return list;
   }, [
     includeImages,
@@ -820,10 +820,10 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         document.body.removeChild(element);
       }
       setCopied(true);
-      showToast?.('تم نسخ البرومبت', 'success');
+      showToast?.('Prompt copied', 'success');
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      showToast?.('تعذر نسخ البرومبت تلقائياً', 'error');
+      showToast?.('Could not copy prompt automatically', 'error');
     }
   };
 
@@ -844,7 +844,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     anchor.click();
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
-    showToast?.('تم تنزيل ملف البرومبت', 'success');
+    showToast?.('Prompt file downloaded', 'success');
   };
 
   const hasTypedContent = Boolean(
@@ -877,13 +877,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               <Sparkles className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-extrabold text-slate-900 dark:text-white">مركز توليد محتوى UMEDT</h2>
+              <h2 className="font-extrabold text-slate-900 dark:text-white">UMEDT Content Generator</h2>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
+            aria-label="Close"
             className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
           >
             <X className="w-4 h-4" />
@@ -902,7 +902,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   : 'text-slate-600 dark:text-slate-300')
               }
             >
-              <BookOpen className="w-4 h-4" /> توليد موضوع
+              <BookOpen className="w-4 h-4" /> Topic
             </button>
             <button
               type="button"
@@ -914,7 +914,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   : 'text-slate-600 dark:text-slate-300')
               }
             >
-              <Languages className="w-4 h-4" /> توليد مصطلحات
+              <Languages className="w-4 h-4" /> Terms
             </button>
             <button
               type="button"
@@ -926,7 +926,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   : 'text-slate-600 dark:text-slate-300')
               }
             >
-              <Network className="w-4 h-4" /> خريطة ذهنية
+              <Network className="w-4 h-4" /> Mind Map
             </button>
             <button
               type="button"
@@ -938,7 +938,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   : 'text-slate-600 dark:text-slate-300')
               }
             >
-              <FileText className="w-4 h-4" /> أسئلة
+              <FileText className="w-4 h-4" /> Questions
             </button>
           </div>
 
@@ -947,12 +947,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-emerald-600" />
-                  <h3 className="text-sm font-extrabold">الموقع التعليمي المحلي</h3>
+                  <h3 className="text-sm font-extrabold">Local Curriculum Location</h3>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <label className="space-y-1 block">
-                    <span className="text-xs font-bold">البلوك</span>
+                    <span className="text-xs font-bold">Block</span>
                     <select
+                      dir="auto"
                       value={selectedBlockId}
                       onChange={(event) => {
                         setSelectedBlockId(event.target.value);
@@ -960,77 +961,72 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       }}
                       className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                     >
-                      <option value="">اختر بلوكاً محفوظاً</option>
+                      <option value="">Select a saved block</option>
                       {blocks.map((block) => (
                         <option key={block.id} value={block.id}>
-                          {block.code} — {block.titleAr || block.titleEn}
-                          {block.titleEn && block.titleAr && block.titleEn !== block.titleAr
-                            ? ` (${block.titleEn})`
-                            : ''}
+                          {block.code} — {block.titleEn || block.titleAr}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-xs font-bold">المادة</span>
+                    <span className="text-xs font-bold">Subject</span>
                     <select
+                      dir="auto"
                       value={selectedSubjectId}
                       onChange={(event) => setSelectedSubjectId(event.target.value)}
                       disabled={!selectedBlockId}
                       className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-50"
                     >
-                      <option value="">اختر مادة تابعة للبلوك</option>
+                      <option value="">Select a subject in this block</option>
                       {availableSubjects.map((subject) => (
                         <option key={subject.id} value={subject.id}>
-                          {subject.code} — {subject.titleAr || subject.titleEn}
-                          {subject.titleEn && subject.titleAr && subject.titleEn !== subject.titleAr
-                            ? ` (${subject.titleEn})`
-                            : ''}
+                          {subject.code} — {subject.titleEn || subject.titleAr}
                         </option>
                       ))}
                     </select>
                   </label>
                 </div>
                 {blocks.length === 0 ? (
-                  <p className="text-xs text-amber-600">لا توجد بلوكات محلية. أنشئ البلوك والمادة أولاً.</p>
+                  <p className="text-xs text-amber-600">No local blocks found. Create a block and subject first.</p>
                 ) : null}
                 {selectedBlockId && availableSubjects.length === 0 ? (
-                  <p className="text-xs text-amber-600">لا توجد مادة تابعة لهذا البلوك. أضف المادة محلياً أولاً.</p>
+                  <p className="text-xs text-amber-600">No subjects found in this block. Add a subject locally first.</p>
                 ) : null}
                 {selectedSubject ? (
                   <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                    سيُستخدم المعرّفان المحليان: {selectedBlock?.id} / {selectedSubject.id}
+                    Local IDs used: {selectedBlock?.id} / {selectedSubject.id}
                   </p>
                 ) : null}
               </div>
 
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
-                <h3 className="text-sm font-extrabold">بيانات الموضوع وصيغة الإخراج</h3>
+                <h3 className="text-sm font-extrabold">Topic Details & Output Format</h3>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <label className="space-y-1 block">
-                    <span className="text-xs font-bold">عنوان الموضوع بالإنجليزية *</span>
+                    <span className="text-xs font-bold">Topic Title (English) *</span>
                     <MobileSafeInput
                       value={topicTitleEn}
                       onValueChange={setTopicTitleEn}
                       placeholder="e.g. Acute Coronary Syndrome"
                       className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left focus:outline-none focus:border-emerald-500"
-                      dir="ltr"
+                      dir="auto"
                     />
                   </label>
                   {includeArabicTranslation ? (
                     <label className="space-y-1 block">
-                      <span className="text-xs font-bold">عنوان الموضوع بالعربية (اختياري)</span>
+                      <span className="text-xs font-bold">Topic Title (Arabic, Optional)</span>
                       <MobileSafeInput
                         value={topicTitleAr}
                         onValueChange={setTopicTitleAr}
-                        placeholder="المتلازمة التاجية الحادة"
-                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-right focus:outline-none focus:border-emerald-500"
+                        placeholder="Optional Arabic title..."
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:border-emerald-500"
                         dir="auto"
                       />
                     </label>
                   ) : null}
                   <label className="space-y-1 block">
-                    <span className="text-xs font-bold">المستوى العلمي</span>
+                    <span className="text-xs font-bold">Academic Level</span>
                     <select
                       value={topicLevel}
                       onChange={(event) => setTopicLevel(event.target.value)}
@@ -1043,7 +1039,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     </select>
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-xs font-bold">عمق الشرح</span>
+                    <span className="text-xs font-bold">Explanation Depth</span>
                     <select
                       value={topicDepth}
                       onChange={(event) => setTopicDepth(event.target.value)}
@@ -1060,30 +1056,30 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      صيغة بيانات الموضوع المطلوبة
+                      Topic Data Output Format
                     </span>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      نص مباشر أو ملف (.json / .zip)
+                      Direct text or file (.json / .zip)
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {[
                       {
                         id: 'text' as TopicOutputFormat,
-                        label: 'نص JSON (للصق المباشر)',
-                        sub: 'لصق مباشر داخل التطبيق',
+                        label: 'JSON Text (Direct Paste)',
+                        sub: 'Paste directly into the app',
                         icon: FileText
                       },
                       {
                         id: 'json' as TopicOutputFormat,
-                        label: 'ملف JSON (.json)',
-                        sub: 'ملف موضوع منظم للرفع',
+                        label: 'JSON File (.json)',
+                        sub: 'Structured topic file for upload',
                         icon: FileJson
                       },
                       {
                         id: 'zip' as TopicOutputFormat,
-                        label: 'ملف ZIP (.zip)',
-                        sub: 'حزمة topics.json + الوسائط',
+                        label: 'ZIP Archive (.zip)',
+                        sub: 'topics.json package + media',
                         icon: FileArchive
                       }
                     ].map((opt) => {
@@ -1095,7 +1091,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                           type="button"
                           onClick={() => setTopicOutputFormat(opt.id)}
                           className={
-                            'rounded-xl border p-2.5 text-right transition-all flex items-start gap-2.5 ' +
+                            'rounded-xl border p-2.5 text-left transition-all flex items-start gap-2.5 ' +
                             (active
                               ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 shadow-xs'
                               : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40')
@@ -1126,10 +1122,10 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                        محتوى الموضوع والوسائط المضمنة
+                        Topic Content & Embedded Media
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        صور، أصوات، رسوم SVG، روابط ومراجع، جداول، ملاحظات وأسئلة
+                        Images, audio, SVG diagrams, links & references, tables, clinical notes, and questions
                       </p>
                     </div>
                     <button
@@ -1138,7 +1134,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       className="min-h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-2 shrink-0 shadow-xs"
                     >
                       <SlidersHorizontal className="w-4 h-4" />
-                      خيارات المحتوى والوسائط ({activeTopicFeaturesList.length})
+                      Content & Media Options ({activeTopicFeaturesList.length})
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1152,18 +1148,18 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         </span>
                       ))
                     ) : (
-                      <span className="text-[11px] text-slate-500">نص أكاديمي فقط بدون عناصر إضافية</span>
+                      <span className="text-[11px] text-slate-500">Academic text only without extra elements</span>
                     )}
                   </div>
                 </div>
 
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">تعليمات إضافية (اختياري)</span>
+                  <span className="text-xs font-bold">Additional Instructions (Optional)</span>
                   <MobileSafeTextarea
                     rows={3}
                     value={extraInstructions}
                     onValueChange={setExtraInstructions}
-                    placeholder="مثلاً: اتبع ترتيب المحاضرة المرفقة، وركّز على نقاط الامتحان..."
+                    placeholder="e.g., Follow the attached lecture sequence and emphasize high-yield exam points..."
                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-sm focus:outline-none focus:border-emerald-500"
                     dir="auto"
                   />
@@ -1173,18 +1169,18 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
           ) : mode === 'terms' ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-extrabold">قاموس المصطلحات العام</h3>
+                <h3 className="text-sm font-extrabold">Global Vocabulary Dictionary</h3>
                 <button
                   type="button"
                   onClick={() => setActiveOptionsPopup('terms')}
                   className="min-h-9 px-3 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  خيارات الحقول الإضافية
+                  Extra Field Options
                 </button>
               </div>
               <label className="space-y-1 block">
-                <span className="text-xs font-bold">مجال المصطلحات</span>
+                <span className="text-xs font-bold">Terminology Domain</span>
                 <MobileSafeInput
                   value={termDomain}
                   onValueChange={setTermDomain}
@@ -1193,12 +1189,12 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 />
               </label>
               <label className="space-y-1 block">
-                <span className="text-xs font-bold">عدد المصطلحات</span>
+                <span className="text-xs font-bold">Number of Terms</span>
                 <MobileSafeNumericInput
                   value={termCount}
                   onRawChange={setTermCount}
                   min={1}
-                  placeholder="أدخل العدد المطلوب"
+                  placeholder="Enter desired count"
                   className="w-44 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono text-left focus:outline-none focus:border-emerald-500"
                 />
               </label>
@@ -1206,30 +1202,30 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                    صيغة توليد المصطلحات المطلوبة
+                    Terms Output Format
                   </span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    نصوص مباشرة أو ملف (.json / .zip)
+                    Direct text or file (.json / .zip)
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
                     {
                       id: 'text' as TermsOutputFormat,
-                      label: 'نصوص (للصق المباشر)',
-                      sub: 'أسطر TERM || جاهزة للنسخ واللصق',
+                      label: 'Text Lines (Direct Paste)',
+                      sub: 'TERM || lines ready to copy and paste',
                       icon: FileText
                     },
                     {
                       id: 'json' as TermsOutputFormat,
-                      label: 'ملف JSON (.json)',
-                      sub: 'ملف بيانات منظم للاستيراد',
+                      label: 'JSON File (.json)',
+                      sub: 'Structured data file for import',
                       icon: FileJson
                     },
                     {
                       id: 'zip' as TermsOutputFormat,
-                      label: 'ملف ZIP (.zip)',
-                      sub: 'أرشيف مضغوط يحتوي terms.json',
+                      label: 'ZIP Archive (.zip)',
+                      sub: 'Compressed archive with terms.json',
                       icon: FileArchive
                     }
                   ].map((opt) => {
@@ -1241,7 +1237,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         type="button"
                         onClick={() => setTermsOutputFormat(opt.id)}
                         className={
-                          'rounded-xl border p-2.5 text-right transition-all flex items-start gap-2.5 ' +
+                          'rounded-xl border p-2.5 text-left transition-all flex items-start gap-2.5 ' +
                           (active
                             ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 shadow-xs'
                             : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40')
@@ -1269,52 +1265,52 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             </div>
           ) : mode === 'mindmap' ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
-              <h3 className="text-sm font-extrabold">إعداد الخريطة الذهنية</h3>
+              <h3 className="text-sm font-extrabold">Mind Map Setup</h3>
               <label className="space-y-1 block">
-                <span className="text-xs font-bold">عنوان / موضوع الخريطة *</span>
+                <span className="text-xs font-bold">Mind Map Title / Topic *</span>
                 <MobileSafeInput
                   value={mindMapTopic}
                   onValueChange={setMindMapTopic}
                   placeholder="e.g. Cardiovascular Pathology"
                   className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left"
-                  dir="ltr"
+                  dir="auto"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">عدد العقد (اختياري)</span>
+                  <span className="text-xs font-bold">Node Count (Optional)</span>
                   <MobileSafeNumericInput
                     value={mindMapNodeCount}
                     onRawChange={setMindMapNodeCount}
                     min={3}
                     max={80}
-                    placeholder="تلقائي"
+                    placeholder="Auto"
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                   />
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">نمط الخريطة</span>
+                  <span className="text-xs font-bold">Map Style</span>
                   <select
                     value={mindMapStyle}
                     onChange={(event) => setMindMapStyle(event.target.value as MindMapStyle)}
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                   >
-                    <option value="hierarchical">هرمي</option>
-                    <option value="radial">شعاعي</option>
-                    <option value="medical_flow">مسار سريري</option>
+                    <option value="hierarchical">Hierarchical</option>
+                    <option value="radial">Radial</option>
+                    <option value="medical_flow">Clinical Flow</option>
                   </select>
                 </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">صيغة الإخراج</span>
+                  <span className="text-xs font-bold">Output Format</span>
                   <select
                     value={mindMapOutputFormat}
                     onChange={(event) => setMindMapOutputFormat(event.target.value as 'text' | 'file')}
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                   >
-                    <option value="text">نص JSON</option>
-                    <option value="file">ملف JSON</option>
+                    <option value="text">JSON Text</option>
+                    <option value="file">JSON File</option>
                   </select>
                 </label>
                 <label className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold self-end min-h-11">
@@ -1323,27 +1319,28 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     checked={includeArabicTranslation}
                     onChange={(event) => setIncludeArabicTranslation(event.target.checked)}
                   />
-                  تضمين عناوين فرعية عربية للعقد
+                  Include Arabic node subtitles
                 </label>
               </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-extrabold">توليد أسئلة لموضوع محفوظ</h3>
+                <h3 className="text-sm font-extrabold">Generate Questions for Saved Topic</h3>
                 <button
                   type="button"
                   onClick={() => setActiveOptionsPopup('questions')}
                   className="min-h-9 px-3 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  خيارات الصعوبة والأنواع
+                  Difficulty & Types
                 </button>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">البلوك الموجود *</span>
+                  <span className="text-xs font-bold">Existing Block *</span>
                   <select
+                    dir="auto"
                     value={selectedBlockId}
                     onChange={(event) => {
                       setSelectedBlockId(event.target.value);
@@ -1351,26 +1348,27 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     }}
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                   >
-                    <option value="">اختر بلوكاً محفوظاً</option>
+                    <option value="">Select a saved block</option>
                     {blocks.map((block) => (
                       <option key={block.id} value={block.id}>
-                        {block.code} — {block.titleAr || block.titleEn}
+                        {block.code} — {block.titleEn || block.titleAr}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">المادة الموجودة *</span>
+                  <span className="text-xs font-bold">Existing Subject *</span>
                   <select
+                    dir="auto"
                     value={selectedSubjectId}
                     onChange={(event) => setSelectedSubjectId(event.target.value)}
                     disabled={!selectedBlockId}
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-50"
                   >
-                    <option value="">اختر مادة تابعة للبلوك</option>
+                    <option value="">Select a subject in this block</option>
                     {availableSubjects.map((subject) => (
                       <option key={subject.id} value={subject.id}>
-                        {subject.code} — {subject.titleAr || subject.titleEn}
+                        {subject.code} — {subject.titleEn || subject.titleAr}
                       </option>
                     ))}
                   </select>
@@ -1379,8 +1377,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
               {availableTopicsForSubject.length > 0 ? (
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">اختر من المواضيع المحفوظة (يملأ المعرّف والعنوان تلقائياً)</span>
+                  <span className="text-xs font-bold">Pick from saved topics (auto-fills ID and title)</span>
                   <select
+                    dir="auto"
                     value={availableTopicsForSubject.some((tp) => tp.id === questionTopicId) ? questionTopicId : ''}
                     onChange={(event) => {
                       const picked = availableTopicsForSubject.find((tp) => tp.id === event.target.value);
@@ -1391,10 +1390,10 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     }}
                     className="w-full min-h-11 rounded-xl border border-emerald-500/40 bg-emerald-500/5 dark:bg-slate-950 px-3 text-sm"
                   >
-                    <option value="">— اختر موضوعاً محفوظاً —</option>
+                    <option value="">— Select a saved topic —</option>
                     {availableTopicsForSubject.map((tp) => (
                       <option key={tp.id} value={tp.id}>
-                        {tp.titleEn} ({tp.id})
+                        {tp.titleEn || tp.titleAr} ({tp.id})
                       </option>
                     ))}
                   </select>
@@ -1403,7 +1402,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">معرّف الموضوع الموجود (topicId) *</span>
+                  <span className="text-xs font-bold">Existing Topic ID (topicId) *</span>
                   <MobileSafeInput
                     value={questionTopicId}
                     onValueChange={setQuestionTopicId}
@@ -1413,26 +1412,26 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   />
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">عنوان الموضوع لنطاق الأسئلة *</span>
+                  <span className="text-xs font-bold">Topic Title for Question Scope *</span>
                   <MobileSafeInput
                     value={topicTitleEn}
                     onValueChange={setTopicTitleEn}
                     placeholder="e.g. Acute Coronary Syndrome"
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left"
-                    dir="ltr"
+                    dir="auto"
                   />
                 </label>
               </div>
 
               <div className="space-y-2 pt-1">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  صيغة بيانات الأسئلة المطلوبة
+                  Questions Data Output Format
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
-                    { id: 'text' as QuestionsOutputFormat, label: 'نص JSON (للصق)', icon: FileText },
-                    { id: 'json' as QuestionsOutputFormat, label: 'ملف JSON (.json)', icon: FileJson },
-                    { id: 'zip' as QuestionsOutputFormat, label: 'ملف ZIP (.zip)', icon: FileArchive }
+                    { id: 'text' as QuestionsOutputFormat, label: 'JSON Text (Paste)', icon: FileText },
+                    { id: 'json' as QuestionsOutputFormat, label: 'JSON File (.json)', icon: FileJson },
+                    { id: 'zip' as QuestionsOutputFormat, label: 'ZIP Archive (.zip)', icon: FileArchive }
                   ].map((opt) => {
                     const IconComp = opt.icon;
                     const active = questionsOutputFormat === opt.id;
@@ -1442,7 +1441,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         type="button"
                         onClick={() => setQuestionsOutputFormat(opt.id)}
                         className={
-                          'rounded-xl border p-2.5 text-right transition-all flex items-center gap-2 ' +
+                          'rounded-xl border p-2.5 text-left transition-all flex items-center gap-2 ' +
                           (active
                             ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
                             : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 text-slate-700 dark:text-slate-300')
@@ -1458,7 +1457,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-xs font-bold">عدد الأسئلة (1–100)</span>
+                  <span className="text-xs font-bold">Question Count (1–100)</span>
                   <MobileSafeNumericInput
                     value={questionCountText}
                     onRawChange={setQuestionCountText}
@@ -1470,22 +1469,22 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 </label>
                 <div className="flex items-end">
                   <div className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold flex items-center justify-between bg-slate-50 dark:bg-slate-950">
-                    <span>المستوى:</span>
+                    <span>Difficulty:</span>
                     <span className="text-emerald-600 dark:text-emerald-400">
                       {questionsDifficulty === 'mixed'
-                        ? 'متدرج'
+                        ? 'Mixed'
                         : questionsDifficulty === 'easy'
-                        ? 'سهل'
+                        ? 'Easy'
                         : questionsDifficulty === 'medium'
-                        ? 'متوسط'
-                        : 'صعب'}
+                        ? 'Medium'
+                        : 'Hard'}
                     </span>
                   </div>
                 </div>
               </div>
               {selectedBlock && selectedSubject ? (
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                  سيتم استخدام المعرّفين: {selectedBlock.id} / {selectedSubject.id}
+                  IDs used: {selectedBlock.id} / {selectedSubject.id}
                 </p>
               ) : null}
             </div>
@@ -1496,15 +1495,15 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               <div>
                 <div className="text-sm font-extrabold">
                   {mode === 'topic'
-                    ? 'البرومبت النهائي للموضوع'
+                    ? 'Final Topic Prompt'
                     : mode === 'terms'
-                    ? 'البرومبت النهائي للمصطلحات'
+                    ? 'Final Terms Prompt'
                     : mode === 'mindmap'
-                    ? 'البرومبت الرسمي للخريطة الذهنية'
-                    : 'البرومبت النهائي للأسئلة'}
+                    ? 'Official Mind Map Prompt'
+                    : 'Final Questions Prompt'}
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  جاهز للنسخ إلى ChatGPT أو Gemini أو أي نموذج آخر
+                  Ready to copy into ChatGPT, Gemini, or any other AI model
                 </p>
               </div>
               <span className="text-[10px] rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1">
@@ -1522,18 +1521,18 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               </span>
             </div>
             <pre
-              dir={promptReady ? 'ltr' : 'rtl'}
+              dir="ltr"
               className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-900 p-3 text-[11px] leading-relaxed text-emerald-100"
             >
               {promptReady
                 ? generatedPrompt
                 : mode === 'topic'
-                ? 'أكمل اختيار البلوك والمادة وعنوان الموضوع لعرض البرومبت النهائي.'
+                ? 'Select a block, subject, and enter a topic title to generate the final prompt.'
                 : mode === 'terms'
-                ? 'أدخل مجال المصطلحات وعدد المصطلحات المطلوب لعرض البرومبت النهائي.'
+                ? 'Enter the terminology domain and desired count to generate the final prompt.'
                 : mode === 'mindmap'
-                ? 'أدخل عنوان الخريطة لعرض البرومبت الرسمي.'
-                : 'اختر البلوك والمادة، ثم اختر أو أدخل topicId وعنوان الموضوع وعدد الأسئلة.'}
+                ? 'Enter a mind map title to generate the official prompt.'
+                : 'Select a block and subject, then pick or enter a topicId, topic title, and question count.'}
             </pre>
             <div className="flex flex-wrap gap-2">
               <button
@@ -1543,7 +1542,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 className="min-h-10 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white disabled:opacity-40 flex items-center gap-2"
               >
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                {copied ? 'تم النسخ' : 'نسخ البرومبت'}
+                {copied ? 'Copied' : 'Copy Prompt'}
               </button>
               <button
                 type="button"
@@ -1552,7 +1551,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 className="min-h-10 rounded-xl bg-slate-800 px-4 text-xs font-extrabold text-white disabled:opacity-40 flex items-center gap-2"
               >
                 <Download className="w-4 h-4" />
-                تنزيل TXT
+                Download TXT
               </button>
             </div>
           </section>
@@ -1569,7 +1568,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     }}
                     className="min-h-9 px-3 rounded-lg bg-sky-600 text-white text-xs font-bold"
                   >
-                    لصق النص
+                    Paste Text
                   </button>
                 ) : null}
               {onOpenUploadModal ? (
@@ -1582,7 +1581,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   className="min-h-9 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold flex items-center gap-1"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  رفع ملف (.json / .zip)
+                  Upload File (.json / .zip)
                 </button>
               ) : null}
               </div>
@@ -1605,16 +1604,16 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   <SlidersHorizontal className="w-4 h-4 text-emerald-600" />
                   <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
                     {activeOptionsPopup === 'topic'
-                      ? 'خيارات محتوى الموضوع والوسائط'
+                      ? 'Topic Content & Media Options'
                       : activeOptionsPopup === 'terms'
-                      ? 'خيارات حقول المصطلحات'
-                      : 'خيارات صعوبة وأنواع الأسئلة'}
+                      ? 'Term Field Options'
+                      : 'Question Difficulty & Types'}
                   </h4>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveOptionsPopup(null)}
-                  aria-label="إغلاق القائمة"
+                  aria-label="Close options"
                   className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
@@ -1626,13 +1625,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   <>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {[
-                        { label: 'صور توضيحية (image)', value: includeImages, set: setIncludeImages, icon: ImageIcon },
-                        { label: 'مقاطع صوتية (audio)', value: includeAudio, set: setIncludeAudio, icon: Volume2 },
-                        { label: 'رسوم ومخططات SVG', value: includeDiagrams, set: setIncludeDiagrams, icon: GitBranch },
-                        { label: 'روابط ومراجع خارجية', value: includeLinks, set: setIncludeLinks, icon: Link2 },
-                        { label: 'جداول مقارنة', value: includeTables, set: setIncludeTables, icon: Table2 },
-                        { label: 'ملاحظات سريرية', value: includeClinicalNotes, set: setIncludeClinicalNotes, icon: Stethoscope },
-                        { label: 'أسئلة MCQ تقييمية', value: includeQuestions, set: setIncludeQuestions, icon: HelpCircle }
+                        { label: 'Illustrative Images (image)', value: includeImages, set: setIncludeImages, icon: ImageIcon },
+                        { label: 'Audio Clips (audio)', value: includeAudio, set: setIncludeAudio, icon: Volume2 },
+                        { label: 'SVG Diagrams & Charts', value: includeDiagrams, set: setIncludeDiagrams, icon: GitBranch },
+                        { label: 'External Links & References', value: includeLinks, set: setIncludeLinks, icon: Link2 },
+                        { label: 'Comparison Tables', value: includeTables, set: setIncludeTables, icon: Table2 },
+                        { label: 'Clinical Notes', value: includeClinicalNotes, set: setIncludeClinicalNotes, icon: Stethoscope },
+                        { label: 'Assessment MCQ Questions', value: includeQuestions, set: setIncludeQuestions, icon: HelpCircle }
                       ].map((item) => {
                         const IconComp = item.icon;
                         return (
@@ -1660,7 +1659,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     {includeQuestions ? (
                       <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 p-3">
                         <label className="flex items-center gap-2 text-xs font-bold">
-                          <span>عدد الأسئلة (1 - 100)</span>
+                          <span>Question Count (1 - 100)</span>
                           <MobileSafeNumericInput
                             value={questionCountText}
                             onRawChange={setQuestionCountText}
@@ -1689,7 +1688,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         </div>
                         {questionCountText.trim() !== '' && parsedQuestionCount === 0 ? (
                           <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                            الحد المسموح من 1 إلى 100 سؤال
+                            Allowed range is 1 to 100 questions
                           </span>
                         ) : null}
                       </div>
@@ -1701,14 +1700,14 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         checked={includeArabicTranslation}
                         onChange={(event) => setIncludeArabicTranslation(event.target.checked)}
                       />
-                      إضافة شرح عربي مختصر للضرورة فقط (تبقى المصطلحات والأسئلة بالإنجليزية)
+                      Include brief Arabic clarification where essential (terms & questions stay English)
                     </label>
                   </>
                 ) : activeOptionsPopup === 'terms' ? (
                   <div className="space-y-2">
                     {[
-                      { label: 'مترادفات طبية (Synonyms)', value: includeTermSynonyms, set: setIncludeTermSynonyms },
-                      { label: 'شرح عربي مختصر للضرورة فقط (دون ترجمة الأمثلة)', value: includeArabicTranslation, set: setIncludeArabicTranslation }
+                      { label: 'Medical Synonyms', value: includeTermSynonyms, set: setIncludeTermSynonyms },
+                      { label: 'Include brief Arabic meaning & definition (examples stay English)', value: includeArabicTranslation, set: setIncludeArabicTranslation }
                     ].map((opt) => (
                       <label
                         key={opt.label}
@@ -1726,7 +1725,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 ) : (
                   <div className="space-y-3">
                     <label className="space-y-1 block">
-                      <span className="text-xs font-bold">مستوى الصعوبة</span>
+                      <span className="text-xs font-bold">Difficulty Level</span>
                       <select
                         value={questionsDifficulty}
                         onChange={(event) =>
@@ -1734,20 +1733,20 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         }
                         className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                       >
-                        <option value="mixed">متدرج (سهل + متوسط + صعب)</option>
-                        <option value="easy">سهل (Easy)</option>
-                        <option value="medium">متوسط (Medium)</option>
-                        <option value="hard">صعب / امتحاني (Hard)</option>
+                        <option value="mixed">Mixed (Easy + Medium + Hard)</option>
+                        <option value="easy">Easy</option>
+                        <option value="medium">Medium</option>
+                        <option value="hard">Hard / Exam-level</option>
                       </select>
                     </label>
                     <div className="space-y-2">
-                      <span className="text-xs font-bold block">أنواع الأسئلة</span>
+                      <span className="text-xs font-bold block">Question Types</span>
                       {[
-                        { label: 'اختيار واحد صحيح (Single Choice)', value: includeSingleChoice, set: setIncludeSingleChoice },
-                        { label: 'اختيارات متعددة (Multiple Select)', value: includeMultipleChoice, set: setIncludeMultipleChoice },
-                        { label: 'صح أو خطأ (True / False)', value: includeTrueFalse, set: setIncludeTrueFalse },
-                        { label: 'صياغة حالات سريرية (Clinical Vignettes)', value: includeClinicalVignettes, set: setIncludeClinicalVignettes },
-                        { label: 'شرح عربي مختصر للإجابة الصحيحة فقط', value: includeArabicTranslation, set: setIncludeArabicTranslation }
+                        { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
+                        { label: 'Multiple Select', value: includeMultipleChoice, set: setIncludeMultipleChoice },
+                        { label: 'True / False', value: includeTrueFalse, set: setIncludeTrueFalse },
+                        { label: 'Clinical Vignettes', value: includeClinicalVignettes, set: setIncludeClinicalVignettes },
+                        { label: 'Include brief Arabic explanation for the correct answer', value: includeArabicTranslation, set: setIncludeArabicTranslation }
                       ].map((opt) => (
                         <label
                           key={opt.label}
@@ -1772,7 +1771,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   onClick={() => setActiveOptionsPopup(null)}
                   className="min-h-10 px-5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold"
                 >
-                  تطبيق وإغلاق
+                  Apply & Close
                 </button>
               </div>
             </div>

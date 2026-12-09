@@ -55,7 +55,7 @@ function loadPdfJs(): Promise<PdfJsApi> {
 
     const fail = () => {
       pdfJsLoader = null;
-      reject(new Error('تعذر تحميل محرك قراءة PDF. تحقق من اتصال الإنترنت ثم أعد المحاولة.'));
+      reject(new Error('Could not load the PDF reader engine. Check your internet connection and try again.'));
     };
 
     script.addEventListener('error', fail, { once: true });
@@ -103,7 +103,7 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
 
   const loadDocument = useCallback(async () => {
     if (!source) {
-      setError('رابط ملف PDF غير موجود.');
+      setError('PDF file URL is missing.');
       setLoading(false);
       return;
     }
@@ -122,14 +122,14 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
       });
 
       if (!response.ok) {
-        throw new Error(`تعذر تنزيل ملف PDF (HTTP ${response.status}).`);
+        throw new Error(`Failed to download PDF file (HTTP ${response.status}).`);
       }
 
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
       const bytes = new Uint8Array(await response.arrayBuffer());
 
       if (bytes.length < 5) {
-        throw new Error('الملف فارغ أو غير مكتمل.');
+        throw new Error('The file is empty or incomplete.');
       }
 
       const header = new TextDecoder().decode(bytes.slice(0, 1024));
@@ -137,7 +137,7 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
         (contentType.includes('text/html') || header.trimStart().startsWith('<!DOCTYPE html')) &&
         !header.includes('%PDF-')
       ) {
-        throw new Error('الرابط أعاد صفحة HTML وليس ملف PDF مباشراً. استخدم رابط raw مباشر للملف.');
+        throw new Error('The URL returned an HTML page instead of a direct PDF file. Use a direct raw file link.');
       }
 
       const loaded = await pdfjs.getDocument({ data: bytes }).promise;
@@ -147,7 +147,7 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
       setPageNumber(1);
       setZoom(1);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'حدث خطأ غير معروف أثناء قراءة PDF.';
+      const message = err instanceof Error ? err.message : 'An unknown error occurred while reading the PDF.';
       setError(message);
     } finally {
       setLoading(false);
@@ -178,7 +178,7 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
         const viewport = page.getViewport({ scale: zoom });
         const canvas = canvasRef.current;
         const context = canvas.getContext('2d');
-        if (!context) throw new Error('تعذر إنشاء مساحة رسم صفحة PDF.');
+        if (!context) throw new Error('Could not initialize the PDF page canvas.');
 
         const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.floor(viewport.width * pixelRatio);
@@ -192,7 +192,7 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
         await task.promise;
       } catch (err) {
         if (!cancelled) {
-          const message = err instanceof Error ? err.message : 'تعذر عرض صفحة PDF.';
+          const message = err instanceof Error ? err.message : 'Failed to render PDF page.';
           if (!message.toLowerCase().includes('cancel')) setError(message);
         }
       } finally {
@@ -211,8 +211,8 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
     return (
       <div className="min-h-[55vh] flex flex-col items-center justify-center gap-3 text-slate-600 dark:text-slate-300">
         <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
-        <p className="text-sm font-bold">جارٍ تحميل وقراءة ملف PDF...</p>
-        <p className="text-xs text-slate-500">قد يستغرق ذلك وقتاً حسب حجم الملف وسرعة الاتصال.</p>
+        <p className="text-sm font-bold">Loading PDF document...</p>
+        <p className="text-xs text-slate-500">This may take a moment depending on file size and connection speed.</p>
       </div>
     );
   }
@@ -221,7 +221,7 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
     return (
       <div className="min-h-[55vh] flex flex-col items-center justify-center gap-3 p-5 text-center">
         <AlertTriangle className="w-9 h-9 text-amber-500" />
-        <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">تعذرت قراءة ملف PDF داخل التطبيق</p>
+        <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">Unable to open PDF inside the app</p>
         <p className="max-w-xl text-xs leading-6 text-slate-600 dark:text-slate-300">{error}</p>
         <button
           type="button"
@@ -229,7 +229,7 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
           className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-2"
         >
           <RefreshCw className="w-4 h-4" />
-          إعادة المحاولة
+          Retry
         </button>
       </div>
     );
@@ -238,24 +238,24 @@ export const PdfDocumentReader: React.FC<PdfDocumentReaderProps> = ({
   return (
     <div className="w-full h-full min-h-0 flex flex-col bg-slate-200 dark:bg-slate-950">
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-        <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300" dir="ltr">
+        <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300" dir="auto">
           {title || 'PDF'} · {pageNumber} / {pageCount}
           {rendering ? ' · Rendering…' : ''}
         </div>
         <div className="flex items-center gap-1">
-          <button type="button" aria-label="تصغير" disabled={zoom <= 0.6} onClick={() => setZoom(v => Math.max(0.6, Number((v - 0.2).toFixed(1))))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
+          <button type="button" aria-label="Zoom out" disabled={zoom <= 0.6} onClick={() => setZoom(v => Math.max(0.6, Number((v - 0.2).toFixed(1))))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
             <ZoomOut className="w-4 h-4" />
           </button>
           <span className="min-w-12 text-center text-[11px] font-bold text-slate-600 dark:text-slate-300">{Math.round(zoom * 100)}%</span>
-          <button type="button" aria-label="تكبير" disabled={zoom >= 2.4} onClick={() => setZoom(v => Math.min(2.4, Number((v + 0.2).toFixed(1))))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
+          <button type="button" aria-label="Zoom in" disabled={zoom >= 2.4} onClick={() => setZoom(v => Math.min(2.4, Number((v + 0.2).toFixed(1))))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
             <ZoomIn className="w-4 h-4" />
           </button>
           <span className="w-px h-6 bg-slate-200 dark:bg-slate-700 mx-1" />
-          <button type="button" aria-label="الصفحة السابقة" disabled={pageNumber <= 1} onClick={() => setPageNumber(v => Math.max(1, v - 1))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <button type="button" aria-label="الصفحة التالية" disabled={pageNumber >= pageCount} onClick={() => setPageNumber(v => Math.min(pageCount, v + 1))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
+          <button type="button" aria-label="Previous page" disabled={pageNumber <= 1} onClick={() => setPageNumber(v => Math.max(1, v - 1))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
             <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button type="button" aria-label="Next page" disabled={pageNumber >= pageCount} onClick={() => setPageNumber(v => Math.min(pageCount, v + 1))} className="min-w-9 min-h-9 rounded-lg bg-slate-100 dark:bg-slate-800 disabled:opacity-40 flex items-center justify-center">
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>

@@ -34,23 +34,23 @@ const TEXT_INSPECTION_EXTENSIONS = [
 const FORBIDDEN_EXTERNAL_PATTERNS: Array<{ regex: RegExp; reason: string }> = [
   {
     regex: /(?:src|href)\s*=\s*["']\s*(?:https?:)?\/\/[^"'\s>]+/i,
-    reason: 'مورد خارجي عبر src/href (يُمنع استخدام CDN أو روابط إنترنت)'
+    reason: 'External resource via src/href (CDNs and internet links are forbidden)'
   },
   {
     regex: /@import\s+(?:url\s*\(\s*)?["']?\s*(?:https?:)?\/\//i,
-    reason: 'استيراد CSS خارجي عبر @import'
+    reason: 'External CSS @import'
   },
   {
     regex: /url\s*\(\s*["']?\s*(?:https?:)?\/\//i,
-    reason: 'مورد خارجي داخل CSS url(...)'
+    reason: 'External resource inside CSS url(...)'
   },
   {
     regex: /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\b[\s\S]{0,120}(?:https?:|wss?:)\/\//i,
-    reason: 'اتصال شبكي خارجي عبر fetch/XHR/WebSocket'
+    reason: 'External network request via fetch/XHR/WebSocket'
   },
   {
     regex: /\bimport\s*(?:\([^)]*["']|[^;]*from\s*["'])\s*(?:https?:)?\/\//i,
-    reason: 'استيراد وحدة JS خارجية من الإنترنت'
+    reason: 'External JS module import from the internet'
   }
 ];
 
@@ -269,7 +269,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
     issues.push({
       severity: 'error',
       code: 'INVALID_ZIP',
-      messageAr: 'الملف صغير جداً ولا يطابق بنية أرشيف ZIP الصالحة.'
+      messageAr: 'File is too small and does not match a valid ZIP archive structure.'
     });
     return { files, totalUncompressedBytes: 0, issues };
   }
@@ -280,7 +280,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
     issues.push({
       severity: 'error',
       code: 'INVALID_ZIP',
-      messageAr: 'تعذر قراءة فهرس أرشيف ZIP (EOCD مفقود أو تالف).'
+      messageAr: 'Unable to read ZIP archive directory (missing or corrupted EOCD).'
     });
     return { files, totalUncompressedBytes: 0, issues };
   }
@@ -293,7 +293,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
     issues.push({
       severity: 'error',
       code: 'ZIP_BOMB',
-      messageAr: `عدد الملفات داخل الحزمة (${totalEntries}) يتجاوز الحد الأقصى المسموح (${MAX_ZIP_FILES}).`
+      messageAr: `File count in archive (${totalEntries}) exceeds the maximum allowed (${MAX_ZIP_FILES}).`
     });
     return { files, totalUncompressedBytes: 0, issues };
   }
@@ -302,7 +302,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
     issues.push({
       severity: 'error',
       code: 'INVALID_ZIP',
-      messageAr: 'بيانات الفهرس المركزي داخل ملف ZIP تالفة أو مقطوعة.'
+      messageAr: 'Central directory metadata inside the ZIP file is corrupted or truncated.'
     });
     return { files, totalUncompressedBytes: 0, issues };
   }
@@ -316,7 +316,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
       issues.push({
         severity: 'error',
         code: 'INVALID_ZIP',
-        messageAr: 'توقف تحليل أرشيف ZIP بسبب توقيع ملف غير صالح.'
+        messageAr: 'ZIP archive parsing stopped due to an invalid file signature.'
       });
       break;
     }
@@ -342,7 +342,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
         severity: 'error',
         code: 'ZIP_SLIP',
         filePath: rawName,
-        messageAr: `تم رفض المسار غير الآمن داخل الأرشيف (حماية Zip-Slip): ${rawName}`
+        messageAr: `Rejected unsafe archive path (Zip-Slip protection): ${rawName}`
       });
       continue;
     }
@@ -356,7 +356,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
         severity: 'error',
         code: 'ZIP_BOMB',
         filePath: pathCheck.normalized,
-        messageAr: `حجم الملف يتجاوز الحد الآمن المسموح: ${pathCheck.normalized}`
+        messageAr: `File size exceeds the safe limit: ${pathCheck.normalized}`
       });
       continue;
     }
@@ -366,7 +366,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
         severity: 'error',
         code: 'ZIP_BOMB',
         filePath: pathCheck.normalized,
-        messageAr: `تم رصد نسبة ضغط مشبوهة (حماية Zip-Bomb) في الملف: ${pathCheck.normalized}`
+        messageAr: `Suspicious compression ratio detected (Zip-Bomb protection) in: ${pathCheck.normalized}`
       });
       continue;
     }
@@ -376,7 +376,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
       issues.push({
         severity: 'error',
         code: 'ZIP_BOMB',
-        messageAr: 'إجمالي حجم حزمة المحاكاة بعد فك الضغط يتجاوز الحد الأقصى الآمن (120MB).'
+        messageAr: 'Total uncompressed simulation package size exceeds the safe 120MB limit.'
       });
       break;
     }
@@ -389,7 +389,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
         severity: 'error',
         code: 'INVALID_ZIP',
         filePath: pathCheck.normalized,
-        messageAr: `ترويسة الملف المحلية غير صالحة للملف: ${pathCheck.normalized}`
+        messageAr: `Invalid local file header for: ${pathCheck.normalized}`
       });
       continue;
     }
@@ -404,7 +404,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
         severity: 'error',
         code: 'INVALID_ZIP',
         filePath: pathCheck.normalized,
-        messageAr: `بيانات الملف مقطوعة داخل الأرشيف: ${pathCheck.normalized}`
+        messageAr: `Truncated file data inside archive: ${pathCheck.normalized}`
       });
       continue;
     }
@@ -422,7 +422,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
             ? 'ZIP_BOMB'
             : 'UNSUPPORTED_COMPRESSION',
           filePath: pathCheck.normalized,
-          messageAr: `تعذر فك ضغط الملف (${pathCheck.normalized}): تأكد من استخدام ضغط ZIP قياسي (Store/Deflate).`
+          messageAr: `Failed to decompress (${pathCheck.normalized}): ensure standard ZIP compression (Store/Deflate) is used.`
         });
       }
     } else {
@@ -430,7 +430,7 @@ async function unpackZipSecurely(zipBytes: Uint8Array): Promise<{
         severity: 'error',
         code: 'UNSUPPORTED_COMPRESSION',
         filePath: pathCheck.normalized,
-        messageAr: `خوارزمية الضغط (${compression}) غير مدعومة في الملف: ${pathCheck.normalized}`
+        messageAr: `Unsupported compression method (${compression}) in: ${pathCheck.normalized}`
       });
     }
   }
@@ -467,7 +467,7 @@ function validateManifestSchema(
       severity: 'error',
       code: 'INVALID_MANIFEST',
       filePath: 'manifest.json',
-      messageAr: 'ملف manifest.json غير صالح أو ليس كائن JSON.'
+      messageAr: 'manifest.json is invalid or not a JSON object.'
     });
     return null;
   }
@@ -484,7 +484,7 @@ function validateManifestSchema(
       severity: 'error',
       code: 'INVALID_MANIFEST',
       filePath: 'manifest.json',
-      messageAr: 'معرّف المحاكاة (id) في manifest.json مفقود أو يحتوي على رموز غير صالحة.'
+      messageAr: 'Simulation id in manifest.json is missing or contains invalid characters.'
     });
   }
   if (!title) {
@@ -492,7 +492,7 @@ function validateManifestSchema(
       severity: 'error',
       code: 'INVALID_MANIFEST',
       filePath: 'manifest.json',
-      messageAr: 'عنوان المحاكاة (title) مفقود في manifest.json.'
+      messageAr: 'Simulation title is missing in manifest.json.'
     });
   }
 
@@ -617,7 +617,7 @@ function scanBundleForExternalDependencies(
           severity: 'error',
           code: 'EXTERNAL_NETWORK_FORBIDDEN',
           filePath,
-          messageAr: `تم رفض الملف لاحتوائه على اعتماد خارجي على الإنترنت في (${filePath}): ${rule.reason}. يجب أن يعمل دون إنترنت 100%.`
+          messageAr: `Rejected file due to external network dependency in (${filePath}): ${rule.reason}. Simulations must run 100% offline.`
         });
         break;
       }
@@ -639,8 +639,8 @@ async function attachDuplicateCheck(
     severity: 'warning',
     code: sameChecksum ? 'DUPLICATE_EXACT' : 'DUPLICATE_UPDATE',
     messageAr: sameChecksum
-      ? `هذه النسخة (${manifest.version}) مثبّتة مسبقاً بنفس البصمة الرقمية.`
-      : `المحاكاة مثبّتة مسبقاً بإصدار (${existing.version}) ويمكن تحديثها بأمان إلى (${manifest.version}).`
+      ? `Version (${manifest.version}) is already installed with the same checksum.`
+      : `Simulation is already installed at version (${existing.version}) and can be safely updated to (${manifest.version}).`
   });
   return {
     id: existing.id,
@@ -656,14 +656,14 @@ async function attachDuplicateCheck(
  */
 function synthesizeInteractiveHtmlFromJsonManifest(manifest: SimulationManifest): string {
   const safeJson = JSON.stringify({
-    title: manifest.titleAr || manifest.title,
+    title: manifest.title || manifest.titleAr,
     structures: manifest.structures,
     stages: manifest.stages,
     parameters: manifest.parameters
   }).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
@@ -836,7 +836,7 @@ export async function inspectStandaloneHtmlSimulation(
       severity: 'error',
       code: 'INVALID_HTML',
       filePath: fileName,
-      messageAr: 'الملف لا يحتوي على كود HTML صالح لمحاكاة تفاعلية.'
+      messageAr: 'File does not contain valid HTML markup for an interactive simulation.'
     });
     return {
       valid: false,
@@ -864,7 +864,7 @@ export async function inspectStandaloneHtmlSimulation(
         severity: 'warning',
         code: 'INVALID_MANIFEST',
         filePath: fileName,
-        messageAr: 'تعذر قراءة manifest المدمج داخل HTML؛ سيتم إنشاء بيانات تعريف تلقائية.'
+        messageAr: 'Failed to parse embedded manifest in HTML; automatic metadata will be generated.'
       });
     }
   }
@@ -882,7 +882,7 @@ export async function inspectStandaloneHtmlSimulation(
       classification: 'validated_simulation',
       runtime: 'html-sandbox',
       entryHtml: 'index.html',
-      summaryAr: `محاكاة طبية تفاعلية ثلاثية الأبعاد مستوردة من ملف HTML محلي (${fileName}).`,
+      summaryAr: `Interactive 3D medical simulation imported from local HTML file (${fileName}).`,
       tags: ['3D', 'HTML', 'Offline'],
       educationalObjectivesAr: [],
       equations: [],
@@ -945,7 +945,7 @@ export async function inspectJsonSimulation(
       severity: 'error',
       code: 'INVALID_JSON',
       filePath: fileName,
-      messageAr: 'ملف JSON غير صالح أو يحتوي على خطأ نحوي.'
+      messageAr: 'Invalid JSON file or syntax error.'
     });
     return {
       valid: false,
@@ -965,7 +965,7 @@ export async function inspectJsonSimulation(
       severity: 'error',
       code: 'INVALID_JSON',
       filePath: fileName,
-      messageAr: 'يجب أن يكون جذر ملف JSON كائناً يحتوي على بيانات المحاكاة.'
+      messageAr: 'The JSON root must be an object containing simulation metadata.'
     });
     return {
       valid: false,
@@ -1015,7 +1015,7 @@ export async function inspectJsonSimulation(
       (s, idx): AnatomicalStructureMeta => ({
         id: String(s.id || `struct_${idx + 1}`).trim(),
         nameEn: String(s.nameEn || s.name || s.nameAr || `Structure ${idx + 1}`).trim(),
-        nameAr: String(s.nameAr || s.name || s.nameEn || `بنية ${idx + 1}`).trim(),
+        nameAr: String(s.nameAr || s.name || s.nameEn || `Structure ${idx + 1}`).trim(),
         category: (s.category as AnatomicalStructureMeta['category']) || 'organ',
         termLookupKeys: Array.isArray(s.termLookupKeys)
           ? s.termLookupKeys.map(String)
@@ -1045,7 +1045,7 @@ export async function inspectJsonSimulation(
           severity: 'error',
           code: 'ZIP_SLIP',
           filePath: rawPath,
-          messageAr: `مسار ملف غير آمن داخل حزمة JSON: ${rawPath}`
+          messageAr: `Unsafe file path inside JSON bundle: ${rawPath}`
         });
         continue;
       }
@@ -1125,7 +1125,7 @@ export async function inspectSimulationZipPackage(
       severity: 'error',
       code: 'MISSING_MANIFEST',
       filePath: 'manifest.json',
-      messageAr: 'ملف manifest.json مفقود داخل حزمة المحاكاة.'
+      messageAr: 'manifest.json is missing from the simulation package.'
     });
   } else {
     try {
@@ -1136,7 +1136,7 @@ export async function inspectSimulationZipPackage(
         severity: 'error',
         code: 'INVALID_MANIFEST',
         filePath: 'manifest.json',
-        messageAr: 'تعذر تحليل JSON داخل manifest.json.'
+        messageAr: 'Failed to parse JSON inside manifest.json.'
       });
     }
   }
@@ -1148,7 +1148,7 @@ export async function inspectSimulationZipPackage(
           severity: 'error',
           code: 'MISSING_FILE',
           filePath: reqFile,
-          messageAr: `ملف مطلوب مذكور في manifest.json غير موجود داخل الحزمة: ${reqFile}`
+          messageAr: `Required file listed in manifest.json is missing from the package: ${reqFile}`
         });
       }
     }
@@ -1158,7 +1158,7 @@ export async function inspectSimulationZipPackage(
         severity: 'error',
         code: 'MISSING_FILE',
         filePath: manifest.entryHtml,
-        messageAr: `ملف التشغيل الرئيسي (${manifest.entryHtml}) غير موجود داخل الحزمة.`
+        messageAr: `Main entry file (${manifest.entryHtml}) is missing from the package.`
       });
     }
 
@@ -1171,7 +1171,7 @@ export async function inspectSimulationZipPackage(
         severity: 'error',
         code: 'MISSING_FILE',
         filePath: manifest.entryModelGlb,
-        messageAr: `ملف النموذج ثلاثي الأبعاد (${manifest.entryModelGlb}) غير موجود داخل الحزمة.`
+        messageAr: `3D model file (${manifest.entryModelGlb}) is missing from the package.`
       });
     }
   }
@@ -1350,7 +1350,7 @@ export function buildCardiacCycleBenchmarkZip(): {
   };
 
   const fallbackOfflineHtml = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -1359,8 +1359,8 @@ export function buildCardiacCycleBenchmarkZip(): {
 </head>
 <body>
   <main id="sim-root">
-    <h1>${manifest.titleAr || manifest.title}</h1>
-    <p>${manifest.summaryAr}</p>
+    <h1 dir="auto">${manifest.title || manifest.titleAr}</h1>
+    <p dir="auto">${manifest.summaryEn || manifest.summaryAr}</p>
     <div id="status">UMEDT Offline Cardiac Cycle Package v${manifest.version}</div>
   </main>
   <script src="simulation.js"></script>

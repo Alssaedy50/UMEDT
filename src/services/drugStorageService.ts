@@ -316,7 +316,7 @@ export async function mergeRestoredDrugs(
   }
 
   const finalList = Array.from(nextMap.values());
-  if (!(await saveDrugs(finalList))) throw new Error('تعذر حفظ قاعدة الأدوية محلياً. لم يتم اعتماد الاستيراد.');
+  if (!(await saveDrugs(finalList))) throw new Error('Failed to save drug database locally. Import was not committed.');
   return { drugs: finalList, importedCount };
 }
 
@@ -346,7 +346,7 @@ export async function toggleFavoriteDrug(drugId: string): Promise<DrugRecord[]> 
       ? { ...d, favorite: !d.favorite, updatedAt: new Date().toISOString() }
       : d
   );
-  if (!(await saveDrugs(next))) throw new Error('تعذر حفظ المفضلة محلياً.');
+  if (!(await saveDrugs(next))) throw new Error('Failed to save favorite status locally.');
   return next;
 }
 
@@ -360,7 +360,7 @@ export async function updateDrugPersonalNotes(
       ? { ...d, personalNotes, updatedAt: new Date().toISOString() }
       : d
   );
-  if (!(await saveDrugs(next))) throw new Error('تعذر حفظ الملاحظات محلياً.');
+  if (!(await saveDrugs(next))) throw new Error('Failed to save notes locally.');
   return next;
 }
 
@@ -443,7 +443,7 @@ export async function removeMediaFromDrug(
 export async function deleteDrugById(drugId: string): Promise<DrugRecord[]> {
   const drugs = loadDrugs();
   const next = drugs.filter((d) => d.id !== drugId);
-  if (!(await saveDrugs(next))) throw new Error('تعذر حفظ حذف الدواء محلياً.');
+  if (!(await saveDrugs(next))) throw new Error('Failed to save drug deletion locally.');
   await deleteDrugMediaForDrug(drugId);
   return next;
 }

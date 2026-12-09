@@ -14,21 +14,10 @@ import {
   CheckCircle2,
   Info,
   BookOpen,
-  Menu,
   Settings,
   GitFork,
   Copy,
-  Sparkles,
-  Pill,
-  Moon,
-  Sun,
-  Download,
-  Archive,
-  Send,
-  Upload,
-  Minus,
-  Plus,
-  Brain
+  Sparkles
 } from 'lucide-react';
 import {
   EXTRA_LINKABLE_ALIASES,
@@ -37,6 +26,7 @@ import {
 } from './data/medicalLexiconData';
 import {
   AppColorTheme,
+  AppFontColor,
   AppFontFamily,
   AppFontSizeScale,
   ClinicalAbbreviation,
@@ -51,6 +41,11 @@ import {
   VersionMetadata,
   VocabularyStudyPlanState
 } from './types/lexicon';
+import {
+  clampFontScalePercent,
+  resolveAppFontCss,
+  scaleIdToPercent
+} from './utils/typographyConfig';
 import {
   computeTermConcordanceAndRelations,
   autoEnrichTermRelations,
@@ -143,7 +138,6 @@ import {
   normalizeMindMapDocument,
   MIND_MAPS_UPDATED_EVENT
 } from './services/mindMapStorageService';
-import { loadDrugs, hydrateDrugsFromIndexedDb, DRUGS_UPDATED_EVENT } from './services/drugStorageService';
 import { toggleBidirectionalDrugTopicLink } from './services/pharmacologyLinkService';
 import {
   saveMedicalBlocks,
@@ -200,11 +194,11 @@ const TAB_TO_HASH: Record<MainTab, string> = {
 };
 
 const PAGE_LABELS: Record<MainTab, string> = {
-  home: 'القاموس',
-  topics: 'المواضيع',
-  mindmaps: 'الخرائط الذهنية',
-  library: 'مكتبتي',
-  settings: 'الإعدادات'
+  home: 'Dictionary',
+  topics: 'Topics',
+  mindmaps: 'Maps',
+  library: 'Library',
+  settings: 'Settings'
 };
 
 const LAST_ACTIVE_TAB_KEY = 'umed_last_active_tab_v1';
@@ -272,7 +266,7 @@ export default function App() {
     initialPersisted.settings.fontFamily || 'cairo'
   );
   const [fontSizeScale, setFontSizeScale] = useState<AppFontSizeScale>(
-    initialPersisted.settings.fontSizeScale || 'auto'
+    initialPersisted.settings.fontSizeScale || 'md'
   );
   const [fontScalePercent, setFontScalePercent] = useState<number>(() => {
     try {
@@ -280,20 +274,27 @@ export default function App() {
       if (saved) {
         const parsed = Number(saved);
         if (Number.isFinite(parsed)) {
-          return Math.max(75, Math.min(100, parsed));
+          return clampFontScalePercent(parsed);
         }
       }
     } catch {
       // ignore
     }
-    const scaleMap: Record<AppFontSizeScale, number> = {
-      auto: 85,
-      sm: 75,
-      md: 85,
-      lg: 95,
-      xl: 100
-    };
-    return scaleMap[initialPersisted.settings.fontSizeScale || 'auto'] || 85;
+    if (typeof initialPersisted.settings.fontScalePercent === 'number') {
+      return clampFontScalePercent(initialPersisted.settings.fontScalePercent);
+    }
+    return scaleIdToPercent(initialPersisted.settings.fontSizeScale);
+  });
+  const [fontColor, setFontColor] = useState<AppFontColor>(() => {
+    try {
+      const saved = window.localStorage.getItem('umed_font_color_v1') as AppFontColor | null;
+      if (saved && ['default', 'contrast', 'warm', 'emerald', 'sky', 'amber'].includes(saved)) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return initialPersisted.settings.fontColor || 'default';
   });
   const [colorTheme, setColorTheme] = useState<AppColorTheme>(
     initialPersisted.settings.colorTheme || 'emerald'
@@ -497,29 +498,20 @@ export default function App() {
 
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
 
-  // Unified Popover & Side Menu States
+  // Unified Popover & Sub-Page Visibility States
   const [openMenu, setOpenMenu] = useState<null | 'searchFilters' | 'collections'>(null);
-  const [isSystemDrawerOpen, setIsSystemDrawerOpen] = useState<boolean>(false);
-  const [drugsTotalCount, setDrugsTotalCount] = useState<number>(() => loadDrugs().length);
+  const [isSubPageOpen, setIsSubPageOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    const syncDrugsCount = () => setDrugsTotalCount(loadDrugs().length);
-    window.addEventListener(DRUGS_UPDATED_EVENT, syncDrugsCount);
-    void hydrateDrugsFromIndexedDb().then((drugs) => setDrugsTotalCount(drugs.length));
-    return () => window.removeEventListener(DRUGS_UPDATED_EVENT, syncDrugsCount);
-  }, []);
-
-  useEffect(() => {
-    if (!isSystemDrawerOpen && !openMenu) return;
+    if (!openMenu) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsSystemDrawerOpen(false);
         setOpenMenu(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSystemDrawerOpen, openMenu]);
+  }, [openMenu]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -528,6 +520,8 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
+    root.style.colorScheme = isDark ? 'dark' : 'light';
+    root.style.backgroundColor = '';
   }, [isDark]);
 
   // A short, quiet click tone for interactive controls across the app.
@@ -573,18 +567,7 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const fontMap: Record<AppFontFamily, string> = {
-      cairo: "'Cairo', 'Inter', system-ui, -apple-system, sans-serif",
-      tajawal: "'Tajawal', 'Inter', system-ui, -apple-system, sans-serif",
-      ibm: "'IBM Plex Sans Arabic', 'Inter', system-ui, -apple-system, sans-serif",
-      almarai: "'Almarai', 'Cairo', system-ui, -apple-system, sans-serif",
-      readex: "'Readex Pro', 'Inter', system-ui, -apple-system, sans-serif",
-      kufi: "'Noto Kufi Arabic', 'Inter', system-ui, -apple-system, sans-serif",
-      changa: "'Changa', 'Cairo', system-ui, -apple-system, sans-serif",
-      amiri: "'Amiri', Georgia, serif",
-      system: "system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif"
-    };
-    const clampedPercent = Math.max(75, Math.min(100, fontScalePercent));
+    const clampedPercent = clampFontScalePercent(fontScalePercent);
     const isAutoSystemFont = fontSizeScale === 'auto';
 
     try {
@@ -599,10 +582,14 @@ export default function App() {
       // ignore
     }
 
-    root.style.setProperty('--app-font-family', fontMap[fontFamily] || fontMap.cairo);
+    const resolvedFont = resolveAppFontCss(fontFamily);
+    root.lang = 'en';
+    root.dir = 'ltr';
+    root.style.setProperty('--app-font-family', resolvedFont);
+    root.style.setProperty('--font-sans', resolvedFont);
     if (isAutoSystemFont) {
-      root.style.setProperty('--app-font-scale', '0.85');
-      root.style.fontSize = '13.5px';
+      root.style.setProperty('--app-font-scale', '1');
+      root.style.fontSize = '16px';
       root.style.setProperty('-webkit-text-size-adjust', 'auto');
       root.style.setProperty('text-size-adjust', 'auto');
     } else {
@@ -614,11 +601,13 @@ export default function App() {
     }
     try {
       window.localStorage.setItem('umed_font_scale_percent_v1', String(clampedPercent));
+      window.localStorage.setItem('umed_font_color_v1', fontColor || 'default');
     } catch {
       // ignore
     }
+    root.setAttribute('data-font-color', fontColor || 'default');
     root.setAttribute('data-theme', colorTheme || 'emerald');
-  }, [fontFamily, fontSizeScale, fontScalePercent, colorTheme]);
+  }, [fontFamily, fontSizeScale, fontScalePercent, fontColor, colorTheme]);
 
   // Screen 1: Search & Home State
   const [searchQuery, setSearchQuery] = useState('');
@@ -810,9 +799,11 @@ export default function App() {
       lastBackupTime,
       fontFamily,
       fontSizeScale,
+      fontScalePercent,
+      fontColor,
       colorTheme
     });
-  }, [isDark, conflictPolicy, sharedStoragePath, lastBackupTime, fontFamily, fontSizeScale, colorTheme]);
+  }, [isDark, conflictPolicy, sharedStoragePath, lastBackupTime, fontFamily, fontSizeScale, fontScalePercent, fontColor, colorTheme]);
 
   // Synchronize URL hash, localStorage last-tab, & history state for SPA route refresh and Android hardware Back navigation
   useEffect(() => {
@@ -839,10 +830,6 @@ export default function App() {
     const handlePopState = () => {
       const overlayWindow = window as Window & { __umedtMindMapStudioOpen?: boolean; __umedtMindMapViewerOpen?: boolean };
       if (overlayWindow.__umedtMindMapStudioOpen || overlayWindow.__umedtMindMapViewerOpen) return;
-      if (isSystemDrawerOpen) {
-        setIsSystemDrawerOpen(false);
-        return;
-      }
       if (openMenu) {
         setOpenMenu(null);
         return;
@@ -873,7 +860,7 @@ export default function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [isSystemDrawerOpen, openMenu, previewTerm, detailTermId, detailHistory, activeTab]);
+  }, [openMenu, previewTerm, detailTermId, detailHistory, activeTab]);
 
   const showToast = (message: string, type = 'success') => {
     setToast({ message, type });
@@ -911,7 +898,7 @@ export default function App() {
         phase: 'offline',
         progressPercent: null,
         message:
-          'وضع عدم الاتصال (Offline Mode) نشط: يعمل التطبيق بكامل قدراته محلياً 100% دون الحاجة للإنترنت.'
+          'Offline mode active: all local features work 100% without internet.'
       };
       setOnlineUpdateStatus(offlineStatus);
       if (!options?.isStartup) {
@@ -949,8 +936,8 @@ export default function App() {
       );
       setVersionMetadata(updatedState.versionMetadata);
       setBackupHistory(loadBackupHistory());
-      setLastBackupTime('نسخ تلقائي قبل التحديث السحابي');
-      triggerTelegramAutoSync(`تحديث سحابي OTA (${updatedState.versionMetadata.dataVersion})`, {
+      setLastBackupTime('Auto backup before OTA update');
+      triggerTelegramAutoSync(`OTA cloud update (${updatedState.versionMetadata.dataVersion})`, {
         terms: updatedState.terms,
         sentences: updatedState.sentences,
         topics: updatedState.topics,
@@ -958,14 +945,14 @@ export default function App() {
         versionMetadata: updatedState.versionMetadata
       });
       showToast(
-        `تم تثبيت التحديث الطبي السحابي بنجاح (${updatedState.versionMetadata.dataVersion}) مع حفظ النسخة السابقة`
+        `Cloud update installed (${updatedState.versionMetadata.dataVersion}) with backup saved`
       );
     } else if (!options?.isStartup) {
       if (status.phase === 'up-to-date') {
-        showToast(`البيانات الطبية محدّثة إلى آخر إصدار (${status.installedDataVersion})`);
+        showToast(`Data is up to date (${status.installedDataVersion})`);
       } else if (status.phase === 'update-available') {
         showToast(
-          `يتوفر تحديث جديد (${status.availableDataVersion}) جاهز للتثبيت`,
+          `Update available (${status.availableDataVersion})`,
           'info'
         );
       } else if (
@@ -982,7 +969,7 @@ export default function App() {
     try {
       const infoRes = await fetch('/api/ota-test/info', { cache: 'no-store' });
       if (!infoRes.ok) {
-        showToast('تعذر الاتصال بخادم التحديث المحلي لاختبار OTA', 'info');
+        showToast('Could not connect to local OTA test server', 'info');
         return;
       }
       const info = (await infoRes.json()) as {
@@ -1029,8 +1016,8 @@ export default function App() {
         );
         setVersionMetadata(updatedState.versionMetadata);
         setBackupHistory(loadBackupHistory());
-        setLastBackupTime(`نسخ تلقائي قبل التحديث الحي (${info.dataVersion})`);
-        triggerTelegramAutoSync(`تحديث خادم OTA (${updatedState.versionMetadata.dataVersion})`, {
+        setLastBackupTime(`Auto backup before live update (${info.dataVersion})`);
+        triggerTelegramAutoSync(`OTA server update (${updatedState.versionMetadata.dataVersion})`, {
           terms: updatedState.terms,
           sentences: updatedState.sentences,
           topics: updatedState.topics,
@@ -1038,7 +1025,7 @@ export default function App() {
           versionMetadata: updatedState.versionMetadata
         });
         showToast(
-          `نجح اختبار التحديث الفعلي من الخادم إلى التطبيق (${updatedState.versionMetadata.dataVersion}) مع التحقق من التوقيع الرقمي ECDSA-P256-SHA256`
+          `Live OTA update succeeded (${updatedState.versionMetadata.dataVersion}) with ECDSA-P256-SHA256 verification`
         );
       } else {
         showToast(status.message, 'info');
@@ -1046,8 +1033,8 @@ export default function App() {
     } catch (err) {
       showToast(
         err instanceof Error
-          ? `فشل اختبار التحديث الحي: ${err.message}`
-          : 'تعذر إكمال اختبار التحديث الحي من الخادم',
+          ? `Live OTA test failed: ${err.message}`
+          : 'Could not complete live OTA server test',
         'info'
       );
     }
@@ -1058,9 +1045,9 @@ export default function App() {
       trigger: 'manual'
     });
     setBackupHistory(loadBackupHistory());
-    setLastBackupTime(`نقطة استعادة (${record.versionMetadata.dataVersion})`);
+    setLastBackupTime(`Restore point (${record.versionMetadata.dataVersion})`);
     showToast(
-      `تم إنشاء نقطة استعادة موثقة ببصمة SHA-256 للإصدار ${record.versionMetadata.dataVersion}`
+      `SHA-256 verified restore point created for ${record.versionMetadata.dataVersion}`
     );
   };
 
@@ -1068,7 +1055,7 @@ export default function App() {
     const { result, state } = await restoreDataBackupById(backupId);
     if (!result.success) {
       showToast(
-        `تعذر استرجاع النسخة الاحتياطية: ${result.errors[0] || 'فشل التحقق من السلامة'}`,
+        `Restore failed: ${result.errors[0] || 'Integrity check failed'}`,
         'info'
       );
       return;
@@ -1087,18 +1074,18 @@ export default function App() {
     setOnlineUpdateStatus((prev) => ({
       ...prev,
       installedDataVersion: state.versionMetadata.dataVersion,
-      message: `تم الاسترجاع الذري بنجاح إلى الإصدار ${state.versionMetadata.dataVersion}.`
+      message: `Atomic restore completed to ${state.versionMetadata.dataVersion}.`
     }));
-    setLastBackupTime(`استرجاع ذري (${state.versionMetadata.dataVersion})`);
+    setLastBackupTime(`Atomic restore (${state.versionMetadata.dataVersion})`);
     showToast(
-      `تم الاسترجاع الذري للإصدار ${result.restoredDataVersion} مع الحفاظ على المفضلة وتقدم الدراسة`
+      `Restored ${result.restoredDataVersion} while preserving favorites and study progress`
     );
   };
 
   const handleRollbackToPreviousVersion = async () => {
     const { result, state } = await rollbackToPreviousDataVersion();
     if (!result.success) {
-      showToast(`تعذر التراجع للإصدار السابق: ${result.errors[0] || ''}`, 'info');
+      showToast(`Rollback failed: ${result.errors[0] || ''}`, 'info');
       return;
     }
 
@@ -1115,18 +1102,18 @@ export default function App() {
     setOnlineUpdateStatus((prev) => ({
       ...prev,
       installedDataVersion: state.versionMetadata.dataVersion,
-      message: `تم التراجع بنجاح إلى الإصدار السابق (${state.versionMetadata.dataVersion}).`
+      message: `Rolled back to previous version (${state.versionMetadata.dataVersion}).`
     }));
-    setLastBackupTime(`تراجع للإصدار ${state.versionMetadata.dataVersion}`);
+    setLastBackupTime(`Rolled back (${state.versionMetadata.dataVersion})`);
     showToast(
-      `تم التراجع بنجاح من ${result.previousDataVersion} إلى ${result.restoredDataVersion} (بصمة SHA-256 موثقة)`
+      `Rolled back from ${result.previousDataVersion} to ${result.restoredDataVersion} (SHA-256 verified)`
     );
   };
 
   const handleDeleteBackupById = (backupId: string) => {
     const next = deleteBackupRecord(backupId);
     setBackupHistory(next);
-    showToast('تم حذف النسخة الاحتياطية من السجل المحلي', 'info');
+    showToast('Backup deleted from local history', 'info');
   };
 
   const handleToggleSimulatedOffline = () => {
@@ -1138,19 +1125,19 @@ export default function App() {
           phase: 'offline',
           progressPercent: null,
           message:
-            'تم تفعيل محاكاة انقطاع الشبكة (Offline Mode): البحث والمترجم السريري والنسخ الاحتياطي يعملون محلياً 100%.'
+            'Offline mode enabled: search, topics, and local backups work 100% offline.'
         }));
         showToast(
-          'تم تفعيل وضع عدم الاتصال (Offline Mode): جميع المحركات المحلية تعمل بكفاءة 100%',
+          'Offline mode enabled: all local engines running normally',
           'info'
         );
       } else {
         setOnlineUpdateStatus((st) => ({
           ...st,
           phase: 'idle',
-          message: 'تمت استعادة الاتصال بالشبكة: جاهز لفحص التحديثات السحابية.'
+          message: 'Online connection restored: ready to check cloud updates.'
         }));
-        showToast('تمت استعادة وضع الاتصال بالشبكة (Online Mode)');
+        showToast('Online mode restored');
       }
       return next;
     });
@@ -1256,7 +1243,7 @@ export default function App() {
           snapshot.terms,
           snapshot.sentences,
           snapshot.topics,
-          `نسخ دوري تلقائي (${cfg.schedule})`,
+          `Scheduled auto backup (${cfg.schedule})`,
           snapshot.studyStats,
           snapshot.versionMetadata
         );
@@ -1269,7 +1256,7 @@ export default function App() {
             chatId: fresh.chatId || prev.chatId || cfg.chatId
           }));
           setLastImportedOrCopiedSummary(res.summary);
-          setLastBackupTime('تلقائي إلى تليجرام');
+          setLastBackupTime('Auto Telegram backup');
         }
       }
     };
@@ -1287,11 +1274,21 @@ export default function App() {
   }, [simulatedOffline]);
 
   const inferTelegramChangeAction = (reason: string): TelegramChangeAction => {
-    if (reason.includes('حذف')) return 'delete';
-    if (reason.includes('إضافة') || reason.includes('إنشاء') || reason.includes('جديد')) {
+    const lower = reason.toLowerCase();
+    if (reason.includes('حذف') || lower.includes('delete') || lower.includes('remove')) return 'delete';
+    if (
+      reason.includes('إضافة') ||
+      reason.includes('إنشاء') ||
+      reason.includes('جديد') ||
+      lower.includes('add') ||
+      lower.includes('create') ||
+      lower.includes('new')
+    ) {
       return 'add';
     }
-    if (reason.includes('استيراد') || reason.includes('دمج')) return 'import';
+    if (reason.includes('استيراد') || reason.includes('دمج') || lower.includes('import') || lower.includes('merge')) {
+      return 'import';
+    }
     return 'update';
   };
 
@@ -1350,7 +1347,7 @@ export default function App() {
             chatId: fresh.chatId || prev.chatId || cfg.chatId
           }));
           setLastImportedOrCopiedSummary(res.summary);
-          setLastBackupTime('مزامنة تلقائية لتليجرام');
+          setLastBackupTime('Auto Telegram sync');
         }
       }
     });
@@ -1528,12 +1525,12 @@ export default function App() {
         setSpeakingKey(null);
         showToast(
           parsed?.error ||
-            'تعذر تشغيل محرك النطق الصوتي على الجهاز. تأكد من تفعيل Google Text-to-Speech في إعدادات الهاتف.'
+            'Speech engine unavailable. Check Google Text-to-Speech in device settings.'
         );
         return;
       } catch {
         setSpeakingKey(null);
-        showToast('تعذر الاتصال بمحرك النطق الصوتي في الجهاز. حاول مرة أخرى.');
+        showToast('Unable to connect to device speech engine. Try again.');
         return;
       }
     }
@@ -1541,7 +1538,7 @@ export default function App() {
     // 2. Web Speech API (Chrome / Edge / Safari / Firefox / Mobile Browsers)
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       setSpeakingKey(null);
-      showToast('ميزة القراءة الصوتية غير مدعومة في هذا المتصفح.');
+      showToast('Speech playback is not supported in this browser.');
       return;
     }
 
@@ -1597,7 +1594,7 @@ export default function App() {
       utterance.onerror = (event) => {
         finish();
         if (event.error !== 'canceled' && event.error !== 'interrupted') {
-          showToast('تعذر تشغيل النطق الصوتي. تأكد من عدم كتم الصوت وتوفر محرك النطق في جهازك.');
+          showToast('Speech failed. Check device audio and speech engine.');
         }
       };
 
@@ -1631,7 +1628,7 @@ export default function App() {
           }
         } catch {
           finish();
-          showToast('تعذر تشغيل القراءة الصوتية.');
+          showToast('Could not play speech.');
         }
       };
 
@@ -1649,11 +1646,11 @@ export default function App() {
       ttsTimeoutRef.current = window.setTimeout(finish, maxDurationMs);
     } catch {
       setSpeakingKey(null);
-      showToast('تعذر الوصول إلى خدمة القراءة الصوتية في المتصفح الحالي.');
+      showToast('Speech service unavailable in this browser.');
     }
   };
 
-  const copyToClipboard = (text: string, key: string, label = 'تم النسخ إلى الحافظة') => {
+  const copyToClipboard = (text: string, key: string, label = 'Copied') => {
     ignoreCopiedTextRef.current = (text || '').trim();
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1923,7 +1920,7 @@ export default function App() {
     } catch {
       // ignore storage error
     }
-    showToast('تم مسح سجل المصطلحات المبحوث عنها مؤخراً', 'info');
+    showToast('Recent search history cleared', 'info');
   };
 
   const handleBackInDetailSheet = () => {
@@ -1950,15 +1947,15 @@ export default function App() {
           const nextFav = !item.favorite;
           showToast(
             nextFav
-              ? `تم حفظ "${item.term}" في المفضلة`
-              : `تمت إزالة "${item.term}" من المفضلة`,
+              ? `Saved "${item.term}" to favorites`
+              : `Removed "${item.term}" from favorites`,
             'info'
           );
           return { ...item, favorite: nextFav };
         }
         return item;
       });
-      triggerTelegramAutoSync('تحديث المفضلة (مصطلح)', { terms: next });
+      triggerTelegramAutoSync('Update favorite term', { terms: next });
       return next;
     });
   };
@@ -1971,15 +1968,15 @@ export default function App() {
           const nextFav = !s.favorite;
           showToast(
             nextFav
-              ? 'تم حفظ الجملة السياقية في المفضلة والمراجعة'
-              : 'تمت إزالة الجملة السياقية من المفضلة',
+              ? 'Sentence saved to favorites'
+              : 'Sentence removed from favorites',
             'info'
           );
           return { ...s, favorite: nextFav };
         }
         return s;
       });
-      triggerTelegramAutoSync('تحديث المفضلة (جملة)', { sentences: next });
+      triggerTelegramAutoSync('Update favorite sentence', { sentences: next });
       return next;
     });
   };
@@ -2022,7 +2019,7 @@ export default function App() {
       terms: [updatedTerm],
       triggerImmediateSync: !latestDataRef.current.simulatedOffline
     });
-    triggerTelegramAutoSync('تحديث حالة معرفة المصطلح', {
+    triggerTelegramAutoSync('Update term known state', {
       terms: terms.map((item) => (item.id === termId ? updatedTerm : item)),
       skipChangeNote: true
     });
@@ -2065,13 +2062,13 @@ export default function App() {
     setTopics(nextTopicsSnapshot);
     void enqueueEntitiesForCloudSync({ topics: [topic] });
     triggerTelegramAutoSync(
-      isEdit ? `تعديل موضوع: ${topic.title}` : `إضافة موضوع: ${topic.title}`,
+      isEdit ? `Edit topic: ${topic.title}` : `Add topic: ${topic.title}`,
       { topics: nextTopicsSnapshot }
     );
     showToast(
       isEdit
-        ? `تم حفظ التعديلات على الموضوع "${topic.title}"`
-        : `تم نشر الموضوع الجديد "${topic.title}" بنجاح`
+        ? `Saved changes to "${topic.title}"`
+        : `Published topic "${topic.title}"`
     );
   };
 
@@ -2094,8 +2091,8 @@ export default function App() {
     const nextTopicsSnapshot = topics.filter((t) => t.id !== topicId);
     setTopics(nextTopicsSnapshot);
     if (target) {
-      triggerTelegramAutoSync(`حذف موضوع: ${target.title}`, { topics: nextTopicsSnapshot });
-      showToast(`تم حذف الموضوع "${target.title}" ووسائطه المحلية`);
+      triggerTelegramAutoSync(`Delete topic: ${target.title}`, { topics: nextTopicsSnapshot });
+      showToast(`Deleted topic "${target.title}"`);
     }
   };
 
@@ -2107,15 +2104,15 @@ export default function App() {
           const nextFav = !tp.favorite;
           showToast(
             nextFav
-              ? `تم حفظ الموضوع "${tp.title}" في المفضلة`
-              : `تمت إزالة الموضوع من المفضلة`,
+              ? `Saved "${tp.title}" to favorites`
+              : `Removed topic from favorites`,
             'info'
           );
           return { ...tp, favorite: nextFav };
         }
         return tp;
       });
-      triggerTelegramAutoSync('تحديث المفضلة (موضوع)', { topics: next });
+      triggerTelegramAutoSync('Update favorite topic', { topics: next });
       return next;
     });
   };
@@ -2323,7 +2320,7 @@ export default function App() {
       .map((occ) => ({
         sourceTermId: occ.sourceTermId || activeDetailTerm.id,
         sourceTerm: occ.sourceLabel,
-        sourceTranslation: occ.specialty || 'سياق مترابط',
+        sourceTranslation: occ.specialty || 'Linked context',
         en: occ.en,
         ar: occ.ar
       }));
@@ -2372,7 +2369,7 @@ export default function App() {
       const nextTerms = autoEnrichTermRelations(updatedTerm, replaced);
       const syncedSentences = syncTermExamplesToSentences(nextTerms, sentences);
       setSentences(syncedSentences);
-      triggerTelegramAutoSync(`تعديل مصطلح: ${updatedTerm.term}`, {
+      triggerTelegramAutoSync(`Edit term: ${updatedTerm.term}`, {
         terms: nextTerms,
         sentences: syncedSentences
       });
@@ -2389,13 +2386,13 @@ export default function App() {
         setSelectedDesktopTermId(remaining[0].id);
       }
       if (deleted) {
-        triggerTelegramAutoSync(`حذف مصطلح: ${deleted.term}`, { terms: remaining });
+        triggerTelegramAutoSync(`Delete term: ${deleted.term}`, { terms: remaining });
       }
       return remaining;
     });
     closeDetailSheet();
     if (deleted) {
-      showToast(`تم حذف المصطلح "${deleted.term}" من قاعدة البيانات`);
+      showToast(`Deleted term "${deleted.term}"`);
     }
   };
 
@@ -2419,13 +2416,13 @@ export default function App() {
         : replaced;
       const synced = syncTermExamplesToSentences(nextTerms, sentences);
       setSentences(synced);
-      triggerTelegramAutoSync('إضافة جملة سياقية', { terms: nextTerms, sentences: synced });
+      triggerTelegramAutoSync('Add context sentence', { terms: nextTerms, sentences: synced });
       return nextTerms;
     });
     if (updatedTargetTerm) {
       void enqueueEntitiesForCloudSync({ terms: [updatedTargetTerm] });
     }
-    showToast('تمت إضافة الجملة السياقية للمصطلح وربطها بقاعدة الجمل');
+    showToast('Context sentence added and linked');
   };
 
   const handleSaveManualTerm = (
@@ -2457,7 +2454,7 @@ export default function App() {
       const combinedSentences = [...newLinkedSentences, ...sentences];
       const synced = syncTermExamplesToSentences(nextTerms, combinedSentences);
       setSentences(synced);
-      triggerTelegramAutoSync(`حفظ مصطلح: ${newTerm.term}`, {
+      triggerTelegramAutoSync(`Save term: ${newTerm.term}`, {
         terms: nextTerms,
         sentences: synced
       });
@@ -2467,7 +2464,7 @@ export default function App() {
       terms: [savedTargetTerm],
       sentences: newLinkedSentences
     });
-    showToast(`تم حفظ المصطلح "${newTerm.term}" وربطه بشبكة المعرفة`);
+    showToast(`Saved "${newTerm.term}" to dictionary`);
   };
 
   const handleImportTopicsBatch = (incomingTopics: TopicArticle[]): number => {
@@ -2486,8 +2483,8 @@ export default function App() {
     if (addedTopics.length || changedExisting) {
       registerImportGroup({
         id: `topics-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-        name: addedTopics[0]?.title || 'مواضيع طبية',
-        sourceName: 'استيراد مواضيع',
+        name: addedTopics[0]?.title || 'Medical Topics',
+        sourceName: 'Topics Import',
         sourceType: 'manual-topics',
         createdAt: new Date().toISOString(),
         ids: { topics: topicIds },
@@ -2496,11 +2493,11 @@ export default function App() {
         ignoredDuplicates: Math.max(0, incomingTopics.length - addedTopics.length),
         requiresReview: changedExisting || topicHasMediaOrBlocks || hasExistingTopicReferences,
         reviewReason: changedExisting
-          ? 'تم تحديث موضوع موجود مسبقاً؛ الحذف الانتقائي معطّل لحماية المحتوى السابق.'
+          ? 'Updated an existing topic; selective delete is disabled to protect prior content.'
           : topicHasMediaOrBlocks
-            ? 'تحتوي المواضيع على وسائط أو كتل محتوى مرتبطة؛ يلزم تنظيف اعتمادياتها قبل الحذف.'
+            ? 'Topics include linked media or content blocks; clean dependencies before deleting.'
             : hasExistingTopicReferences
-              ? 'توجد سجلات سابقة مرتبطة بالمواضيع الجديدة؛ أُوقف الحذف لحماية الروابط.'
+              ? 'Existing records reference these topics; selective delete is disabled to protect links.'
               : undefined
       });
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('umed:import-groups-updated'));
@@ -2525,7 +2522,7 @@ export default function App() {
           importedCount += 1;
         }
       }
-      triggerTelegramAutoSync(`استيراد مواضيع (${importedCount})`, { topics: next });
+      triggerTelegramAutoSync(`Import topics (${importedCount})`, { topics: next });
       return next;
     });
     void enqueueEntitiesForCloudSync({ topics: incomingTopics });
@@ -2619,8 +2616,8 @@ export default function App() {
     const groupId = `universal-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     registerImportGroup({
       id: groupId,
-      name: sourceName || report.summaryText || 'استيراد محتوى طبي',
-      sourceName: sourceName || report.sourceFormat || 'استيراد محتوى طبي',
+      name: sourceName || report.summaryText || 'Medical Import',
+      sourceName: sourceName || report.sourceFormat || 'Medical Import',
       sourceType: report.sourceFormat,
       createdAt: new Date().toISOString(),
       ids,
@@ -2641,9 +2638,9 @@ export default function App() {
       ignoredDuplicates: extendedCounts.skippedDuplicates,
       requiresReview: hasExistingChanges || hasUnsupportedExtendedContent,
       reviewReason: hasExistingChanges
-        ? 'تضمنت عملية الاستيراد دمجاً أو تحديثاً لسجلات سابقة؛ الحذف الانتقائي معطّل لحماية البيانات الأصلية.'
+        ? 'Import merged or updated existing records; selective delete is disabled to protect original data.'
         : hasUnsupportedExtendedContent
-          ? 'تتضمن الدفعة بلوكات أو مواد أو كتباً أو اختبارات أو وسائط؛ يلزم دعم إزالة هذه العناصر واعتمادياتها قبل تفعيل الحذف.'
+          ? 'Batch contains blocks, subjects, books, exams, or media; dependency cleanup is required before deleting.'
           : undefined
     });
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('umed:import-groups-updated'));
@@ -2677,7 +2674,7 @@ export default function App() {
       );
       window.dispatchEvent(new CustomEvent(MIND_MAPS_UPDATED_EVENT));
     }
-    triggerTelegramAutoSync(`استيراد شامل: ${report.summaryText}`, {
+    triggerTelegramAutoSync(`Universal import: ${report.summaryText}`, {
       terms: report.updatedTerms,
       sentences: report.updatedSentences,
       topics: report.updatedTopics
@@ -2687,15 +2684,15 @@ export default function App() {
   const registerFullBackupReviewGroup = (sourceName: string, sourceType: string, counts: Record<string, number>) => {
     registerImportGroup({
       id: `backup-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      name: sourceName || 'نسخة احتياطية كاملة',
-      sourceName: sourceName || 'استيراد نسخة احتياطية',
+      name: sourceName || 'Full Backup',
+      sourceName: sourceName || 'Backup Import',
       sourceType,
       createdAt: new Date().toISOString(),
       ids: {},
       counts,
       ignoredDuplicates: 0,
       requiresReview: true,
-      reviewReason: 'هذه عملية استعادة/استيراد كاملة قد تستبدل أو تدمج نطاقات متعددة؛ لا يمكن حذف مساهمتها انتقائياً بأمان.'
+      reviewReason: 'Full restore/import may merge or replace multiple domains; selective delete is disabled.'
     });
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('umed:import-groups-updated'));
   };
@@ -2723,7 +2720,7 @@ export default function App() {
         const inner = parsed.data || {};
         createDataBackupSnapshot({
           trigger: 'manual',
-          label: 'نسخ تلقائي قبل الاستيراد أوفلاين'
+          label: 'Auto backup before offline import'
         });
 
         if (Array.isArray(inner.blocks) && inner.blocks.length > 0) {
@@ -2910,20 +2907,20 @@ export default function App() {
           subjects: Array.isArray(inner.subjects) ? inner.subjects : undefined,
           books: Array.isArray(inner.books) ? inner.books : undefined,
           exams: Array.isArray(inner.exams) ? inner.exams : undefined,
-          sourceLabel: 'استيراد نسخة احتياطية أوفلاين',
+          sourceLabel: 'Offline Backup Import',
           rawSizeBytes: new Blob([rawJson]).size
         });
         setLastImportedOrCopiedSummary(summary);
         setBackupHistory(loadBackupHistory());
         if (!options?.skipTelegramSync) {
-          triggerTelegramAutoSync('استيراد نسخة احتياطية', {
+          triggerTelegramAutoSync('Import backup', {
             terms: Array.isArray(inner.terms) ? inner.terms : undefined,
             sentences: Array.isArray(inner.sentences) ? inner.sentences : undefined,
             topics: Array.isArray(inner.topics) ? inner.topics : undefined
           });
         }
-        showToast(`تم استيراد النسخة أوفلاين بنجاح (${summary.shortText})`);
-        registerFullBackupReviewGroup(options?.sourceName || 'نسخة احتياطية أوفلاين', parsed.format, {
+        showToast(`Offline backup imported (${summary.shortText})`);
+        registerFullBackupReviewGroup(options?.sourceName || 'Offline Backup', parsed.format, {
           terms: Array.isArray(inner.terms) ? inner.terms.length : 0,
           sentences: Array.isArray(inner.sentences) ? inner.sentences.length : 0,
           topics: Array.isArray(inner.topics) ? inner.topics.length : 0,
@@ -2956,13 +2953,13 @@ export default function App() {
         terms: importResult.state.terms,
         sentences: importResult.state.sentences,
         topics: importResult.state.topics,
-        sourceLabel: 'استيراد قاعدة بيانات كاملة',
+        sourceLabel: 'Full Database Import',
         rawSizeBytes: new Blob([rawJson]).size
       });
       setLastImportedOrCopiedSummary(summary);
       setBackupHistory(loadBackupHistory());
       if (!options?.skipTelegramSync) {
-        triggerTelegramAutoSync('استيراد قاعدة بيانات كاملة', {
+        triggerTelegramAutoSync('Import full database', {
           terms: importResult.state.terms,
           sentences: importResult.state.sentences,
           topics: importResult.state.topics,
@@ -2970,8 +2967,8 @@ export default function App() {
           versionMetadata: importResult.state.versionMetadata
         });
       }
-      showToast(`تم استيراد البيانات بنجاح (${summary.shortText})`);
-      registerFullBackupReviewGroup(options?.sourceName || 'قاعدة بيانات كاملة', 'full-database-json', {
+      showToast(`Data imported (${summary.shortText})`);
+      registerFullBackupReviewGroup(options?.sourceName || 'Full Database', 'full-database-json', {
         terms: importResult.state.terms.length,
         sentences: importResult.state.sentences.length,
         topics: importResult.state.topics.length,
@@ -2981,7 +2978,7 @@ export default function App() {
       return true;
     }
     if (importResult.error) {
-      showToast(`تعذر الاستيراد: ${importResult.error}`, 'info');
+      showToast(`Import failed: ${importResult.error}`, 'info');
     }
     return false;
   };
@@ -2994,12 +2991,12 @@ export default function App() {
     const importTargetType = options?.importTargetType || 'all';
 
     if (!lowerName.endsWith('.json') && !lowerName.endsWith('.zip')) {
-      showToast('صيغة الملف غير مدعومة. الصيغ المقبولة فقط هي JSON (.json) و ZIP (.zip).', 'info');
+      showToast('Unsupported format. Only JSON (.json) and ZIP (.zip) files are accepted.', 'info');
       return;
     }
 
     // Yield one UI frame so the browser/Android WebView paints feedback before parsing large files
-    showToast(`جاري قراءة واستيراد الملف (${file.name})...`, 'info');
+    showToast(`Importing ${file.name}...`, 'info');
     await new Promise((resolve) => setTimeout(resolve, 24));
 
     // If JSON, try universal AI/UMEDT-DATA parser (honoring importTargetType) and legacy unified parser when target is 'all'
@@ -3016,7 +3013,7 @@ export default function App() {
           });
           if (universalReport.success) {
             handleUniversalImportComplete(universalReport, file.name);
-            showToast(`تم استيراد الملف (${file.name}): ${universalReport.summaryText}`);
+            showToast(`Imported ${file.name}: ${universalReport.summaryText}`);
             return;
           }
           if (importTargetType !== 'all') {
@@ -3045,14 +3042,14 @@ export default function App() {
         });
         if (zipReport.success) {
           handleUniversalImportComplete(zipReport, file.name);
-          showToast(`تم استيراد الأرشيف (${file.name}): ${zipReport.summaryText}`);
+          showToast(`Imported archive ${file.name}: ${zipReport.summaryText}`);
           return;
         }
         showToast(zipReport.messageAr, 'info');
         return;
       } catch (err) {
         showToast(
-          err instanceof Error ? `تعذر قراءة ملف ZIP: ${err.message}` : 'تعذر قراءة ملف ZIP.',
+          err instanceof Error ? `Could not read ZIP: ${err.message}` : 'Could not read ZIP file.',
           'info'
         );
         return;
@@ -3074,7 +3071,7 @@ export default function App() {
       const combinedErrText = (result.errors || []).join(' ');
       const isSecurityOrRollbackFailure =
         result.rolledBack ||
-        /حماية|Zip Bomb|Zip Slip|تنفيذي|SQLite|CRC-32|SHA-256|برمجي|محظور/i.test(
+        /Security Guard|Zip Bomb|Zip Slip|executable|dangerous|prohibited|blocked|SQLite|CRC-32|SHA-256|signature|tamper/i.test(
           combinedErrText
         );
 
@@ -3089,15 +3086,15 @@ export default function App() {
           });
           if (zipReport.success) {
             handleUniversalImportComplete(zipReport, file.name);
-            showToast(`تم استيراد الأرشيف (${file.name}): ${zipReport.summaryText}`);
+            showToast(`Imported archive ${file.name}: ${zipReport.summaryText}`);
             return;
           }
         } catch {
           // Ignore and show original error below
         }
       }
-      const firstErr = result.errors[0] || 'حزمة البيانات غير صالحة.';
-      showToast(`تعذر استيراد الحزمة: ${firstErr}`, 'info');
+      const firstErr = result.errors[0] || 'Invalid data package.';
+      showToast(`Package import failed: ${firstErr}`, 'info');
       return;
     }
 
@@ -3112,17 +3109,17 @@ export default function App() {
     );
     setVersionMetadata(state.versionMetadata);
     setBackupHistory(loadBackupHistory());
-    setLastBackupTime('نسخ تلقائي قبل الاستيراد');
+    setLastBackupTime('Auto backup before import');
 
     const summary = buildConciseDataSummary({
       terms: state.terms,
       sentences: state.sentences,
       topics: state.topics,
-      sourceLabel: `مستورد من ${file.name}`,
+      sourceLabel: `Imported from ${file.name}`,
       rawSizeBytes: file.size
     });
     setLastImportedOrCopiedSummary(summary);
-    triggerTelegramAutoSync(`استيراد حزمة (${file.name})`, {
+    triggerTelegramAutoSync(`Import package (${file.name})`, {
       terms: state.terms,
       sentences: state.sentences,
       topics: state.topics,
@@ -3132,9 +3129,9 @@ export default function App() {
 
     const mediaSummarySuffix =
       result.summary.mediaFilesImported || result.summary.mediaFilesSkipped
-        ? ` · الوسائط: ${result.summary.mediaFilesImported || 0} مستوردة، ${result.summary.mediaFilesSkipped || 0} متجاهلة`
+        ? ` · Media: ${result.summary.mediaFilesImported || 0} imported, ${result.summary.mediaFilesSkipped || 0} skipped`
         : '';
-    showToast(`تم استيراد الحزمة بنجاح (${summary.shortText}${mediaSummarySuffix})`);
+    showToast(`Package imported (${summary.shortText}${mediaSummarySuffix})`);
   };
 
   const handleCommitBatch = ({
@@ -3171,8 +3168,8 @@ export default function App() {
         umdCode: staged.umdCode,
         keepEnglish: true,
         favorite: false,
-        collections: ['مستورد حديثاً'],
-        ingestedAt: 'الآن · الذكاء الاصطناعي المباشر',
+        collections: ['Recently Imported'],
+        ingestedAt: 'Now · Direct Import',
         definitionAr: staged.definitionAr,
         definitionEn: staged.definitionEn,
         examples: Array.isArray(staged.examples) ? staged.examples : [],
@@ -3250,8 +3247,8 @@ export default function App() {
           umdCode: staged.umdCode,
           keepEnglish: true,
           favorite: false,
-          collections: ['مستورد حديثاً'],
-          ingestedAt: 'الآن · تحديث مباشر',
+          collections: ['Recently Imported'],
+          ingestedAt: 'Now · Direct Update',
           definitionAr: staged.definitionAr,
           definitionEn: staged.definitionEn,
           examples: stagedExamples,
@@ -3268,7 +3265,7 @@ export default function App() {
             conflictPolicy,
             {
               preferIncomingContent: conflictPolicy === 'overwrite' || conflictPolicy === 'merge',
-              ingestedAtLabel: conflictPolicy === 'overwrite' ? 'الآن · تحديث مباشر' : 'الآن · دمج ذكي'
+              ingestedAtLabel: conflictPolicy === 'overwrite' ? 'Now · Direct Update' : 'Now · Smart Merge'
             }
           );
           updatedCount += 1;
@@ -3295,7 +3292,7 @@ export default function App() {
         terms: enrichedTerms.slice(0, Math.max(stagedTerms.length, 1)),
         sentences: incomingSentences
       });
-      triggerTelegramAutoSync(`دفعة مستوردة (${addedCount + updatedCount})`, {
+      triggerTelegramAutoSync(`Imported batch (${addedCount + updatedCount})`, {
         terms: enrichedTerms,
         sentences: syncedSentences
       });
@@ -3318,8 +3315,8 @@ export default function App() {
     if (Object.values(ids).some(list => Boolean(list?.length)) || hasExistingChanges) {
       registerImportGroup({
         id: `manual-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-        name: stagedTerms[0]?.category || incomingAffixes[0]?.type || 'مصطلحات طبية',
-        sourceName: 'إضافة مصطلحات من المحرر',
+        name: stagedTerms[0]?.category || incomingAffixes[0]?.type || 'Medical Terms',
+        sourceName: 'Editor Terms Import',
         sourceType: 'manual-batch',
         createdAt: new Date().toISOString(),
         ids, fingerprints,
@@ -3329,7 +3326,7 @@ export default function App() {
         },
         ignoredDuplicates: Math.max(0, stagedTerms.length - createdTerms.length),
         requiresReview: hasExistingChanges,
-        reviewReason: hasExistingChanges ? 'تضمنت الدفعة تحديثات أو دمج أمثلة في سجلات موجودة؛ الحذف الانتقائي معطّل لحماية المحتوى السابق.' : undefined
+        reviewReason: hasExistingChanges ? 'Batch updated or merged existing records; selective delete is disabled to protect prior content.' : undefined
       });
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('umed:import-groups-updated'));
     }
@@ -3339,10 +3336,10 @@ export default function App() {
     }
     const translatorExtras =
       incomingAffixes.length > 0 || incomingAbbreviations.length > 0
-        ? ` + ${incomingAffixes.length} جذور صرفية + ${incomingAbbreviations.length} اختصارات للمترجم`
+        ? ` + ${incomingAffixes.length} affixes + ${incomingAbbreviations.length} abbreviations`
         : '';
     showToast(
-      `تم حفظ ${addedCount} مصطلح جديد، وتحديث ${updatedCount}، وإضافة ${incomingSentences.length} جملة${translatorExtras}`
+      `Saved ${addedCount} new terms, updated ${updatedCount}, added ${incomingSentences.length} sentences${translatorExtras}`
     );
   };
 
@@ -3456,15 +3453,15 @@ export default function App() {
         favoritesCount: 0,
         sizeKB: dbMetrics.actualSizeKb,
         timestamp: '',
-        sourceLabel: 'بيانات التطبيق الحالية',
-        shortText: `${terms.length} مصطلح · ${topics.length} موضوع · ${sentences.length} جملة`
+        sourceLabel: 'Current App Data',
+        shortText: `${terms.length} terms · ${topics.length} topics · ${sentences.length} sentences`
       };
     }
     return buildConciseDataSummary({
       terms,
       sentences,
       topics,
-      sourceLabel: 'بيانات التطبيق الحالية',
+      sourceLabel: 'Current App Data',
       rawSizeBytes: dbMetrics.actualSizeKb * 1024
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3494,13 +3491,13 @@ export default function App() {
       terms,
       sentences,
       topics,
-      'نسخة احتياطية فورية',
+      'Instant Backup',
       studyStats,
       versionMetadata,
       { simulatedOffline, onProgress }
     );
     if (res.ok && res.summary) {
-      onProgress?.({ percent: 100, stage: 'اكتمل النسخ الاحتياطي بنجاح' });
+      onProgress?.({ percent: 100, stage: 'Backup completed' });
       const fresh = loadTelegramBackupConfig();
       setTelegramConfig((prev) => ({
         ...prev,
@@ -3509,8 +3506,8 @@ export default function App() {
         chatId: activeCfg.chatId || fresh.chatId || prev.chatId
       }));
       setLastImportedOrCopiedSummary(res.summary);
-      setLastBackupTime('إلى تليجرام الآن');
-      showToast(`تم النسخ الاحتياطي إلى تليجرام (${res.summary.shortText})`);
+      setLastBackupTime('Telegram now');
+      showToast(`Backed up to Telegram (${res.summary.shortText})`);
     }
     return res;
   };
@@ -3533,7 +3530,7 @@ export default function App() {
       return { ok: false, message: fetchRes.message };
     }
 
-    onProgress?.({ percent: 88, stage: 'جاري استيراد ودمج البيانات محلياً...' });
+    onProgress?.({ percent: 88, stage: 'Importing and merging data locally...' });
 
     const mode =
       conflictPolicy === 'overwrite'
@@ -3548,13 +3545,13 @@ export default function App() {
     });
 
     if (!result.success) {
-      const baseErr = result.errors[0] || 'تعذر قراءة ملف النسخة المستلمة من تليجرام.';
+      const baseErr = result.errors[0] || 'Could not read Telegram backup payload.';
       const errMsg = fetchRes.fileName ? `[${fetchRes.fileName}] ${baseErr}` : baseErr;
       showToast(errMsg, 'info');
       return { ok: false, message: errMsg };
     }
 
-    onProgress?.({ percent: 100, stage: 'اكتملت الاستعادة بنجاح' });
+    onProgress?.({ percent: 100, stage: 'Restore completed' });
 
     setTerms(state.terms);
     setSentences(state.sentences);
@@ -3567,25 +3564,25 @@ export default function App() {
     );
     setVersionMetadata(state.versionMetadata);
     setBackupHistory(loadBackupHistory());
-    setLastBackupTime('استيراد من تليجرام');
+    setLastBackupTime('Restored from Telegram');
 
-    const sourceAr =
+    const sourceLabelEn =
       fetchRes.source === 'pinned'
-        ? 'النسخة المثبتة'
+        ? 'Pinned'
         : fetchRes.source === 'updates'
-          ? 'أحدث تحديث بالقناة'
-          : 'المرجع المحفوظ';
+          ? 'Latest'
+          : 'Saved';
 
     const summary = buildConciseDataSummary({
       terms: state.terms,
       sentences: state.sentences,
       topics: state.topics,
       medicalDrawings: loadMedicalDrawings(),
-      sourceLabel: `مستورد من تليجرام (${fetchRes.fileName || 'Backup'} · ${sourceAr})`,
+      sourceLabel: `Telegram (${fetchRes.fileName || 'Backup'} · ${sourceLabelEn})`,
       rawSizeBytes: fetchRes.bytes.byteLength
     });
     setLastImportedOrCopiedSummary(summary);
-    const successMsg = `تم استيراد ودمج النسخة (${fetchRes.fileName || 'Backup'}) من تليجرام بنجاح (${summary.shortText})`;
+    const successMsg = `Restored ${fetchRes.fileName || 'Backup'} from Telegram (${summary.shortText})`;
     showToast(successMsg);
     return { ok: true, message: successMsg };
   };
@@ -3599,7 +3596,7 @@ export default function App() {
     if (res.initiated) {
       showToast(res.messageAr);
     } else {
-      showToast(res.error || 'تعذر تجهيز أو حفظ الملف', 'info');
+      showToast(res.error || 'Could not save file', 'info');
     }
     return res;
   };
@@ -3609,7 +3606,7 @@ export default function App() {
       terms,
       sentences,
       topics,
-      'نسخة احتياطية شاملة (JSON)',
+      'Full Backup (JSON)',
       studyStats,
       versionMetadata
     );
@@ -3621,7 +3618,7 @@ export default function App() {
       if (res.initiated) {
         setLastImportedOrCopiedSummary(summary);
         setLastBackupTime(
-          res.verifiedOnDisk ? `محفوظ (${res.savedPath})` : `تنزيل المتصفح (${res.filename})`
+          res.verifiedOnDisk ? `Saved (${res.savedPath})` : `Downloaded (${res.filename})`
         );
       }
     });
@@ -3643,7 +3640,7 @@ export default function App() {
       terms,
       sentences,
       topics,
-      sourceLabel: 'حزمة احتياطية مضغوطة (ZIP)',
+      sourceLabel: 'Backup Archive (ZIP)',
       rawSizeBytes: zipBytes.byteLength
     });
     void prepareAndDownloadFile({
@@ -3654,11 +3651,11 @@ export default function App() {
       if (res.initiated) {
         setLastImportedOrCopiedSummary(summary);
         setLastBackupTime(
-          res.verifiedOnDisk ? `محفوظ (${res.savedPath})` : `تنزيل المتصفح (${res.filename})`
+          res.verifiedOnDisk ? `Saved (${res.savedPath})` : `Downloaded (${res.filename})`
         );
         showToast(res.messageAr);
       } else {
-        showToast(res.error || 'تعذر حفظ حزمة ZIP', 'info');
+        showToast(res.error || 'Could not save ZIP archive', 'info');
       }
     });
   };
@@ -3678,8 +3675,8 @@ export default function App() {
       filename: 'dictengine-umd-full-data.json',
       content: fullJson,
       mime: 'application/json;charset=utf-8',
-      title: 'بيانات المعجم الطبي UMEDT',
-      text: `نسخة بيانات القاموس الطبي (${terms.length} مصطلح و ${sentences.length} جملة سياقية)`
+      title: 'UMEDT Medical Data',
+      text: `Medical dictionary backup (${terms.length} terms, ${sentences.length} sentences)`
     });
 
     if (shareRes.initiated) {
@@ -3690,10 +3687,10 @@ export default function App() {
     try {
       if (typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({
-          title: 'بيانات المعجم الطبي UMEDT',
+          title: 'UMEDT Medical Data',
           text: buildAiLinguisticAuditPack(terms.slice(0, 15), sentences.slice(0, 15))
         });
-        showToast('تمت مشاركة حزمة المراجعة بنجاح');
+        showToast('Shared successfully');
         return;
       }
     } catch {
@@ -3716,9 +3713,29 @@ export default function App() {
       ? 'Filter'
       : `${CATEGORY_META[selectedCategory]?.label} · ${SCOPE_LABELS[searchScope]}`;
 
+  const shouldHideBottomNav =
+    isSubPageOpen ||
+    Boolean(detailTermId && activeDetailTerm) ||
+    Boolean(previewTerm) ||
+    Boolean(openMenu);
+
+  const handleSelectMainTab = (nextTab: MainTab) => {
+    setDetailTermId(null);
+    setDetailHistory([]);
+    setPreviewTerm(null);
+    setOpenMenu(null);
+    if (nextTab === 'mindmaps' && activeTab !== 'mindmaps') {
+      mindMapReturnTabRef.current = activeTab;
+    }
+    if (nextTab === 'library') {
+      setLibraryInitialMode('hub');
+    }
+    setActiveTab(nextTab);
+  };
+
   return (
     <div
-      dir="rtl"
+      dir="ltr"
       className="min-h-screen w-full max-w-full box-border bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col pb-0"
     >
       {/* Service Worker & Offline Mode Portal Notices */}
@@ -3733,7 +3750,11 @@ export default function App() {
       {/* Toast Notification — z-[400] ensures visibility above Drawing (z-[260]) and Note Hub (z-[290]) */}
       {toast && (
         <div
-          className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:bottom-6 inset-x-4 max-w-md mx-auto z-[400] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border text-white shadow-2xl ${
+          className={`fixed ${
+            shouldHideBottomNav
+              ? 'bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:bottom-6'
+              : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20'
+          } inset-x-4 max-w-md mx-auto z-[400] flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 dark:bg-slate-800 border text-white shadow-2xl ${
             toast.type === 'success'
               ? 'border-emerald-500/45'
               : 'border-amber-500/45'
@@ -3758,24 +3779,18 @@ export default function App() {
       )}
 
       {/* ====================================================================
-          TOP HEADER BAR (Clean: Unified System Drawer Trigger + Brand)
+          TOP HEADER BAR (Clean Brand + Active Page Title)
          ==================================================================== */}
       <header className="sticky top-0 z-30 min-h-12 pt-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-3 w-full box-border">
-        <button
-          type="button"
-          onClick={() => setIsSystemDrawerOpen(true)}
-          aria-label="Menu"
-          title="Menu"
-          className="min-h-[36px] min-w-[36px] px-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors shrink-0"
-        >
-          <Menu className="w-4 h-4" />
-        </button>
+        <span className="text-xs sm:text-sm font-extrabold text-emerald-600 dark:text-emerald-400 truncate">
+          {PAGE_LABELS[activeTab]}
+        </span>
 
         <a
           href="#home"
           onClick={(e) => {
             e.preventDefault();
-            setActiveTab('home');
+            handleSelectMainTab('home');
           }}
           className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
         >
@@ -3786,7 +3801,13 @@ export default function App() {
       {/* ====================================================================
           MAIN APPLICATION WORKSPACE
          ==================================================================== */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pt-4 md:pb-8 box-border">
+      <main
+        className={`flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 pt-3 md:pt-4 box-border ${
+          shouldHideBottomNav
+            ? 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pb-8'
+            : 'pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:pb-24'
+        }`}
+      >
 
         {activeTab === 'home' && (
           <SearchHub
@@ -3847,6 +3868,7 @@ export default function App() {
               setLibraryOpenDrugImport(true);
               setActiveTab('library');
             }}
+            onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
         )}
@@ -3885,6 +3907,7 @@ export default function App() {
               setLibraryInitialMode('flashcards');
               setActiveTab('library');
             }}
+            onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
         )}
@@ -3905,7 +3928,7 @@ export default function App() {
             onEmbedMapInTopic={(targetTopic, mindMap) => {
               const firstSec = targetTopic.sections[0] || {
                 id: `sec-${Date.now()}`,
-                heading: 'الخريطة الذهنية للموضوع',
+                heading: 'Topic Mind Map',
                 paragraphs: [],
                 contentBlocks: []
               };
@@ -3939,6 +3962,7 @@ export default function App() {
               setTopicsInitialTopicId(topicId);
               setActiveTab('topics');
             }}
+            onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
         )}
@@ -3997,7 +4021,7 @@ export default function App() {
               if (nextAbbreviations !== undefined) {
                 setCustomAbbreviations(nextAbbreviations);
               }
-              triggerTelegramAutoSync('تحديث المكتبة السحابية', {
+              triggerTelegramAutoSync('Cloud library sync', {
                 topics: nextTopics,
                 terms: nextTerms,
                 sentences: nextSentences
@@ -4005,6 +4029,7 @@ export default function App() {
             }}
             onUniversalImportComplete={handleUniversalImportComplete}
             onBackupNowTriggered={(reason) => triggerTelegramAutoSync(reason)}
+            onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
         )}
@@ -4013,12 +4038,12 @@ export default function App() {
           <div className="mb-4 rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-slate-900/5 to-teal-500/5 dark:from-emerald-950/35 dark:via-slate-900/80 dark:to-teal-950/25 p-4 sm:p-5 space-y-3.5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                الترجمة التلقائية العائمة
+                Overlay
               </h3>
               <span className="px-2.5 py-1 rounded-xl bg-white/80 dark:bg-slate-800/90 border border-emerald-500/30 text-xs font-mono font-extrabold text-emerald-700 dark:text-emerald-300">
                 {nativeOverlayStatus.isAndroidBridgeAvailable
-                  ? `${nativeOverlayStatus.syncedCount || terms.length + customAbbreviations.length} مصطلح متزامن`
-                  : `${terms.length + customAbbreviations.length} مصطلح جاهز`}
+                  ? `${nativeOverlayStatus.syncedCount || terms.length + customAbbreviations.length} synced`
+                  : `${terms.length + customAbbreviations.length} ready`}
               </span>
             </div>
 
@@ -4027,14 +4052,14 @@ export default function App() {
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-emerald-500/30 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                    خدمة التسهيل (Accessibility)
+                    Accessibility
                   </span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                     {nativeOverlayStatus.isAndroidBridgeAvailable
                       ? nativeOverlayStatus.isAccessibilityEnabled
-                        ? 'مفعّلة ✓'
-                        : 'غير مفعّلة'
-                      : 'مفعّلة ✓'}
+                        ? 'Enabled ✓'
+                        : 'Disabled'
+                      : 'Enabled ✓'}
                   </span>
                 </div>
                 <span
@@ -4049,14 +4074,14 @@ export default function App() {
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                    البطاقة العائمة (Overlay)
+                    Popup
                   </span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                     {nativeOverlayStatus.isAndroidBridgeAvailable
                       ? nativeOverlayStatus.canDrawOverlays
-                        ? 'مسموح ✓'
-                        : 'تحتاج السماح'
-                      : 'مسموح ✓'}
+                        ? 'Allowed ✓'
+                        : 'Required'
+                      : 'Allowed ✓'}
                   </span>
                 </div>
                 <span
@@ -4071,12 +4096,12 @@ export default function App() {
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                    الترجمة عند التحديد
+                    Selection
                   </span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                     {nativeOverlayStatus.autoTranslateOnSelectEnabled
-                      ? 'عند التحديد ✓'
-                      : 'عند النسخ فقط'}
+                      ? 'On Select ✓'
+                      : 'Copy Only'}
                   </span>
                 </div>
                 <button
@@ -4093,11 +4118,11 @@ export default function App() {
                       refreshNativeOverlayStatus();
                       showToast(
                         next
-                          ? 'تم تفعيل الترجمة فور التحديد'
-                          : 'تم ضبط الترجمة عند النسخ فقط'
+                          ? 'Translate on select enabled'
+                          : 'Set to copy-only lookup'
                       );
                     } else {
-                      showToast('متاحة في تطبيق الأندرويد بعد تفعيل خدمة التسهيل', 'info');
+                      showToast('Available in the Android app after enabling Accessibility', 'info');
                     }
                   }}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors ${
@@ -4106,21 +4131,21 @@ export default function App() {
                       : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                   }`}
                 >
-                  {nativeOverlayStatus.autoTranslateOnSelectEnabled ? 'مفعّل' : 'تفعيل'}
+                  {nativeOverlayStatus.autoTranslateOnSelectEnabled ? 'On' : 'Enable'}
                 </button>
               </div>
 
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                    مراقب النسخ التلقائي
+                    Clipboard
                   </span>
                   <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
                     {(nativeOverlayStatus.isAndroidBridgeAvailable
                       ? nativeOverlayStatus.clipboardMonitorEnabled
                       : webCopyLookupEnabled)
-                      ? 'نشط ✓'
-                      : 'متوقف'}
+                      ? 'Active ✓'
+                      : 'Paused'}
                   </span>
                 </div>
                 <button
@@ -4137,8 +4162,8 @@ export default function App() {
                       refreshNativeOverlayStatus();
                       showToast(
                         next
-                          ? 'تم تفعيل مراقب النسخ التلقائي'
-                          : 'تم إيقاف مراقب النسخ التلقائي'
+                          ? 'Clipboard monitor enabled'
+                          : 'Clipboard monitor paused'
                       );
                     } else {
                       const next = !webCopyLookupEnabled;
@@ -4150,8 +4175,8 @@ export default function App() {
                       }
                       showToast(
                         next
-                          ? 'تم تفعيل الترجمة الفورية عند النسخ'
-                          : 'تم إيقاف الترجمة الفورية عند النسخ'
+                          ? 'Instant copy lookup enabled'
+                          : 'Instant copy lookup paused'
                       );
                     }
                   }}
@@ -4166,8 +4191,8 @@ export default function App() {
                   {(nativeOverlayStatus.isAndroidBridgeAvailable
                     ? nativeOverlayStatus.clipboardMonitorEnabled
                     : webCopyLookupEnabled)
-                    ? 'مفعّل'
-                    : 'تفعيل'}
+                    ? 'On'
+                    : 'Enable'}
                 </button>
               </div>
             </div>
@@ -4183,12 +4208,12 @@ export default function App() {
                   if (bridge?.openUmedtAccessibilitySettings) {
                     bridge.openUmedtAccessibilitySettings();
                   } else {
-                    showToast('تعمل داخل تطبيق الأندرويد (APK)', 'info');
+                    showToast('Available in the Android APK', 'info');
                   }
                 }}
                 className="min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 text-xs font-extrabold text-white transition-colors shadow-sm"
               >
-                1. تفعيل خدمة التسهيل
+                Accessibility
               </button>
 
               <button
@@ -4200,12 +4225,12 @@ export default function App() {
                   if (bridge?.openUmedtOverlaySettings) {
                     bridge.openUmedtOverlaySettings();
                   } else {
-                    showToast('مفعّلة تلقائيًا في هذه البيئة', 'info');
+                    showToast('Enabled automatically in this environment', 'info');
                   }
                 }}
                 className="min-h-[40px] rounded-xl bg-teal-700 hover:bg-teal-600 px-3.5 text-xs font-extrabold text-white transition-colors"
               >
-                2. السماح بالبطاقة العائمة
+                Overlay
               </button>
 
               <button
@@ -4217,7 +4242,7 @@ export default function App() {
                   if (bridge?.checkClipboardAndShowCardNow) {
                     const found = bridge.checkClipboardAndShowCardNow();
                     if (!found) {
-                      showToast('الكلمة المنسوخة غير موجودة في القاموس المحلي', 'info');
+                      showToast('Copied term not found in local dictionary', 'info');
                     }
                     return;
                   }
@@ -4232,24 +4257,24 @@ export default function App() {
                       clipText = (await navigator.clipboard.readText()).trim();
                     }
                     if (!clipText) {
-                      showToast('الحافظة فارغة حاليًا', 'info');
+                      showToast('Clipboard is empty', 'info');
                       return;
                     }
                     const match = findCopiedDictionaryMatch(clipText);
                     if (match) {
                       showFloatingCopiedTranslationCard(match);
                     } else {
-                      showToast(`لم يتم العثور على "${clipText.slice(0, 28)}" في القاموس المحلي`, 'info');
+                      showToast(`"${clipText.slice(0, 28)}" not found in local dictionary`, 'info');
                     }
                     return;
                   } catch {
                     // Fallback below
                   }
-                  showToast('انسخ أي مصطلح طبي لعرض بطاقته العائمة', 'info');
+                  showToast('Copy any medical term to display its card', 'info');
                 }}
                 className="min-h-[40px] rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 transition-colors"
               >
-                ترجمة المنسوخ الآن
+                Lookup
               </button>
 
               <button
@@ -4296,7 +4321,7 @@ export default function App() {
                 }}
                 className="min-h-[40px] rounded-xl border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 px-3.5 text-xs font-extrabold text-teal-700 dark:text-teal-300 transition-colors"
               >
-                معاينة البطاقة
+                Preview
               </button>
             </div>
           </div>
@@ -4313,30 +4338,29 @@ export default function App() {
             fontSizeScale={fontSizeScale}
             onChangeFontSizeScale={(nextScale) => {
               setFontSizeScale(nextScale);
-              const pctMap: Record<AppFontSizeScale, number> = {
-                auto: 85,
-                sm: 75,
-                md: 85,
-                lg: 95,
-                xl: 100
-              };
-              if (nextScale !== 'auto' && Math.abs(fontScalePercent - pctMap[nextScale]) > 3) {
-                setFontScalePercent(pctMap[nextScale]);
+              const targetPct = scaleIdToPercent(nextScale);
+              if (nextScale !== 'auto') {
+                setFontScalePercent(targetPct);
               }
             }}
             fontScalePercent={fontScalePercent}
             onChangeFontScalePercent={(nextPct) => {
-              setFontScalePercent(Math.max(75, Math.min(100, nextPct)));
+              setFontScalePercent(clampFontScalePercent(nextPct));
+            }}
+            fontColor={fontColor}
+            onChangeFontColor={(nextColor) => {
+              setFontColor(nextColor);
+              showToast('Font color updated');
             }}
             colorTheme={colorTheme}
             onChangeColorTheme={(nextTheme) => {
               setColorTheme(nextTheme);
-              showToast('تم تطبيق الثيم المختار');
+              showToast('Theme applied');
             }}
             conflictPolicy={conflictPolicy}
             onChangeConflictPolicy={(nextPolicy) => {
               setConflictPolicy(nextPolicy);
-              showToast('تم تحديث سياسة معالجة المصطلحات المكررة');
+              showToast('Duplicate policy updated');
             }}
             simulatedOffline={simulatedOffline}
             onToggleSimulatedOffline={handleToggleSimulatedOffline}
@@ -4381,9 +4405,10 @@ export default function App() {
               setInitialSelectedDrugId(null);
               setTopicsInitialTopicId(null);
               setDataRevision((prev) => prev + 1);
-              showToast('تمت استعادة البيانات الافتراضية الكاملة');
+              showToast('Default data restored');
             }}
             lastBackupTime={lastBackupTime}
+            onSubPageOpenChange={setIsSubPageOpen}
           />
         )}
       </main>
@@ -4393,12 +4418,12 @@ export default function App() {
          ==================================================================== */}
       {floatingCopiedCard && (
         <div
-          dir="rtl"
+          dir="ltr"
           className="fixed top-[calc(env(safe-area-inset-top,0px)+0.75rem)] inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md z-[95] rounded-3xl bg-slate-900 text-white border-2 border-emerald-500 shadow-2xl p-4 space-y-2.5 animate-in fade-in slide-in-from-top-3 duration-200"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-extrabold text-emerald-400 flex items-center gap-1.5">
-              <span>⚡ قاموس UMEDT الفوري</span>
+              <span>⚡ UMEDT Instant</span>
               {floatingCopiedCard.category && (
                 <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 text-[10px]">
                   {floatingCopiedCard.category}
@@ -4410,7 +4435,7 @@ export default function App() {
               type="button"
               onClick={() => setFloatingCopiedCard(null)}
               className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
-              aria-label="إغلاق البطاقة العائمة"
+              aria-label="Close"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -4421,7 +4446,7 @@ export default function App() {
             floatingCopiedCard.matchedInput.toLowerCase() !==
               floatingCopiedCard.translation.toLowerCase() && (
               <div className="text-[11px] text-sky-400 font-bold">
-                تطابق مع المنسوخ: &ldquo;{floatingCopiedCard.matchedInput}&rdquo;
+                Matched: &ldquo;{floatingCopiedCard.matchedInput}&rdquo;
               </div>
             )}
 
@@ -4436,12 +4461,12 @@ export default function App() {
             )}
           </div>
 
-          <div className="p-2.5 rounded-2xl bg-emerald-950/90 border border-emerald-500/60 text-emerald-200 font-extrabold text-sm">
+          <div dir="auto" className="p-2.5 rounded-2xl bg-emerald-950/90 border border-emerald-500/60 text-emerald-200 font-extrabold text-sm">
             {floatingCopiedCard.translation}
           </div>
 
           {floatingCopiedCard.definitionAr && (
-            <p className="text-xs text-slate-200 leading-relaxed line-clamp-3">
+            <p dir="auto" className="text-xs text-slate-200 leading-relaxed line-clamp-3">
               {floatingCopiedCard.definitionAr}
             </p>
           )}
@@ -4460,7 +4485,7 @@ export default function App() {
               className="flex-1 min-h-[36px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              <span>نطق المصطلح</span>
+              <span>Speak</span>
             </button>
             <button
               type="button"
@@ -4468,13 +4493,13 @@ export default function App() {
                 copyToClipboard(
                   floatingCopiedCard.translation,
                   `floating-copy-tr-${floatingCopiedCard.term}`,
-                  'تم نسخ الترجمة العربية'
+                  'Translation copied'
                 )
               }
               className="flex-1 min-h-[36px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-extrabold flex items-center justify-center gap-1.5"
             >
               <Copy className="w-3.5 h-3.5" />
-              <span>نسخ الترجمة</span>
+              <span>Copy</span>
             </button>
             {floatingCopiedCard.id &&
               terms.some((t) => t.id === floatingCopiedCard.id) && (
@@ -4487,7 +4512,7 @@ export default function App() {
                   }}
                   className="min-h-[36px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400 text-xs font-extrabold"
                 >
-                  التفاصيل
+                  Details
                 </button>
               )}
           </div>
@@ -4525,322 +4550,47 @@ export default function App() {
       )}
 
       {/* ====================================================================
-          GLOBAL SYSTEM SLIDE-OVER SIDE DRAWER
+          BOTTOM NAVIGATION BAR (Main Page Titles — Hides When Any Page Opens)
          ==================================================================== */}
-      {isSystemDrawerOpen && (
-        <div
-          onClick={() => setIsSystemDrawerOpen(false)}
-          className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex justify-start"
+      {!shouldHideBottomNav && (
+        <nav
+          aria-label="Primary Navigation"
+          className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/90 dark:border-slate-800 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_-8px_rgba(0,0,0,0.12)]"
         >
-          <aside
-            onClick={(e) => e.stopPropagation()}
-            aria-label="القائمة الجانبية للنظام"
-            className="h-[100dvh] max-h-[100dvh] w-[min(84vw,310px)] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
-          >
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-              <div className="min-w-0">
-                <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white">
-                  UMEDT
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
-                  {terms.length.toLocaleString()} مصطلح · {drugsTotalCount.toLocaleString()} دواء · {topics.length.toLocaleString()} موضوع
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsSystemDrawerOpen(false)}
-                aria-label="إغلاق القائمة الجانبية"
-                className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto overscroll-contain px-3 pt-3 pb-[calc(2rem+env(safe-area-inset-bottom,12px))] space-y-4">
-              {/* Main Navigation */}
-              <div className="space-y-1">
-                <div className="px-2 pb-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  Navigation
-                </div>
+          <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
+            {(
+              [
+                { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search },
+                { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
+                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
+                { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings }
+              ] as const
+            ).map((item) => {
+              const IconComp = item.icon;
+              const isActive = activeTab === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setDictionaryCategory('terms');
-                    setActiveTab('home');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
-                    activeTab === 'home' && dictionaryCategory === 'terms'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  onClick={() => handleSelectMainTab(item.id)}
+                  aria-label={item.ariaLabel}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
+                    isActive
+                      ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
-                    <Search className="w-4 h-4 shrink-0" />
-                    <span>Terms</span>
-                  </span>
-                  <span className="font-mono text-[10px] opacity-80">
-                    {terms.length.toLocaleString()}
+                  <IconComp className="w-[18px] h-[18px] sm:w-5 sm:h-5 shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-extrabold leading-none truncate max-w-full">
+                    {item.label}
                   </span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setDictionaryCategory('drugs');
-                    setActiveTab('home');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
-                    activeTab === 'home' && dictionaryCategory === 'drugs'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Pill className="w-4 h-4 shrink-0" />
-                    <span>Drugs</span>
-                  </span>
-                  <span className="font-mono text-[10px] opacity-80">
-                    {drugsTotalCount.toLocaleString()}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setActiveTab('topics');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
-                    activeTab === 'topics'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <BookOpen className="w-4 h-4 shrink-0" />
-                    <span>Topics</span>
-                  </span>
-                  <span className="font-mono text-[10px] opacity-80">
-                    {topics.length.toLocaleString()}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    mindMapReturnTabRef.current = activeTab;
-                    setActiveTab('mindmaps');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
-                    activeTab === 'mindmaps'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <GitFork className="w-4 h-4 shrink-0" />
-                    <span>Maps</span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setLibraryInitialMode('hub');
-                    setActiveTab('library');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
-                    activeTab === 'library'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Star className="w-4 h-4 shrink-0" />
-                    <span>Library</span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setActiveTab('settings');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
-                    activeTab === 'settings'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Settings className="w-4 h-4 shrink-0" />
-                    <span>Settings</span>
-                  </span>
-                </button>
-              </div>
-
-              {/* Hidden Study & Import Shortcuts */}
-              <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-1">
-                <div className="px-2 pb-1 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  Study
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setLibraryInitialMode('favorites');
-                    setActiveTab('library');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
-                >
-                  <Star className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>Favorites</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setLibraryInitialMode('flashcards');
-                    setActiveTab('library');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
-                >
-                  <Brain className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Flashcards</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDetailTermId(null);
-                    setLibraryInitialMode('add_offline');
-                    setLibraryOpenDrugImport(true);
-                    setActiveTab('library');
-                    setIsSystemDrawerOpen(false);
-                  }}
-                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Import</span>
-                </button>
-              </div>
-
-              {/* Appearance Controls */}
-              <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
-                <div className="px-2 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  Display
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDark((prev) => !prev)}
-                  className="w-full min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between transition-colors hover:border-emerald-400"
-                >
-                  <span className="flex items-center gap-2">
-                    {isDark ? (
-                      <Sun className="w-4 h-4 text-amber-400" />
-                    ) : (
-                      <Moon className="w-4 h-4 text-slate-600" />
-                    )}
-                    <span>Theme</span>
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    {isDark ? 'Dark' : 'Light'}
-                  </span>
-                </button>
-
-                <div className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Size
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label="Decrease font size"
-                      onClick={() =>
-                        setFontScalePercent((prev) => Math.max(75, prev - 5))
-                      }
-                      className="min-h-[30px] min-w-[30px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span dir="ltr" className="text-xs font-mono font-bold w-10 text-center">
-                      {fontScalePercent}%
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Increase font size"
-                      onClick={() =>
-                        setFontScalePercent((prev) => Math.min(100, prev + 5))
-                      }
-                      className="min-h-[30px] min-w-[30px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex items-center justify-center text-slate-600 dark:text-slate-300"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick Backups */}
-              <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
-                <div className="px-2 pb-0.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                  Backup
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleExportFullBackup();
-                      setIsSystemDrawerOpen(false);
-                    }}
-                    className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5"
-                  >
-                    <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>JSON</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleExportZipPackage();
-                      setIsSystemDrawerOpen(false);
-                    }}
-                    className="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-400 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5"
-                  >
-                    <Archive className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>ZIP</span>
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSystemDrawerOpen(false);
-                    if (!telegramConfig.botToken || !telegramConfig.chatId) {
-                      setActiveTab('settings');
-                      showToast('يرجى ضبط إعدادات بوت تليجرام أولاً من الإعدادات', 'info');
-                      return;
-                    }
-                    void handleTriggerTelegramBackupNow();
-                  }}
-                  className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Telegram</span>
-                </button>
-              </div>
-            </div>
-          </aside>
-        </div>
+              );
+            })}
+          </div>
+        </nav>
       )}
 
       {/* ====================================================================
@@ -4862,12 +4612,12 @@ export default function App() {
               <>
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                   <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                    نطاق البحث والتخصصات
+                    Filters
                   </h3>
                   <button
                     type="button"
                     onClick={() => setOpenMenu(null)}
-                    aria-label="إغلاق"
+                    aria-label="Close"
                     className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -4877,7 +4627,7 @@ export default function App() {
                 <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5">
                   <div className="space-y-1.5">
                     <span className="text-[11px] font-bold text-slate-500 block">
-                      نطاق البحث:
+                      Scope
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
                       {(['all', 'terms', 'definitions', 'examples'] as const).map((sc) => (
@@ -4899,7 +4649,7 @@ export default function App() {
 
                   <div className="space-y-1.5 pt-2.5 border-t border-slate-200/80 dark:border-slate-800">
                     <span className="text-[11px] font-bold text-slate-500 block">
-                      التخصص المعجمي:
+                      Category
                     </span>
                     <div className="space-y-1">
                       {Object.entries(CATEGORY_META).map(([catKey, meta]) => {
@@ -4940,12 +4690,12 @@ export default function App() {
               <>
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                   <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-                    اختر مجموعة المفضلة
+                    Collections
                   </h3>
                   <button
                     type="button"
                     onClick={() => setOpenMenu(null)}
-                    aria-label="إغلاق"
+                    aria-label="Close"
                     className="h-7 w-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -4961,13 +4711,13 @@ export default function App() {
                         setActiveCollection(col);
                         setOpenMenu(null);
                       }}
-                      className={`w-full h-9 px-3 rounded-lg border text-right text-xs font-bold flex items-center justify-between transition-colors ${
+                      className={`w-full h-9 px-3 rounded-lg border text-left text-xs font-bold flex items-center justify-between transition-colors ${
                         activeCollection === col
                           ? 'bg-emerald-500/10 border-emerald-500 text-emerald-700 dark:text-emerald-300'
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                       }`}
                     >
-                      <span>{col}</span>
+                      <span>{col === 'الكل' ? 'All' : col}</span>
                       {activeCollection === col && (
                         <Check className="w-3.5 h-3.5 text-emerald-500" />
                       )}
@@ -5008,6 +4758,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setPreviewTerm(null)}
+                aria-label="Close"
                 className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800"
               >
                 <X className="w-4 h-4" />
@@ -5015,7 +4766,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center justify-between gap-2 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
-              <span className="text-base font-bold text-emerald-700 dark:text-emerald-300">
+              <span dir="auto" className="text-base font-bold text-emerald-700 dark:text-emerald-300">
                 {previewTerm.translation}
               </span>
               <span dir="ltr" className="text-xs font-mono text-slate-500">
@@ -5025,17 +4776,22 @@ export default function App() {
 
             <div className="space-y-1">
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
-                الشرح والتعريف:
+                Definition
               </span>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                {previewTerm.definitionAr}
+              <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {previewTerm.definitionEn || previewTerm.definitionAr}
               </p>
+              {previewTerm.definitionEn && previewTerm.definitionAr && (
+                <p dir="auto" className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {previewTerm.definitionAr}
+                </p>
+              )}
             </div>
 
             {previewTerm.examples && previewTerm.examples.length > 0 && (
               <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
-                  الجمل السياقية الخاصة بالمصطلح ({previewTerm.examples.length}):
+                  Examples ({previewTerm.examples.length})
                 </span>
                 <div className="space-y-2">
                   {previewTerm.examples.map((ex, idx) => (
@@ -5049,7 +4805,7 @@ export default function App() {
                       >
                         {ex.en}
                       </p>
-                      <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                      <p dir="auto" className="text-xs text-emerald-800 dark:text-emerald-300">
                         {ex.ar}
                       </p>
                     </div>
@@ -5064,8 +4820,8 @@ export default function App() {
                 onClick={() => openTermDetail(previewTerm.id)}
                 className="flex-1 min-h-[44px] py-3 px-4 rounded-2xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2"
               >
-                <span>فتح بطاقة المصطلح الكاملة</span>
-                <ArrowRight className="w-4 h-4 rotate-180" />
+                <span>Open</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
               <button
                 type="button"

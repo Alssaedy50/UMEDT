@@ -33,40 +33,40 @@ export interface MedicalDrawingStampMeta {
 }
 
 export const MEDICAL_DRAWING_STAMPS: ReadonlyArray<MedicalDrawingStampMeta> = [
-  { id: 'heart', labelAr: 'قلب تشريحي / طبي', category: 'anatomy', defaultColor: '#e11d48' },
-  { id: 'lungs', labelAr: 'الرئتان والجهاز التنفسي', category: 'anatomy', defaultColor: '#fb7185' },
-  { id: 'brain', labelAr: 'الدماغ والجهاز العصبي', category: 'anatomy', defaultColor: '#a855f7' },
-  { id: 'kidney', labelAr: 'الكلية والمسالك', category: 'anatomy', defaultColor: '#d97706' },
-  { id: 'stomach', labelAr: 'المعدة والجهاز الهضمي', category: 'anatomy', defaultColor: '#ea580c' },
-  { id: 'ecg_wave', labelAr: 'نبض وتخطيط قلب ECG', category: 'anatomy', defaultColor: '#10b981' },
-  { id: 'cell', labelAr: 'خلية حيوية ونواة', category: 'anatomy', defaultColor: '#06b6d4' },
-  { id: 'dna', labelAr: 'حمض نووي DNA', category: 'anatomy', defaultColor: '#3b82f6' },
-  { id: 'capsule', labelAr: 'كبسولة دوائية', category: 'anatomy', defaultColor: '#14b8a6' },
-  { id: 'shield', labelAr: 'درع مناعي', category: 'card_shapes', defaultColor: '#0284c7' },
-  { id: 'cross', labelAr: 'شارة إسعاف طبية', category: 'card_shapes', defaultColor: '#dc2626' },
-  { id: 'cloud', labelAr: 'سحابة عصبية', category: 'card_shapes', defaultColor: '#6366f1' },
-  { id: 'octagon', labelAr: 'ثماني طوارئ', category: 'card_shapes', defaultColor: '#b91c1c' },
-  { id: 'hexagon', labelAr: 'خلية سداسية', category: 'card_shapes', defaultColor: '#0d9488' },
-  { id: 'diamond', labelAr: 'مُعين هندسي', category: 'card_shapes', defaultColor: '#8b5cf6' },
-  { id: 'circle', labelAr: 'دائرة / بؤرة', category: 'card_shapes', defaultColor: '#2563eb' },
-  { id: 'rounded', labelAr: 'بطاقة مستطيلة', category: 'card_shapes', defaultColor: '#334155' }
+  { id: 'heart', labelAr: 'Anatomical Heart', category: 'anatomy', defaultColor: '#e11d48' },
+  { id: 'lungs', labelAr: 'Lungs & Respiratory', category: 'anatomy', defaultColor: '#fb7185' },
+  { id: 'brain', labelAr: 'Brain & Nervous System', category: 'anatomy', defaultColor: '#a855f7' },
+  { id: 'kidney', labelAr: 'Kidney & Renal Tract', category: 'anatomy', defaultColor: '#d97706' },
+  { id: 'stomach', labelAr: 'Stomach & GI Tract', category: 'anatomy', defaultColor: '#ea580c' },
+  { id: 'ecg_wave', labelAr: 'ECG Waveform', category: 'anatomy', defaultColor: '#10b981' },
+  { id: 'cell', labelAr: 'Biological Cell', category: 'anatomy', defaultColor: '#06b6d4' },
+  { id: 'dna', labelAr: 'DNA Double Helix', category: 'anatomy', defaultColor: '#3b82f6' },
+  { id: 'capsule', labelAr: 'Drug Capsule', category: 'anatomy', defaultColor: '#14b8a6' },
+  { id: 'shield', labelAr: 'Immune Shield', category: 'card_shapes', defaultColor: '#0284c7' },
+  { id: 'cross', labelAr: 'Medical Cross', category: 'card_shapes', defaultColor: '#dc2626' },
+  { id: 'cloud', labelAr: 'Neural Cloud', category: 'card_shapes', defaultColor: '#6366f1' },
+  { id: 'octagon', labelAr: 'Alert Octagon', category: 'card_shapes', defaultColor: '#b91c1c' },
+  { id: 'hexagon', labelAr: 'Hexagon Cell', category: 'card_shapes', defaultColor: '#0d9488' },
+  { id: 'diamond', labelAr: 'Diamond', category: 'card_shapes', defaultColor: '#8b5cf6' },
+  { id: 'circle', labelAr: 'Circle / Focus', category: 'card_shapes', defaultColor: '#2563eb' },
+  { id: 'rounded', labelAr: 'Rounded Card', category: 'card_shapes', defaultColor: '#334155' }
 ] as const;
 
 export const DRAWING_COLOR_PALETTE: ReadonlyArray<{ name: string; hex: string }> = [
-  { name: 'أبيض ناصع', hex: '#f8fafc' },
-  { name: 'أسود داكن', hex: '#0f172a' },
-  { name: 'أحمر شرياني', hex: '#e11d48' },
-  { name: 'أزرق وريدي', hex: '#2563eb' },
-  { name: 'أخضر زمردي', hex: '#10b981' },
-  { name: 'أصفر عصبي', hex: '#f59e0b' },
-  { name: 'بنفسجي نسيجي', hex: '#9333ea' },
-  { name: 'سماوي حيوي', hex: '#06b6d4' },
-  { name: 'برتقالي سريري', hex: '#ea580c' },
-  { name: 'وردي رئوي', hex: '#ec4899' },
-  { name: 'أخضر ليموني', hex: '#84cc16' },
-  { name: 'نيلي عميق', hex: '#4f46e5' },
-  { name: 'تركواز', hex: '#14b8a6' },
-  { name: 'رمادي تشريحي', hex: '#64748b' }
+  { name: 'Pure White', hex: '#f8fafc' },
+  { name: 'Deep Slate', hex: '#0f172a' },
+  { name: 'Arterial Red', hex: '#e11d48' },
+  { name: 'Venous Blue', hex: '#2563eb' },
+  { name: 'Emerald Green', hex: '#10b981' },
+  { name: 'Neural Amber', hex: '#f59e0b' },
+  { name: 'Histology Purple', hex: '#9333ea' },
+  { name: 'Vital Cyan', hex: '#06b6d4' },
+  { name: 'Clinical Orange', hex: '#ea580c' },
+  { name: 'Pulmonary Pink', hex: '#ec4899' },
+  { name: 'Lime Green', hex: '#84cc16' },
+  { name: 'Deep Indigo', hex: '#4f46e5' },
+  { name: 'Teal', hex: '#14b8a6' },
+  { name: 'Anatomical Gray', hex: '#64748b' }
 ] as const;
 
 export interface DrawingFontOption {
@@ -77,28 +77,28 @@ export interface DrawingFontOption {
 }
 
 export const DRAWING_FONT_FAMILIES: ReadonlyArray<DrawingFontOption> = [
-  { id: 'cairo', labelAr: 'القاهرة (Cairo)', sampleAr: 'طب وتشريح', cssFamily: "'Cairo', sans-serif" },
-  { id: 'ibm', labelAr: 'آي بي إم (IBM Plex)', sampleAr: 'طب وتشريح', cssFamily: "'IBM Plex Sans Arabic', sans-serif" },
-  { id: 'tajawal', labelAr: 'تجوال (Tajawal)', sampleAr: 'طب وتشريح', cssFamily: "'Tajawal', sans-serif" },
-  { id: 'almarai', labelAr: 'المراعي (Almarai)', sampleAr: 'طب وتشريح', cssFamily: "'Almarai', sans-serif" },
-  { id: 'readex', labelAr: 'ريدكس (Readex Pro)', sampleAr: 'طب وتشريح', cssFamily: "'Readex Pro', sans-serif" },
-  { id: 'alexandria', labelAr: 'الإسكندرية (Alexandria)', sampleAr: 'طب وتشريح', cssFamily: "'Alexandria', sans-serif" },
-  { id: 'kufi', labelAr: 'نوتو كوفي (Noto Kufi)', sampleAr: 'طب وتشريح', cssFamily: "'Noto Kufi Arabic', sans-serif" },
-  { id: 'reem_kufi', labelAr: 'ريم كوفي زخرفي (Reem Kufi)', sampleAr: 'طب وتشريح', cssFamily: "'Reem Kufi', sans-serif" },
-  { id: 'changa', labelAr: 'تشانجا عريض (Changa)', sampleAr: 'طب وتشريح', cssFamily: "'Changa', sans-serif" },
-  { id: 'messiri', labelAr: 'المسيري فني (El Messiri)', sampleAr: 'طب وتشريح', cssFamily: "'El Messiri', sans-serif" },
-  { id: 'amiri', labelAr: 'الأميري نسخ (Amiri)', sampleAr: 'طب وتشريح', cssFamily: "'Amiri', Georgia, serif" },
-  { id: 'scheherazade', labelAr: 'شهرزاد كلاسيكي (Scheherazade)', sampleAr: 'طب وتشريح', cssFamily: "'Scheherazade New', serif" },
-  { id: 'ruqaa', labelAr: 'عارف رقعة (Aref Ruqaa)', sampleAr: 'طب وتشريح', cssFamily: "'Aref Ruqaa', serif" },
-  { id: 'rakkas', labelAr: 'رقّاص ديواني (Rakkas)', sampleAr: 'طب وتشريح', cssFamily: "'Rakkas', serif" },
-  { id: 'lemonada', labelAr: 'ليمونادة يدوي (Lemonada)', sampleAr: 'طب وتشريح', cssFamily: "'Lemonada', cursive" },
-  { id: 'marhey', labelAr: 'مرحي حر (Marhey)', sampleAr: 'طب وتشريح', cssFamily: "'Marhey', cursive" },
-  { id: 'lalezar', labelAr: 'لاله زار عنوان (Lalezar)', sampleAr: 'طب وتشريح', cssFamily: "'Lalezar', system-ui" },
-  { id: 'lateef', labelAr: 'لطيف تراثي (Lateef)', sampleAr: 'طب وتشريح', cssFamily: "'Lateef', serif" },
-  { id: 'markazi', labelAr: 'مركزي أكاديمي (Markazi)', sampleAr: 'طب وتشريح', cssFamily: "'Markazi Text', serif" },
-  { id: 'harmattan', labelAr: 'هرمتان واضح (Harmattan)', sampleAr: 'طب وتشريح', cssFamily: "'Harmattan', sans-serif" },
-  { id: 'mono', labelAr: 'برمجي علمي (JetBrains Mono)', sampleAr: 'ECG 120/80', cssFamily: "'JetBrains Mono', monospace" },
-  { id: 'inter', labelAr: 'إنتر لاتيني (Inter)', sampleAr: 'Anatomy & Clinical', cssFamily: "'Inter', system-ui, sans-serif" }
+  { id: 'cairo', labelAr: 'Cairo Sans', sampleAr: 'Anatomy & Medicine', cssFamily: "'Cairo', sans-serif" },
+  { id: 'ibm', labelAr: 'IBM Plex Sans', sampleAr: 'Anatomy & Medicine', cssFamily: "'IBM Plex Sans Arabic', sans-serif" },
+  { id: 'tajawal', labelAr: 'Tajawal', sampleAr: 'Anatomy & Medicine', cssFamily: "'Tajawal', sans-serif" },
+  { id: 'almarai', labelAr: 'Almarai', sampleAr: 'Anatomy & Medicine', cssFamily: "'Almarai', sans-serif" },
+  { id: 'readex', labelAr: 'Readex Pro', sampleAr: 'Anatomy & Medicine', cssFamily: "'Readex Pro', sans-serif" },
+  { id: 'alexandria', labelAr: 'Alexandria', sampleAr: 'Anatomy & Medicine', cssFamily: "'Alexandria', sans-serif" },
+  { id: 'kufi', labelAr: 'Noto Kufi', sampleAr: 'Anatomy & Medicine', cssFamily: "'Noto Kufi Arabic', sans-serif" },
+  { id: 'reem_kufi', labelAr: 'Reem Kufi Display', sampleAr: 'Anatomy & Medicine', cssFamily: "'Reem Kufi', sans-serif" },
+  { id: 'changa', labelAr: 'Changa Bold', sampleAr: 'Anatomy & Medicine', cssFamily: "'Changa', sans-serif" },
+  { id: 'messiri', labelAr: 'El Messiri', sampleAr: 'Anatomy & Medicine', cssFamily: "'El Messiri', sans-serif" },
+  { id: 'amiri', labelAr: 'Amiri Serif', sampleAr: 'Anatomy & Medicine', cssFamily: "'Amiri', Georgia, serif" },
+  { id: 'scheherazade', labelAr: 'Scheherazade Classic', sampleAr: 'Anatomy & Medicine', cssFamily: "'Scheherazade New', serif" },
+  { id: 'ruqaa', labelAr: 'Aref Ruqaa Script', sampleAr: 'Anatomy & Medicine', cssFamily: "'Aref Ruqaa', serif" },
+  { id: 'rakkas', labelAr: 'Rakkas Display', sampleAr: 'Anatomy & Medicine', cssFamily: "'Rakkas', serif" },
+  { id: 'lemonada', labelAr: 'Lemonada Handwritten', sampleAr: 'Anatomy & Medicine', cssFamily: "'Lemonada', cursive" },
+  { id: 'marhey', labelAr: 'Marhey Casual', sampleAr: 'Anatomy & Medicine', cssFamily: "'Marhey', cursive" },
+  { id: 'lalezar', labelAr: 'Lalezar Headline', sampleAr: 'Anatomy & Medicine', cssFamily: "'Lalezar', system-ui" },
+  { id: 'lateef', labelAr: 'Lateef Serif', sampleAr: 'Anatomy & Medicine', cssFamily: "'Lateef', serif" },
+  { id: 'markazi', labelAr: 'Markazi Academic', sampleAr: 'Anatomy & Medicine', cssFamily: "'Markazi Text', serif" },
+  { id: 'harmattan', labelAr: 'Harmattan Clear', sampleAr: 'Anatomy & Medicine', cssFamily: "'Harmattan', sans-serif" },
+  { id: 'mono', labelAr: 'JetBrains Mono', sampleAr: 'ECG 120/80', cssFamily: "'JetBrains Mono', monospace" },
+  { id: 'inter', labelAr: 'Inter Sans', sampleAr: 'Anatomy & Clinical', cssFamily: "'Inter', system-ui, sans-serif" }
 ] as const;
 
 export function resolveDrawingFontCss(fontId?: string): string {
@@ -204,7 +204,7 @@ export function createBlankMedicalDrawing(options?: {
   const now = new Date().toISOString();
   return {
     id: `draw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    title: options?.title?.trim() || 'مذكرة جديدة',
+    title: options?.title?.trim() || 'New Note',
     linkedTopicId: options?.linkedTopicId || undefined,
     backgroundMode: options?.backgroundMode || 'dark_grid',
     canvasWidth: 1600,
@@ -332,7 +332,7 @@ export function normalizeMedicalDrawingDocument(raw: unknown): MedicalDrawingDoc
     title:
       typeof obj.title === 'string' && obj.title.trim()
         ? obj.title.trim()
-        : 'مذكرة',
+        : 'Note',
     linkedTopicId:
       typeof obj.linkedTopicId === 'string' && obj.linkedTopicId.trim()
         ? obj.linkedTopicId.trim()

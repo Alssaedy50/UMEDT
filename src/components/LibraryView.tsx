@@ -11,13 +11,13 @@ import {
   FileText,
   PlusCircle,
   Upload,
-  ArrowRight,
+  ArrowLeft,
   Search,
   Trash2,
   CheckCircle2,
   AlertCircle,
   FileSpreadsheet,
-  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   Wand2,
   Cloud,
@@ -184,6 +184,7 @@ interface LibraryViewProps {
   }) => void;
   onUniversalImportComplete?: (report: UniversalImportReport) => void;
   onBackupNowTriggered?: (reason: string) => void;
+  onSubPageOpenChange?: (isOpen: boolean) => void;
   showToast?: (message: string, type?: string) => void;
 }
 
@@ -215,6 +216,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onSyncStateUpdated,
   onUniversalImportComplete,
   onBackupNowTriggered,
+  onSubPageOpenChange,
   showToast
 }) => {
   const [libraryMode, setLibraryMode] = useState<LibrarySubMode>(initialMode || 'hub');
@@ -289,7 +291,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         if (cancelled) return;
         setSyncRevision((prev) => prev + 1);
         if (res.syncError) {
-          showToast?.(`تعذر مزامنة الفهرس السحابي: ${res.syncError}`, 'info');
+          showToast?.(`Failed to sync cloud catalog: ${res.syncError}`, 'info');
         }
       })
       .catch(() => {
@@ -457,6 +459,32 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   }, [initialMode, initialDraftTerm, onInitialModeConsumed]);
 
+  useEffect(() => {
+    const isOpenedPage =
+      libraryMode !== 'hub' ||
+      Boolean(bookPdfPreview) ||
+      Boolean(activeExamModal) ||
+      isAiGuideOpen ||
+      isDrugImportModalOpen ||
+      isDrugPromptModalOpen ||
+      showImportCapabilities ||
+      activeIngestModal !== null ||
+      Boolean(pendingDeleteTarget);
+    onSubPageOpenChange?.(isOpenedPage);
+    return () => onSubPageOpenChange?.(false);
+  }, [
+    libraryMode,
+    bookPdfPreview,
+    activeExamModal,
+    isAiGuideOpen,
+    isDrugImportModalOpen,
+    isDrugPromptModalOpen,
+    showImportCapabilities,
+    activeIngestModal,
+    pendingDeleteTarget,
+    onSubPageOpenChange
+  ]);
+
   const existingTermSet = useMemo(() => {
     if (libraryMode === 'flashcards') return new Set<string>();
     return new Set(terms.map((t) => getCanonicalTermKey(t)).filter(Boolean));
@@ -549,7 +577,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     if (!clean) {
       setOfflineFeedback({
         type: 'error',
-        message: 'أدخل المصطلح بالإنجليزية أولاً.'
+        message: 'Please enter the English term first.'
       });
       return;
     }
@@ -626,15 +654,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
 
     const morphSummary = [
-      morph.prefix ? `بادئة ${morph.prefix.affix} (${morph.prefix.meaningAr})` : null,
-      ...(morph.roots || []).map((r) => `جذر ${r.affix} (${r.meaningAr})`),
-      morph.suffix ? `لاحقة ${morph.suffix.affix} (${morph.suffix.meaningAr})` : null
+      morph.prefix ? `Prefix ${morph.prefix.affix} (${morph.prefix.meaningEn || morph.prefix.meaningAr})` : null,
+      ...(morph.roots || []).map((r) => `Root ${r.affix} (${r.meaningEn || r.meaningAr})`),
+      morph.suffix ? `Suffix ${morph.suffix.affix} (${morph.suffix.meaningEn || morph.suffix.meaningAr})` : null
     ]
       .filter(Boolean)
       .join(' + ');
 
     if (!manualDefAr.trim() && morphSummary) {
-      setManualDefAr(`التحليل الصرفي: ${morphSummary}.`);
+      setManualDefAr(`Morphology: ${morphSummary}.`);
     }
   };
 
@@ -650,7 +678,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     if (!cleanEn || !cleanAr || termWords.length < 1 || termWords.length > 2 || termWords.some((word) => !validTermWord.test(word))) {
       setOfflineFeedback({
         type: 'error',
-        message: 'أدخل مصطلحاً من كلمة إنجليزية واحدة أو كلمتين فقط، مع ترجمته العربية. لا تُدخل جملة.'
+        message: 'Enter a 1- or 2-word English term along with its translation (do not enter a full sentence).'
       });
       if (!cleanEn) {
         manualTermInputRef.current?.focus();
@@ -680,7 +708,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         linkedTermIds: [newId],
         tags: [cleanEn],
         favorite: addAlsoToFavorites,
-        createdAt: 'الآن'
+        createdAt: 'Just now'
       });
     }
 
@@ -695,8 +723,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       category: 'General',
       keepEnglish: true,
       favorite: addAlsoToFavorites,
-      collections: cleanCollection ? [cleanCollection] : ['مضاف يدوياً'],
-      ingestedAt: 'الآن',
+      collections: cleanCollection ? [cleanCollection] : ['Manual Entry'],
+      ingestedAt: 'Just now',
       definitionAr: manualDefAr.trim(),
       definitionEn: manualDefEn.trim(),
       examples,
@@ -717,13 +745,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         blocks: [],
         subjects: [],
         questions: [],
-        sourceLabel: 'إضافة يدوية'
+        sourceLabel: 'Manual Entry'
       })
     );
 
     setOfflineFeedback({
       type: 'success',
-      message: `تم حفظ "${cleanEn}" (${cleanAr}) بنجاح.`
+      message: `Saved "${cleanEn}" (${cleanAr}) successfully.`
     });
 
     setManualTerm('');
@@ -739,7 +767,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   const parseRawTextToStaged = (
     text: string,
-    sourceFileName = 'استيراد أوفلاين',
+    sourceFileName = 'Offline Import',
     targetTypeOverride?: 'terms' | 'topics'
   ) => {
     const trimmed = text.trim();
@@ -777,7 +805,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         setOfflineFeedback({
           type: 'success',
           message: [
-            report.messageAr || `تم الاستيراد بنجاح (${report.summaryText}).`,
+            report.messageAr || `Imported successfully (${report.summaryText}).`,
             ...report.warnings.slice(0, 3)
           ].join(' ')
         });
@@ -863,12 +891,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     if (nextStaged.length === 0) {
       setOfflineFeedback({
         type: 'error',
-        message: `لم يتم العثور على مصطلحات صالحة. تم استبعاد ${rejectedInvalidTerms} سجل غير مطابق لشرط كلمة أو كلمتين أو دون ترجمة عربية.`
+        message: `No valid terms found. Skipped ${rejectedInvalidTerms} invalid records.`
       });
     } else {
       setOfflineFeedback({
         type: 'success',
-        message: `تم تحليل ${nextStaged.length} مصطلح أوفلاين. تم استبعاد ${rejectedInvalidTerms} سجل غير مطابق.`
+        message: `Parsed ${nextStaged.length} terms offline. Skipped ${rejectedInvalidTerms} invalid records.`
       });
     }
   };
@@ -885,7 +913,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     if (!isZip && !isJson) {
       setOfflineFeedback({
         type: 'error',
-        message: 'صيغة الملف غير مدعومة. يقبل التطبيق صيغتي ملفات فقط (.json و .zip) بجانب لصق النصوص.'
+        message: 'Unsupported file format. Only .json and .zip files are accepted alongside pasted text.'
       });
       return;
     }
@@ -904,14 +932,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         setLastDataSummary(summary);
         setOfflineFeedback({
           type: 'success',
-          message: `تمت معالجة أرشيف ZIP (${file.name}) بنوع البيانات: ${
-            importDataType === 'terms' ? 'مصطلحات' : 'مواضيع'
+          message: `Processed ZIP archive (${file.name}) as ${
+            importDataType === 'terms' ? 'Terms' : 'Topics'
           }.`
         });
       } catch (err) {
         setOfflineFeedback({
           type: 'error',
-          message: err instanceof Error ? err.message : 'تعذر استيراد ملف ZIP.'
+          message: err instanceof Error ? err.message : 'Failed to import ZIP file.'
         });
       } finally {
         setIsParsingFile(false);
@@ -927,7 +955,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     } catch (err) {
       setOfflineFeedback({
         type: 'error',
-        message: err instanceof Error ? err.message : 'تعذر قراءة ملف JSON المرفوع.'
+        message: err instanceof Error ? err.message : 'Failed to read uploaded JSON file.'
       });
     } finally {
       setIsParsingFile(false);
@@ -952,7 +980,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         blocks: [],
         subjects: [],
         questions: [],
-        sourceLabel: 'دفعة مصطلحات مستوردة أوفلاين'
+        sourceLabel: 'Offline Batch Import'
       })
     );
 
@@ -960,7 +988,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setRawBatchInput('');
     setOfflineFeedback({
       type: 'success',
-      message: `تم حفظ ${selected.length} مصطلح في القاموس أوفلاين بنجاح.`
+      message: `Saved ${selected.length} terms to the offline dictionary.`
     });
   };
 
@@ -969,7 +997,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     targetId: string
   ) => {
     if (!isCloudSyncOnline()) {
-      showToast?.('يلزم الاتصال بالإنترنت للتنزيل من المكتبة السحابية', 'info');
+      showToast?.('Internet connection is required to download from Cloud Library.', 'info');
       return;
     }
     const key = `${targetType}:${targetId}`;
@@ -993,7 +1021,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             : {})
         });
         setSyncRevision((prev) => prev + 1);
-        onBackupNowTriggered?.(`تنزيل سحابي (${targetType})`);
+        onBackupNowTriggered?.(`Cloud Download (${targetType})`);
       }
       showToast?.(res.messageAr, res.success ? 'success' : 'info');
     } finally {
@@ -1016,18 +1044,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         currentTerms: terms,
         currentSentences: sentences
       });
-      if (!res.success) throw new Error(res.messageAr || 'تعذر حذف النسخة المحلية.');
+      if (!res.success) throw new Error(res.messageAr || 'Failed to delete local copy.');
       onSyncStateUpdated?.({
         topics: res.updatedTopics,
         terms: res.updatedTerms,
         sentences
       });
       setSyncRevision((prev) => prev + 1);
-      onBackupNowTriggered?.(`حذف محلي (${targetType})`);
+      onBackupNowTriggered?.(`Local Delete (${targetType})`);
       showToast?.(res.messageAr, 'success');
       completed = true;
     } catch (error) {
-      showToast?.(error instanceof Error ? error.message : 'حدث خطأ أثناء الحذف المحلي.', 'error');
+      showToast?.(error instanceof Error ? error.message : 'An error occurred during local deletion.', 'error');
     } finally {
       setBusyTargetKey(null);
       if (completed) setPendingDeleteTarget(null);
@@ -1049,14 +1077,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         currentTerms: terms,
         currentSentences: sentences
       });
-      if (!res.success) throw new Error(res.messageAr || 'تعذر تنفيذ الحذف النهائي.');
+      if (!res.success) throw new Error(res.messageAr || 'Failed to permanently delete.');
       onSyncStateUpdated?.({
         topics: res.updatedTopics,
         terms: res.updatedTerms,
         sentences: res.updatedSentences
       });
       setSyncRevision((prev) => prev + 1);
-      onBackupNowTriggered?.(`حذف نهائي (${targetType})`);
+      onBackupNowTriggered?.(`Permanent Delete (${targetType})`);
       setOfflineFeedback({
         type: 'success',
         message: res.messageAr
@@ -1064,7 +1092,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       showToast?.(res.messageAr, 'success');
       completed = true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'حدث خطأ أثناء الحذف النهائي.';
+      const message = error instanceof Error ? error.message : 'An error occurred during permanent deletion.';
       setOfflineFeedback({ type: 'error', message });
       showToast?.(message, 'error');
     } finally {
@@ -1152,12 +1180,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       });
       return;
     }
-    showToast?.('لا يتوفر ملف PDF مرتبط بهذا الكتاب حالياً', 'info');
+    showToast?.('No PDF file is linked to this book currently.', 'info');
   };
 
   const handleRefreshCloudCatalog = async () => {
     if (!isCloudSyncOnline()) {
-      showToast?.('يلزم الاتصال بالإنترنت لتحديث قائمة المكتبة السحابية', 'info');
+      showToast?.('Internet connection is required to refresh the Cloud Library catalog.', 'info');
       return;
     }
     setBusyTargetKey('catalog:refresh');
@@ -1170,19 +1198,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       });
       setSyncRevision((prev) => prev + 1);
       if (syncRes.syncError) {
-        showToast?.(`تعذر مزامنة المستودع السحابي: ${syncRes.syncError}`, 'info');
+        showToast?.(`Failed to sync cloud repository: ${syncRes.syncError}`, 'info');
       } else if (!syncRes.fetchedFromRemote) {
-        showToast?.('تعذر الوصول إلى مستودع UMEDT-DATA حالياً؛ تحقق من الاتصال وحاول مجدداً', 'info');
+        showToast?.('Unable to reach the UMEDT-DATA repository right now; check your connection and try again.', 'info');
       } else {
         const cloudTermsCount = syncRes.mirror.terms?.length || 0;
         const skippedNote =
           (syncRes.skippedInvalidRecordsCount || 0) > 0
-            ? ` (تم تخطي ${syncRes.skippedInvalidRecordsCount} سجل غير مكتمل)`
+            ? ` (skipped ${syncRes.skippedInvalidRecordsCount} incomplete records)`
             : '';
         showToast?.(
           cloudTermsCount > 0
-            ? `تم تحديث الفهرس السحابي (${cloudTermsCount} مصطلح متاح)${skippedNote}؛ اضغط تنزيل للتحميل`
-            : `تم تحديث فهرس المكتبة السحابية${skippedNote}؛ اضغط تنزيل على أي عنصر لتحميله`
+            ? `Cloud catalog refreshed (${cloudTermsCount} terms available)${skippedNote}; tap Download to fetch.`
+            : `Cloud catalog refreshed${skippedNote}; tap Download on any item to fetch.`
         );
       }
     } finally {
@@ -1191,10 +1219,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   const syncStatusLabelAr: Record<string, string> = {
-    synced: 'متزامن',
-    pending: 'قيد الرفع',
-    syncing: 'مزامنة...',
-    failed: 'فشل'
+    synced: 'Synced',
+    pending: 'Uploading',
+    syncing: 'Syncing...',
+    failed: 'Failed'
   };
 
   const filteredCloudBooks = useMemo(() => {
@@ -1342,7 +1370,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => setLibraryMode('cloud_library')}
-              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+              className="group text-left bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
             >
               <div className="flex items-center justify-between gap-2 w-full">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -1357,11 +1385,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
               <div className="space-y-0.5 min-w-0">
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                  المكتبة السحابية
+                  Cloud Library
                 </h3>
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
                   <span>{syncStatusLabelAr[cloudSummary.overallSyncStatus]}</span>
-                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <ChevronRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
               </div>
             </button>
@@ -1370,7 +1398,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => setLibraryMode('favorites')}
-              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+              className="group text-left bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
             >
               <div className="flex items-center justify-between gap-2 w-full">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
@@ -1383,11 +1411,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
               <div className="space-y-0.5 min-w-0">
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                  المفضلة
+                  Favorites
                 </h3>
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  <span className="truncate">{activeCollection}</span>
-                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span dir="auto" className="truncate">{activeCollection === 'الكل' ? 'All' : activeCollection}</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
               </div>
             </button>
@@ -1396,7 +1424,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => setLibraryMode('add_offline')}
-              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+              className="group text-left bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
             >
               <div className="flex items-center justify-between gap-2 w-full">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -1409,11 +1437,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
               <div className="space-y-0.5 min-w-0">
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                  استيراد وإضافة
+                  Import &amp; Add
                 </h3>
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  <span>{customAddedTerms.length > 0 ? `${customAddedTerms.length.toLocaleString()} مضاف` : 'ملفات · يدوي'}</span>
-                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>{customAddedTerms.length > 0 ? `${customAddedTerms.length.toLocaleString()} custom` : 'Files · Manual'}</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
               </div>
             </button>
@@ -1422,7 +1450,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <button
               type="button"
               onClick={() => setLibraryMode('flashcards')}
-              className="group text-right bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
+              className="group text-left bg-white dark:bg-slate-900 hover:border-emerald-500/60 dark:hover:border-emerald-500/50 rounded-3xl p-4 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-3"
             >
               <div className="flex items-center justify-between gap-2 w-full">
                 <div className="w-10 h-10 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
@@ -1435,11 +1463,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
               <div className="space-y-0.5 min-w-0">
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors truncate">
-                  الاستذكار والاختبار
+                  Study &amp; Quiz
                 </h3>
                 <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  <span>بطاقات · اختيار · كتابة</span>
-                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Cards · MCQ · Spelling</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
               </div>
             </button>
@@ -1452,8 +1480,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <Network className="w-4 h-4" />
               </div>
               <div className="flex items-center gap-2 flex-wrap min-w-0">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">الخرائط التفاعلية</h3>
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">· إجمالي الخرائط المحفوظة</span>
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">Interactive Mind Maps</h3>
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">· Total saved maps</span>
               </div>
             </div>
             <span className="px-2.5 py-0.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 text-xs font-extrabold font-mono tabular-nums shrink-0">
@@ -1478,11 +1506,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onClick={() => setLibraryMode('hub')}
                     className="min-h-[34px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors shrink-0"
                   >
-                    <ArrowRight className="w-4 h-4" />
-                    <span>رجوع</span>
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Back</span>
                   </button>
                   <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                    المكتبة السحابية
+                    Cloud Library
                   </h2>
                 </div>
 
@@ -1517,7 +1545,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       busyTargetKey === 'catalog:refresh' ? 'animate-spin' : ''
                     }`}
                   />
-                  <span>تحديث</span>
+                  <span>Refresh</span>
                 </button>
 
                 <button
@@ -1526,7 +1554,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   className="min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>برومبت AI</span>
+                  <span>AI Prompt</span>
                 </button>
               </div>
             </div>
@@ -1536,17 +1564,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <div className="flex items-center gap-2">
                 <HardDrive className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span>
-                  المحلية: <strong className="font-mono tabular-nums">{cloudSummary.localTotalLabel}</strong>
+                  Local: <strong className="font-mono tabular-nums">{cloudSummary.localTotalLabel}</strong>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  السحابية: <strong className="font-mono tabular-nums">{cloudSummary.cloudTotalLabel}</strong>
+                  Cloud: <strong className="font-mono tabular-nums">{cloudSummary.cloudTotalLabel}</strong>
                 </span>
               </div>
 
               {(cloudSummary.pendingCount > 0 || cloudSummary.failedCount > 0) && (
                 <span className="font-mono tabular-nums text-amber-600 dark:text-amber-400">
-                  قيد الرفع: {cloudSummary.pendingCount}
+                  Pending upload: {cloudSummary.pendingCount}
                 </span>
               )}
             </div>
@@ -1563,7 +1591,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="truncate">الكل</span>
+                  <span className="truncate">All</span>
                   <span className="font-mono text-[10px] opacity-80">
                     ({cloudCatalogCounts.allTotal})
                   </span>
@@ -1577,7 +1605,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="truncate">المكتبة المحلية</span>
+                  <span className="truncate">Local Library</span>
                   <span className="font-mono text-[10px] opacity-85">
                     ({cloudCatalogCounts.localTotal})
                   </span>
@@ -1591,7 +1619,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="truncate">المكتبة السحابية</span>
+                  <span className="truncate">Cloud Library</span>
                   <span className="font-mono text-[10px] opacity-85">
                     ({cloudCatalogCounts.cloudOnlyTotal})
                   </span>
@@ -1599,22 +1627,22 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
 
               <div className="relative flex-1 min-w-0 sm:max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <MobileSafeInput
                   type="text"
-                  dir="rtl"
+                  dir="auto"
                   value={cloudSearchQuery}
                   onValueChange={setCloudSearchQuery}
-                  placeholder="بحث..."
-                  className="w-full min-h-[36px] pr-9 pl-9 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-medium text-right focus:outline-none focus:border-emerald-500"
+                  placeholder="Search..."
+                  className="w-full min-h-[36px] pl-9 pr-9 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-medium text-left focus:outline-none focus:border-emerald-500"
                 />
                 {cloudSearchQuery.length > 0 && (
                   <button
                     type="button"
-                    aria-label="مسح البحث"
-                    title="مسح البحث"
+                    aria-label="Clear search"
+                    title="Clear search"
                     onClick={() => setCloudSearchQuery('')}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 min-h-[28px] min-w-[28px] rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[28px] min-w-[28px] rounded-lg text-slate-400 hover:text-rose-500 flex items-center justify-center"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1631,10 +1659,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               (cloudSummary.cloudDictionaryTotalCount || 0) === 0 ? (
                 <div className="px-3 py-4 text-center rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-[11px] font-bold text-slate-500">
                   {!isCloudSyncOnline()
-                    ? 'يلزم الاتصال بالإنترنت لتحميل المكتبة السحابية'
+                    ? 'Internet connection is required to load the Cloud Library.'
                     : cloudFilterTab === 'local'
-                    ? 'المكتبة المحلية فارغة — نزّل من المكتبة السحابية'
-                    : 'لا توجد عناصر مطابقة للبحث أو الفلتر الحالي'}
+                    ? 'Local Library is empty — download items from Cloud Library.'
+                    : 'No items match the current search or filter.'}
                 </div>
               ) : (
                 filteredCloudBlocks.map((blk) => {
@@ -1656,7 +1684,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               [blk.id]: !prev[blk.id]
                             }))
                           }
-                          className="flex items-start gap-2 text-right min-w-0 flex-1"
+                          className="flex items-start gap-2 text-left min-w-0 flex-1"
                         >
                           <ChevronDown
                             className={`w-4 h-4 mt-1 text-slate-400 shrink-0 transition-transform ${
@@ -1664,12 +1692,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             }`}
                           />
                           <div className="min-w-0 flex-1 space-y-1">
-                            <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-snug break-words">
-                              {blk.titleAr}
+                            <h3 dir="auto" className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white leading-snug break-words">
+                              {blk.titleEn || blk.titleAr}
                             </h3>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold flex flex-wrap items-center gap-1.5 font-mono tabular-nums">
                               <span>
-                                {blk.downloadedTopicsCount}/{blk.totalTopicsCount} موضوع
+                                {blk.downloadedTopicsCount}/{blk.totalTopicsCount} topics
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>{blk.sizeLabel}</span>
@@ -1682,10 +1710,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                 }
                               >
                                 {blk.isDownloaded
-                                  ? 'محلي'
+                                  ? 'Local'
                                   : blk.isPartiallyDownloaded
-                                  ? 'جزئي'
-                                  : 'سحابي'}
+                                  ? 'Partial'
+                                  : 'Cloud'}
                               </span>
                             </div>
                           </div>
@@ -1701,20 +1729,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1 disabled:opacity-50"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>تنزيل</span>
+                              <span>Download</span>
                             </button>
                           )}
 
                           <button
                             type="button"
                             disabled={blockBusy}
-                            aria-label="حذف البلوك"
-                            title="حذف البلوك"
+                            aria-label="Delete block"
+                            title="Delete block"
                             onClick={() =>
                               setPendingDeleteTarget({
                                 targetType: 'block',
                                 targetId: blk.id,
-                                titleLabel: blk.titleAr || blk.titleEn,
+                                titleLabel: blk.titleEn || blk.titleAr,
                                 isDownloaded: Boolean(blk.isDownloaded || blk.isPartiallyDownloaded)
                               })
                             }
@@ -1746,7 +1774,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                         [subj.id]: !prev[subj.id]
                                       }))
                                     }
-                                    className="flex items-start gap-2 text-right min-w-0 flex-1"
+                                    className="flex items-start gap-2 text-left min-w-0 flex-1"
                                   >
                                     <ChevronDown
                                       className={`w-4 h-4 mt-0.5 text-slate-400 shrink-0 transition-transform ${
@@ -1754,13 +1782,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                       }`}
                                     />
                                     <div className="min-w-0 flex-1 space-y-0.5">
-                                      <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug break-words">
-                                        {subj.titleAr}
+                                      <div dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug break-words">
+                                        {subj.titleEn || subj.titleAr}
                                       </div>
                                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                        {subj.downloadedTopicsCount}/{subj.totalTopicsCount} موضوع ·{' '}
+                                        {subj.downloadedTopicsCount}/{subj.totalTopicsCount} topics ·{' '}
                                         {subj.sizeLabel} ·{' '}
-                                        {subj.isDownloaded ? 'محلي' : 'سحابي'}
+                                        {subj.isDownloaded ? 'Local' : 'Cloud'}
                                       </div>
                                     </div>
                                   </button>
@@ -1776,20 +1804,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                         className="min-h-[34px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1 disabled:opacity-50"
                                       >
                                         <Download className="w-3 h-3" />
-                                        <span>تنزيل</span>
+                                        <span>Download</span>
                                       </button>
                                     )}
 
                                     <button
                                       type="button"
                                       disabled={subjBusy}
-                                      aria-label="حذف المادة"
-                                      title="حذف المادة"
+                                      aria-label="Delete subject"
+                                      title="Delete subject"
                                       onClick={() =>
                                         setPendingDeleteTarget({
                                           targetType: 'subject',
                                           targetId: subj.id,
-                                          titleLabel: subj.titleAr || subj.titleEn,
+                                          titleLabel: subj.titleEn || subj.titleAr,
                                           isDownloaded: Boolean(
                                             subj.isDownloaded || subj.isPartiallyDownloaded
                                           )
@@ -1813,8 +1841,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                           className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
                                         >
                                           <div className="min-w-0 flex-1 space-y-0.5">
-                                            <div className="font-extrabold text-slate-900 dark:text-white leading-snug break-words">
-                                              {tp.titleAr}
+                                            <div dir="auto" className="font-extrabold text-slate-900 dark:text-white leading-snug break-words">
+                                              {tp.titleEn || tp.titleAr}
                                             </div>
                                             <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                                               <span>{tp.sizeLabel}</span>
@@ -1826,7 +1854,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                                     : 'text-amber-600 dark:text-amber-400 font-bold'
                                                 }
                                               >
-                                                {tp.isDownloaded ? 'محلي' : 'سحابي'}
+                                                {tp.isDownloaded ? 'Local' : 'Cloud'}
                                               </span>
                                             </div>
                                           </div>
@@ -1840,7 +1868,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                                     onClick={() => onOpenTopicFromLibrary(tp.id)}
                                                     className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold text-[11px]"
                                                   >
-                                                    فتح
+                                                    Open
                                                   </button>
                                                 )}
                                               </>
@@ -1854,19 +1882,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                                 className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] flex items-center gap-1 disabled:opacity-50"
                                               >
                                                 <Download className="w-3 h-3" />
-                                                <span>تنزيل</span>
+                                                <span>Download</span>
                                               </button>
                                             )}
                                             <button
                                               type="button"
                                               disabled={tpBusy}
-                                              aria-label="حذف الموضوع"
-                                              title="حذف الموضوع"
+                                              aria-label="Delete topic"
+                                              title="Delete topic"
                                               onClick={() =>
                                                 setPendingDeleteTarget({
                                                   targetType: 'topic',
                                                   targetId: tp.id,
-                                                  titleLabel: tp.titleAr || tp.titleEn,
+                                                  titleLabel: tp.titleEn || tp.titleAr,
                                                   isDownloaded: tp.isDownloaded
                                                 })
                                               }
@@ -1897,7 +1925,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
                   <span className="flex items-center gap-1.5">
                     <BookOpen className="w-4 h-4 text-emerald-500" />
-                    <span>الكتب والمراجع ({filteredCloudBooks.length})</span>
+                    <span>Books &amp; References ({filteredCloudBooks.length})</span>
                   </span>
                 </div>
 
@@ -1910,8 +1938,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 flex items-center justify-between gap-2.5 text-xs"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="font-extrabold text-slate-900 dark:text-white leading-snug break-words">
-                            {bk.titleAr || bk.titleEn}
+                          <div dir="auto" className="font-extrabold text-slate-900 dark:text-white leading-snug break-words">
+                            {bk.titleEn || bk.titleAr}
                           </div>
                           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate font-mono tabular-nums">
                             {bk.authorsLabel} · {bk.fileFormat.toUpperCase()} · {bk.sizeLabel}
@@ -1923,7 +1951,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                   : 'text-amber-600 dark:text-amber-400'
                               }
                             >
-                              {bk.isDownloaded ? 'محلي' : 'سحابي'}
+                              {bk.isDownloaded ? 'Local' : 'Cloud'}
                             </span>
                           </div>
                         </div>
@@ -1935,9 +1963,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               onClick={() => {
                                 toggleBookFavorite(bk.id);
                                 setSyncRevision((prev) => prev + 1);
-                                onBackupNowTriggered?.('تحديث مفضلة الكتاب');
+                                onBackupNowTriggered?.('Updated book favorite');
                               }}
-                              aria-label="مفضلة الكتاب"
+                              aria-label="Favorite book"
                               className="min-h-[40px] min-w-[40px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0"
                             >
                               <Star
@@ -1955,7 +1983,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               onClick={() => void handleOpenCloudBook(bk)}
                               className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs whitespace-nowrap shrink-0"
                             >
-                              فتح
+                              Open
                             </button>
                           ) : (
                             <button
@@ -1965,19 +1993,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-1 disabled:opacity-50 whitespace-nowrap shrink-0"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>تنزيل</span>
+                              <span>Download</span>
                             </button>
                           )}
                           <button
                             type="button"
                             disabled={bkBusy}
-                            aria-label="حذف الكتاب"
-                            title="حذف الكتاب"
+                            aria-label="Delete book"
+                            title="Delete book"
                             onClick={() =>
                               setPendingDeleteTarget({
                                 targetType: 'book',
                                 targetId: bk.id,
-                                titleLabel: bk.titleAr || bk.titleEn,
+                                titleLabel: bk.titleEn || bk.titleAr,
                                 isDownloaded: bk.isDownloaded
                               })
                             }
@@ -2014,29 +2042,29 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 flex items-center justify-between gap-2.5 text-xs">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="font-extrabold text-slate-900 dark:text-white leading-snug">
-                        قاموس المصطلحات السحابي
+                        Cloud Medical Dictionary
                       </div>
                       <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                        إجمالي قاموسك المحلي:{' '}
+                        Total local dictionary:{' '}
                         <strong className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
                           {terms.length.toLocaleString()}
                         </strong>{' '}
-                        مصطلح
+                        terms
                         {localOnlyExtraTerms > 0 && (
                           <span className="text-slate-500 dark:text-slate-400">
                             {' '}
-                            (منها {localOnlyExtraTerms.toLocaleString()} مستورد محلياً)
+                            ({localOnlyExtraTerms.toLocaleString()} imported locally)
                           </span>
                         )}
                       </div>
                       <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                         <span>
-                          السحابي: {cloudTermsDownloaded.toLocaleString()}/{cloudTermsTotal.toLocaleString()} مصطلح
+                          Cloud: {cloudTermsDownloaded.toLocaleString()}/{cloudTermsTotal.toLocaleString()} terms
                         </span>
                         {cloudSentencesTotal > 0 && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span>{cloudSentencesTotal.toLocaleString()} جملة</span>
+                            <span>{cloudSentencesTotal.toLocaleString()} sentences</span>
                           </>
                         )}
                         <span aria-hidden="true">·</span>
@@ -2048,10 +2076,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           }
                         >
                           {isFullyUpToDate
-                            ? 'محلي ومحدّث'
+                            ? 'Local & Up to date'
                             : isUpdateOnly
-                              ? `تحديث متاح (${pendingUpdates})`
-                              : 'سحابي'}
+                              ? `Update available (${pendingUpdates})`
+                              : 'Cloud'}
                         </span>
                       </div>
                     </div>
@@ -2063,7 +2091,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-1 disabled:opacity-50 whitespace-nowrap shrink-0"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>{isUpdateOnly ? 'تحديث' : 'تنزيل'}</span>
+                        <span>{isUpdateOnly ? 'Update' : 'Download'}</span>
                       </button>
                     )}
                   </div>
@@ -2077,7 +2105,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
                   <span className="flex items-center gap-1.5">
                     <GraduationCap className="w-4 h-4 text-emerald-500" />
-                    <span>الاختبارات التقييمية ({filteredCloudExams.length})</span>
+                    <span>Assessment Exams ({filteredCloudExams.length})</span>
                   </span>
                 </div>
 
@@ -2095,13 +2123,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 flex items-center justify-between gap-2.5 text-xs"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="font-extrabold text-slate-900 dark:text-white leading-snug break-words">
-                            {ex.titleAr || ex.titleEn}
+                          <div dir="auto" className="font-extrabold text-slate-900 dark:text-white leading-snug break-words">
+                            {ex.titleEn || ex.titleAr}
                           </div>
                           <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-                            {qCount > 0 ? `${qCount} سؤال` : 'اختبار مقرر'}
-                            {ex.durationMinutes ? ` · ${ex.durationMinutes} د` : ''}
-                            {typeof passPct === 'number' ? ` · نجاح ${passPct}%` : ''} ·{' '}
+                            {qCount > 0 ? `${qCount} Qs` : 'Course Exam'}
+                            {ex.durationMinutes ? ` · ${ex.durationMinutes} min` : ''}
+                            {typeof passPct === 'number' ? ` · Pass ${passPct}%` : ''} ·{' '}
                             <span
                               className={
                                 isExDownloaded
@@ -2109,7 +2137,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                   : 'text-amber-600 dark:text-amber-400'
                               }
                             >
-                              {isExDownloaded ? 'محلي' : 'سحابي'}
+                              {isExDownloaded ? 'Local' : 'Cloud'}
                             </span>
                           </div>
                         </div>
@@ -2121,7 +2149,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               onClick={() => setActiveExamModal(ex)}
                               className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs whitespace-nowrap shrink-0"
                             >
-                              بدء الاختبار
+                              Start Exam
                             </button>
                           ) : (
                             <button
@@ -2131,7 +2159,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-1 disabled:opacity-50 whitespace-nowrap shrink-0"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>تنزيل</span>
+                              <span>Download</span>
                             </button>
                           )}
                           <button
@@ -2141,7 +2169,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               setPendingDeleteTarget({
                                 targetType: 'exam',
                                 targetId: ex.id,
-                                titleLabel: ex.titleAr || ex.titleEn,
+                                titleLabel: ex.titleEn || ex.titleAr,
                                 isDownloaded: isExDownloaded
                               })
                             }
@@ -2163,7 +2191,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
                   <span className="flex items-center gap-1.5">
                     <Layers className="w-4 h-4 text-emerald-500" />
-                    <span>مجموعات مكتشفة تلقائياً ({filteredDynamicCollections.length})</span>
+                    <span>Auto-Discovered Collections ({filteredDynamicCollections.length})</span>
                   </span>
                 </div>
 
@@ -2174,11 +2202,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-extrabold text-slate-900 dark:text-white">
-                          {col.displayNameAr || col.displayNameEn || col.name || col.id}
+                        <span dir="auto" className="font-extrabold text-slate-900 dark:text-white">
+                          {col.displayNameEn || col.displayNameAr || col.name || col.id}
                         </span>
                         <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          {col.items.length} عنصر · {col.contentType}
+                          {col.items.length} items · {col.contentType}
                         </span>
                       </div>
 
@@ -2194,12 +2222,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               key={item.id}
                               className="p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5 text-xs"
                             >
-                              <div className="font-extrabold text-slate-900 dark:text-white break-words">
-                                {item.titleAr || item.titleEn || item.id}
+                              <div dir="auto" className="font-extrabold text-slate-900 dark:text-white break-words">
+                                {item.titleEn || item.titleAr || item.id}
                               </div>
-                              {(item.summaryAr || item.summaryEn || item.descriptionAr || item.descriptionEn) && (
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                                  {item.summaryAr || item.summaryEn || item.descriptionAr || item.descriptionEn}
+                              {(item.summaryEn || item.summaryAr || item.descriptionEn || item.descriptionAr) && (
+                                <p dir="auto" className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                                  {item.summaryEn || item.summaryAr || item.descriptionEn || item.descriptionAr}
                                 </p>
                               )}
                               <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-400">
@@ -2223,8 +2251,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                           });
                                           showToast?.(
                                             cached.success
-                                              ? 'تم حفظ العنصر للعمل دون إنترنت'
-                                              : cached.errorAr || cached.messageAr || 'تعذر حفظ العنصر',
+                                              ? 'Saved item for offline access.'
+                                              : cached.errorAr || cached.messageAr || 'Failed to save item.',
                                             cached.success ? undefined : 'info'
                                           );
                                         } finally {
@@ -2232,10 +2260,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                         }
                                       }}
                                       className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-bold whitespace-nowrap"
-                                      title="تنزيل أوفلاين"
+                                      title="Download offline"
                                     >
                                       <Download className="w-3 h-3" />
-                                      <span>أوفلاين</span>
+                                      <span>Offline</span>
                                     </button>
                                     <a
                                       href={extHref}
@@ -2243,7 +2271,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                                       rel="noopener noreferrer"
                                       className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold whitespace-nowrap shrink-0"
                                     >
-                                      <span>فتح</span>
+                                      <span>Open</span>
                                       <ExternalLink className="w-3 h-3" />
                                     </a>
                                   </div>
@@ -2274,8 +2302,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 onClick={() => setLibraryMode('hub')}
                 className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors"
               >
-                <ArrowRight className="w-3.5 h-3.5" />
-                <span>رجوع</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back</span>
               </button>
               <button
                 type="button"
@@ -2283,23 +2311,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 className="h-8 px-2.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[11px] font-bold flex items-center gap-1.5"
               >
                 <Folder className="w-3.5 h-3.5" />
-                <span>المجلد: {activeCollection}</span>
+                <span dir="auto">Folder: {activeCollection === 'الكل' ? 'All' : activeCollection}</span>
               </button>
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mr-1">
-                الكلمات والمفضلة ({totalFavoritesCount})
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white ml-1">
+                Words &amp; Favorites ({totalFavoritesCount})
               </h2>
             </div>
 
             {/* Search inside favorites */}
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <MobileSafeInput
                 type="text"
                 dir="auto"
                 value={favSearchQuery}
                 onValueChange={setFavSearchQuery}
-                placeholder="ابحث في المفضلة..."
-                className="w-full min-h-[42px] pr-10 pl-4 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-500"
+                placeholder="Search favorites..."
+                className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-500"
               />
             </div>
 
@@ -2315,7 +2343,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>الكلمات ({favoriteTerms.length})</span>
+                <span>Terms ({favoriteTerms.length})</span>
               </button>
 
               <button
@@ -2328,7 +2356,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <FileText className="w-3.5 h-3.5 shrink-0" />
-                <span>الجمل ({favoriteSentences.length})</span>
+                <span>Sentences ({favoriteSentences.length})</span>
               </button>
 
               <button
@@ -2341,7 +2369,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>المواضيع ({favoriteTopics.length})</span>
+                <span>Topics ({favoriteTopics.length})</span>
               </button>
 
               <button
@@ -2354,7 +2382,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>مضاف محلياً ({customAddedTerms.length})</span>
+                <span>Added Locally ({customAddedTerms.length})</span>
               </button>
             </div>
           </div>
@@ -2365,7 +2393,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {favoriteTerms.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 text-center border border-slate-200/80 dark:border-slate-800">
                   <p className="text-xs font-bold text-slate-500">
-                    لا توجد كلمات مفضلة حالياً.
+                    No favorite terms yet.
                   </p>
                 </div>
               ) : (
@@ -2394,16 +2422,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               onTriggerTTS(term.term, `fav-tts-${term.id}`);
                             }}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors"
-                            title="نطق المصطلح"
+                            title="Pronounce term"
                           >
                             <Volume2 className="w-4 h-4" />
                           </button>
                         </div>
-                        <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                        <p dir="auto" className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
                           {term.translation}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                          {term.definitionAr}
+                        <p dir="auto" className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                          {term.definitionAr || term.definitionEn}
                         </p>
                       </div>
 
@@ -2411,7 +2439,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         type="button"
                         onClick={(e) => onToggleFavoriteTerm(term.id, e)}
                         className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-500 hover:bg-rose-50 hover:text-rose-500 transition-colors shrink-0"
-                        title="إزالة من المفضلة"
+                        title="Remove from favorites"
                       >
                         <Bookmark className="w-4 h-4 fill-current" />
                       </button>
@@ -2428,7 +2456,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {favoriteSentences.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 text-center border border-slate-200/80 dark:border-slate-800">
                   <p className="text-xs font-bold text-slate-500">
-                    لا توجد جمل سريرية محفوظة في المفضلة حالياً.
+                    No saved clinical sentences in favorites yet.
                   </p>
                 </div>
               ) : (
@@ -2456,7 +2484,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       >
                         {sen.en}
                       </p>
-                      <p className="text-xs sm:text-sm text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                      <p dir="auto" className="text-xs sm:text-sm text-emerald-700 dark:text-emerald-300 leading-relaxed">
                         {sen.ar}
                       </p>
                     </div>
@@ -2479,7 +2507,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {favoriteTopics.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 text-center border border-slate-200/80 dark:border-slate-800">
                   <p className="text-xs font-bold text-slate-500">
-                    لا توجد مواضيع محفوظة في المفضلة بعد.
+                    No favorite topics saved yet.
                   </p>
                 </div>
               ) : (
@@ -2494,12 +2522,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                           {topic.category}
                         </span>
-                        <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                          {topic.titleAr || topic.title}
+                        <h4 dir="auto" className="text-sm font-extrabold text-slate-900 dark:text-white">
+                          {topic.titleEn || topic.titleAr || topic.title}
                         </h4>
-                        {topic.titleEn && (
-                          <p dir="ltr" className="text-xs font-mono text-slate-500 text-left">
-                            {topic.titleEn}
+                        {topic.titleAr && topic.titleEn && (
+                          <p dir="auto" className="text-xs text-slate-500">
+                            {topic.titleAr}
                           </p>
                         )}
                       </div>
@@ -2526,7 +2554,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {customAddedTerms.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 rounded-3xl p-8 text-center border border-slate-200/80 dark:border-slate-800 space-y-3">
                   <p className="text-xs font-bold text-slate-500">
-                    لم تقم بإضافة مصطلحات مخصصة يدوياً بعد.
+                    You have not added any custom terms manually yet.
                   </p>
                   <button
                     type="button"
@@ -2534,7 +2562,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                   >
                     <PlusCircle className="w-4 h-4" />
-                    <span>إضافة مصطلح أوفلاين</span>
+                    <span>Add Term Offline</span>
                   </button>
                 </div>
               ) : (
@@ -2552,13 +2580,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         >
                           {term.term}
                         </span>
-                        <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                        <p dir="auto" className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                           {term.translation}
                         </p>
-                        <p className="text-xs text-slate-500 line-clamp-2">{term.definitionAr}</p>
+                        <p dir="auto" className="text-xs text-slate-500 line-clamp-2">{term.definitionAr || term.definitionEn}</p>
                       </div>
                       <span className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold shrink-0">
-                        محلي
+                        Local
                       </span>
                     </div>
                   ))}
@@ -2582,11 +2610,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   onClick={() => setLibraryMode('hub')}
                   className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
                 >
-                  <ArrowRight className="w-4 h-4" />
-                  <span>رجوع</span>
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back</span>
                 </button>
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  إدخال ورفع وإدارة البيانات
+                  Data Entry, Upload &amp; Management
                 </h2>
               </div>
 
@@ -2613,7 +2641,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   ) : (
                     <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
                   )}
-                  <span>{offlineFeedback.message}</span>
+                  <span dir="auto">{offlineFeedback.message}</span>
                 </div>
                 <button
                   type="button"
@@ -2627,7 +2655,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             {lastDataSummary && (
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                <span className="text-emerald-700 dark:text-emerald-400">
+                <span dir="auto" className="text-emerald-700 dark:text-emerald-400">
                   {lastDataSummary.sourceLabel}: {lastDataSummary.shortText}
                 </span>
                 <span className="font-mono text-[11px] text-slate-400">
@@ -2642,10 +2670,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAiGuideOpen(true)}
-                className="group p-4 rounded-2xl border-2 border-emerald-500/30 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-right transition-all flex items-center justify-between gap-3"
+                className="group p-4 rounded-2xl border-2 border-emerald-500/30 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-left transition-all flex items-center justify-between gap-3"
               >
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  توليد برومبت
+                  Generate AI Prompt
                 </h3>
                 <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5" />
@@ -2656,10 +2684,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveIngestModal('file_upload')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-center justify-between gap-3"
+                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-left transition-all flex items-center justify-between gap-3"
               >
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  رفع ملف
+                  Upload File
                 </h3>
                 <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
                   <Upload className="w-5 h-5" />
@@ -2670,10 +2698,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveIngestModal('paste_text')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-center justify-between gap-3"
+                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-left transition-all flex items-center justify-between gap-3"
               >
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  لصق نص
+                  Paste Text
                 </h3>
                 <div className="w-10 h-10 rounded-2xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                   <Wand2 className="w-5 h-5" />
@@ -2684,10 +2712,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveIngestModal('manual_term')}
-                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-right transition-all flex items-center justify-between gap-3"
+                className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 bg-slate-50/70 dark:bg-slate-950/60 text-left transition-all flex items-center justify-between gap-3"
               >
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  إضافة مصطلح
+                  Add Term Manually
                 </h3>
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                   <PlusCircle className="w-5 h-5" />
@@ -2698,10 +2726,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveIngestModal('permanent_delete')}
-                className="sm:col-span-2 group p-4 rounded-2xl border border-rose-500/30 hover:border-rose-500 bg-rose-500/5 hover:bg-rose-500/10 text-right transition-all flex items-center justify-between gap-3"
+                className="sm:col-span-2 group p-4 rounded-2xl border border-rose-500/30 hover:border-rose-500 bg-rose-500/5 hover:bg-rose-500/10 text-left transition-all flex items-center justify-between gap-3"
               >
                 <h3 className="text-sm font-extrabold text-rose-800 dark:text-rose-300">
-                  حذف نهائي
+                  Permanent Deletion
                 </h3>
                 <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                   <Trash2 className="w-5 h-5" />
@@ -2718,10 +2746,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   </div>
                   <div>
                     <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      قاعدة بيانات الأدوية (Drug Database)
+                      Drug Database
                     </h3>
                     <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      مسار مخصص للأدوية منفصل عن المصطلحات · الصيغ المدعومة: JSON · XLSX · ZIP
+                      Dedicated drug workflow separate from medical terms · Formats: JSON · XLSX · ZIP
                     </p>
                   </div>
                 </div>
@@ -2732,14 +2760,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsDrugImportModalOpen(true)}
-                  className="group p-4 rounded-2xl border-2 border-emerald-500/35 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-right transition-all flex items-center justify-between gap-3"
+                  className="group p-4 rounded-2xl border-2 border-emerald-500/35 hover:border-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 text-left transition-all flex items-center justify-between gap-3"
                 >
                   <div className="space-y-0.5 min-w-0">
                     <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      استيراد بيانات الأدوية
+                      Import Drug Data
                     </h4>
                     <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      رفع ملفات .json أو .xlsx أو حزمة .zip مع الصور
+                      Upload .json, .xlsx, or .zip bundles with images
                     </p>
                   </div>
                   <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
@@ -2751,14 +2779,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsDrugPromptModalOpen(true)}
-                  className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500/60 bg-slate-50/80 dark:bg-slate-950/70 text-right transition-all flex items-center justify-between gap-3"
+                  className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500/60 bg-slate-50/80 dark:bg-slate-950/70 text-left transition-all flex items-center justify-between gap-3"
                 >
                   <div className="space-y-0.5 min-w-0">
                     <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      توليد برومبت بيانات الأدوية
+                      Generate Drug Data Prompt
                     </h4>
                     <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      إنشاء برومبت جاهز للنسخ في ChatGPT و Gemini
+                      Create a ready-to-copy prompt for ChatGPT &amp; Gemini
                     </p>
                   </div>
                   <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
@@ -2816,10 +2844,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                    إضافة مصطلح يدوياً
+                    Add Term Manually
                   </h3>
                   <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    جميع الحقول اختيارية ما عدا المصطلح بالإنجليزية والعربية
+                    All fields are optional except the English term and its translation
                   </p>
                 </div>
               </div>
@@ -2840,7 +2868,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
                 }`}
               >
-                <span>{offlineFeedback.message}</span>
+                <span dir="auto">{offlineFeedback.message}</span>
                 <button type="button" onClick={() => setOfflineFeedback(null)}>
                   <X className="w-4 h-4" />
                 </button>
@@ -2852,7 +2880,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                      المصطلح بالإنجليزية *
+                      English Term *
                     </label>
                     <button
                       type="button"
@@ -2860,7 +2888,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 hover:underline"
                     >
                       <Wand2 className="w-3.5 h-3.5" />
-                      <span>ترجمة تلقائية</span>
+                      <span>Auto-Translate</span>
                     </button>
                   </div>
                   <MobileSafeInput
@@ -2879,7 +2907,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
                 <div className="space-y-1">
                   <label className="text-xs font-extrabold text-slate-700 dark:text-slate-200 block">
-                    الترجمة بالعربية *
+                    Translation *
                   </label>
                   <MobileSafeInput
                     ref={manualTranslationInputRef}
@@ -2890,7 +2918,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       setManualTranslation(val);
                       if (offlineFeedback) setOfflineFeedback(null);
                     }}
-                    placeholder="اكتب الترجمة بالعربية..."
+                    placeholder="Enter translation (Arabic or English)..."
                     className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-bold focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -2905,7 +2933,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       onChange={(e) => setAddAlsoToFavorites(e.target.checked)}
                       className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
                     />
-                    <span>إضافة للمفضلة</span>
+                    <span>Add to Favorites</span>
                   </label>
 
                   <button
@@ -2920,8 +2948,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     />
                     <span>
                       {showOptionalManualFields
-                        ? 'إخفاء الحقول الاختيارية'
-                        : 'حقول إضافية (اختياري)'}
+                        ? 'Hide Optional Fields'
+                        : 'More Fields (Optional)'}
                     </span>
                   </button>
                 </div>
@@ -2931,7 +2959,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-all"
                 >
                   <Check className="w-4 h-4" />
-                  <span>حفظ المصطلح</span>
+                  <span>Save Term</span>
                 </button>
               </div>
 
@@ -2940,14 +2968,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <div className="grid grid-cols-1 gap-3">
                     <div className="space-y-1">
                       <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block">
-                        المجلد (اختياري)
+                        Folder (Optional)
                       </label>
                       <MobileSafeInput
                         type="text"
                         dir="auto"
                         value={manualCollection}
                         onValueChange={setManualCollection}
-                        placeholder="مضاف يدوياً"
+                        placeholder="Manual Entry"
                         className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                       />
                     </div>
@@ -2955,14 +2983,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
                   <div className="space-y-1">
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block">
-                      التعريف (اختياري)
+                      Definition (Optional)
                     </label>
                     <MobileSafeTextarea
                       rows={2}
                       dir="auto"
                       value={manualDefAr}
                       onValueChange={setManualDefAr}
-                      placeholder="تعريف مختصر (اختياري)..."
+                      placeholder="Short definition (optional)..."
                       className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs leading-relaxed"
                     />
                   </div>
@@ -2981,7 +3009,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       dir="auto"
                       value={manualSentenceAr}
                       onValueChange={setManualSentenceAr}
-                      placeholder="ترجمة الجملة (اختياري)..."
+                      placeholder="Sentence translation (optional)..."
                       className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                     />
                   </div>
@@ -3019,7 +3047,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   )}
                 </div>
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  {activeIngestModal === 'file_upload' ? 'رفع ملف' : 'لصق نص'}
+                  {activeIngestModal === 'file_upload' ? 'Upload File' : 'Paste Text'}
                 </h3>
               </div>
               <div className="flex items-center gap-2">
@@ -3029,7 +3057,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   className="min-h-[40px] px-3 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold inline-flex items-center gap-1.5"
                 >
                   <BookOpen className="w-4 h-4" />
-                  <span>الدليل</span>
+                  <span>Guide</span>
                 </button>
                 <button
                   type="button"
@@ -3056,7 +3084,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>رفع ملف</span>
+                <span>Upload File</span>
               </button>
               <button
                 type="button"
@@ -3071,7 +3099,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <Wand2 className="w-3.5 h-3.5" />
-                <span>لصق نص</span>
+                <span>Paste Text</span>
               </button>
             </div>
 
@@ -3090,7 +3118,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <FileText className="w-4 h-4 shrink-0" />
-                <span>مصطلحات</span>
+                <span>Terms</span>
               </button>
               <button
                 type="button"
@@ -3106,7 +3134,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 }`}
               >
                 <Layers className="w-4 h-4 shrink-0" />
-                <span>مواضيع</span>
+                <span>Topics</span>
               </button>
             </div>
 
@@ -3118,7 +3146,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     : 'bg-rose-500/10 border-rose-500/30 text-rose-800 dark:text-rose-300'
                 }`}
               >
-                <span>{offlineFeedback.message}</span>
+                <span dir="auto">{offlineFeedback.message}</span>
                 <button type="button" onClick={() => setOfflineFeedback(null)}>
                   <X className="w-4 h-4" />
                 </button>
@@ -3138,8 +3166,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <div className="space-y-1">
                   <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
                     {isParsingFile
-                      ? 'جاري قراءة وتحليل الملف...'
-                      : `اختر ملف (${importDataType === 'terms' ? 'مصطلحات' : 'مواضيع'})`}
+                      ? 'Reading and parsing file...'
+                      : `Choose File (${importDataType === 'terms' ? 'Terms' : 'Topics'})`}
                   </h4>
                   <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
                     .json · .zip
@@ -3155,8 +3183,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   onValueChange={setRawBatchInput}
                   placeholder={
                     importDataType === 'terms'
-                      ? 'الصق نصوص أو JSON المصطلحات (TERM || ...)'
-                      : 'الصق كود JSON الخاص بالموضوع'
+                      ? 'Paste term lines (TERM || ...) or JSON...'
+                      : 'Paste topic JSON payload...'
                   }
                   className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono leading-relaxed"
                 />
@@ -3171,7 +3199,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>توليد برومبت</span>
+                    <span>Generate Prompt</span>
                   </button>
 
                   <button
@@ -3180,15 +3208,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       parseRawTextToStaged(
                         rawBatchInput,
                         importDataType === 'terms'
-                          ? 'نص ملصق (مصطلحات)'
-                          : 'نص ملصق (مواضيع)',
+                          ? 'Pasted Text (Terms)'
+                          : 'Pasted Text (Topics)',
                         importDataType
                       )
                     }
                     className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm"
                   >
                     <Wand2 className="w-4 h-4" />
-                    <span>تحليل واستيراد</span>
+                    <span>Parse &amp; Import</span>
                   </button>
                 </div>
               </div>
@@ -3198,7 +3226,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                    المصطلحات الجاهزة للحفظ ({stagedItems.filter((i) => i.selected !== false).length}):
+                    Terms Ready to Save ({stagedItems.filter((i) => i.selected !== false).length}):
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -3207,7 +3235,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>مسح</span>
+                      <span>Clear</span>
                     </button>
                     <button
                       type="button"
@@ -3219,7 +3247,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     >
                       <Check className="w-4 h-4" />
                       <span>
-                        حفظ الكل ({stagedItems.filter((i) => i.selected !== false).length})
+                        Save All ({stagedItems.filter((i) => i.selected !== false).length})
                       </span>
                     </button>
                   </div>
@@ -3253,7 +3281,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                             >
                               {item.term}
                             </span>
-                            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                            <span dir="auto" className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                               {item.translation}
                             </span>
                           </div>
@@ -3285,10 +3313,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                    الحذف النهائي للبيانات (من التطبيق والسحابة)
+                    Permanent Data Deletion (App &amp; Cloud)
                   </h3>
                   <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    يحذف البلوك أو المادة أو الموضوع نهائياً من التخزين المحلي ومن المكتبة السحابية
+                    Permanently deletes a block, subject, or topic from local storage and Cloud Library
                   </p>
                 </div>
               </div>
@@ -3304,11 +3332,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             {/* Blocks List for Permanent Deletion */}
             <div className="space-y-2.5">
               <h4 className="text-xs font-extrabold text-slate-700 dark:text-slate-300">
-                البلوكات الأكاديمية وما يتبعها ({cloudSummary.blocks.length})
+                Academic Blocks &amp; Contents ({cloudSummary.blocks.length})
               </h4>
               {cloudSummary.blocks.length === 0 ? (
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-500 text-center">
-                  لا توجد بلوكات مسجلة حالياً.
+                  No blocks registered yet.
                 </div>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
@@ -3318,11 +3346,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                          {blk.titleAr || blk.titleEn}
+                        <div dir="auto" className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {blk.titleEn || blk.titleAr}
                         </div>
                         <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 font-mono">
-                          {blk.code} · {blk.subjects.length} مادة · {blk.totalTopicsCount} موضوع
+                          {blk.code} · {blk.subjects.length} subjects · {blk.totalTopicsCount} topics
                         </div>
                       </div>
                       <button
@@ -3331,14 +3359,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           setPendingDeleteTarget({
                             targetType: 'block',
                             targetId: blk.id,
-                            titleLabel: blk.titleAr || blk.titleEn,
+                            titleLabel: blk.titleEn || blk.titleAr,
                             isDownloaded: Boolean(blk.isDownloaded || blk.isPartiallyDownloaded)
                           })
                         }
                         className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>حذف نهائي</span>
+                        <span>Delete Permanently</span>
                       </button>
                     </div>
                   ))}
@@ -3350,10 +3378,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
               <div className="space-y-0.5">
                 <div className="text-xs font-extrabold text-rose-700 dark:text-rose-400">
-                  تصفير وحذف جميع البيانات نهائياً
+                  Wipe All Data Permanently
                 </div>
                 <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  حذف جميع البلوكات والمواد والمواضيع والمصطلحات والكتب والاختبارات من التطبيق والسحابة
+                  Deletes all blocks, subjects, topics, terms, books, and exams from both app and cloud
                 </div>
               </div>
               <button
@@ -3362,14 +3390,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   setPendingDeleteTarget({
                     targetType: 'all_data',
                     targetId: 'all',
-                    titleLabel: 'جميع بيانات التطبيق والمكتبة السحابية بالكامل',
+                    titleLabel: 'All App & Cloud Library Data',
                     isDownloaded: true
                   })
                 }
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>حذف كل البيانات نهائياً</span>
+                <span>Delete All Data</span>
               </button>
             </div>
           </div>
@@ -3393,9 +3421,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                    تأكيد حذف البيانات
+                    Confirm Data Deletion
                   </h3>
-                  <p className="text-xs font-bold text-rose-600 dark:text-rose-400 mt-0.5 break-words">
+                  <p dir="auto" className="text-xs font-bold text-rose-600 dark:text-rose-400 mt-0.5 break-words">
                     {pendingDeleteTarget.titleLabel}
                   </p>
                 </div>
@@ -3411,8 +3439,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
             <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
               {pendingDeleteTarget.targetType === 'block'
-                ? 'اختر نوع الحذف المطلوب لهذا البلوك وما يتبعه من مواد ومواضيع وكتب واختبارات:'
-                : 'اختر نوع الحذف المطلوب:'}
+                ? 'Choose the deletion type for this block and its subjects, topics, books, and exams:'
+                : 'Choose the deletion type:'}
             </p>
 
             <div className="space-y-2.5">
@@ -3432,13 +3460,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                         pendingDeleteTarget.targetId
                       )
                     }
-                    className="w-full p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 bg-slate-50 dark:bg-slate-950 text-right space-y-0.5 transition-colors"
+                    className="w-full p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 bg-slate-50 dark:bg-slate-950 text-left space-y-0.5 transition-colors"
                   >
                     <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                      1. حذف النسخة المحلية فقط (توفير المساحة)
+                      1. Delete Local Copy Only (Free Space)
                     </div>
                     <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      يزيل الملفات من جهازك مع بقاء العنصر متاحاً في المكتبة السحابية لإعادة تنزيله لاحقاً
+                      Removes files from your device while keeping the item available in Cloud Library to re-download later
                     </div>
                   </button>
                 )}
@@ -3452,14 +3480,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     pendingDeleteTarget.targetId
                   )
                 }
-                className="w-full p-3.5 rounded-2xl border border-rose-500/40 hover:border-rose-500 bg-rose-600 hover:bg-rose-500 text-white text-right space-y-0.5 transition-colors shadow-sm"
+                className="w-full p-3.5 rounded-2xl border border-rose-500/40 hover:border-rose-500 bg-rose-600 hover:bg-rose-500 text-white text-left space-y-0.5 transition-colors shadow-sm"
               >
                 <div className="text-xs font-extrabold flex items-center justify-between">
-                  <span>حذف نهائي من التطبيق والسحابة</span>
+                  <span>Delete Permanently from App &amp; Cloud</span>
                   <Trash2 className="w-4 h-4" />
                 </div>
                 <div className="text-[11px] font-bold text-rose-100">
-                  يحذف العنصر وجميع متعلقاته نهائياً من التطبيق ومن فهرس المكتبة السحابية
+                  Permanently removes this item and all related data from the app and the Cloud Library index
                 </div>
               </button>
             </div>
@@ -3472,46 +3500,46 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <section role="dialog" aria-modal="true" aria-labelledby="umedt-import-capabilities-title" onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 id="umedt-import-capabilities-title" className="text-base font-extrabold text-slate-900 dark:text-white">دليل إمكانات القراءة والاستيراد في UMEDT</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">يوضح الدليل أنواع الملفات والبيانات التي يستطيع التطبيق قراءتها، مع بيان حدود الاستخراج الفعلية.</p>
+                <h3 id="umedt-import-capabilities-title" className="text-base font-extrabold text-slate-900 dark:text-white">UMEDT Reading &amp; Import Capabilities Guide</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Overview of the file types and data structures supported by the app, along with extraction limits.</p>
               </div>
-              <button type="button" onClick={() => setShowImportCapabilities(false)} className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0" aria-label="إغلاق"><X className="w-4 h-4" /></button>
+              <button type="button" onClick={() => setShowImportCapabilities(false)} className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0" aria-label="Close"><X className="w-4 h-4" /></button>
             </div>
             <section className="space-y-2">
-              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">1. الصيغ المعتمدة للاستيراد</h4>
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">1. Supported Import Formats</h4>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {[
-                  ['النصوص المباشرة (لصق النص)','لصق أسطر المصطلحات (TERM || ...) أو كائن JSON مباشرة داخل نافذة اللصق.'],
-                  ['ملفات JSON (.json)','الصيغة الأولى للملفات: قراءة ملفات المصطلحات أو المواضيع أو النسخ الاحتياطية بصيغة JSON.'],
-                  ['ملفات ZIP (.zip)','الصيغة الثانية للملفات: فحص الأرشيف المضغوط واستخراج ملفات البيانات المعتمدة ضمن حدود الأمان.']
+                  ['Direct Text (Paste)', 'Paste term lines (TERM || ...) or raw JSON directly into the paste modal.'],
+                  ['JSON Files (.json)', 'Primary file format: reads terms, topics, or full backups encoded in JSON.'],
+                  ['ZIP Archives (.zip)', 'Secondary file format: inspects compressed archives and extracts supported data safely.']
                 ].map(([format,description]) => <div key={format} className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 space-y-1"><div className="text-xs font-extrabold text-sky-700 dark:text-sky-300">{format}</div><p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{description}</p></div>)}
               </div>
-              <p className="text-[11px] font-bold rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300 p-3">يقبل التطبيق صيغتي ملفات فقط (.json و .zip) بجانب لصق النصوص. تُرفض الصيغ الأخرى وملفات SQLite والملفات التنفيذية لأسباب أمنية وتنظيمية.</p>
+              <p className="text-[11px] font-bold rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-300 p-3">Only .json and .zip files are accepted alongside pasted text. Other formats, SQLite databases, and executables are rejected for security.</p>
             </section>
             <section className="space-y-2">
-              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">2. سجلات البيانات التي يتعرف عليها المستورد</h4>
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">2. Recognized Data Records</h4>
               <div className="flex flex-wrap gap-2">
-                {['Medical Blocks — البلوكات','Medical Subjects — المواد','Topics — المواضيع','Topic Sections — أقسام الموضوع','Content Blocks — مكونات المحتوى','Terms — المصطلحات','Sentences — الجمل والأمثلة','Morphological Affixes — البادئات والجذور واللواحق','Clinical Abbreviations — الاختصارات','Quiz Questions — أسئلة الاختبارات','Exam Packages — حزم الاختبارات','Academic Books — الكتب والمراجع','Media Assets — الوسائط','User Study Notes — الملاحظات','Quiz Attempts — محاولات الاختبار','Study Statistics — إحصاءات الدراسة','Dynamic Catalogs — القوائم المخصصة'].map((item) => <span key={item} className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">{item}</span>)}
+                {['Medical Blocks', 'Medical Subjects', 'Topics', 'Topic Sections', 'Content Blocks', 'Terms', 'Sentences & Examples', 'Morphological Affixes', 'Clinical Abbreviations', 'Quiz Questions', 'Exam Packages', 'Academic Books', 'Media Assets', 'User Study Notes', 'Quiz Attempts', 'Study Statistics', 'Dynamic Catalogs'].map((item) => <span key={item} className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">{item}</span>)}
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">يمكن ربط المواضيع بالبلوكات والمواد، مع الاحتفاظ بالمعرّفات والروابط عند وجودها في الحزمة المتوافقة.</p>
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Topics can be linked to blocks and subjects while preserving IDs and relationships from compatible packages.</p>
             </section>
             <section className="space-y-2">
-              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">3. مكونات الموضوع والوسائط</h4>
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">3. Topic Components &amp; Media</h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {[
-                  ['النصوص والعناوين','عناوين عربية وإنجليزية، عناوين فرعية، فقرات وقوائم.'],
-                  ['الجداول والبيانات','جداول منظمة وصفوف وأعمدة وبيانات مقارنة.'],
-                  ['الصور والرسوم','صور وروابط صور ووسائط مرفقة بالحزمة.'],
-                  ['الصوت والفيديو','روابط وملفات صوت وفيديو بحسب صيغة الوسيط ومصدره.'],
-                  ['PDF والمرفقات','ملفات PDF ومستندات ومرفقات مرتبطة بالموضوع.'],
-                  ['الروابط الخارجية','روابط المراجع والمصادر والمواقع التعليمية.'],
-                  ['الأسئلة والاختبارات','MCQ والخيارات والإجابات والتفسيرات عند تمثيلها في البيانات.'],
-                  ['العناصر السريرية','مصطلحات واختصارات وأمثلة وجمل وملاحظات سريرية منظمة.']
+                  ['Text & Headings', 'English and Arabic headings, subheadings, paragraphs, and lists.'],
+                  ['Tables & Data', 'Structured tables, rows, columns, and comparison matrices.'],
+                  ['Images & Diagrams', 'Images, image links, and media bundled inside packages.'],
+                  ['Audio & Video', 'Audio and video files or links depending on format and source.'],
+                  ['PDF & Attachments', 'PDF files, documents, and attachments linked to a topic.'],
+                  ['External Links', 'Reference links, sources, and educational websites.'],
+                  ['Questions & Quizzes', 'MCQs, options, answers, and explanations when present in data.'],
+                  ['Clinical Elements', 'Terms, abbreviations, examples, sentences, and structured clinical notes.']
                 ].map(([heading,description]) => <div key={heading} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3"><div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">{heading}</div><p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{description}</p></div>)}
               </div>
-              <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300 rounded-xl bg-amber-500/10 p-3">قراءة الملف لا تعني تحويل كل محتوياته تلقائياً إلى عناصر مستقلة. الصور المضمنة في PDF أو مستندات Office، والوسائط غير القابلة للاستخراج، قد تتطلب ملفات أو روابط منفصلة أو معالجة إضافية. يعرض التطبيق تحذيرات عند تعذر استخراج جزء من المحتوى.</p>
+              <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-300 rounded-xl bg-amber-500/10 p-3">Reading a file does not automatically convert every embedded element into standalone blocks. Embedded images in PDFs or Office files and non-extractable media may require separate files or links. Warnings are shown if any part cannot be extracted.</p>
             </section>
-            <div className="flex justify-end"><button type="button" onClick={() => setShowImportCapabilities(false)} className="min-h-[42px] px-5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">فهمت</button></div>
+            <div className="flex justify-end"><button type="button" onClick={() => setShowImportCapabilities(false)} className="min-h-[42px] px-5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Got It</button></div>
           </section>
         </div>
       )}

@@ -23,7 +23,7 @@ export const TOGGLE_BADGE_CONNECTOR_START_X = 25;
 
 export function wrapConciseNodeLabel(label: string): string[] {
   const clean = String(label || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return ['عقدة'];
+  if (!clean) return ['Node'];
   if (clean.length <= MAX_LABEL_CHARS_PER_LINE) return [clean];
 
   const words = clean.split(' ');

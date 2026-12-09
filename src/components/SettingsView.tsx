@@ -9,7 +9,7 @@ import {
   Upload,
   RotateCcw,
   Trash2,
-  ChevronLeft,
+  ChevronRight,
   Share2,
   RefreshCw,
   Smartphone,
@@ -19,7 +19,7 @@ import {
   X,
   Send,
   Type,
-  Palette,
+  Palette
 } from 'lucide-react';
 import {
   DataBackupRecord,
@@ -28,8 +28,21 @@ import {
   OnlineUpdateStatus,
   AppFontFamily,
   AppFontSizeScale,
+  AppFontColor,
   AppColorTheme
 } from '../types/lexicon';
+import {
+  APP_FONT_COLORS,
+  APP_FONT_FAMILIES,
+  APP_FONT_MAX_PERCENT,
+  APP_FONT_MIN_PERCENT,
+  APP_FONT_SIZE_PRESETS,
+  APP_FONT_STEP,
+  clampFontScalePercent,
+  percentToScaleId,
+  resolveAppFontCss,
+  scaleIdToPercent
+} from '../utils/typographyConfig';
 import { usePWAInstall, useOnlineStatus } from '../hooks/usePWAInstall';
 import { ImportGroupsPanel } from './ImportGroupsPanel';
 import {
@@ -38,8 +51,6 @@ import {
   TelegramBackupMode,
   TelegramBackupFileFormat,
   ConciseDataSummary,
-  SCHEDULE_LABELS_AR,
-  BACKUP_MODE_LABELS_AR,
   loadTelegramBackupConfig,
   saveTelegramBackupConfig,
   testTelegramConnection,
@@ -63,6 +74,8 @@ interface SettingsViewProps {
   onChangeFontSizeScale: (next: AppFontSizeScale) => void;
   fontScalePercent?: number;
   onChangeFontScalePercent?: (nextPercent: number) => void;
+  fontColor: AppFontColor;
+  onChangeFontColor: (next: AppFontColor) => void;
   colorTheme: AppColorTheme;
   onChangeColorTheme: (next: AppColorTheme) => void;
   conflictPolicy: 'ignore' | 'overwrite' | 'merge';
@@ -115,6 +128,7 @@ interface SettingsViewProps {
   }>;
   currentDataSummary?: ConciseDataSummary;
   lastImportedOrCopiedSummary?: ConciseDataSummary | null;
+  onSubPageOpenChange?: (isOpen: boolean) => void;
 }
 
 type SettingsModalType =
@@ -125,81 +139,6 @@ type SettingsModalType =
   | 'backup'
   | 'telegram'
   | 'reset';
-
-const FONT_FAMILY_OPTIONS: Array<{
-  id: AppFontFamily;
-  label: string;
-  preview: string;
-  cssFamily: string;
-}> = [
-  {
-    id: 'cairo',
-    label: 'Cairo',
-    preview: 'خط القاهرة الطبي',
-    cssFamily: "'Cairo', 'Inter', system-ui, sans-serif"
-  },
-  {
-    id: 'tajawal',
-    label: 'Tajawal',
-    preview: 'خط تجوال الحديث',
-    cssFamily: "'Tajawal', 'Cairo', system-ui, sans-serif"
-  },
-  {
-    id: 'ibm',
-    label: 'IBM Plex',
-    preview: 'خط أكاديمي هندسي',
-    cssFamily: "'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif"
-  },
-  {
-    id: 'almarai',
-    label: 'Almarai',
-    preview: 'خط المراعي الواضح',
-    cssFamily: "'Almarai', 'Cairo', system-ui, sans-serif"
-  },
-  {
-    id: 'readex',
-    label: 'Readex Pro',
-    preview: 'خط القراءة السريعة',
-    cssFamily: "'Readex Pro', 'Inter', system-ui, sans-serif"
-  },
-  {
-    id: 'kufi',
-    label: 'Noto Kufi',
-    preview: 'خط نوتو الكوفي',
-    cssFamily: "'Noto Kufi Arabic', 'Inter', system-ui, sans-serif"
-  },
-  {
-    id: 'changa',
-    label: 'Changa',
-    preview: 'خط تشانجا العريض',
-    cssFamily: "'Changa', 'Cairo', system-ui, sans-serif"
-  },
-  {
-    id: 'amiri',
-    label: 'Amiri',
-    preview: 'خط أميري الكلاسيكي',
-    cssFamily: "'Amiri', Georgia, serif"
-  },
-  {
-    id: 'system',
-    label: 'النظام',
-    preview: 'خط الجهاز الافتراضي',
-    cssFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-  }
-];
-
-const FONT_SIZE_OPTIONS: Array<{
-  id: AppFontSizeScale;
-  label: string;
-  percent: number;
-  pxLabel: string;
-}> = [
-  { id: 'auto', label: 'Auto', percent: 85, pxLabel: 'Phone' },
-  { id: 'sm', label: 'Small', percent: 75, pxLabel: '75%' },
-  { id: 'md', label: 'Medium', percent: 85, pxLabel: '85%' },
-  { id: 'lg', label: 'Large', percent: 95, pxLabel: '95%' },
-  { id: 'xl', label: 'Full', percent: 100, pxLabel: '100%' }
-];
 
 const COLOR_THEME_OPTIONS: Array<{
   id: AppColorTheme;
@@ -257,6 +196,23 @@ const CONFLICT_LABELS: Record<'merge' | 'overwrite' | 'ignore', string> = {
   ignore: 'Ignore'
 };
 
+const TELEGRAM_SCHEDULE_LABELS: Record<TelegramBackupSchedule, string> = {
+  off: 'Off',
+  '1h': 'Every Hour',
+  '6h': 'Every 6 Hours',
+  '12h': 'Every 12 Hours',
+  daily: 'Daily',
+  weekly: 'Weekly',
+  custom_hours: 'Custom (Hours)',
+  on_change: 'On Change'
+};
+
+const TELEGRAM_BACKUP_MODE_LABELS: Record<TelegramBackupMode, string> = {
+  single_complete_file: 'Single Complete Backup File',
+  notes_and_scheduled_full: 'Instant Change Notes + Scheduled Full Backup',
+  with_separate_media: 'Full Backup + Separate Media Upload'
+};
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   isDark,
   onToggleDark,
@@ -266,6 +222,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangeFontSizeScale,
   fontScalePercent,
   onChangeFontScalePercent,
+  fontColor,
+  onChangeFontColor,
   colorTheme,
   onChangeColorTheme,
   conflictPolicy,
@@ -289,12 +247,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onTriggerTelegramBackupNow,
   onRestoreFromTelegramNow,
   currentDataSummary,
-  lastImportedOrCopiedSummary
+  lastImportedOrCopiedSummary,
+  onSubPageOpenChange
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const botTokenInputRef = useRef<HTMLInputElement | null>(null);
   const chatIdInputRef = useRef<HTMLInputElement | null>(null);
   const [activeModal, setActiveModal] = useState<SettingsModalType>(null);
+
+  useEffect(() => {
+    onSubPageOpenChange?.(activeModal !== null);
+    return () => onSubPageOpenChange?.(false);
+  }, [activeModal, onSubPageOpenChange]);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [isSendingTelegram, setIsSendingTelegram] = useState<boolean>(false);
   const [isTestingTelegram, setIsTestingTelegram] = useState<boolean>(false);
@@ -328,29 +292,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     useState<LocalDownloadRecord | null>(null);
 
   const isAutoFontScale = fontSizeScale === 'auto';
-  const effectiveScalePercent = Math.max(
-    75,
-    Math.min(
-      100,
-      typeof fontScalePercent === 'number'
-        ? fontScalePercent
-        : FONT_SIZE_OPTIONS.find((s) => s.id === fontSizeScale)?.percent || 85
-    )
+  const effectiveScalePercent = clampFontScalePercent(
+    typeof fontScalePercent === 'number'
+      ? fontScalePercent
+      : scaleIdToPercent(fontSizeScale)
   );
 
   const applyDynamicScalePercent = (nextPct: number) => {
-    const clamped = Math.max(75, Math.min(100, Math.round(nextPct)));
+    const clamped = clampFontScalePercent(nextPct);
     onChangeFontScalePercent?.(clamped);
-    if (clamped <= 78) {
-      onChangeFontSizeScale('sm');
-    } else if (clamped <= 89) {
-      onChangeFontSizeScale('md');
-    } else if (clamped <= 97) {
-      onChangeFontSizeScale('lg');
-    } else {
-      onChangeFontSizeScale('xl');
-    }
+    onChangeFontSizeScale(percentToScaleId(clamped));
   };
+
+  const activeFontOption =
+    APP_FONT_FAMILIES.find((f) => f.id === fontFamily) || APP_FONT_FAMILIES[0];
+  const activeFontColorOption =
+    APP_FONT_COLORS.find((c) => c.id === fontColor) || APP_FONT_COLORS[0];
+  const activeThemeOption =
+    COLOR_THEME_OPTIONS.find((th) => th.id === colorTheme) || COLOR_THEME_OPTIONS[0];
+  const conflictLabel = CONFLICT_LABELS[conflictPolicy];
 
   useEffect(() => {
     const refreshDownloads = () => {
@@ -502,7 +462,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     setIsSendingTelegram(true);
     setTelegramFeedback(null);
-    setTelegramProgress({ percent: 5, stage: 'جاري تجهيز النسخة الاحتياطية...', mode: 'upload' });
+    setTelegramProgress({ percent: 5, stage: 'Preparing backup package...', mode: 'upload' });
     try {
       const res = await onTriggerTelegramBackupNow(savedCfg, (prog) => {
         setTelegramProgress({ ...prog, mode: 'upload' });
@@ -574,7 +534,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     setIsRestoringTelegram(true);
     setTelegramFeedback(null);
-    setTelegramProgress({ percent: 10, stage: 'جاري الاتصال بتليجرام...', mode: 'restore' });
+    setTelegramProgress({ percent: 10, stage: 'Connecting to Telegram...', mode: 'restore' });
     try {
       const res = await onRestoreFromTelegramNow(savedCfg, (prog) => {
         setTelegramProgress({ ...prog, mode: 'restore' });
@@ -620,7 +580,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <ImportGroupsPanel />
 
-      {/* Single Compact List Card (Single-Word English Labels) */}
+      {/* Compact Settings List Card */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
         {/* 1. Dark / Light Appearance */}
         <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -642,11 +602,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
 
-        {/* 1b. Font Family & Dynamic Font Size */}
+        {/* 1b. Font Family, Font Size (up to 125%), & Font Color */}
         <button
           type="button"
           onClick={() => setActiveModal('typography')}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-right"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Type className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -654,11 +614,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 min-w-0">
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-slate-300 dark:border-slate-600 shrink-0"
+              style={{
+                backgroundColor: isDark
+                  ? activeFontColorOption.swatchDark
+                  : activeFontColorOption.swatchLight
+              }}
+            />
             <span className="truncate font-mono">
-              {FONT_FAMILY_OPTIONS.find((f) => f.id === fontFamily)?.label || 'Cairo'} ·{' '}
-              {isAutoFontScale ? 'Auto' : `${effectiveScalePercent}%`}
+              {activeFontOption.label} · {isAutoFontScale ? 'Auto' : `${effectiveScalePercent}%`}
             </span>
-            <ChevronLeft className="w-4 h-4 shrink-0" />
+            <ChevronRight className="w-4 h-4 shrink-0" />
           </div>
         </button>
 
@@ -666,7 +633,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveModal('theme')}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-right"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Palette className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -675,14 +642,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
             <span
-              className={`w-3 h-3 rounded-full shrink-0 ${
-                COLOR_THEME_OPTIONS.find((t) => t.id === colorTheme)?.swatchClass || 'bg-emerald-500'
-              }`}
+              className={`w-3 h-3 rounded-full shrink-0 ${activeThemeOption.swatchClass}`}
             />
-            <span>
-              {COLOR_THEME_OPTIONS.find((t) => t.id === colorTheme)?.label || 'Emerald'}
-            </span>
-            <ChevronLeft className="w-4 h-4 shrink-0" />
+            <span>{activeThemeOption.label}</span>
+            <ChevronRight className="w-4 h-4 shrink-0" />
           </div>
         </button>
 
@@ -724,7 +687,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }
             setActiveModal('telegram');
           }}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-right"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Send className="w-4 h-4 text-sky-500 shrink-0" />
@@ -742,10 +705,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               {(telegramConfig?.botToken || draftBotToken).trim() &&
               (telegramConfig?.chatId || draftChatId).trim()
-                ? SCHEDULE_LABELS_AR[telegramConfig?.schedule || 'daily']
+                ? TELEGRAM_SCHEDULE_LABELS[telegramConfig?.schedule || 'daily']
                 : 'Setup'}
             </span>
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" />
           </div>
         </button>
 
@@ -753,7 +716,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveModal('backup')}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-right"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <FolderSync className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -762,7 +725,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
             <span>{backupHistory.length}</span>
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" />
           </div>
         </button>
 
@@ -770,7 +733,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveModal('conflict')}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-right"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
             <Layers className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -778,8 +741,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <span>{CONFLICT_LABELS[conflictPolicy]}</span>
-            <ChevronLeft className="w-4 h-4" />
+            <span>{conflictLabel}</span>
+            <ChevronRight className="w-4 h-4" />
           </div>
         </button>
 
@@ -843,14 +806,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={() => setActiveModal('reset')}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-rose-500/5 transition-colors text-right"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-rose-500/5 transition-colors text-left"
         >
           <div className="flex items-center gap-2.5 text-sm font-bold text-rose-600 dark:text-rose-400">
             <RotateCcw className="w-4 h-4 shrink-0" />
             <span>Reset</span>
           </div>
 
-          <ChevronLeft className="w-4 h-4 text-rose-400" />
+          <ChevronRight className="w-4 h-4 text-rose-400" />
         </button>
       </div>
 
@@ -869,7 +832,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl max-h-[86dvh] overflow-y-auto"
           >
-            {/* Modal A: Typography (Font Family & Dynamic Font Size) */}
+            {/* Modal A: Typography (Font Size up to 125%, Font Family & Font Color) */}
             {activeModal === 'typography' && (
               <>
                 <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
@@ -882,22 +845,43 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveModal(null)}
+                    aria-label="Close"
                     className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                 <div className="space-y-4 text-xs">
-                  {/* Dynamic Font Scale Slider + Auto Phone Option */}
+                <div className="space-y-4 text-xs">
+                  {/* Live Preview Card */}
+                  <div
+                    className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5"
+                    style={{ fontFamily: resolveAppFontCss(fontFamily) }}
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span>Live Preview</span>
+                      <span className="font-mono tabular-nums">
+                        {isAutoFontScale ? 'Auto' : `${effectiveScalePercent}%`} ·{' '}
+                        {activeFontColorOption.label}
+                      </span>
+                    </div>
+                    <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                      Myocardial Infarction — Clinical Reference
+                    </p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Clear clinical typography scaled smoothly across all screens.
+                    </p>
+                  </div>
+
+                  {/* Dynamic Font Scale Slider (75% - 125%) + Auto Option */}
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-extrabold text-slate-800 dark:text-slate-100">
-                        Size
+                        Font Size
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-extrabold">
+                      <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono font-extrabold tabular-nums">
                         {isAutoFontScale
-                          ? 'Auto'
+                          ? 'Auto (100%)'
                           : `${effectiveScalePercent}% (${Math.round((16 * effectiveScalePercent) / 100)}px)`}
                       </span>
                     </div>
@@ -905,8 +889,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => applyDynamicScalePercent(effectiveScalePercent - 5)}
-                        className="min-h-[38px] min-w-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-extrabold text-sm flex items-center justify-center hover:border-emerald-500"
+                        onClick={() => applyDynamicScalePercent(effectiveScalePercent - APP_FONT_STEP)}
+                        disabled={!isAutoFontScale && effectiveScalePercent <= APP_FONT_MIN_PERCENT}
+                        className="min-h-[38px] min-w-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-extrabold text-sm flex items-center justify-center hover:border-emerald-500 disabled:opacity-40"
                         aria-label="Decrease"
                       >
                         A-
@@ -914,27 +899,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                       <input
                         type="range"
-                        min={75}
-                        max={100}
-                        step={5}
+                        min={APP_FONT_MIN_PERCENT}
+                        max={APP_FONT_MAX_PERCENT}
+                        step={APP_FONT_STEP}
                         value={effectiveScalePercent}
                         onChange={(e) => applyDynamicScalePercent(Number(e.target.value))}
                         className="flex-1 accent-emerald-600 cursor-pointer h-2 rounded-lg"
+                        aria-label="Font Size"
                       />
 
                       <button
                         type="button"
-                        onClick={() => applyDynamicScalePercent(effectiveScalePercent + 5)}
-                        className="min-h-[38px] min-w-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-extrabold text-base flex items-center justify-center hover:border-emerald-500"
+                        onClick={() => applyDynamicScalePercent(effectiveScalePercent + APP_FONT_STEP)}
+                        disabled={!isAutoFontScale && effectiveScalePercent >= APP_FONT_MAX_PERCENT}
+                        className="min-h-[38px] min-w-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-extrabold text-base flex items-center justify-center hover:border-emerald-500 disabled:opacity-40"
                         aria-label="Increase"
                       >
                         A+
                       </button>
                     </div>
 
-                    {/* Quick Presets including Phone Auto */}
+                    {/* Quick Presets up to 125% */}
                     <div className="grid grid-cols-5 gap-1.5">
-                      {FONT_SIZE_OPTIONS.map((sizeOpt) => {
+                      {APP_FONT_SIZE_PRESETS.map((sizeOpt) => {
                         const active =
                           sizeOpt.id === 'auto'
                             ? isAutoFontScale
@@ -950,14 +937,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 applyDynamicScalePercent(sizeOpt.percent);
                               }
                             }}
-                            className={`min-h-[38px] px-1.5 py-1.5 rounded-xl border font-bold flex flex-col items-center justify-center transition-colors ${
+                            className={`min-h-[40px] px-1.5 py-1.5 rounded-xl border font-bold flex flex-col items-center justify-center transition-colors ${
                               active
                                 ? 'bg-emerald-600 border-emerald-600 text-white'
                                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
                             }`}
                           >
                             <span className="text-[11px] leading-tight">{sizeOpt.label}</span>
-                            <span className="font-mono text-[9px] opacity-80">{sizeOpt.pxLabel}</span>
+                            <span className="font-mono text-[9px] opacity-85 tabular-nums">
+                              {sizeOpt.badge}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Font Color */}
+                  <div className="space-y-2">
+                    <span className="font-extrabold text-slate-700 dark:text-slate-200 block">
+                      Font Color
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {APP_FONT_COLORS.map((colorOpt) => {
+                        const active = fontColor === colorOpt.id;
+                        return (
+                          <button
+                            key={colorOpt.id}
+                            type="button"
+                            onClick={() => onChangeFontColor(colorOpt.id)}
+                            className={`min-h-[40px] px-2.5 py-1.5 rounded-xl border text-left flex items-center justify-between gap-1.5 transition-colors ${
+                              active
+                                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-4 h-4 rounded-full border border-slate-300 dark:border-slate-600 shrink-0"
+                                style={{
+                                  backgroundColor: isDark ? colorOpt.swatchDark : colorOpt.swatchLight
+                                }}
+                              />
+                              <span className="font-bold text-[11px] truncate">
+                                {colorOpt.label}
+                              </span>
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
                           </button>
                         );
                       })}
@@ -967,10 +993,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {/* Font Family */}
                   <div className="space-y-2">
                     <span className="font-extrabold text-slate-700 dark:text-slate-200 block">
-                      Typeface
+                      Font Family
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {FONT_FAMILY_OPTIONS.map((fontOpt) => {
+                      {APP_FONT_FAMILIES.map((fontOpt) => {
                         const active = fontFamily === fontOpt.id;
                         return (
                           <button
@@ -978,13 +1004,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             onClick={() => onChangeFontFamily(fontOpt.id)}
                             style={{ fontFamily: fontOpt.cssFamily }}
-                            className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-right flex items-center justify-between gap-1.5 transition-colors ${
+                            className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-left flex items-center justify-between gap-1.5 transition-colors ${
                               active
                                 ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
                                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
                             }`}
                           >
-                            <span className="font-extrabold text-xs truncate">{fontOpt.label}</span>
+                            <div className="min-w-0">
+                              <span className="font-extrabold text-xs block truncate">
+                                {fontOpt.label}
+                              </span>
+                              <span className="text-[10px] opacity-70 block truncate">
+                                {fontOpt.preview}
+                              </span>
+                            </div>
                             {active && <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
                           </button>
                         );
@@ -1008,6 +1041,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveModal(null)}
+                    aria-label="Close"
                     className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   >
                     <X className="w-4 h-4" />
@@ -1071,15 +1105,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {currentDataSummary && (
                   <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1 text-xs">
                     <div className="flex items-center justify-between font-bold text-emerald-600 dark:text-emerald-400">
-                      <span>البيانات:</span>
+                      <span>Data:</span>
                       <span className="font-mono">{currentDataSummary.sizeKB} KB</span>
                     </div>
                     <div className="text-slate-700 dark:text-slate-300 font-bold">
-                      {currentDataSummary.shortText} · المفضلة: {currentDataSummary.favoritesCount}
+                      {currentDataSummary.shortText} · Favorites: {currentDataSummary.favoritesCount}
                     </div>
                     {telegramConfig.lastBackupAt && (
                       <div className="text-[11px] text-slate-400">
-                        آخر نسخ: {new Date(telegramConfig.lastBackupAt).toLocaleString('ar-SA')}
+                        Last backup: {new Date(telegramConfig.lastBackupAt).toLocaleString('en-US')}
                       </div>
                     )}
                   </div>
@@ -1089,10 +1123,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <label className="font-extrabold text-slate-700 dark:text-slate-200 block">
-                        رمز البوت *
+                        Bot Token *
                       </label>
                       <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                        محمي
+                        Protected
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -1118,14 +1152,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={() => setShowBotTokenPlain((prev) => !prev)}
                         className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-300 shrink-0"
                       >
-                        {showBotTokenPlain ? 'إخفاء' : 'إظهار'}
+                        {showBotTokenPlain ? 'Hide' : 'Show'}
                       </button>
                     </div>
                   </div>
 
                   <div className="space-y-1">
                     <label className="font-extrabold text-slate-700 dark:text-slate-200 block">
-                      معرف القناة *
+                      Channel ID *
                     </label>
                     <MobileSafeInput
                       ref={chatIdInputRef}
@@ -1146,10 +1180,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
 
-                  {/* Backup Mode Selection (Clean, Single-Line, Zero Duplicates) */}
+                  {/* Backup Mode Selection */}
                   <div className="space-y-1.5">
                     <label className="font-extrabold text-slate-700 dark:text-slate-200 block">
-                      النسخ:
+                      Backup Mode:
                     </label>
                     <div className="space-y-1.5">
                       {(
@@ -1161,7 +1195,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ).map((modeKey) => {
                         const activeMode =
                           (telegramConfig.backupMode || 'single_complete_file') === modeKey;
-                        const info = BACKUP_MODE_LABELS_AR[modeKey];
                         return (
                           <button
                             key={modeKey}
@@ -1175,13 +1208,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 includeTopicsAndHierarchy: true
                               })
                             }
-                            className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-right transition-colors flex items-center justify-between gap-2 ${
+                            className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 ${
                               activeMode
                                 ? 'bg-emerald-500/10 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
                             }`}
                           >
-                            <span className="font-extrabold text-xs">{info.title}</span>
+                            <span className="font-extrabold text-xs">
+                              {TELEGRAM_BACKUP_MODE_LABELS[modeKey]}
+                            </span>
                             {activeMode && (
                               <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                             )}
@@ -1194,7 +1229,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {/* Backup File Format */}
                   <div className="space-y-1.5">
                     <label className="font-extrabold text-slate-700 dark:text-slate-200 block">
-                      الصيغة:
+                      Format:
                     </label>
                     <div className="grid grid-cols-2 gap-2">
                       {(
@@ -1228,7 +1263,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {/* Periodic Schedule Selector */}
                   <div className="space-y-1.5">
                     <label className="font-extrabold text-slate-700 dark:text-slate-200 block">
-                      الجدولة:
+                      Schedule:
                     </label>
                     <select
                       value={telegramConfig.schedule}
@@ -1241,10 +1276,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }}
                       className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-bold"
                     >
-                      {(Object.keys(SCHEDULE_LABELS_AR) as TelegramBackupSchedule[]).map(
+                      {(Object.keys(TELEGRAM_SCHEDULE_LABELS) as TelegramBackupSchedule[]).map(
                         (schedKey) => (
                           <option key={schedKey} value={schedKey}>
-                            {SCHEDULE_LABELS_AR[schedKey]}
+                            {TELEGRAM_SCHEDULE_LABELS[schedKey]}
                           </option>
                         )
                       )}
@@ -1253,7 +1288,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {telegramConfig.schedule === 'custom_hours' && (
                       <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                         <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                          الفاصل:
+                          Interval:
                         </span>
                         <MobileSafeNumericInput
                           allowDecimal
@@ -1272,7 +1307,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           placeholder="4"
                           className="w-24 min-h-[38px] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-center font-bold focus:outline-none focus:border-emerald-500"
                         />
-                        <span className="text-[11px] text-slate-500">ساعة</span>
+                        <span className="text-[11px] text-slate-500">hours</span>
                       </div>
                     )}
                   </div>
@@ -1356,9 +1391,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className={`w-3.5 h-3.5 ${isRestoringTelegram ? 'animate-bounce' : ''}`}
                       />
                       <span>
-                        {isRestoringTelegram
-                          ? 'Restoring...'
-                          : 'Restore'}
+                        {isRestoringTelegram ? 'Restoring...' : 'Restore'}
                       </span>
                     </button>
                   )}
@@ -1379,9 +1412,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className={`w-3.5 h-3.5 ${isSyncingTelegramMedia ? 'animate-pulse' : ''}`}
                       />
                       <span>
-                        {isSyncingTelegramMedia
-                          ? 'جاري مزامنة الوسائط...'
-                          : 'مزامنة الوسائط'}
+                        {isSyncingTelegramMedia ? 'Syncing media...' : 'Sync Media'}
                       </span>
                     </button>
                   )}
@@ -1471,8 +1502,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         if (dl && dl.verified) {
                           setLocalVerifyFeedback(
                             dl.verifiedOnDisk
-                              ? `تم التحقق وحفظ ملف JSON فعلياً في: ${dl.savedPath} (${dl.sizeKB} KB)`
-                              : `تم إرسال ملف JSON (${dl.sizeKB} KB) إلى تنزيلات المتصفح — تحقق من مجلد التنزيلات في جهازك.`
+                              ? `Verified JSON file saved at: ${dl.savedPath} (${dl.sizeKB} KB)`
+                              : `JSON file (${dl.sizeKB} KB) sent to browser downloads.`
                           );
                         }
                       }, 300);
@@ -1494,8 +1525,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         if (dl && dl.verified) {
                           setLocalVerifyFeedback(
                             dl.verifiedOnDisk
-                              ? `تم التحقق وحفظ حزمة ZIP فعلياً في: ${dl.savedPath} (${dl.sizeKB} KB)`
-                              : `تم إرسال حزمة ZIP (${dl.sizeKB} KB) إلى تنزيلات المتصفح — تحقق من مجلد التنزيلات في جهازك.`
+                              ? `Verified ZIP package saved at: ${dl.savedPath} (${dl.sizeKB} KB)`
+                              : `ZIP package (${dl.sizeKB} KB) sent to browser downloads.`
                           );
                         }
                       }, 300);
@@ -1539,13 +1570,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     const dlText =
                       check.lastDownload && check.lastDownload.verified
                         ? check.lastDownload.verifiedOnDisk
-                          ? ` · آخر ملف محفوظ فعلياً: ${check.lastDownload.savedPath} (${check.lastDownload.sizeKB} KB)`
-                          : ` · آخر ملف أُرسل للتنزيل: ${check.lastDownload.filename} (${check.lastDownload.sizeKB} KB)`
+                          ? ` · Last saved file: ${check.lastDownload.savedPath} (${check.lastDownload.sizeKB} KB)`
+                          : ` · Last downloaded file: ${check.lastDownload.filename} (${check.lastDownload.sizeKB} KB)`
                         : '';
                     setLocalVerifyFeedback(
                       check.ok
-                        ? `التخزين المحلي يعمل بكفاءة (${check.usedKB} KB محفوظة في ${check.keysCount} سجل محلي)${dlText}`
-                        : 'تعذر الوصول إلى التخزين المحلي في المتصفح.'
+                        ? `Local storage healthy (${check.usedKB} KB stored across ${check.keysCount} records)${dlText}`
+                        : 'Unable to access browser local storage.'
                     );
                   }}
                   className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
@@ -1565,10 +1596,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-extrabold text-slate-700 dark:text-slate-200">
-                        التنزيلات
+                        Downloads
                       </span>
                       <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-                        {downloadedFilesList.length} ملف
+                        {downloadedFilesList.length} files
                       </span>
                     </div>
 
@@ -1590,8 +1621,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div className="text-[10px] text-slate-500">
                               {fileRec.sizeKB} KB ·{' '}
                               {fileRec.verifiedOnDisk
-                                ? 'تم التأكد من الحفظ في Download/UMEDT'
-                                : 'أُرسل لتنزيلات المتصفح'}
+                                ? 'Verified in Download/UMEDT'
+                                : 'Sent to browser downloads'}
                             </div>
                           </div>
 
@@ -1607,7 +1638,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               }}
                               className="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold text-[11px]"
                             >
-                              فتح
+                              Open
                             </button>
                             <button
                               type="button"
@@ -1618,7 +1649,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               }}
                               className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-[11px]"
                             >
-                              مشاركة
+                              Share
                             </button>
                           </div>
                         </div>
@@ -1639,14 +1670,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             onClick={() => setPreviewDownloadedFile(null)}
                             className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold text-[11px]"
                           >
-                            إغلاق
+                            Close
                           </button>
                         </div>
                         <pre
                           dir="ltr"
                           className="max-h-36 overflow-auto text-[11px] font-mono leading-relaxed whitespace-pre-wrap text-slate-200"
                         >
-                          {previewDownloadedFile.previewText || 'تم حفظ الملف بنجاح.'}
+                          {previewDownloadedFile.previewText || 'File saved successfully.'}
                         </pre>
                       </div>
                     )}
@@ -1656,14 +1687,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-500">
-                      نقاط الاستعادة ({backupHistory.length})
+                      Restore Points ({backupHistory.length})
                     </span>
                     <button
                       type="button"
                       onClick={onCreateManualBackup}
                       className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-bold"
                     >
-                      + حفظ
+                      + Save
                     </button>
                   </div>
 
@@ -1672,7 +1703,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {backupHistory.map((item) => {
                         const formattedDate = (() => {
                           try {
-                            return new Date(item.createdAt).toLocaleString('ar-EG', {
+                            return new Date(item.createdAt).toLocaleString('en-US', {
                               month: 'short',
                               day: 'numeric',
                               hour: '2-digit',
@@ -1691,7 +1722,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           item.payload?.sentences?.length ??
                           0;
                         const triggerBadge =
-                          item.trigger === 'manual' ? 'يدوي' : 'تلقائي';
+                          item.trigger === 'manual' ? 'Manual' : 'Auto';
 
                         return (
                           <div
@@ -1712,7 +1743,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                               <div className="text-[10px] text-slate-500 flex items-center gap-1.5 truncate">
                                 <span>
-                                  {termCount} مصطلح · {topicCount} موضوع · {sentCount} جملة
+                                  {termCount} Terms · {topicCount} Topics · {sentCount} Sentences
                                 </span>
                                 {formattedDate && (
                                   <>
@@ -1731,13 +1762,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 }}
                                 className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-bold"
                               >
-                                استعادة
+                                Restore
                               </button>
                               <button
                                 type="button"
                                 onClick={() => onDeleteBackupById(item.backupId)}
                                 className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-500/10"
-                                title="حذف نقطة الاستعادة"
+                                title="Delete restore point"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>

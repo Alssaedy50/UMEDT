@@ -202,6 +202,8 @@ export type AppFontFamily =
   | 'changa'
   | 'system';
 export type AppFontSizeScale = 'auto' | 'sm' | 'md' | 'lg' | 'xl';
+export type AppFontColor = 'default' | 'contrast' | 'warm' | 'emerald' | 'sky' | 'amber';
+export type AppLanguage = 'en' | 'ar';
 export type AppColorTheme =
   | 'emerald'
   | 'blue'
@@ -218,7 +220,10 @@ export interface AppSettings {
   lastBackupTime: string;
   fontFamily?: AppFontFamily;
   fontSizeScale?: AppFontSizeScale;
+  fontScalePercent?: number;
+  fontColor?: AppFontColor;
   colorTheme?: AppColorTheme;
+  language?: AppLanguage;
 }
 
 export type TopicCategory = 'Medical' | 'Technology' | 'AI' | 'History' | 'General';

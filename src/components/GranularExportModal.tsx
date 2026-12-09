@@ -183,12 +183,12 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
     let fileName = `UMEDT_Export_${Date.now()}.${effectiveFormat}`;
     let content: string | Uint8Array = '';
     let recordsCount = 0;
-    let titleAr = 'تصدير بيانات UMEDT';
-    let scopeLabel = 'حزمة بيانات UMEDT';
+    let titleAr = 'UMEDT Data Export';
+    let scopeLabel = 'UMEDT Data Bundle';
 
     if (scope === 'all_terms') {
-      titleAr = 'جميع مصطلحات قاموس UMEDT';
-      scopeLabel = 'قاموس المصطلحات الطبي';
+      titleAr = 'All UMEDT Dictionary Terms';
+      scopeLabel = 'Medical Terms Dictionary';
       recordsCount = terms.length;
       fileName = `UMEDT_All_Terms_${terms.length}.${effectiveFormat}`;
       content =
@@ -218,10 +218,10 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
 
       titleAr =
         termFilterTarget === 'subject'
-          ? `مصطلحات مادة ${activeSubject?.titleEn || ''}`
-          : `مصطلحات بلوك ${activeBlock?.titleEn || ''}`;
+          ? `Subject Terms: ${activeSubject?.titleEn || ''}`
+          : `Block Terms: ${activeBlock?.titleEn || ''}`;
       scopeLabel =
-        termFilterTarget === 'subject' ? 'مصطلحات مادة دراسية' : 'مصطلحات بلوك طبي';
+        termFilterTarget === 'subject' ? 'Subject Terms' : 'Medical Block Terms';
       recordsCount = matchedTerms.length;
       fileName = `UMEDT_Terms_${targetCode}_${matchedTerms.length}.${effectiveFormat}`;
       content =
@@ -243,8 +243,8 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
     } else if (scope === 'single_topic' && activeTopic) {
       const topicBlock = blocks.find((b) => b.id === activeTopic.blockId);
       const topicSubject = subjects.find((s) => s.id === activeTopic.subjectId);
-      titleAr = `موضوع: ${activeTopic.titleEn || activeTopic.title}`;
-      scopeLabel = `موضوع تفاعلي (${effectiveFormat.toUpperCase()})`;
+      titleAr = `Topic: ${activeTopic.titleEn || activeTopic.title}`;
+      scopeLabel = `Interactive Topic (${effectiveFormat.toUpperCase()})`;
       const safeSlug = activeTopic.id.replace(/[^a-zA-Z0-9_-]/g, '_');
 
       if (effectiveFormat === 'html') {
@@ -300,8 +300,8 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
     } else if (scope === 'complete_subject' && activeSubject) {
       const subjBlock = blocks.find((b) => b.id === activeSubject.blockId);
       const subjectTopics = topics.filter((t) => t.subjectId === activeSubject.id);
-      titleAr = `مادة كاملة: ${activeSubject.titleEn}`;
-      scopeLabel = `مادة دراسية تفاعلية (${effectiveFormat.toUpperCase()})`;
+      titleAr = `Complete Subject: ${activeSubject.titleEn}`;
+      scopeLabel = `Interactive Subject (${effectiveFormat.toUpperCase()})`;
       const safeCode = (activeSubject.code || activeSubject.id).replace(/[^a-zA-Z0-9_-]/g, '_');
 
       if (effectiveFormat === 'html') {
@@ -360,8 +360,8 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
       const blockTopics = topics.filter(
         (t) => t.blockId === activeBlock.id || (t.subjectId && subjIds.has(t.subjectId))
       );
-      titleAr = `بلوك كامل: ${activeBlock.titleEn}`;
-      scopeLabel = `بلوك طبي متكامل (${effectiveFormat.toUpperCase()})`;
+      titleAr = `Complete Block: ${activeBlock.titleEn}`;
+      scopeLabel = `Complete Medical Block (${effectiveFormat.toUpperCase()})`;
       const safeCode = (activeBlock.code || activeBlock.id).replace(/[^a-zA-Z0-9_-]/g, '_');
 
       if (effectiveFormat === 'html') {
@@ -440,9 +440,9 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
       }
 
       titleAr = selectedExam
-        ? `اختبار: ${selectedExam.titleAr || selectedExam.titleEn}`
-        : 'بنك الاختبارات التفاعلية وسجل النتائج';
-      scopeLabel = `اختبار تفاعلي (${effectiveFormat.toUpperCase()})`;
+        ? `Exam: ${selectedExam.titleEn || selectedExam.titleAr}`
+        : 'Interactive Quiz Bank & Results';
+      scopeLabel = `Interactive Exam (${effectiveFormat.toUpperCase()})`;
       const safeSlug = (selectedExam?.id || 'Bank').replace(/[^a-zA-Z0-9_-]/g, '_');
 
       if (effectiveFormat === 'html') {
@@ -572,12 +572,13 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-              تصدير ومشاركة
+              Export & Share
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="min-h-[44px] min-w-[44px] rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300"
           >
             <X className="w-4 h-4" />
@@ -587,40 +588,40 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         {/* 1. Scope Selector */}
         <div className="space-y-2">
           <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-            1. اختر نطاق المحتوى المراد تنزيله أو مشاركته:
+            1. Choose content scope to download or share:
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {(
               [
                 {
                   key: 'single_topic',
-                  labelAr: 'موضوع واحد كامل (Topic)',
-                  sub: 'مستقل خارج التطبيق · HTML / ZIP / JSON'
+                  labelAr: 'Single Topic',
+                  sub: 'Standalone offline file · HTML / ZIP / JSON'
                 },
                 {
                   key: 'complete_block',
-                  labelAr: 'بلوك طبي كامل (Block)',
-                  sub: 'المواد + المواضيع + الأسئلة · HTML / ZIP / JSON'
+                  labelAr: 'Complete Block',
+                  sub: 'Subjects + Topics + Questions · HTML / ZIP / JSON'
                 },
                 {
                   key: 'complete_subject',
-                  labelAr: 'مادة دراسية كاملة (Subject)',
-                  sub: 'المواضيع + المصطلحات + الأسئلة · HTML / ZIP / JSON'
+                  labelAr: 'Complete Subject',
+                  sub: 'Topics + Terms + Questions · HTML / ZIP / JSON'
                 },
                 {
                   key: 'all_terms',
-                  labelAr: 'جميع المصطلحات في القاموس',
-                  sub: `${terms.length} مصطلح · JSON / CSV`
+                  labelAr: 'All Dictionary Terms',
+                  sub: `${terms.length} terms · JSON / CSV`
                 },
                 {
                   key: 'subject_or_block_terms',
-                  labelAr: 'مصطلحات مادة أو بلوك محدد',
-                  sub: 'فلترة حسب المادة أو البلوك · JSON / CSV'
+                  labelAr: 'Terms by Subject or Block',
+                  sub: 'Filtered by subject or block · JSON / CSV'
                 },
                 {
                   key: 'tests_and_results',
-                  labelAr: 'اختبار تفاعلي / بنك الأسئلة والنتائج',
-                  sub: `${questions.length} سؤال · ${attempts.length} نتيجة · HTML / ZIP / JSON / CSV`
+                  labelAr: 'Interactive Exam / Quiz Bank & Results',
+                  sub: `${questions.length} questions · ${attempts.length} attempts · HTML / ZIP / JSON / CSV`
                 }
               ] as const
             ).map((opt) => {
@@ -630,7 +631,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                   key={opt.key}
                   type="button"
                   onClick={() => setScope(opt.key)}
-                  className={`min-h-[54px] p-3 rounded-2xl border text-right transition-colors flex flex-col justify-center ${
+                  className={`min-h-[54px] p-3 rounded-2xl border text-left transition-colors flex flex-col justify-center ${
                     active
                       ? 'bg-emerald-500/10 border-emerald-500 text-emerald-800 dark:text-emerald-300'
                       : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
@@ -657,7 +658,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                حسب المادة (Subject)
+                By Subject
               </button>
               <button
                 type="button"
@@ -668,7 +669,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                حسب البلوك (Block)
+                By Block
               </button>
             </div>
 
@@ -680,7 +681,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               >
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.titleEn} — {s.titleAr}
+                    {s.titleEn}{s.titleAr ? ` — ${s.titleAr}` : ''}
                   </option>
                 ))}
               </select>
@@ -692,7 +693,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               >
                 {blocks.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.titleEn} — {b.titleAr}
+                    {b.titleEn}{b.titleAr ? ` — ${b.titleAr}` : ''}
                   </option>
                 ))}
               </select>
@@ -703,7 +704,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         {scope === 'single_topic' && (
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-              اختر الموضوع المطلوب مشاركته أو تنزيله:
+              Select topic to share or download:
             </label>
             <select
               value={selectedTopicId}
@@ -712,7 +713,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
             >
               {topics.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.titleEn || t.title} — {t.titleAr || t.subtitle}
+                  {t.titleEn || t.title}{(t.titleAr || t.subtitle) ? ` — ${t.titleAr || t.subtitle}` : ''}
                 </option>
               ))}
             </select>
@@ -722,7 +723,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         {scope === 'complete_subject' && (
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-              اختر المادة الدراسية الكاملة (Subject):
+              Select complete subject:
             </label>
             <select
               value={selectedSubjectId}
@@ -731,7 +732,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
             >
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.titleEn} — {s.titleAr}
+                  {s.titleEn}{s.titleAr ? ` — ${s.titleAr}` : ''}
                 </option>
               ))}
             </select>
@@ -741,7 +742,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         {scope === 'complete_block' && (
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-              اختر البلوك الطبي الكامل (Block):
+              Select complete medical block:
             </label>
             <select
               value={selectedBlockId}
@@ -750,7 +751,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
             >
               {blocks.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.titleEn} — {b.titleAr}
+                  {b.titleEn}{b.titleAr ? ` — ${b.titleAr}` : ''}
                 </option>
               ))}
             </select>
@@ -760,7 +761,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         {scope === 'tests_and_results' && availableExams.length > 0 && (
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-              نطاق الاختبار التفاعلي المصدّر:
+              Interactive exam export scope:
             </label>
             <select
               value={selectedExamId}
@@ -768,11 +769,11 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
             >
               <option value="ALL">
-                جميع أسئلة البنك وسجل النتائج ({questions.length} سؤال)
+                All question bank & results ({questions.length} questions)
               </option>
               {availableExams.map((ex) => (
                 <option key={ex.id} value={ex.id}>
-                  {ex.titleAr || ex.titleEn} ({ex.titleEn})
+                  {ex.titleEn}{ex.titleAr && ex.titleAr !== ex.titleEn ? ` — ${ex.titleAr}` : ''}
                 </option>
               ))}
             </select>
@@ -782,7 +783,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         {/* 3. Format Selector (HTML / ZIP / JSON / CSV) */}
         <div className="space-y-2.5">
           <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-            2. صيغة الملف والتصدير المستقل:
+            2. File format & standalone export:
           </label>
           <div className="grid grid-cols-2 gap-2">
             {supportsStandaloneHtmlZip && (
@@ -852,7 +853,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                 className="w-4 h-4 rounded text-emerald-600 shrink-0"
               />
               <span className="font-extrabold text-slate-800 dark:text-slate-200">
-                تضمين الوسائط المحلية داخل الحزمة (اختياري)
+                Include local media inside package (optional)
               </span>
             </label>
           )}
@@ -868,7 +869,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               className="min-h-[48px] px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span>تنزيل مباشر إلى الجهاز ({effectiveFormat.toUpperCase()})</span>
+              <span>Direct Download ({effectiveFormat.toUpperCase()})</span>
             </button>
 
             <button
@@ -878,7 +879,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               className="min-h-[48px] px-4 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               <Share2 className="w-4 h-4 shrink-0" />
-              <span>مشاركة وحفظ الملف على أندرويد</span>
+              <span>Share & Save File</span>
             </button>
           </div>
 
@@ -891,8 +892,8 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
             <Send className="w-4 h-4 shrink-0" />
             <span>
               {isSendingTelegram
-                ? 'جاري إرسال الملف التفاعلي إلى تليجرام...'
-                : `إرسال مباشر إلى قناة تليجرام (${effectiveFormat.toUpperCase()})`}
+                ? 'Sending interactive file to Telegram...'
+                : `Send Directly to Telegram (${effectiveFormat.toUpperCase()})`}
             </span>
           </button>
 
@@ -953,7 +954,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                   className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 font-extrabold flex items-center gap-1.5"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>فتح / معاينة الملف</span>
+                  <span>Open / Preview File</span>
                 </button>
                 <button
                   type="button"
@@ -966,7 +967,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                   className="min-h-[34px] px-3 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 font-bold flex items-center gap-1.5"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  <span>مشاركة الملف</span>
+                  <span>Share File</span>
                 </button>
               </div>
             )}
@@ -978,10 +979,10 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-extrabold text-slate-800 dark:text-slate-200">
-                الملفات المحفوظة في الهاتف (Download/UMEDT)
+                Saved Files on Device (Download/UMEDT)
               </span>
               <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-                {downloadedHistory.length} ملف
+                {downloadedHistory.length} files
               </span>
             </div>
             <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
@@ -1000,10 +1001,10 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                         : item.filename}
                     </div>
                     <div className="text-[10px] text-slate-500">
-                      الحجم: {item.sizeKB} KB ·{' '}
+                      Size: {item.sizeKB} KB ·{' '}
                       {item.verifiedOnDisk
-                        ? 'تم الحفظ والتحقق في Download/UMEDT'
-                        : 'أُرسل لتنزيلات المتصفح'}
+                        ? 'Saved & verified in Download/UMEDT'
+                        : 'Sent to browser downloads'}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1018,7 +1019,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                       }}
                       className="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold text-[11px]"
                     >
-                      فتح
+                      Open
                     </button>
                     <button
                       type="button"
@@ -1029,7 +1030,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                       }}
                       className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px]"
                     >
-                      مشاركة
+                      Share
                     </button>
                   </div>
                 </div>
@@ -1050,14 +1051,14 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
                 onClick={() => setPreviewRecord(null)}
                 className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold"
               >
-                إغلاق المعاينة
+                Close Preview
               </button>
             </div>
             <pre
               dir="ltr"
               className="max-h-40 overflow-auto text-[11px] font-mono leading-relaxed whitespace-pre-wrap text-slate-200"
             >
-              {previewRecord.previewText || 'تم حفظ الملف بنجاح.'}
+              {previewRecord.previewText || 'File saved successfully.'}
             </pre>
           </div>
         )}
@@ -1065,7 +1066,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
         {/* 5. Direct GitHub Repository & Release Links */}
         <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
           <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-            روابط التنزيل المباشرة من مستودع GitHub الرسمي (Alssaedy50/UMEDT)
+            Direct Download Links from Official GitHub Repository (Alssaedy50/UMEDT)
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <a
@@ -1074,7 +1075,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               rel="noopener noreferrer"
               className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
             >
-              <span>نسخة APK الرسمية (GitHub Releases)</span>
+              <span>Official APK Release (GitHub Releases)</span>
               <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             </a>
             <a
@@ -1083,7 +1084,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               rel="noopener noreferrer"
               className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
             >
-              <span>ملف المواضيع الكامل (topics.json)</span>
+              <span>Complete Topics File (topics.json)</span>
               <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             </a>
             <a
@@ -1092,7 +1093,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               rel="noopener noreferrer"
               className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
             >
-              <span>ملف المصطلحات الكامل (terms.json)</span>
+              <span>Complete Terms File (terms.json)</span>
               <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             </a>
             <a
@@ -1101,7 +1102,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
               rel="noopener noreferrer"
               className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
             >
-              <span>بيان التحديث السحابي (manifest.json)</span>
+              <span>Cloud Update Manifest (manifest.json)</span>
               <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             </a>
           </div>

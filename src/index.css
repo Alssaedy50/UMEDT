@@ -5,7 +5,8 @@
 @layer base {
   :root,
   :root[data-theme="emerald"] {
-    --app-font-family: 'IBM Plex Sans Arabic', 'Inter', 'Cairo', system-ui, -apple-system, sans-serif;
+    --app-font-family: 'Inter', 'Cairo', system-ui, -apple-system, sans-serif;
+    --font-sans: var(--app-font-family);
     --app-font-scale: 1;
     --theme-accent-rgb: 16, 185, 129;
 
@@ -227,7 +228,8 @@
   button,
   input,
   select,
-  textarea {
+  textarea,
+  .font-sans {
     font-family: var(--app-font-family);
   }
 
@@ -238,11 +240,19 @@
     min-height: 100%;
     margin: 0;
     padding: 0;
+    background-color: var(--color-slate-50);
+    color: var(--color-slate-900);
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
     -webkit-text-size-adjust: 100%;
     transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: var(--color-slate-950);
+    color: var(--color-slate-100);
   }
 
   body {
@@ -273,20 +283,124 @@
   }
 }
 
+.text-\[9px\] {
+  font-size: 0.5625rem !important;
+}
+
 .text-\[10px\] {
-  font-size: calc(0.625rem * var(--app-font-scale, 1)) !important;
+  font-size: 0.625rem !important;
 }
 
 .text-\[11px\] {
-  font-size: calc(0.6875rem * var(--app-font-scale, 1)) !important;
+  font-size: 0.6875rem !important;
 }
 
 .text-\[12px\] {
-  font-size: calc(0.75rem * var(--app-font-scale, 1)) !important;
+  font-size: 0.75rem !important;
 }
 
 .text-\[13px\] {
-  font-size: calc(0.8125rem * var(--app-font-scale, 1)) !important;
+  font-size: 0.8125rem !important;
+}
+
+.text-\[15px\] {
+  font-size: 0.9375rem !important;
+}
+
+/* ============================================================================
+   ACCESSIBLE GLOBAL FONT COLOR PALETTES (LIGHT & DARK MODE)
+   Applies cleanly to neutral ink text without affecting solid colored CTA buttons
+   ============================================================================ */
+:root[data-font-color="contrast"] {
+  --app-text-primary: #000000;
+  --app-text-secondary: #111827;
+  --app-text-muted: #374151;
+}
+
+:root.dark[data-font-color="contrast"] {
+  --app-text-primary: #ffffff;
+  --app-text-secondary: #f8fafc;
+  --app-text-muted: #cbd5e1;
+}
+
+:root[data-font-color="warm"] {
+  --app-text-primary: #3b2412;
+  --app-text-secondary: #5c3a1e;
+  --app-text-muted: #7c5836;
+}
+
+:root.dark[data-font-color="warm"] {
+  --app-text-primary: #f5e6cc;
+  --app-text-secondary: #e5cfa8;
+  --app-text-muted: #bfa47a;
+}
+
+:root[data-font-color="emerald"] {
+  --app-text-primary: #064e3b;
+  --app-text-secondary: #065f46;
+  --app-text-muted: #0f766e;
+}
+
+:root.dark[data-font-color="emerald"] {
+  --app-text-primary: #d1fae5;
+  --app-text-secondary: #a7f3d0;
+  --app-text-muted: #6ee7b7;
+}
+
+:root[data-font-color="sky"] {
+  --app-text-primary: #0c2d48;
+  --app-text-secondary: #1e3a5f;
+  --app-text-muted: #3b5978;
+}
+
+:root.dark[data-font-color="sky"] {
+  --app-text-primary: #dbeafe;
+  --app-text-secondary: #bfdbfe;
+  --app-text-muted: #93c5fd;
+}
+
+:root[data-font-color="amber"] {
+  --app-text-primary: #451a03;
+  --app-text-secondary: #78350f;
+  --app-text-muted: #92400e;
+}
+
+:root.dark[data-font-color="amber"] {
+  --app-text-primary: #fef3c7;
+  --app-text-secondary: #fde68a;
+  --app-text-muted: #fcd34d;
+}
+
+:root[data-font-color]:not([data-font-color="default"]) body {
+  color: var(--app-text-primary);
+}
+
+:root:not(.dark)[data-font-color]:not([data-font-color="default"]) .text-slate-900,
+:root:not(.dark)[data-font-color]:not([data-font-color="default"]) .text-slate-800 {
+  color: var(--app-text-primary);
+}
+
+:root:not(.dark)[data-font-color]:not([data-font-color="default"]) .text-slate-700,
+:root:not(.dark)[data-font-color]:not([data-font-color="default"]) .text-slate-600 {
+  color: var(--app-text-secondary);
+}
+
+:root:not(.dark)[data-font-color]:not([data-font-color="default"]) .text-slate-500 {
+  color: var(--app-text-muted);
+}
+
+:root.dark[data-font-color]:not([data-font-color="default"]) .dark\:text-white,
+:root.dark[data-font-color]:not([data-font-color="default"]) .dark\:text-slate-100 {
+  color: var(--app-text-primary);
+}
+
+:root.dark[data-font-color]:not([data-font-color="default"]) .dark\:text-slate-200,
+:root.dark[data-font-color]:not([data-font-color="default"]) .dark\:text-slate-300 {
+  color: var(--app-text-secondary);
+}
+
+:root.dark[data-font-color]:not([data-font-color="default"]) .dark\:text-slate-400 {
+  color: var(--app-text-muted);
 }
 
 .no-scrollbar::-webkit-scrollbar {

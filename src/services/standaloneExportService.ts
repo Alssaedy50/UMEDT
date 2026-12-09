@@ -396,7 +396,7 @@ export async function generateStandaloneHtmlDocument(
         ? params.block.titleAr || params.block.titleEn
         : params.subject
           ? params.subject.titleAr || params.subject.titleEn
-          : 'محتوى UMEDT المستقل');
+          : 'UMEDT Standalone Content');
 
   const mainTitleEn =
     params.titleEn ||
@@ -439,7 +439,7 @@ export async function generateStandaloneHtmlDocument(
             if (cb.type === 'clinical_note') {
               return `<div class="clinical-note"><div class="note-head"><span dir="ltr">${escapeHtml(
                 cb.titleEn || 'Clinical Note'
-              )}</span><span>${escapeHtml(cb.titleAr || 'ملاحظة سريرية')}</span></div><p dir="auto">${escapeHtml(
+              )}</span><span dir="auto">${escapeHtml(cb.titleAr || '')}</span></div><p dir="auto">${escapeHtml(
                 cb.text || ''
               )}</p></div>`;
             }
@@ -470,14 +470,14 @@ export async function generateStandaloneHtmlDocument(
                   ? `<img src="${escapeHtml(resolved.resolvedSrc)}" alt="${escapeHtml(
                       cb.captionEn || cb.captionAr || 'Medical Figure'
                     )}" loading="lazy" />`
-                  : `<div class="omitted-media">صورة محلية غير مضمّنة (${escapeHtml(
+                  : `<div class="omitted-media">Local image not embedded (${escapeHtml(
                       cb.mediaFileName || 'Image'
                     )})</div>`
-              }<figcaption>${escapeHtml(cb.captionEn || cb.captionAr || '')}${
+              }<figcaption dir="auto">${escapeHtml(cb.captionEn || cb.captionAr || '')}${
                 resolved.externalHref
                   ? ` · <a href="${escapeHtml(
                       resolved.externalHref
-                    )}" target="_blank" rel="noopener noreferrer">فتح الرابط الأصلي ↗</a>`
+                    )}" target="_blank" rel="noopener noreferrer">Open Original Link ↗</a>`
                   : ''
               }</figcaption></figure>`;
             }
@@ -509,11 +509,11 @@ export async function generateStandaloneHtmlDocument(
                 resolved.externalHref
                   ? `<div class="media-actions"><a href="${escapeHtml(
                       resolved.externalHref
-                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">فتح الرابط الخارجي ↗</a></div>`
+                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">Open External Link ↗</a></div>`
                   : resolved.isOmittedLocal
-                    ? `<div class="omitted-media">فيديو محلي (${escapeHtml(
+                    ? `<div class="omitted-media">Local video (${escapeHtml(
                         cb.mediaFileName || 'Video'
-                      )}) — لم يتم تضمين الوسائط المحلية</div>`
+                      )}) — local media not embedded</div>`
                     : ''
               }</div>`;
             }
@@ -528,15 +528,15 @@ export async function generateStandaloneHtmlDocument(
               const audioSrc = resolved.resolvedSrc || resolved.externalHref;
               return `<div class="media-card"><div class="media-header"><strong dir="ltr">${escapeHtml(
                 cb.titleEn || cb.mediaFileName || 'Audio Recording'
-              )}</strong><span>${escapeHtml(cb.titleAr || 'ملف صوتي')}</span></div>${
+              )}</strong><span dir="auto">${escapeHtml(cb.titleAr || 'Audio File')}</span></div>${
                 audioSrc
                   ? `<audio controls preload="metadata" src="${escapeHtml(audioSrc)}" class="audio-player"></audio>`
-                  : `<div class="omitted-media">ملف صوتي محلي غير مضمّن</div>`
+                  : `<div class="omitted-media">Local audio file not embedded</div>`
               }${
                 resolved.externalHref
                   ? `<div class="media-actions"><a href="${escapeHtml(
                       resolved.externalHref
-                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">فتح الرابط الصوتي الخارجي ↗</a></div>`
+                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">Open External Audio Link ↗</a></div>`
                   : ''
               }</div>`;
             }
@@ -553,15 +553,15 @@ export async function generateStandaloneHtmlDocument(
                 const txtHref = `data:text/plain;charset=utf-8,${encodeURIComponent(rawMediaText)}`;
                 return `<div class="media-card"><div class="media-header"><strong dir="ltr">${escapeHtml(
                   cb.mediaFileName || cb.titleEn || 'Study Sheet'
-                )}</strong><span>${escapeHtml(
-                  cb.titleAr || cb.text || 'مرفق نصي'
+                )}</strong><span dir="auto">${escapeHtml(
+                  cb.titleAr || cb.text || 'Text Attachment'
                 )}</span></div><pre dir="auto" style="white-space:pre-wrap;font-size:13px;line-height:1.7;padding:12px;border-radius:10px;background:rgba(15,23,42,0.04);max-height:300px;overflow:auto;">${escapeHtml(
                   rawMediaText
                 )}</pre><div class="media-actions"><a href="${escapeHtml(
                   txtHref
                 )}" download="${escapeHtml(
                   cb.mediaFileName || 'study-sheet.txt'
-                )}" class="ext-btn">تنزيل الملف النصي ↓</a></div></div>`;
+                )}" class="ext-btn">Download Text File ↓</a></div></div>`;
               }
 
               const resolved = resolveMediaUrlForStandalone({
@@ -575,15 +575,15 @@ export async function generateStandaloneHtmlDocument(
               return `<div class="media-card"><div class="media-header"><strong dir="ltr">${escapeHtml(
                 cb.mediaFileName || cb.titleEn || 'PDF / Document'
               )}</strong><span>${escapeHtml(
-                cb.mediaSizeBytes ? formatBytesLabel(cb.mediaSizeBytes) : cb.text || 'مرفق'
+                cb.mediaSizeBytes ? formatBytesLabel(cb.mediaSizeBytes) : cb.text || 'Attachment'
               )}</span></div>${
                 fileHref
                   ? `<div class="media-actions"><a href="${escapeHtml(
                       fileHref
                     )}" download="${escapeHtml(
                       cb.mediaFileName || 'document.pdf'
-                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">فتح / تنزيل المستند ↗</a></div>`
-                  : `<div class="omitted-media">مرفق محلي (${escapeHtml(
+                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">Open / Download Document ↗</a></div>`
+                  : `<div class="omitted-media">Local attachment (${escapeHtml(
                       cb.mediaFileName || 'Document'
                     )})</div>`
               }</div>`;
@@ -591,7 +591,7 @@ export async function generateStandaloneHtmlDocument(
             if (cb.type === 'diagram') {
               const safeSvg = cb.diagramSvg ? sanitizeSvgMarkup(cb.diagramSvg) : '';
               if (safeSvg) {
-                return `<figure class="media-card"><div class="diagram-wrap">${safeSvg}</div><figcaption>${escapeHtml(
+                return `<figure class="media-card"><div class="diagram-wrap">${safeSvg}</div><figcaption dir="auto">${escapeHtml(
                   cb.captionEn || cb.titleEn || cb.titleAr || ''
                 )}</figcaption></figure>`;
               }
@@ -607,10 +607,10 @@ export async function generateStandaloneHtmlDocument(
                   ? `<img src="${escapeHtml(resolved.resolvedSrc)}" alt="${escapeHtml(
                       cb.titleEn || cb.captionEn || 'Medical Diagram'
                     )}" loading="lazy" />`
-                  : `<div class="omitted-media">مخطط طبي (${escapeHtml(
-                      cb.titleAr || cb.titleEn || 'Diagram'
+                  : `<div class="omitted-media">Medical Diagram (${escapeHtml(
+                      cb.titleEn || cb.titleAr || 'Diagram'
                     )})</div>`
-              }<figcaption>${escapeHtml(cb.titleAr || cb.titleEn || cb.captionEn || '')}</figcaption></figure>`;
+              }<figcaption dir="auto">${escapeHtml(cb.titleEn || cb.titleAr || cb.captionEn || '')}</figcaption></figure>`;
             }
             if (cb.type === 'pdf_viewer') {
               const resolved = resolveMediaUrlForStandalone({
@@ -623,7 +623,7 @@ export async function generateStandaloneHtmlDocument(
               const pdfHref = resolved.resolvedSrc || resolved.externalHref;
               return `<div class="media-card"><div class="media-header"><strong dir="ltr">${escapeHtml(
                 cb.titleEn || cb.mediaFileName || 'PDF Document'
-              )}</strong><span>${escapeHtml(cb.titleAr || 'عارض PDF')}</span></div>${
+              )}</strong><span dir="auto">${escapeHtml(cb.titleAr || 'PDF Viewer')}</span></div>${
                 pdfHref
                   ? `<iframe src="${escapeHtml(pdfHref)}" class="video-frame" title="${escapeHtml(
                       cb.titleEn || cb.mediaFileName || 'PDF Viewer'
@@ -631,8 +631,8 @@ export async function generateStandaloneHtmlDocument(
                       pdfHref
                     )}" download="${escapeHtml(
                       cb.mediaFileName || 'document.pdf'
-                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">فتح / تنزيل PDF ↗</a></div>`
-                  : `<div class="omitted-media">مستند PDF محلي غير مضمّن (${escapeHtml(
+                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">Open / Download PDF ↗</a></div>`
+                  : `<div class="omitted-media">Local PDF document not embedded (${escapeHtml(
                       cb.mediaFileName || 'Document'
                     )})</div>`
               }</div>`;
@@ -652,27 +652,27 @@ export async function generateStandaloneHtmlDocument(
               const bookHref = resolvedBookPdf.resolvedSrc || resolvedBookPdf.externalHref;
               return `<div class="clinical-note"><div class="note-head"><span dir="ltr">${escapeHtml(
                 refBook?.titleEn || cb.titleEn || 'Book Reference'
-              )}</span><span>${escapeHtml(
-                refBook?.titleAr || cb.titleAr || 'مرجع كتاب'
+              )}</span><span dir="auto">${escapeHtml(
+                refBook?.titleAr || cb.titleAr || ''
               )}</span></div>${
                 cb.text ? `<p dir="auto">${escapeHtml(cb.text)}</p>` : ''
               }${
                 bookHref
                   ? `<div class="media-actions"><a href="${escapeHtml(
                       bookHref
-                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">فتح الكتاب / المرجع ↗</a></div>`
+                    )}" target="_blank" rel="noopener noreferrer" class="ext-btn">Open Book / Reference ↗</a></div>`
                   : ''
               }</div>`;
             }
             if (cb.type === 'exam_link') {
               const refExam = (params.exams || []).find((ex) => ex.id === cb.examId);
-              return `<div class="quiz-card"><div class="quiz-badge">${escapeHtml(
-                refExam?.titleAr || cb.titleAr || 'اختبار مرتبط'
-              )}</div><p class="quiz-stem" dir="ltr">${escapeHtml(
-                refExam?.titleEn || cb.titleEn || 'Linked Clinical Exam'
+              return `<div class="quiz-card"><div class="quiz-badge" dir="auto">${escapeHtml(
+                refExam?.titleEn || cb.titleEn || 'Linked Exam'
+              )}</div><p class="quiz-stem" dir="auto">${escapeHtml(
+                refExam?.titleAr || cb.titleAr || ''
               )}</p>${
-                cb.text ? `<p class="para">${escapeHtml(cb.text)}</p>` : ''
-              }<a href="#standalone-quizzes" class="ext-btn">الانتقال إلى الاختبار التفاعلي ↓</a></div>`;
+                cb.text ? `<p class="para" dir="auto">${escapeHtml(cb.text)}</p>` : ''
+              }<a href="#standalone-quizzes" class="ext-btn">Go to Interactive Quiz ↓</a></div>`;
             }
             if (cb.type === 'question' && cb.inlineQuestion) {
               const iq = cb.inlineQuestion;
@@ -687,7 +687,7 @@ export async function generateStandaloneHtmlDocument(
                     )}</button>`
                 )
                 .join('');
-              return `<div class="quiz-card"><div class="quiz-badge">سؤال تفاعلي مدمج · Self-Check</div><p class="quiz-stem" dir="ltr">${escapeHtml(
+              return `<div class="quiz-card"><div class="quiz-badge">Inline Interactive Question · Self-Check</div><p class="quiz-stem" dir="ltr">${escapeHtml(
                 iq.questionEn
               )}</p><div class="quiz-opts">${optsHtml}</div><div class="quiz-exp" hidden dir="ltr">${escapeHtml(
                 iq.explanationEn
@@ -711,12 +711,12 @@ export async function generateStandaloneHtmlDocument(
     // Topic-level external links
     const linksHtml =
       (topic.links || []).length > 0
-        ? `<div class="links-box"><h4>الروابط والمراجع الخارجية (${topic.links.length})</h4><ul>${topic.links
+        ? `<div class="links-box"><h4>External Links &amp; References (${topic.links.length})</h4><ul>${topic.links
             .map(
               (lnk) =>
-                `<li><a href="${escapeHtml(lnk.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+                `<li><a href="${escapeHtml(lnk.url)}" target="_blank" rel="noopener noreferrer" dir="auto">${escapeHtml(
                   lnk.title || lnk.url
-                )} ↗</a>${lnk.description ? ` — <span>${escapeHtml(lnk.description)}</span>` : ''}</li>`
+                )} ↗</a>${lnk.description ? ` — <span dir="auto">${escapeHtml(lnk.description)}</span>` : ''}</li>`
             )
             .join('')}</ul></div>`
         : '';
@@ -745,8 +745,8 @@ export async function generateStandaloneHtmlDocument(
       extraTopicMedia.length > 0
         ? `<section class="topic-section">
             <div class="section-header">
-              <h3 dir="ltr">Linked Visual & Reference Media</h3>
-              <span class="section-ar">الوسائط والمخططات المرفقة (${extraTopicMedia.length})</span>
+              <h3 dir="ltr">Linked Visual &amp; Reference Media</h3>
+              <span class="section-ar">(${extraTopicMedia.length} assets)</span>
             </div>
             ${extraTopicMedia
               .map((ma) => {
@@ -770,47 +770,47 @@ export async function generateStandaloneHtmlDocument(
                 });
                 const mediaSrc = resolved.resolvedSrc || resolved.externalHref;
                 const title = ma.titleEn || ma.titleAr || ma.captionEn || ma.captionAr || ma.fileName || 'Media Asset';
-                const subtitle = ma.captionAr || ma.titleAr || '';
+                const subtitle = ma.captionEn || ma.captionAr || ma.titleAr || '';
                 if (ma.kind === 'audio') {
                   return `<div class="media-card"><div class="media-header"><strong dir="ltr">${escapeHtml(
                     title
-                  )}</strong><span>${escapeHtml(subtitle || 'ملف صوتي')}</span></div>${
+                  )}</strong><span dir="auto">${escapeHtml(subtitle || 'Audio File')}</span></div>${
                     mediaSrc
                       ? `<audio controls preload="metadata" src="${escapeHtml(mediaSrc)}" class="audio-player"></audio>`
-                      : `<div class="omitted-media">ملف صوتي محلي غير مضمّن</div>`
+                      : `<div class="omitted-media">Local audio file not embedded</div>`
                   }</div>`;
                 }
                 if (ma.kind === 'video') {
                   return `<div class="media-card"><div class="media-header"><strong dir="ltr">${escapeHtml(
                     title
-                  )}</strong><span>${escapeHtml(subtitle || 'فيديو طبي')}</span></div>${
+                  )}</strong><span dir="auto">${escapeHtml(subtitle || 'Medical Video')}</span></div>${
                     mediaSrc
                       ? `<video controls preload="metadata" src="${escapeHtml(mediaSrc)}" class="video-player"></video>`
-                      : `<div class="omitted-media">فيديو محلي غير مضمّن</div>`
+                      : `<div class="omitted-media">Local video not embedded</div>`
                   }</div>`;
                 }
                 if (ma.kind === 'pdf' || ma.kind === 'attachment' || fallbackExt === 'pdf') {
                   return `<div class="media-card"><div class="media-header"><strong dir="ltr">${escapeHtml(
                     title
-                  )}</strong><span>${escapeHtml(subtitle || 'مرفق PDF')}</span></div>${
+                  )}</strong><span dir="auto">${escapeHtml(subtitle || 'PDF Attachment')}</span></div>${
                     mediaSrc
                       ? `<div class="media-actions"><a href="${escapeHtml(
                           mediaSrc
                         )}" download="${escapeHtml(
                           ma.fileName || `${ma.id}.pdf`
-                        )}" target="_blank" rel="noopener noreferrer" class="ext-btn">فتح / تنزيل المرفق ↗</a></div>`
-                      : `<div class="omitted-media">مرفق محلي غير مضمّن</div>`
+                        )}" target="_blank" rel="noopener noreferrer" class="ext-btn">Open / Download Attachment ↗</a></div>`
+                      : `<div class="omitted-media">Local attachment not embedded</div>`
                   }</div>`;
                 }
                 return `<figure class="media-card">${
                   mediaSrc
                     ? `<img src="${escapeHtml(mediaSrc)}" alt="${escapeHtml(title)}" loading="lazy" />`
-                    : `<div class="omitted-media">وسائط محلية غير مضمّنة (${escapeHtml(title)})</div>`
-                }<figcaption>${escapeHtml(subtitle ? `${title} · ${subtitle}` : title)}${
+                    : `<div class="omitted-media">Local media not embedded (${escapeHtml(title)})</div>`
+                }<figcaption dir="auto">${escapeHtml(subtitle ? `${title} · ${subtitle}` : title)}${
                   resolved.externalHref
                     ? ` · <a href="${escapeHtml(
                         resolved.externalHref
-                      )}" target="_blank" rel="noopener noreferrer">المصدر ↗</a>`
+                      )}" target="_blank" rel="noopener noreferrer">Source ↗</a>`
                     : ''
                 }</figcaption></figure>`;
               })
@@ -825,13 +825,12 @@ export async function generateStandaloneHtmlDocument(
       topicNotes.length > 0
         ? `<section class="topic-section">
             <div class="section-header">
-              <h3 dir="ltr">Personal Study Notes</h3>
-              <span class="section-ar">ملاحظاتي الدراسية (${topicNotes.length})</span>
+              <h3 dir="ltr">Personal Study Notes (${topicNotes.length})</h3>
             </div>
             ${topicNotes
               .map(
-                (n) => `<div class="clinical-note"><div class="note-head"><span>ملاحظة دراسية</span><span>${escapeHtml(
-                  new Date(n.updatedAt).toLocaleDateString('ar-SA')
+                (n) => `<div class="clinical-note"><div class="note-head"><span>Study Note</span><span>${escapeHtml(
+                  new Date(n.updatedAt).toLocaleDateString('en-US')
                 )}</span></div><p dir="auto">${escapeHtml(n.content)}</p></div>`
               )
               .join('\n')}
@@ -844,12 +843,12 @@ export async function generateStandaloneHtmlDocument(
       <header class="topic-header">
         <div class="topic-badges">
           <span class="badge">#${idx + 1}</span>
-          ${blk ? `<span class="badge">${escapeHtml(blk.code)} · ${escapeHtml(blk.titleAr)}</span>` : ''}
-          ${subj ? `<span class="badge">${escapeHtml(subj.code)} · ${escapeHtml(subj.titleAr)}</span>` : ''}
-          <span class="badge">${topic.readingTimeMinutes || 5} دقائق قراءة</span>
+          ${blk ? `<span class="badge">${escapeHtml(blk.code)} · ${escapeHtml(blk.titleEn || blk.titleAr)}</span>` : ''}
+          ${subj ? `<span class="badge">${escapeHtml(subj.code)} · ${escapeHtml(subj.titleEn || subj.titleAr)}</span>` : ''}
+          <span class="badge">${topic.readingTimeMinutes || 5} min read</span>
         </div>
         <h2 dir="ltr" class="topic-title-en">${escapeHtml(topic.titleEn || topic.title)}</h2>
-        <p class="topic-title-ar">${escapeHtml(topic.titleAr || topic.subtitle)}</p>
+        <p class="topic-title-ar" dir="auto">${escapeHtml(topic.titleAr || topic.subtitle)}</p>
       </header>
       ${sectionsHtml}
       ${extraMediaHtml}
@@ -869,9 +868,9 @@ export async function generateStandaloneHtmlDocument(
       )}">
         <div class="term-top">
           <strong dir="ltr" class="term-en">${escapeHtml(t.term)}</strong>
-          <span class="term-ar">${escapeHtml(t.translation)}</span>
+          <span class="term-ar" dir="auto">${escapeHtml(t.translation)}</span>
         </div>
-        <p class="term-def">${escapeHtml(t.definitionAr)}</p>
+        <p class="term-def" dir="auto">${escapeHtml(t.definitionAr)}</p>
         ${
           t.definitionEn
             ? `<p class="term-def-en" dir="ltr">${escapeHtml(t.definitionEn)}</p>`
@@ -893,7 +892,7 @@ export async function generateStandaloneHtmlDocument(
         )
         .join('');
       return `<div class="quiz-card">
-        <div class="quiz-badge">السؤال #${qIdx + 1}</div>
+        <div class="quiz-badge">Question #${qIdx + 1}</div>
         <p class="quiz-stem" dir="ltr">${escapeHtml(q.questionEn)}</p>
         <div class="quiz-opts">${opts}</div>
         <div class="quiz-exp" hidden dir="ltr">${escapeHtml(q.explanationEn)}</div>
@@ -902,7 +901,7 @@ export async function generateStandaloneHtmlDocument(
     .join('\n');
 
   const rawHtml = `<!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -1130,36 +1129,36 @@ export async function generateStandaloneHtmlDocument(
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">UMEDT · عارض المحتوى الطبي المستقل</div>
+    <div class="brand">UMEDT · Standalone Medical Viewer</div>
     <div class="controls">
-      <input type="search" id="searchInput" class="search-input" placeholder="ابحث في الشرح أو المصطلحات..." oninput="filterStandaloneContent(this.value)" />
-      <button type="button" class="btn" onclick="toggleStandaloneTheme()">تبديل المظهر</button>
+      <input type="search" id="searchInput" class="search-input" dir="auto" placeholder="Search content or terms..." oninput="filterStandaloneContent(this.value)" />
+      <button type="button" class="btn" onclick="toggleStandaloneTheme()">Toggle Theme</button>
     </div>
   </header>
 
   <main class="container">
     <section class="hero">
-      <h1>${escapeHtml(mainTitleAr)}</h1>
-      <p dir="ltr">${escapeHtml(mainTitleEn)}</p>
+      <h1 dir="auto">${escapeHtml(mainTitleEn)}</h1>
+      ${mainTitleAr && mainTitleAr !== mainTitleEn ? `<p dir="auto">${escapeHtml(mainTitleAr)}</p>` : ''}
       <p style="margin-top:0.4rem;font-size:0.8rem;">
-        المواضيع: ${targetTopics.length} · المصطلحات المرتبطة: ${linkedTerms.length} · الأسئلة التفاعلية: ${linkedQuestions.length}${
-          linkedBooks.length > 0 ? ` · الكتب: ${linkedBooks.length}` : ''
-        } · الوسائط المحلية: ${
-          params.includeLocalMedia ? 'مضمّنة داخل الحزمة' : 'روابط ومراجع خارجية فقط'
+        Topics: ${targetTopics.length} · Linked Terms: ${linkedTerms.length} · Interactive Questions: ${linkedQuestions.length}${
+          linkedBooks.length > 0 ? ` · Books: ${linkedBooks.length}` : ''
+        } · Local Media: ${
+          params.includeLocalMedia ? 'Embedded in package' : 'External links & references only'
         }
       </p>
       <nav class="toc">
         ${targetTopics
           .map(
             (tp, i) =>
-              `<a href="#topic-${escapeHtml(tp.id)}">${i + 1}. ${escapeHtml(
-                tp.titleAr || tp.titleEn || tp.title
+              `<a href="#topic-${escapeHtml(tp.id)}" dir="auto">${i + 1}. ${escapeHtml(
+                tp.titleEn || tp.title || tp.titleAr
               )}</a>`
           )
           .join('')}
-        ${linkedTerms.length > 0 ? `<a href="#standalone-glossary">المصطلحات (${linkedTerms.length})</a>` : ''}
-        ${linkedBooks.length > 0 ? `<a href="#standalone-books">الكتب (${linkedBooks.length})</a>` : ''}
-        ${linkedQuestions.length > 0 ? `<a href="#standalone-quizzes">الاختبارات (${linkedQuestions.length})</a>` : ''}
+        ${linkedTerms.length > 0 ? `<a href="#standalone-glossary">Terms (${linkedTerms.length})</a>` : ''}
+        ${linkedBooks.length > 0 ? `<a href="#standalone-books">Books (${linkedBooks.length})</a>` : ''}
+        ${linkedQuestions.length > 0 ? `<a href="#standalone-quizzes">Quizzes (${linkedQuestions.length})</a>` : ''}
       </nav>
     </section>
 
@@ -1170,7 +1169,7 @@ export async function generateStandaloneHtmlDocument(
     ${
       linkedTerms.length > 0
         ? `<section id="standalone-glossary" class="topic-article">
-            <h2>قاموس المصطلحات الطبية المرتبطة (${linkedTerms.length})</h2>
+            <h2>Linked Medical Glossary (${linkedTerms.length})</h2>
             <div class="grid-terms">${termsGlossaryHtml}</div>
           </section>`
         : ''
@@ -1179,7 +1178,7 @@ export async function generateStandaloneHtmlDocument(
     ${
       linkedBooks.length > 0
         ? `<section id="standalone-books" class="topic-article">
-            <h2>الكتب والمراجع الأكاديمية (${linkedBooks.length})</h2>
+            <h2>Academic Books &amp; References (${linkedBooks.length})</h2>
             <div class="grid-terms">${linkedBooks
               .map((bk) => {
                 const bookPrimaryUrl = bk.downloadUrl || bk.pdfUrl || '';
@@ -1196,16 +1195,16 @@ export async function generateStandaloneHtmlDocument(
                 )}">
                   <div class="term-top">
                     <strong dir="ltr" class="term-en">${escapeHtml(bk.titleEn)}</strong>
-                    <span class="term-ar">${escapeHtml(bk.titleAr)}</span>
+                    <span class="term-ar" dir="auto">${escapeHtml(bk.titleAr)}</span>
                   </div>
                   <p class="term-def">${escapeHtml((bk.authors || []).join(' · ') || 'UMEDT Reference')}${
-                    bk.pageCount ? ` · ${bk.pageCount} صفحة` : ''
+                    bk.pageCount ? ` · ${bk.pageCount} pages` : ''
                   }</p>
                   ${
                     bookHref
                       ? `<a href="${escapeHtml(
                           bookHref
-                        )}" target="_blank" rel="noopener noreferrer" class="ext-btn">فتح الكتاب PDF ↗</a>`
+                        )}" target="_blank" rel="noopener noreferrer" class="ext-btn">Open PDF Book ↗</a>`
                       : ''
                   }
                 </div>`;
@@ -1218,17 +1217,17 @@ export async function generateStandaloneHtmlDocument(
     ${
       linkedExams.length > 0
         ? `<section id="standalone-exams" class="topic-article">
-            <h2>الاختبارات المرفقة (${linkedExams.length})</h2>
+            <h2>Attached Exams (${linkedExams.length})</h2>
             <div class="grid-terms">${linkedExams
               .map(
                 (ex) => `<div class="term-card">
                   <div class="term-top">
                     <strong dir="ltr" class="term-en">${escapeHtml(ex.titleEn)}</strong>
-                    <span class="term-ar">${escapeHtml(ex.titleAr)}</span>
+                    <span class="term-ar" dir="auto">${escapeHtml(ex.titleAr)}</span>
                   </div>
-                  <p class="term-def">${escapeHtml(ex.descriptionAr || '')} · ${
+                  <p class="term-def" dir="auto">${escapeHtml(ex.descriptionAr || '')} · ${
                     (ex.questionIds || []).length
-                  } سؤال</p>
+                  } questions</p>
                 </div>`
               )
               .join('\n')}</div>
@@ -1239,7 +1238,7 @@ export async function generateStandaloneHtmlDocument(
     ${
       linkedQuestions.length > 0
         ? `<section id="standalone-quizzes" class="topic-article">
-            <h2>بنك الأسئلة والاختبارات التفاعلية (${linkedQuestions.length})</h2>
+            <h2>Question Bank &amp; Interactive Quizzes (${linkedQuestions.length})</h2>
             ${questionsBankHtml}
           </section>`
         : ''
@@ -1477,7 +1476,7 @@ export function generateStandaloneExamHtmlDocument(
   htmlText: string;
   recordsCount: number;
 } {
-  const titleAr = params.titleAr || params.exam?.titleAr || 'اختبار طبي تفاعلي — UMEDT';
+  const titleAr = params.titleAr || params.exam?.titleAr || 'UMEDT Interactive Medical Exam';
   const titleEn = params.titleEn || params.exam?.titleEn || 'UMEDT Interactive Medical Exam';
   const durationMinutes =
     typeof params.durationMinutes === 'number'
@@ -1510,11 +1509,11 @@ export function generateStandaloneExamHtmlDocument(
     .replace(/>/g, '\\u003e');
 
   const rawHtml = `<!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(titleAr)} — UMEDT Exam</title>
+  <title>${escapeHtml(titleEn)} — UMEDT Exam</title>
   <style>
     :root {
       --bg: #020617;
@@ -1661,22 +1660,22 @@ export function generateStandaloneExamHtmlDocument(
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">UMEDT · الاختبار التفاعلي المستقل</div>
+    <div class="brand">UMEDT · Standalone Interactive Exam</div>
     <div class="controls">
       <span id="timerBadge" class="btn" style="display:${durationMinutes > 0 ? 'inline-block' : 'none'}">⏱ ${durationMinutes}:00</span>
-      <button type="button" class="btn" onclick="toggleTheme()">تبديل المظهر</button>
-      <button type="button" class="btn" onclick="resetExam()">إعادة</button>
-      <button type="button" class="btn btn-primary" onclick="gradeAllExam()">إنهاء وتصحيح الكل</button>
+      <button type="button" class="btn" onclick="toggleTheme()">Toggle Theme</button>
+      <button type="button" class="btn" onclick="resetExam()">Reset</button>
+      <button type="button" class="btn btn-primary" onclick="gradeAllExam()">Submit &amp; Grade All</button>
     </div>
   </header>
 
   <main class="container">
     <section class="hero">
-      <h1>${escapeHtml(titleAr)}</h1>
-      <p dir="ltr">${escapeHtml(titleEn)}</p>
+      <h1 dir="auto">${escapeHtml(titleEn)}</h1>
+      ${titleAr && titleAr !== titleEn ? `<p dir="auto">${escapeHtml(titleAr)}</p>` : ''}
       <div class="status-strip">
-        <span id="progressText">الأسئلة: 0 / ${targetQuestions.length}</span>
-        <span id="scoreText">نسبة النجاح المطلوبة: ${passingPercent}%</span>
+        <span id="progressText">Questions: 0 / ${targetQuestions.length}</span>
+        <span id="scoreText">Passing Score: ${passingPercent}%</span>
       </div>
     </section>
 
@@ -1685,13 +1684,13 @@ export function generateStandaloneExamHtmlDocument(
     ${
       attempts.length > 0
         ? `<section class="hero" style="margin-top:1rem;">
-            <h2 style="font-size:1rem;margin:0 0 0.5rem 0;">سجل النتائج السابقة (${attempts.length})</h2>
+            <h2 style="font-size:1rem;margin:0 0 0.5rem 0;">Previous Attempts (${attempts.length})</h2>
             ${attempts
               .slice(0, 10)
               .map(
                 (a) =>
                   `<div style="font-size:0.82rem;padding:0.35rem 0;border-top:1px solid var(--border);">
-                    <strong>${escapeHtml(a.title)}</strong> — ${a.scorePercent}% (${a.correctCount}/${a.totalQuestions}) · ${escapeHtml(a.completedAt.slice(0, 10))}
+                    <strong dir="auto">${escapeHtml(a.title)}</strong> — ${a.scorePercent}% (${a.correctCount}/${a.totalQuestions}) · ${escapeHtml(a.completedAt.slice(0, 10))}
                   </div>`
               )
               .join('')}
@@ -1771,7 +1770,7 @@ export function generateStandaloneExamHtmlDocument(
         var r = responses[QUESTIONS[i].id];
         if (r && ((r.keys && r.keys.length) || (r.text && r.text.trim()) || (r.match && Object.keys(r.match).length))) answered++;
       }
-      document.getElementById('progressText').textContent = 'المجاب عنها: ' + answered + ' / ' + QUESTIONS.length;
+      document.getElementById('progressText').textContent = 'Answered: ' + answered + ' / ' + QUESTIONS.length;
     }
 
     function gradeAllExam() {
@@ -1784,9 +1783,9 @@ export function generateStandaloneExamHtmlDocument(
       var passed = pct >= PASSING;
       var box = document.getElementById('finalResultBox');
       box.className = 'result-box visible';
-      box.innerHTML = '<h2 style="margin:0 0 0.3rem 0;">النتيجة النهائية: ' + pct + '% (' + okCount + ' / ' + QUESTIONS.length + ')</h2>' +
-        '<p style="margin:0;font-weight:700;">' + (passed ? '✅ ناجح (تجاوزت الحد المطلوب ' + PASSING + '%)' : '⚠️ تحتاج مراجعة (المطلوب ' + PASSING + '%)') + '</p>';
-      document.getElementById('scoreText').textContent = 'النتيجة: ' + pct + '%';
+      box.innerHTML = '<h2 style="margin:0 0 0.3rem 0;">Final Score: ' + pct + '% (' + okCount + ' / ' + QUESTIONS.length + ')</h2>' +
+        '<p style="margin:0;font-weight:700;">' + (passed ? '✅ Passed (Required: ' + PASSING + '%)' : '⚠️ Needs Review (Required: ' + PASSING + '%)') + '</p>';
+      document.getElementById('scoreText').textContent = 'Score: ' + pct + '%';
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1796,14 +1795,14 @@ export function generateStandaloneExamHtmlDocument(
       graded = false;
       remainingSec = DURATION_MIN > 0 ? DURATION_MIN * 60 : null;
       document.getElementById('finalResultBox').className = 'result-box';
-      document.getElementById('scoreText').textContent = 'نسبة النجاح المطلوبة: ' + PASSING + '%';
+      document.getElementById('scoreText').textContent = 'Passing Score: ' + PASSING + '%';
       render();
     }
 
     function render() {
       var root = document.getElementById('examRoot');
       if (!QUESTIONS.length) {
-        root.innerHTML = '<div class="q-card">لا توجد أسئلة متوفرة في هذا الاختبار حالياً.</div>';
+        root.innerHTML = '<div class="q-card">No questions are currently available in this exam.</div>';
         return;
       }
       var html = '';
@@ -1814,19 +1813,19 @@ export function generateStandaloneExamHtmlDocument(
         var showExp = graded || resp.revealed;
         var isOk = evaluateQ(q, resp);
         html += '<div class="q-card">';
-        html += '<div class="q-meta"><span>سؤال ' + (i + 1) + ' من ' + QUESTIONS.length + ' · ' + esc(q.type) + '</span>';
+        html += '<div class="q-meta"><span>Question ' + (i + 1) + ' of ' + QUESTIONS.length + ' · ' + esc(q.type) + '</span>';
         if (showExp) {
-          html += '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ إجابة صحيحة' : '✕ إجابة غير صحيحة') + '</span>';
+          html += '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ Correct' : '✕ Incorrect') + '</span>';
         }
         html += '</div>';
         html += '<p class="q-stem-en" dir="ltr">' + esc(q.questionEn) + '</p>';
-        if (q.questionAr) html += '<p class="q-stem-ar">' + esc(q.questionAr) + '</p>';
+        if (q.questionAr) html += '<p class="q-stem-ar" dir="auto">' + esc(q.questionAr) + '</p>';
         if (q.imageUrl && (q.imageUrl.indexOf('http') === 0 || q.imageUrl.indexOf('data:') === 0)) {
           html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="Clinical media" />';
         }
         if (q.type === 'fill_blank' || q.type === 'short_answer') {
-          html += '<input class="text-input" dir="ltr" placeholder="Type answer..." value="' + esc(resp.text || '') + '" oninput="setTextResp(\\'' + esc(q.id) + '\\', this.value)" />';
-          html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">تحقق من الإجابة</button>';
+          html += '<input class="text-input" dir="auto" placeholder="Type answer..." value="' + esc(resp.text || '') + '" oninput="setTextResp(\\'' + esc(q.id) + '\\', this.value)" />';
+          html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Answer</button>';
         } else if (q.type === 'matching') {
           var rights = (q.matchingPairs || []).map(function(p) { return p.rightEn; });
           for (var pIdx = 0; pIdx < (q.matchingPairs || []).length; pIdx++) {
@@ -1838,7 +1837,7 @@ export function generateStandaloneExamHtmlDocument(
             }
             html += '</select></div>';
           }
-          html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">تحقق من المطابقة</button>';
+          html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Matches</button>';
         } else {
           html += '<div class="opts">';
           for (var oIdx = 0; oIdx < (q.options || []).length; oIdx++) {
@@ -1856,13 +1855,13 @@ export function generateStandaloneExamHtmlDocument(
           }
           html += '</div>';
           if (isMulti && !showExp) {
-            html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">تحقق من الاختيارات</button>';
+            html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Selections</button>';
           }
         }
         html += '<div class="q-exp' + (showExp ? ' visible' : '') + '">';
         html += '<div dir="ltr"><strong>Answer:</strong> ' + esc((q.correctOptionKeys || []).length ? q.correctOptionKeys.join(', ') : (q.acceptableAnswers || []).join(' | ')) + '</div>';
         if (q.explanationEn) html += '<div dir="ltr" style="margin-top:0.35rem;">' + esc(q.explanationEn) + '</div>';
-        if (q.explanationAr) html += '<div style="margin-top:0.35rem;color:var(--muted);">' + esc(q.explanationAr) + '</div>';
+        if (q.explanationAr) html += '<div dir="auto" style="margin-top:0.35rem;color:var(--muted);">' + esc(q.explanationAr) + '</div>';
         html += '</div></div>';
       }
       root.innerHTML = html;

@@ -46,7 +46,7 @@ import { buildStandaloneMindMapSvg } from '../services/mindMapStorageService';
 import { buildStandaloneMindMapHtmlV2 as buildStandaloneMindMapHtml } from '../services/mindMapStandaloneExportServiceV2';
 import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
 import { prepareAndDownloadFile } from '../utils/downloadHelper';
-import { detectTextDirection, formatMindMapCountsAr } from '../utils/bidiHelper';
+import { detectTextDirection } from '../utils/bidiHelper';
 
 export const MIND_MAP_ROLE_META: Record<
   MindMapNodeRole,
@@ -60,7 +60,7 @@ export const MIND_MAP_ROLE_META: Record<
   }
 > = {
   root: {
-    labelAr: 'محور رئيسي',
+    labelAr: 'Main Hub',
     labelEn: 'Root',
     icon: CircleDot,
     cardClass:
@@ -69,7 +69,7 @@ export const MIND_MAP_ROLE_META: Record<
     svgStroke: '#10b981'
   },
   concept: {
-    labelAr: 'مفهوم',
+    labelAr: 'Concept',
     labelEn: 'Concept',
     icon: GitBranch,
     cardClass:
@@ -78,7 +78,7 @@ export const MIND_MAP_ROLE_META: Record<
     svgStroke: '#64748b'
   },
   mechanism: {
-    labelAr: 'آلية / فيزيولوجيا',
+    labelAr: 'Mechanism / Physiology',
     labelEn: 'Mechanism',
     icon: Activity,
     cardClass:
@@ -87,7 +87,7 @@ export const MIND_MAP_ROLE_META: Record<
     svgStroke: '#38bdf8'
   },
   diagnosis: {
-    labelAr: 'تشخيص / فحص',
+    labelAr: 'Diagnosis / Exam',
     labelEn: 'Diagnosis',
     icon: Stethoscope,
     cardClass:
@@ -96,7 +96,7 @@ export const MIND_MAP_ROLE_META: Record<
     svgStroke: '#a78bfa'
   },
   treatment: {
-    labelAr: 'علاج / تدبير',
+    labelAr: 'Treatment / Management',
     labelEn: 'Treatment',
     icon: Pill,
     cardClass:
@@ -105,7 +105,7 @@ export const MIND_MAP_ROLE_META: Record<
     svgStroke: '#34d399'
   },
   warning: {
-    labelAr: 'تحذير / مضاعفة',
+    labelAr: 'Warning / Complication',
     labelEn: 'Warning',
     icon: AlertTriangle,
     cardClass:
@@ -116,8 +116,8 @@ export const MIND_MAP_ROLE_META: Record<
 };
 
 const STYLE_LABELS: Array<{ id: MindMapStyle; labelAr: string; labelEn: string }> = [
-  { id: 'hierarchical', labelAr: 'عرض أفقي (يسار ← يمين)', labelEn: 'Horizontal' },
-  { id: 'radial', labelAr: 'عرض عمودي (أعلى ↓ أسفل)', labelEn: 'Vertical' }
+  { id: 'hierarchical', labelAr: 'Horizontal (Left → Right)', labelEn: 'Horizontal' },
+  { id: 'radial', labelAr: 'Vertical (Top ↓ Bottom)', labelEn: 'Vertical' }
 ];
 
 interface InteractiveMindMapCanvasProps {
@@ -438,7 +438,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     };
     visit(selectedNode.id, 0);
     onChangeDocument({ ...doc, nodes: doc.nodes.map((node) => depths.has(node.id) ? { ...node, color: swatch.shades[Math.min(depths.get(node.id) || 0, swatch.shades.length - 1)] } : node), updatedAt: new Date().toISOString() });
-    showToast?.('تم تطبيق اللون على العقدة وجميع فروعها');
+    showToast?.('Color applied to node and all its branches');
   };
 
   useEffect(() => {
@@ -495,7 +495,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       nodes: doc.nodes.map((n) => ({ ...n, shape: targetShape })),
       updatedAt: new Date().toISOString()
     });
-    showToast?.('تم تعميم شكل البطاقة على جميع بطائق الخريطة');
+    showToast?.('Card shape applied to all map cards');
   };
 
   const handleImmediateBorderWidthChange = (nextWidth: number, applyAll = false) => {
@@ -508,7 +508,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         nodes: doc.nodes.map((n) => ({ ...n, borderWidth: nextWidth })),
         updatedAt: new Date().toISOString()
       });
-      showToast?.('تم تعميم سمك الإطار على جميع البطائق');
+      showToast?.('Border thickness applied to all cards');
       return;
     }
     if (!selectedNode) return;
@@ -534,7 +534,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         nodes: doc.nodes.map((n) => ({ ...n, borderStyle: nextStyle })),
         updatedAt: new Date().toISOString()
       });
-      showToast?.('تم تعميم نمط الإطار على جميع البطائق');
+      showToast?.('Border style applied to all cards');
       return;
     }
     if (!selectedNode) return;
@@ -557,7 +557,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         nodes: doc.nodes.map((n) => ({ ...n, borderColor: normalizedColor })),
         updatedAt: new Date().toISOString()
       });
-      showToast?.(normalizedColor ? 'تم تعميم لون الإطار على جميع البطائق' : 'تمت استعادة لون الإطار التلقائي');
+      showToast?.(normalizedColor ? 'Border color applied to all cards' : 'Default border color restored');
       return;
     }
     if (!selectedNode) return;
@@ -702,7 +702,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     const siblingCount = doc.nodes.filter((n) => n.parentId === parentId).length;
     const newNode: MindMapNode = {
       id: newId,
-      label: 'عقدة جديدة',
+      label: 'New Node',
       sublabel: 'New Branch',
       parentId,
       role: parentNode?.role === 'root' ? 'concept' : parentNode?.role || 'concept',
@@ -752,7 +752,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       updatedAt: new Date().toISOString()
     });
     setIsEditingNode(false);
-    showToast?.('تم تحديث البطاقة بنجاح');
+    showToast?.('Card updated successfully');
   };
 
   const handleDeleteNode = (targetId: string) => {
@@ -780,7 +780,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     });
     setSelectedNodeId(doc.rootNodeId);
     setIsEditingNode(false);
-    showToast?.(`تم حذف ${toRemove.size} عقدة من الخريطة`);
+    showToast?.(`Deleted ${toRemove.size} node(s) from map`);
   };
 
   const handleDeleteEdge = (edgeId: string) => {
@@ -815,7 +815,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
           edges: [...doc.edges, newEdge],
           updatedAt: new Date().toISOString()
         });
-        showToast?.('تم ربط العقدتين بعلاقة جديدة');
+        showToast?.('Linked the two nodes with a new connection');
       }
       setLinkSourceId(null);
       setPendingEdgeLabel('');
@@ -984,7 +984,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       content: svg,
       mime: 'image/svg+xml;charset=utf-8'
     });
-    showToast?.(res.initiated ? res.messageAr : res.error || 'تعذر تنزيل SVG');
+    showToast?.(res.initiated ? res.messageAr : res.error || 'Failed to download SVG');
   };
 
   const handleExportJson = async () => {
@@ -996,7 +996,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       content: JSON.stringify(doc, null, 2),
       mime: 'application/json;charset=utf-8'
     });
-    showToast?.(res.initiated ? res.messageAr : res.error || 'تعذر تنزيل JSON');
+    showToast?.(res.initiated ? res.messageAr : res.error || 'Failed to download JSON');
   };
 
   const createStandaloneHtml = () => {
@@ -1010,7 +1010,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
   };
   const handleExportHtml = async () => {
     const res = await prepareAndDownloadFile({ filename: getHtmlFilename(), content: createStandaloneHtml(), mime: 'text/html;charset=utf-8' });
-    showToast?.(res.initiated ? res.messageAr : res.error || 'تعذر تصدير HTML');
+    showToast?.(res.initiated ? res.messageAr : res.error || 'Failed to export HTML');
   };
   const connectedEdgesForSelected = useMemo(() => {
     if (!selectedNode) return [];
@@ -1035,7 +1035,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
           className="min-h-10 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 dark:text-emerald-300 border border-slate-700 text-xs font-extrabold flex items-center gap-2 shadow-sm hover:border-emerald-400"
         >
           <span aria-hidden="true">☰</span>
-          <span>لوحة الإعداد والتلوين والتعديل الشاملة</span>
+          <span>Controls, Colors &amp; Editor</span>
         </button>
 
         <button
@@ -1045,10 +1045,10 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             else setIsFullScreenViewerOpen(true);
           }}
           className="min-h-10 shrink-0 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
-          title="فتح الخريطة والتفاعل معها بملء الشاشة"
+          title="Open and interact with the map in fullscreen"
         >
           <Maximize2 className="w-3.5 h-3.5" />
-          <span>فتح وتفاعل كامل</span>
+          <span>Open Fullscreen</span>
         </button>
       </div>
 
@@ -1061,12 +1061,12 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
             dir="auto"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="ابحث عن عقدة أو مفهوم داخل الخريطة..."
+            placeholder="Search for a node or concept in the map..."
             className="flex-1 bg-transparent text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
           />
           {searchTerm && (
             <span className="text-[11px] font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-              {searchMatches.size} نتيجة
+              {searchMatches.size} results
             </span>
           )}
           <button
@@ -1086,14 +1086,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       {linkSourceId && (
         <div className="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/50 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-extrabold text-emerald-800 dark:text-emerald-200">
-            وضع الربط: انقر على العقدة الهدف لإنشاء علاقة من «{nodeTitleMap.get(linkSourceId)}»
+            Link mode: Tap the target node to connect from &ldquo;{nodeTitleMap.get(linkSourceId)}&rdquo;
           </span>
           <button
             type="button"
             onClick={() => setLinkSourceId(null)}
             className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 text-xs font-bold border border-slate-200 dark:border-slate-700"
           >
-            إلغاء الربط
+            Cancel Link
           </button>
         </div>
       )}
@@ -1274,7 +1274,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   left: `${pNode.x - w / 2}px`,
                   top: `${pNode.y - h / 2}px`,
                   color: nodeColors.text,
-                  fontFamily: "'IBM Plex Sans Arabic', Inter, Cairo, sans-serif",
+                  fontFamily: "var(--app-font-family)",
                   filter: isSelected
                     ? 'drop-shadow(0 0 6px rgba(52,211,153,0.55)) drop-shadow(0 6px 14px rgba(0,0,0,0.38))'
                     : 'drop-shadow(0 2px 6px rgba(0,0,0,0.25))'
@@ -1374,7 +1374,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 {pNode.node.note && (
                   <span
                     className="absolute -top-1 -left-1 z-20 w-2.5 h-2.5 rounded-full bg-amber-400 border border-slate-950 shadow-xs"
-                    title="يحتوي على ملاحظة سريرية"
+                    title="Contains clinical note"
                   />
                 )}
 
@@ -1407,8 +1407,8 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     } w-[19px] h-[19px] rounded-full border-[1.35px] text-[11px] font-mono font-extrabold flex items-center justify-center shadow-xs transition-transform hover:scale-110`}
                     title={
                       pNode.isCollapsed
-                        ? `توسيع الفرع (${pNode.hiddenDescendantsCount})`
-                        : 'طي الفرع'
+                        ? `Expand branch (${pNode.hiddenDescendantsCount})`
+                        : 'Collapse branch'
                     }
                   >
                     {isVertical
@@ -1427,16 +1427,16 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
         {/* Bottom Canvas Info & Quick Zoom Controls */}
         <div
-          dir="rtl"
+          dir="ltr"
           className="absolute bottom-2 right-2 left-2 pointer-events-none flex flex-wrap items-center justify-between gap-2"
         >
           <div className="px-2.5 py-1 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-xs border border-slate-200/80 dark:border-slate-800/80 text-[10px] font-bold text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-2 pointer-events-auto">
             <span
-              dir="rtl"
+              dir="ltr"
               style={{ unicodeBidi: 'isolate' }}
               className="font-extrabold tabular-nums"
             >
-              {formatMindMapCountsAr(effectiveDoc.nodes.length, effectiveDoc.edges.length)}
+              {effectiveDoc.nodes.length} nodes · {effectiveDoc.edges.length} links
             </span>
           </div>
           <div
@@ -1448,7 +1448,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               type="button"
               onClick={() => setZoom((z) => Number(Math.max(0.24, z * 0.84).toFixed(2)))}
               className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-black text-xs flex items-center justify-center"
-              title="تصغير الشاشة"
+              title="Zoom out"
             >
               −
             </button>
@@ -1456,7 +1456,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               type="button"
               onClick={fitToView}
               className="px-2 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-mono text-[10px] font-extrabold"
-              title="ملاءمة حجم البطاقات"
+              title="Fit cards to view"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -1464,7 +1464,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               type="button"
               onClick={() => setZoom((z) => Number(Math.min(2.6, z * 1.18).toFixed(2)))}
               className="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 font-black text-xs flex items-center justify-center"
-              title="تكبير الشاشة"
+              title="Zoom in"
             >
               +
             </button>
@@ -1475,7 +1475,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       {/* Selected Card Summary Strip (Opens Unified Popup Drawer for editing/coloring/deleting without duplicating controls inline) */}
       {selectedNode && (
         <div
-          dir="rtl"
+          dir="ltr"
           className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 shadow-sm flex flex-wrap items-center justify-between gap-2"
         >
           <div className="min-w-0 flex-1">
@@ -1507,7 +1507,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 className="min-h-9 px-3 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>فرع جديد</span>
+                <span>New Branch</span>
               </button>
               <button
                 type="button"
@@ -1518,7 +1518,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 className="min-h-9 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1"
               >
                 <Edit3 className="w-3.5 h-3.5 text-emerald-500" />
-                <span>تعديل وتلوين البطاقة</span>
+                <span>Edit &amp; Color Card</span>
               </button>
             </div>
           )}
@@ -1528,7 +1528,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
       {/* Unified Centered In-Page Popup Card for All Mind-Map Controls */}
       {isControlPanelOpen && (
         <div
-          dir="rtl"
+          dir="ltr"
           className="fixed inset-0 z-[190] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setIsControlPanelOpen(false)}
           onPointerDown={(e) => e.stopPropagation()}
@@ -1562,7 +1562,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 <section className="space-y-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-black text-slate-900 dark:text-white">
-                      إعداد الخريطة والحفظ والحذف
+                      Map Setup, Save &amp; Delete
                     </span>
                     <div className="flex flex-wrap items-center gap-1">
                       {onSaveMap && (
@@ -1571,7 +1571,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           onClick={onSaveMap}
                           className="min-h-8 px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold"
                         >
-                          حفظ الخريطة
+                          Save Map
                         </button>
                       )}
                       {onCreateNewMap && (
@@ -1583,7 +1583,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           }}
                           className="min-h-8 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold"
                         >
-                          + خريطة جديدة
+                          + New Map
                         </button>
                       )}
                       {onImportNewMap && (
@@ -1595,7 +1595,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           }}
                           className="min-h-8 px-2.5 py-1 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-[11px] font-extrabold"
                         >
-                          استيراد جديدة
+                          Import New
                         </button>
                       )}
                     </div>
@@ -1604,7 +1604,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   {allMaps && allMaps.length > 1 && onSelectMapId && (
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        تبديل الخريطة النشطة ({allMaps.length})
+                        Switch Active Map ({allMaps.length})
                       </label>
                       <select
                         dir="auto"
@@ -1623,7 +1623,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
                   <div>
                     <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                      عنوان الخريطة
+                      Map Title
                     </label>
                     <input
                       type="text"
@@ -1636,7 +1636,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           updatedAt: new Date().toISOString()
                         })
                       }
-                      placeholder="عنوان الخريطة الذهنية..."
+                      placeholder="Mind map title..."
                       className="w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold"
                     />
                   </div>
@@ -1644,7 +1644,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   {topics && (
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        ربط الخريطة بموضوع
+                        Link Map to Topic
                       </label>
                       <select
                         dir="auto"
@@ -1658,10 +1658,10 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         }
                         className="w-full min-h-[36px] px-3 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                       >
-                        <option value="">غير مرتبطة بموضوع محدد</option>
+                        <option value="">Not linked to a specific topic</option>
                         {topics.map((t) => (
                           <option key={t.id} value={t.id}>
-                            مرتبطة بـ: {t.titleAr || t.titleEn || t.title}
+                            Linked to: {t.titleEn || t.title || t.titleAr}
                           </option>
                         ))}
                       </select>
@@ -1675,7 +1675,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         onClick={onEmbedInTopic}
                         className="min-h-8 px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold"
                       >
-                        إدراج داخل الموضوع
+                        Embed in Topic
                       </button>
                     )}
                     {onUnlinkTopic && (
@@ -1684,7 +1684,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         onClick={onUnlinkTopic}
                         className="min-h-8 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold"
                       >
-                        فك الربط (دون حذفها)
+                        Unlink (Keep Map)
                       </button>
                     )}
                     {onDeleteMap && (
@@ -1697,7 +1697,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         className="min-h-8 px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold flex items-center gap-1"
                       >
                         <Trash2 className="w-3 h-3" />
-                        <span>حذف الخريطة</span>
+                        <span>Delete Map</span>
                       </button>
                     )}
                   </div>
@@ -1709,7 +1709,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 <section className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-black text-emerald-700 dark:text-emerald-300">
-                      كتابة وتعديل البطاقة المحددة
+                      Edit Selected Card
                     </span>
                     <div className="flex items-center gap-1">
                       <button
@@ -1718,7 +1718,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         className="min-h-8 px-2.5 py-1 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-[11px] font-extrabold flex items-center gap-1"
                       >
                         <Plus className="w-3 h-3" />
-                        <span>إضافة فرع</span>
+                        <span>Add Branch</span>
                       </button>
                       <button
                         type="button"
@@ -1729,7 +1729,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         className="min-h-8 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold flex items-center gap-1"
                       >
                         <Link2 className="w-3 h-3 text-emerald-500" />
-                        <span>ربط</span>
+                        <span>Link</span>
                       </button>
                       {selectedNode.id !== doc.rootNodeId && (
                         <button
@@ -1738,7 +1738,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           className="min-h-8 px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center gap-1"
                         >
                           <Trash2 className="w-3 h-3" />
-                          <span>حذف</span>
+                          <span>Delete</span>
                         </button>
                       )}
                     </div>
@@ -1752,7 +1752,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   >
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        عنوان البطاقة *
+                        Card Title *
                       </label>
                       <input
                         type="text"
@@ -1765,21 +1765,21 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        الترجمة / العنوان الفرعي
+                        Translation / Subtitle
                       </label>
                       <input
                         type="text"
                         dir="auto"
                         value={editSublabel}
                         onChange={(e) => setEditSublabel(e.target.value)}
-                        placeholder="اختياري..."
+                        placeholder="Optional..."
                         className="w-full min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                          التصنيف الطبي
+                          Medical Role
                         </label>
                         <select
                           value={editRole}
@@ -1807,15 +1807,15 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-[11px] font-bold text-slate-500">
-                            شكل البطاقة
+                            Card Shape
                           </label>
                           <button
                             type="button"
                             onClick={() => handleApplyShapeToAllCards(editShape)}
                             className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
-                            title="تطبيق هذا الشكل على جميع بطائق الخريطة"
+                            title="Apply this shape to all map cards"
                           >
-                            تعميم الشكل
+                            Apply to All
                           </button>
                         </div>
                         <select
@@ -1827,7 +1827,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           }
                           className="w-full min-h-[36px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold dark:border-slate-800 dark:bg-slate-950"
                         >
-                          <optgroup label="أشكال طبية تخصصية">
+                          <optgroup label="Medical Shapes">
                             {MIND_MAP_CARD_SHAPES.filter((s) => s.category === 'medical').map(
                               (s) => (
                                 <option key={s.id} value={s.id}>
@@ -1836,7 +1836,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                               )
                             )}
                           </optgroup>
-                          <optgroup label="أشكال هندسية وأكاديمية">
+                          <optgroup label="Geometric & Academic Shapes">
                             {MIND_MAP_CARD_SHAPES.filter((s) => s.category === 'geometric').map(
                               (s) => (
                                 <option key={s.id} value={s.id}>
@@ -1853,10 +1853,10 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     <div className="space-y-1.5 rounded-xl border border-emerald-500/25 bg-white/90 dark:bg-slate-950/80 p-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                          معرض أشكال البطائق الطبية والهندسية
+                          Medical &amp; Geometric Shape Gallery
                         </span>
                         <span className="text-[10px] font-bold text-slate-400">
-                          نقرة للتطبيق الفوري
+                          Tap to apply
                         </span>
                       </div>
                       <div className="grid grid-cols-5 gap-1.5">
@@ -1947,7 +1947,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     <div className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/70 p-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                          إطار البطاقة (السمك والنمط واللون)
+                          Card Border (Width, Style &amp; Color)
                         </span>
                         <button
                           type="button"
@@ -1960,14 +1960,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           }}
                           className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
                         >
-                          تعميم الإطار للكل
+                          Apply Border to All
                         </button>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                            سمك الإطار
+                            Border Width
                           </label>
                           <select
                             value={String(editBorderWidth)}
@@ -1976,16 +1976,16 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                             }
                             className="w-full min-h-[34px] rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900"
                           >
-                            <option value="1">رفيع (1px)</option>
-                            <option value="1.5">قياسي (1.5px)</option>
-                            <option value="2.2">متوسط (2.2px)</option>
-                            <option value="3.2">عريض (3.2px)</option>
-                            <option value="4.5">بارز جداً (4.5px)</option>
+                            <option value="1">Thin (1px)</option>
+                            <option value="1.5">Standard (1.5px)</option>
+                            <option value="2.2">Medium (2.2px)</option>
+                            <option value="3.2">Thick (3.2px)</option>
+                            <option value="4.5">Bold (4.5px)</option>
                           </select>
                         </div>
                         <div>
                           <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                            نمط الإطار
+                            Border Style
                           </label>
                           <select
                             value={editBorderStyle}
@@ -1996,9 +1996,9 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                             }
                             className="w-full min-h-[34px] rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold dark:border-slate-800 dark:bg-slate-900"
                           >
-                            <option value="solid">متصل (Solid)</option>
-                            <option value="dashed">متقطع (Dashed)</option>
-                            <option value="dotted">منقط (Dotted)</option>
+                            <option value="solid">Solid</option>
+                            <option value="dashed">Dashed</option>
+                            <option value="dotted">Dotted</option>
                           </select>
                         </div>
                       </div>
@@ -2006,7 +2006,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-[10px] font-bold text-slate-500">
-                            لون الإطار:
+                            Border Color:
                           </span>
                           {editBorderColor && (
                             <button
@@ -2014,7 +2014,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                               onClick={() => handleImmediateBorderColorChange('', false)}
                               className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline"
                             >
-                              تلقائي متناسق
+                              Auto Match
                             </button>
                           )}
                         </div>
@@ -2042,7 +2042,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                                   : 'border-slate-400/50'
                               }`}
                               style={{ backgroundColor: bHex }}
-                              title={`لون إطار ${bHex}`}
+                              title={`Border color ${bHex}`}
                             />
                           ))}
                         </div>
@@ -2051,14 +2051,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
 
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        الشرح الطبي التفصيلي
+                        Detailed Clinical Note
                       </label>
                       <textarea
                         rows={3}
                         dir="auto"
                         value={editNote}
                         onChange={(e) => setEditNote(e.target.value)}
-                        placeholder="اكتب الشرح الطبي للبطاقة..."
+                        placeholder="Write clinical explanation for this card..."
                         className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                       />
                     </div>
@@ -2068,7 +2068,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                       className="w-full min-h-9 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      <span>حفظ تعديلات البطاقة</span>
+                      <span>Save Card Changes</span>
                     </button>
                   </form>
 
@@ -2076,7 +2076,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   {connectedEdgesForSelected.length > 0 && (
                     <div className="space-y-1.5 border-t border-slate-200 dark:border-slate-800 pt-2">
                       <div className="text-[11px] font-black text-sky-600 dark:text-sky-300">
-                        العلاقات المرتبطة ({connectedEdgesForSelected.length})
+                        Connected Links ({connectedEdgesForSelected.length})
                       </div>
                       {connectedEdgesForSelected.map((ed) => (
                         <div
@@ -2090,7 +2090,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                             type="button"
                             onClick={() => handleDeleteEdge(ed.id)}
                             className="text-rose-500 hover:bg-rose-500/10 rounded p-1"
-                            title="حذف العلاقة"
+                            title="Delete link"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -2104,7 +2104,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
               {/* Section 2: Map Coloring Modes & Rich Non-Repeating Swatches */}
               <section className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black">نظام تلوين الخريطة والبطاقات</span>
+                  <span className="text-xs font-black">Map &amp; Card Color Scheme</span>
                   <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                     {MIND_MAP_COLOR_MODES.find((m) => m.id === localColorMode)?.labelAr}
                   </span>
@@ -2115,7 +2115,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                       key={cm.id}
                       type="button"
                       onClick={() => handleColorModeChange(cm.id)}
-                      className={`min-h-9 rounded-xl px-2.5 py-1.5 text-right text-[11px] font-extrabold ${
+                      className={`min-h-9 rounded-xl px-2.5 py-1.5 text-left text-[11px] font-extrabold ${
                         localColorMode === cm.id
                           ? 'bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950'
                           : 'border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5'
@@ -2130,7 +2130,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 {/* 18 Color Swatches for Selected Node, Selected Branch, or Unified Map */}
                 <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/25 p-2.5">
                   <div className="text-[10px] font-bold text-slate-500 dark:text-slate-300">
-                    اختر لوناً لتطبيقه على البطاقة أو الفرع أو الخريطة:
+                    Pick a color to apply to the card, branch, or full map:
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {MIND_MAP_COLOR_SWATCHES.map((swatch) => (
@@ -2138,7 +2138,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         key={swatch.name}
                         type="button"
                         title={swatch.name}
-                        aria-label={`لون ${swatch.name}`}
+                        aria-label={`Color ${swatch.name}`}
                         onClick={() => {
                           setSelectedSwatchColor(swatch.base);
                           setEditColor(swatch.base);
@@ -2163,14 +2163,14 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                       onClick={applySwatchToSelectedBranch}
                       className="min-h-8 rounded-xl bg-emerald-500 px-2 py-1.5 text-[11px] font-black text-slate-950"
                     >
-                      تلوين القسم بالكامل
+                      Color Entire Branch
                     </button>
                     <button
                       type="button"
                       onClick={() => applyUnifiedSwatchToMap(selectedSwatchColor)}
                       className="min-h-8 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-black text-emerald-700 dark:text-emerald-300"
                     >
-                      توحيد لون الخريطة
+                      Unify Map Color
                     </button>
                   </div>
                 </div>
@@ -2181,7 +2181,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                 {/* Arrow & Connector Size Control */}
                 <div className="space-y-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-black/25 p-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black">حجم الأسهم والروابط</span>
+                    <span className="text-xs font-black">Arrows &amp; Connector Size</span>
                     <button
                       type="button"
                       onClick={handleToggleTreeArrows}
@@ -2191,16 +2191,16 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                           : 'bg-white dark:bg-white/5 border-slate-200 dark:border-white/15'
                       }`}
                     >
-                      {doc.showTreeArrows ? '✓ رؤوس أسهم الفروع' : 'إظهار رؤوس الأسهم'}
+                      {doc.showTreeArrows ? '✓ Branch Arrowheads' : 'Show Arrowheads'}
                     </button>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {(
                       [
-                        { val: 1.2, label: 'صغير' },
-                        { val: 2, label: 'متوسط' },
-                        { val: 3, label: 'كبير' },
-                        { val: 4, label: 'عريض' }
+                        { val: 1.2, label: 'Small' },
+                        { val: 2, label: 'Medium' },
+                        { val: 3, label: 'Large' },
+                        { val: 4, label: 'Wide' }
                       ] as const
                     ).map((item) => {
                       const activeArrow = Number(doc.arrowSize ?? 2);
@@ -2223,7 +2223,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                   </div>
                 </div>
 
-                <div className="text-xs font-black">نمط التخطيط والعرض</div>
+                <div className="text-xs font-black">Layout &amp; Display Style</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {STYLE_LABELS.map((st) => (
                     <button
@@ -2255,7 +2255,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                         : 'border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5'
                     }`}
                   >
-                    {smartFocusEnabled ? '✓ تركيز ذكي' : 'تحكم يدوي حر'}
+                    {smartFocusEnabled ? '✓ Smart Focus' : 'Free Manual Pan'}
                   </button>
                   <button
                     type="button"
@@ -2266,7 +2266,7 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2.5 py-1.5 text-center text-[11px] font-extrabold flex items-center justify-center gap-1"
                   >
                     <Search className="w-3.5 h-3.5" />
-                    <span>بحث في الخريطة</span>
+                    <span>Search Map</span>
                   </button>
                 </div>
 
@@ -2276,21 +2276,21 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                     onClick={handleExpandAllBranches}
                     className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
                   >
-                    توسيع الكل
+                    Expand All
                   </button>
                   <button
                     type="button"
                     onClick={handleCollapseSubBranches}
                     className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
                   >
-                    طي الفروع
+                    Collapse All
                   </button>
                   <button
                     type="button"
                     onClick={handleResetAutoLayout}
                     className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
                   >
-                    ملاءمة
+                    Fit View
                   </button>
                 </div>
 
@@ -2301,21 +2301,21 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
                       onClick={() => void handleExportHtml()}
                       className="min-h-9 rounded-xl bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950 px-2 py-1.5 text-center text-[11px] font-extrabold"
                     >
-                      تصدير HTML
+                      Export HTML
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleExportJson()}
                       className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
                     >
-                      تصدير JSON
+                      Export JSON
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleExportSvg()}
                       className="min-h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1.5 text-center text-[11px] font-bold"
                     >
-                      تصدير SVG
+                      Export SVG
                     </button>
                   </div>
                 )}

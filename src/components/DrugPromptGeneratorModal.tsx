@@ -73,10 +73,10 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
     const ok = await writeClipboardTextSafe(generatedPrompt);
     if (ok) {
       setCopied(true);
-      showToast('تم نسخ برومبت بيانات الأدوية — الصقه في ChatGPT أو Gemini.');
+      showToast('Drug prompt copied — paste it into your external AI tool.');
       window.setTimeout(() => setCopied(false), 2000);
     } else {
-      showToast('تعذر النسخ التلقائي. يمكنك تحديد النص ونسخه يدوياً.', 'info');
+      showToast('Automatic copy failed. Select the text and copy it manually.', 'info');
     }
   };
 
@@ -91,7 +91,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
       content: generatedPrompt,
       mime: 'text/plain;charset=utf-8'
     });
-    showToast(result.initiated ? 'تم تنزيل ملف البرومبت بنجاح.' : (result.error || 'تعذر تنزيل ملف البرومبت.'), result.initiated ? 'success' : 'error');
+    showToast(result.initiated ? 'Prompt file downloaded successfully.' : (result.error || 'Failed to download prompt file.'), result.initiated ? 'success' : 'error');
   };
 
   return (
@@ -117,17 +117,17 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                 id="drug-prompt-modal-title"
                 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white"
               >
-                توليد برومبت بيانات الأدوية (لأدوات الذكاء الاصطناعي الخارجية)
+                Drug Data Prompt Generator (External AI Tools)
               </h3>
               <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                يُنشئ برومبت جاهزاً للنسخ فقط (دون استدعاء أي نموذج ذكاء اصطناعي داخل التطبيق) متوافقاً مع مخطط UMEDT
+                Generates a ready-to-copy prompt matching the UMEDT drug schema (no in-app AI calls)
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
+            aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -139,14 +139,14 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
           {/* Therapeutic Class */}
           <div className="space-y-1.5">
             <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              1. الفئة الدوائية أو التصنيف العلاجي (Therapeutic Class)
+              1. Therapeutic Class
             </label>
             <MobileSafeInput
               type="text"
               dir="auto"
               value={therapeuticClass}
               onValueChange={setTherapeuticClass}
-              placeholder="مثال: Beta-blockers أو Antibiotics أو Antidiabetics"
+              placeholder="e.g. Beta-blockers, Antibiotics, or Antidiabetics"
               className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:border-emerald-500 text-xs font-bold text-slate-900 dark:text-white outline-none"
             />
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
@@ -161,7 +161,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                       : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-500/40'
                   }`}
                 >
-                  {cls.labelAr}
+                  {cls.valueEn}
                 </button>
               ))}
             </div>
@@ -171,7 +171,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                2. عدد الأدوية المطلوبة (1 – 200)
+                2. Number of Drugs (1 – 200)
               </label>
               <div className="flex items-center gap-2">
                 <MobileSafeNumericInput
@@ -202,14 +202,14 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
 
             <div className="space-y-1.5">
               <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                3. مستوى التفصيل الطبي
+                3. Clinical Detail Level
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    ['concise', 'مختصر'],
-                    ['standard', 'قياسي (طالب/طبيب)'],
-                    ['comprehensive', 'موسّع شامل']
+                    ['concise', 'Concise'],
+                    ['standard', 'Standard'],
+                    ['comprehensive', 'Comprehensive']
                   ] as const
                 ).map(([lvl, label]) => (
                   <button
@@ -232,7 +232,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
           {/* Target File Format (Strictly JSON / XLSX / ZIP) */}
           <div className="space-y-1.5">
             <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              4. صيغة الملف المطلوب من الذكاء الاصطناعي الخارجي
+              4. Target Output File Format
             </label>
             <div className="grid grid-cols-3 gap-2">
               <button
@@ -269,7 +269,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                 }`}
               >
                 <FileArchive className="w-4 h-4 shrink-0" />
-                <span>ZIP + وسائط</span>
+                <span>ZIP + Media</span>
               </button>
             </div>
           </div>
@@ -286,7 +286,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                الإنجليزية الطبية (الأساسي)
+                Medical English (Primary)
               </button>
               <button
                 type="button"
@@ -297,7 +297,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
-                إنجليزي + شرح عربي ضروري فقط
+                English + Concise Arabic Notes
               </button>
             </div>
 
@@ -308,7 +308,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                 onChange={(e) => setIncludeBarcodes(e.target.checked)}
                 className="w-4 h-4 rounded text-emerald-600"
               />
-              <span>تضمين حقول الباركود</span>
+              <span>Include Barcode Fields</span>
             </label>
 
             <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
@@ -318,7 +318,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                 onChange={(e) => setIncludeClinicalTables(e.target.checked)}
                 className="w-4 h-4 rounded text-emerald-600"
               />
-              <span>جداول وشروحات سريرية</span>
+              <span>Clinical Tables & Notes</span>
             </label>
           </div>
 
@@ -328,7 +328,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
             dir="auto"
             value={extraNotes}
             onValueChange={setExtraNotes}
-            placeholder="تعليمات إضافية اختيارية (مثال: التركيز على الأدوية المتداولة في المستشفيات أو ذكر التعديل الكلوي بالتفصيل)..."
+            placeholder="Optional extra instructions (e.g., focus on hospital formulary drugs or detailed renal dosing adjustments)..."
             className="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white"
           />
         </div>
@@ -337,7 +337,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              البرومبت الجاهز للنسخ ({generatedPrompt.length.toLocaleString()} حرف)
+              Ready-to-Copy Prompt ({generatedPrompt.length.toLocaleString()} chars)
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -346,7 +346,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                 className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>تنزيل .txt</span>
+                <span>Download .txt</span>
               </button>
               <button
                 type="button"
@@ -354,7 +354,7 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
                 className="min-h-[36px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs"
               >
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? 'تم النسخ' : 'نسخ البرومبت'}</span>
+                <span>{copied ? 'Copied' : 'Copy Prompt'}</span>
               </button>
             </div>
           </div>
@@ -378,14 +378,14 @@ export const DrugPromptGeneratorModal: React.FC<DrugPromptGeneratorModalProps> =
             className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
           >
             <Upload className="w-4 h-4" />
-            <span>استيراد ملف الأدوية الناتج</span>
+            <span>Import Generated Drug File</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold"
           >
-            إغلاق
+            Close
           </button>
         </div>
       </div>

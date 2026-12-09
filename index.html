@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="ar" dir="rtl" class="w-full max-w-full">
+<html lang="en" dir="ltr" class="w-full max-w-full">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-    <title>DictEngine UMD — Hybrid Medical Translation & Knowledge Graph</title>
-    <meta name="description" content="منظومة القاموس الطبي الهجين (WHO UMD) ومحرك الترجمة السريرية المقيدة بالمعجم (GC-NMT) وشبكة المعرفة المحلية عبر SQLite FTS5 وTermux." />
-    <meta property="og:title" content="DictEngine UMD — Hybrid Medical Translation & Knowledge Graph" />
-    <meta property="og:description" content="منظومة القاموس الطبي الهجين (WHO UMD) ومحرك الترجمة السريرية المقيدة بالمعجم (GC-NMT) وشبكة المعرفة المحلية عبر SQLite FTS5 وTermux." />
+    <title>UMEDT — Hybrid Medical Dictionary &amp; Knowledge Graph</title>
+    <meta name="description" content="UMEDT hybrid medical dictionary, clinical drugs reference, study topics, flashcards, and interactive mind maps." />
+    <meta property="og:title" content="UMEDT — Hybrid Medical Dictionary &amp; Knowledge Graph" />
+    <meta property="og:description" content="UMEDT hybrid medical dictionary, clinical drugs reference, study topics, flashcards, and interactive mind maps." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/pwa-512x512.png" />
     <meta name="theme-color" content="#059669" />
@@ -23,22 +23,55 @@
           var raw = localStorage.getItem('dictengine_umd_settings_v2');
           var parsed = raw ? JSON.parse(raw) : null;
           var isDark = parsed && typeof parsed.isDark === 'boolean' ? parsed.isDark : true;
-          var themeColor = (parsed && typeof parsed.themeColor === 'string' && parsed.themeColor) ? parsed.themeColor : 'emerald';
+          var themeColor =
+            (parsed && typeof parsed.colorTheme === 'string' && parsed.colorTheme) ||
+            (parsed && typeof parsed.themeColor === 'string' && parsed.themeColor) ||
+            'emerald';
+          var fontColor =
+            localStorage.getItem('umed_font_color_v1') ||
+            (parsed && typeof parsed.fontColor === 'string' && parsed.fontColor) ||
+            'default';
+          var fontFamily = (parsed && typeof parsed.fontFamily === 'string' && parsed.fontFamily) || 'cairo';
+          var fontSizeScale = (parsed && typeof parsed.fontSizeScale === 'string' && parsed.fontSizeScale) || 'md';
+          var savedPctRaw = localStorage.getItem('umed_font_scale_percent_v1');
+          var savedPct = savedPctRaw ? Number(savedPctRaw) : Number(parsed && parsed.fontScalePercent);
+          var pct = Number.isFinite(savedPct) && savedPct >= 75 && savedPct <= 125 ? savedPct : 100;
+          var fontMap = {
+            cairo: "'Inter', 'Cairo', system-ui, -apple-system, sans-serif",
+            tajawal: "'Plus Jakarta Sans', 'Tajawal', system-ui, -apple-system, sans-serif",
+            ibm: "'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif",
+            almarai: "'DM Sans', 'Almarai', system-ui, -apple-system, sans-serif",
+            readex: "'Outfit', 'Readex Pro', system-ui, -apple-system, sans-serif",
+            kufi: "'Space Grotesk', 'Noto Kufi Arabic', system-ui, -apple-system, sans-serif",
+            changa: "'Poppins', 'Changa', system-ui, -apple-system, sans-serif",
+            amiri: "'Merriweather', 'Amiri', Georgia, serif",
+            system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+          };
+          var resolvedFont = fontMap[fontFamily] || fontMap.cairo;
           var root = document.documentElement;
+          root.lang = 'en';
+          root.dir = 'ltr';
           root.classList.toggle('dark', isDark);
           root.setAttribute('data-theme', themeColor);
-          root.style.backgroundColor = isDark ? '#020617' : '#f8fafc';
+          root.setAttribute('data-font-color', fontColor);
           root.style.colorScheme = isDark ? 'dark' : 'light';
+          root.style.setProperty('--app-font-family', resolvedFont);
+          root.style.setProperty('--font-sans', resolvedFont);
+          if (fontSizeScale === 'auto') {
+            root.style.setProperty('--app-font-scale', '1');
+            root.style.fontSize = '16px';
+          } else {
+            var ratio = Number((pct / 100).toFixed(3));
+            root.style.setProperty('--app-font-scale', String(ratio));
+            root.style.fontSize = Number((16 * ratio).toFixed(2)) + 'px';
+          }
         } catch (e) {
           document.documentElement.classList.add('dark');
-          document.documentElement.style.backgroundColor = '#020617';
+          document.documentElement.setAttribute('data-theme', 'emerald');
+          document.documentElement.setAttribute('data-font-color', 'default');
         }
       })();
     </script>
-    <style>
-      html, body { background-color: #020617; color: #f1f5f9; }
-      html:not(.dark), html:not(.dark) body { background-color: #f8fafc; color: #0f172a; }
-    </style>
     <script>
       window.addEventListener('DOMContentLoaded', function () {
         if (navigator.onLine === false) return;
@@ -47,20 +80,14 @@
           var link = document.createElement('link');
           link.id = 'umedt-google-fonts';
           link.rel = 'stylesheet';
-          link.media = 'print';
-          link.href = 'https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700;800&family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@400;500;600;700;800&family=Changa:wght@400;500;600;700;800&family=El+Messiri:wght@400;600;700&family=Harmattan:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Lalezar&family=Lateef:wght@400;700&family=Lemonada:wght@400;600;700&family=Marhey:wght@400;600;700&family=Markazi+Text:wght@400;600;700&family=Noto+Kufi+Arabic:wght@400;500;600;700;800&family=Rakkas&family=Readex+Pro:wght@400;500;600;700&family=Reem+Kufi:wght@400;600;700&family=Scheherazade+New:wght@400;700&family=Tajawal:wght@400;700;800&display=swap';
-          link.onload = function () { link.media = 'all'; };
+          link.href = 'https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700;800&family=Changa:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Merriweather:wght@400;700;900&family=Noto+Kufi+Arabic:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Readex+Pro:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Tajawal:wght@400;700;800&display=swap';
           document.head.appendChild(link);
         };
-        if ('requestIdleCallback' in window) {
-          window.requestIdleCallback(loadFonts, { timeout: 2500 });
-        } else {
-          setTimeout(loadFonts, 800);
-        }
+        loadFonts();
       });
     </script>
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200 w-full max-w-full">
+  <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200 w-full max-w-full">
     <div id="root" class="w-full max-w-full"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

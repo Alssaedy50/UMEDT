@@ -58,7 +58,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
   initialMediaIdbKey = '',
   initialDurationSeconds = 0,
   initialTitleEn = 'Clinical Audio / Voice Note',
-  initialTitleAr = 'تسجيل صوتي للشرح الطبي',
+  initialTitleAr = '',
   readOnly = false,
   onChange,
   showToast
@@ -131,7 +131,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
         } else if (audioUrl.startsWith('idb://')) {
           setAudioUrl('');
           setRecordingError(
-            'لم يتم العثور على التسجيل الصوتي المحفوظ في الذاكرة المحلية (IndexedDB).'
+            'Saved voice recording was not found in local storage (IndexedDB).'
           );
         }
       });
@@ -210,7 +210,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
     const nativeGranted = await ensureNativeAndroidMicPermission();
     if (!nativeGranted) {
       const msg =
-        'تم رفض صلاحية الميكروفون في نظام أندرويد. يرجى السماح بصلاحية الميكروفون للتطبيق ثم المحاولة مجدداً.';
+        'Microphone permission was denied on Android. Please allow microphone access for the app and try again.';
       setRecordingError(msg);
       showToast?.(msg, 'info');
       return;
@@ -222,7 +222,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
       typeof navigator.mediaDevices.getUserMedia !== 'function'
     ) {
       const msg =
-        'المتصفح أو الجهاز الحالي لا يدعم التسجيل الصوتي المباشر (MediaDevices API). يمكنك رفع ملف صوتي جاهز من خيار "رفع ملف".';
+        'This browser or device does not support direct audio recording (MediaDevices API). You can upload an audio file using "Upload File".';
       setRecordingError(msg);
       showToast?.(msg, 'info');
       return;
@@ -230,7 +230,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
 
     if (typeof MediaRecorder === 'undefined') {
       const msg =
-        'واجهة التسجيل الصوتي (MediaRecorder) غير مدعومة في هذا المتصفح. استخدم خيار "رفع ملف" لإدراج ملف صوتي.';
+        'Audio recording (MediaRecorder) is not supported in this browser. Use "Upload File" to attach an audio file.';
       setRecordingError(msg);
       showToast?.(msg, 'info');
       return;
@@ -289,7 +289,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
 
         if (blob.size <= 0) {
           const emptyErr =
-            'لم يتم التقاط أي بيانات صوتية أثناء التسجيل. يرجى التحقق من الميكروفون والمحاولة مرة أخرى.';
+            'No audio data was captured during recording. Please check your microphone and try again.';
           setRecordingError(emptyErr);
           showToast?.(emptyErr, 'info');
           return;
@@ -299,7 +299,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
         const reader = new FileReader();
         reader.onerror = () => {
           setIsSavingAudio(false);
-          const readErr = 'تعذر قراءة بيانات التسجيل الصوتي بعد التوقف.';
+          const readErr = 'Failed to read audio recording data after stopping.';
           setRecordingError(readErr);
           showToast?.(readErr, 'info');
         };
@@ -309,7 +309,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               typeof reader.result === 'string' ? reader.result : '';
             if (!dataUrl) {
               setIsSavingAudio(false);
-              const errMsg = 'فشل تحويل التسجيل الصوتي إلى صيغة قابلة للحفظ.';
+              const errMsg = 'Failed to convert voice recording into a saveable format.';
               setRecordingError(errMsg);
               showToast?.(errMsg, 'info');
               return;
@@ -345,7 +345,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
             if (!saved.success || !saved.verifiedInIdb) {
               const failMsg =
                 saved.errorAr ||
-                'فشل حفظ التسجيل الصوتي في قاعدة البيانات المحلية (IndexedDB). لم يتم اعتماد التسجيل.';
+                'Failed to save voice recording to local database (IndexedDB). Recording was not saved.';
               setRecordingError(failMsg);
               showToast?.(failMsg, 'info');
               return;
@@ -369,7 +369,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               titleAr
             });
             showToast?.(
-              `تم حفظ التسجيل الصوتي وتأكيد ثباته محلياً (${formatTime(
+              `Voice recording saved and verified locally (${formatTime(
                 recordedDuration
               )} · ${formatBytesLabel(blob.size)})`
             );
@@ -378,7 +378,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
             const msg =
               saveErr instanceof Error
                 ? saveErr.message
-                : 'حدث خطأ غير متوقع أثناء حفظ التسجيل الصوتي';
+                : 'Unexpected error while saving voice recording';
             setRecordingError(msg);
             showToast?.(msg, 'info');
           }
@@ -397,10 +397,10 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
       const errName = err instanceof DOMException ? err.name : '';
       const msg =
         errName === 'NotAllowedError' || errName === 'PermissionDeniedError'
-          ? 'تم رفض صلاحية استخدام الميكروفون. يرجى السماح بالوصول إلى الميكروفون من إعدادات المتصفح أو الهاتف ثم المحاولة مرة أخرى.'
+          ? 'Microphone permission was denied. Please allow microphone access in browser or device settings and try again.'
           : errName === 'NotFoundError'
-            ? 'لم يتم العثور على ميكروفون متصل بالجهاز.'
-            : 'تعذر تشغيل الميكروفون في هذه الجلسة. يمكنك رفع ملف صوتي جاهز من خيار "رفع ملف".';
+            ? 'No microphone was found on this device.'
+            : 'Could not start the microphone in this session. You can upload an audio file using "Upload File".';
       setRecordingError(msg);
       showToast?.(msg, 'info');
     }
@@ -433,7 +433,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
     const reader = new FileReader();
     reader.onerror = () => {
       setIsSavingAudio(false);
-      const msg = 'تعذر قراءة الملف الصوتي المختار من الجهاز.';
+      const msg = 'Failed to read the selected audio file from device.';
       setRecordingError(msg);
       showToast?.(msg, 'info');
     };
@@ -441,7 +441,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       if (!dataUrl) {
         setIsSavingAudio(false);
-        const msg = 'محتوى الملف الصوتي المختار فارغ أو غير صالح.';
+        const msg = 'The selected audio file is empty or invalid.';
         setRecordingError(msg);
         showToast?.(msg, 'info');
         return;
@@ -471,7 +471,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
       if (!saved.success || !saved.verifiedInIdb) {
         const errMsg =
           saved.errorAr ||
-          'تعذر حفظ الملف الصوتي في قاعدة البيانات المحلية (IndexedDB).';
+          'Failed to save audio file to local database (IndexedDB).';
         setRecordingError(errMsg);
         showToast?.(errMsg, 'info');
         return;
@@ -500,9 +500,9 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
         titleAr
       });
       showToast?.(
-        `تم رفع وحفظ الملف الصوتي "${file.name}" (${formatBytesLabel(
+        `Audio file "${file.name}" (${formatBytesLabel(
           file.size
-        )}) بنجاح`
+        )}) uploaded and saved successfully`
       );
     };
     reader.readAsDataURL(file);
@@ -512,7 +512,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
   const handleAttachExternalAudioUrl = async () => {
     const cleanUrl = externalAudioUrlDraft.trim();
     if (!cleanUrl) {
-      setRecordingError('يرجى إدخال رابط ملف صوتي صحيح أولاً.');
+      setRecordingError('Please enter a valid audio file URL first.');
       return;
     }
     const normalizedUrl =
@@ -541,7 +541,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
       titleEn,
       titleAr
     });
-    showToast?.('تم إرفاق الرابط الصوتي بنجاح');
+    showToast?.('Audio link attached successfully');
   };
 
   const handleDeleteAudio = async () => {
@@ -569,7 +569,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
       titleEn,
       titleAr
     });
-    showToast?.('تم حذف الملف الصوتي فعلياً من الموضوع ومن الذاكرة المحلية');
+    showToast?.('Audio file permanently deleted from topic and local storage');
   };
 
   const togglePlayPause = () => {
@@ -585,7 +585,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
         .catch(() => {
           setIsPlaying(false);
           showToast?.(
-            'تعذر تشغيل الملف الصوتي. تأكد من صلاحية الرابط أو الصيغة.',
+            'Could not play audio file. Please verify the link or format.',
             'info'
           );
         });
@@ -669,7 +669,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                   {titleEn}
                 </p>
                 {titleAr && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
+                  <p dir="auto" className="text-xs text-slate-500 dark:text-slate-400 break-words">
                     {titleAr}
                   </p>
                 )}
@@ -678,7 +678,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <MobileSafeInput
                   type="text"
-                  dir="ltr"
+                  dir="auto"
                   value={titleEn}
                   onValueChange={(nextEn) => {
                     setTitleEn(nextEn);
@@ -696,6 +696,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                 />
                 <MobileSafeInput
                   type="text"
+                  dir="auto"
                   value={titleAr}
                   onValueChange={(nextAr) => {
                     setTitleAr(nextAr);
@@ -708,7 +709,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                       titleAr: nextAr
                     });
                   }}
-                  placeholder="عنوان التسجيل الصوتي بالعربية..."
+                  placeholder="Optional secondary / Arabic title..."
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300"
                 />
               </div>
@@ -730,12 +731,12 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               {audioUrl ? (
                 <>
                   <Mic className="w-4 h-4 shrink-0" />
-                  <span>تغيير التسجيل الصوتي</span>
+                  <span>Change Audio</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-4 h-4 shrink-0" />
-                  <span>إضافة صوت (تسجيل / ملف / رابط)</span>
+                  <span>Add Audio (Record / File / Link)</span>
                 </>
               )}
             </button>
@@ -745,10 +746,10 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                 type="button"
                 onClick={() => void handleDeleteAudio()}
                 className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                title="حذف الملف الصوتي نهائياً"
+                title="Delete audio permanently"
               >
                 <Trash2 className="w-4 h-4 shrink-0" />
-                <span className="sm:hidden">حذف</span>
+                <span className="sm:hidden">Delete</span>
               </button>
             )}
           </div>
@@ -795,7 +796,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               type="button"
               onClick={togglePlayPause}
               className="min-h-[44px] min-w-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 flex items-center justify-center shrink-0 transition-colors shadow-xs"
-              aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل التسجيل الصوتي'}
+              aria-label={isPlaying ? 'Pause' : 'Play voice recording'}
             >
               {isPlaying ? (
                 <Pause className="w-4 h-4" />
@@ -830,7 +831,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                   {sizeBytes > 0 && <span>{formatBytesLabel(sizeBytes)}</span>}
                   {currentMediaIdbKey && (
                     <span className="text-emerald-600 dark:text-emerald-400 font-sans font-bold">
-                      محفوظ محلياً
+                      Saved locally
                     </span>
                   )}
                   <span>{formatTime(durationSeconds)}</span>
@@ -842,10 +843,10 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               type="button"
               onClick={() => void handleDownloadAudio()}
               className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-              title="تنزيل الملف الصوتي"
+              title="Download audio file"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">تنزيل</span>
+              <span className="hidden sm:inline">Download</span>
             </button>
           </div>
         </div>
@@ -853,7 +854,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
 
       {/* ====================================================================
           MOBILE BOTTOM SHEET / DESKTOP MODAL FOR AUDIO OPTIONS
-          Options: 1. تسجيل مباشر  2. رفع ملف  3. إضافة رابط
+          Options: 1. Direct Record  2. Upload File  3. Add Link
          ==================================================================== */}
       {isBottomSheetOpen && !readOnly && (
         <div
@@ -876,7 +877,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               <div className="flex items-center gap-2">
                 <Volume2 className="w-5 h-5 text-emerald-500 shrink-0" />
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  إضافة أو تسجيل ملف صوتي للشرح
+                  Add or Record Audio Note
                 </h3>
               </div>
               <button
@@ -905,7 +906,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                 }`}
               >
                 <Mic className="w-4 h-4" />
-                <span>تسجيل مباشر</span>
+                <span>Record Live</span>
               </button>
 
               <button
@@ -922,7 +923,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                 }`}
               >
                 <Upload className="w-4 h-4" />
-                <span>رفع ملف</span>
+                <span>Upload File</span>
               </button>
 
               <button
@@ -939,7 +940,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                 }`}
               >
                 <Link2 className="w-4 h-4" />
-                <span>إضافة رابط</span>
+                <span>Add Link</span>
               </button>
             </div>
 
@@ -956,7 +957,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
             {(sheetMode === 'menu' || sheetMode === 'record') && (
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-4 text-center">
                 <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                  تسجيل صوتي مباشر من الميكروفون
+                  Live Microphone Recording
                 </div>
 
                 <div
@@ -976,8 +977,8 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                     <Mic className="w-5 h-5" />
                     <span>
                       {isSavingAudio
-                        ? 'جاري حفظ التسجيل والتحقق...'
-                        : 'بدء التسجيل الصوتي الآن'}
+                        ? 'Saving & verifying recording...'
+                        : 'Start Recording Now'}
                     </span>
                   </button>
                 ) : (
@@ -987,7 +988,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                     className="w-full min-h-[52px] px-4 py-3 rounded-2xl bg-rose-600 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 animate-pulse shadow-lg shadow-rose-600/30"
                   >
                     <Square className="w-5 h-5" />
-                    <span>إيقاف التسجيل وحفظه محلياً ({formatTime(recordingSeconds)})</span>
+                    <span>Stop & Save Locally ({formatTime(recordingSeconds)})</span>
                   </button>
                 )}
               </div>
@@ -998,7 +999,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3 text-center">
                 <div className="space-y-1">
                   <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                    رفع ملف صوتي من ذاكرة الجهاز
+                    Upload Audio File from Device
                   </div>
                   <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                     MP3 · WAV · M4A · ≤15MB
@@ -1014,8 +1015,8 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                   <Upload className="w-5 h-5" />
                   <span>
                     {isSavingAudio
-                      ? 'جاري حفظ الملف والتحقق...'
-                      : 'اختيار ملف صوتي من الهاتف / الكمبيوتر'}
+                      ? 'Saving & verifying file...'
+                      : 'Choose Audio File from Device'}
                   </span>
                 </button>
               </div>
@@ -1025,7 +1026,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
             {sheetMode === 'url' && (
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                  إضافة رابط ملف صوتي مباشر
+                  Add Direct Audio File URL
                 </div>
 
                 <MobileSafeInput
@@ -1043,7 +1044,7 @@ export const VoiceRecorderBlock: React.FC<VoiceRecorderBlockProps> = ({
                   className="w-full min-h-[48px] px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>إرفاق الرابط الصوتي</span>
+                  <span>Attach Audio Link</span>
                 </button>
               </div>
             )}

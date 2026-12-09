@@ -5,7 +5,7 @@ import {
   Copy,
   Check,
   Edit3,
-  ArrowRight,
+  ArrowLeft,
   BookOpen,
   Network,
   ChevronDown,
@@ -137,7 +137,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
       term: activeDetailTerm.term,
       translation: activeDetailTerm.translation,
       phonetic: activeDetailTerm.phonetic || '',
-      pos: activeDetailTerm.pos || 'Noun · اسم',
+      pos: activeDetailTerm.pos || 'Noun',
       category: activeDetailTerm.category,
       specialty: activeDetailTerm.specialty || '',
       umdCode: activeDetailTerm.umdCode || '',
@@ -196,23 +196,23 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
     onUpdateTerm(updated);
     setIsEditModalOpen(false);
-    showToast(`تم حفظ كافة التعديلات على "${updated.term}" بنجاح`);
+    showToast(`Saved all changes to "${updated.term}"`);
   };
 
   const handleAutoTranslateNewSentence = () => {
     if (!newSentEn.trim()) {
-      showToast('اكتب الجملة الإنجليزية أولاً لتوليد ترجمتها السياقية', 'info');
+      showToast('Enter the English sentence first to generate its contextual translation.', 'info');
       return;
     }
     const res = runHybridGcNmtPipeline(newSentEn, terms, sentences);
     setNewSentAr(res.layer4FinalOutputAr);
-    showToast('تمت الترجمة السياقية للجملة عبر محرك GC-NMT');
+    showToast('Contextual translation generated via GC-NMT');
   };
 
   const handleConfirmAddSentence = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSentEn.trim() || !newSentAr.trim()) {
-      showToast('يرجى إدخال الجملة الإنجليزية وترجمتها العربية', 'info');
+      showToast('Please enter both the English sentence and its translation.', 'info');
       return;
     }
     onAddSentenceToTerm(activeDetailTerm.id, {
@@ -243,7 +243,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                   onClick={onBack}
                   className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold flex items-center gap-1 shrink-0"
                 >
-                  <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <ArrowLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Back</span>
                 </button>
               )}
@@ -293,7 +293,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                 type="button"
                 onClick={onClose}
                 className="p-2 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                title="إغلاق"
+                title="Close"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -305,7 +305,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
             <div className="px-4 py-2.5 bg-rose-500/10 border-b border-rose-500/30 flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2 text-xs font-semibold text-rose-800 dark:text-rose-200">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>حذف &ldquo;{activeDetailTerm.term}&rdquo; نهائياً؟</span>
+                <span>Permanently delete &ldquo;{activeDetailTerm.term}&rdquo;?</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <button
@@ -364,7 +364,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                         ? 'bg-emerald-500 text-slate-950'
                         : 'text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
-                    title="نطق المصطلح"
+                    title="Pronounce term"
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -374,11 +374,11 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                       onCopyToClipboard(
                         `${activeDetailTerm.term} — ${activeDetailTerm.translation}`,
                         `trans-${activeDetailTerm.id}`,
-                        'تم نسخ المصطلح وترجمته'
+                        'Term and translation copied'
                       )
                     }
                     className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                    title="نسخ"
+                    title="Copy"
                   >
                     {copiedId === `trans-${activeDetailTerm.id}` ? (
                       <Check className="w-4 h-4 text-emerald-500" />
@@ -389,7 +389,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                 </div>
               </div>
 
-              <div className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400">
+              <div dir="auto" className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400">
                 {activeDetailTerm.translation}
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold">
@@ -415,7 +415,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
             {/* 2. Explanation & Definition */}
             <div className="py-3.5 space-y-2">
-              <p className="text-[13px] sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              <p dir="auto" className="text-[13px] sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                 {renderAutoLinkedText(
                   activeDetailTerm.definitionAr,
                   activeDetailTerm.id
@@ -435,8 +435,8 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
               )}
 
               {activeDetailTerm.clinicalNote && (
-                <p className="text-xs text-amber-700 dark:text-amber-300/90 border-r-2 border-amber-500 pr-2.5 leading-relaxed">
-                  <strong className="font-semibold">ملاحظة: </strong>
+                <p dir="auto" className="text-xs text-amber-700 dark:text-amber-300/90 border-l-2 border-amber-500 pl-2.5 leading-relaxed">
+                  <strong className="font-semibold">Clinical Note: </strong>
                   {activeDetailTerm.clinicalNote}
                 </p>
               )}
@@ -444,7 +444,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
               {activeDetailTerm.morphology && (
                 <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                    شرح مكونات المصطلح
+                    Term Morphology Breakdown
                   </p>
                   <div className="flex items-start gap-2 flex-wrap text-xs leading-relaxed">
                     {(activeDetailTerm.morphology.parts?.length
@@ -454,16 +454,16 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                           ...(activeDetailTerm.morphology.root ? [{ ...activeDetailTerm.morphology.root, role: 'root' as const }] : []),
                           ...(activeDetailTerm.morphology.suffix ? [{ ...activeDetailTerm.morphology.suffix, role: 'suffix' as const }] : [])
                         ]
-                    ).map((part, index, all) => (
+                    ).map((part, index) => (
                       <span key={`${part.role}-${part.affix}-${index}`} className="inline-flex items-center gap-1">
                         {index > 0 && <span>+</span>}
                         <b dir="ltr" className="font-mono text-emerald-600 dark:text-emerald-400">{part.affix}</b>
-                        <span>({part.meaningAr}؛ {part.meaningEn})</span>
+                        <span dir="auto">({part.meaningEn}{part.meaningAr ? ` · ${part.meaningAr}` : ''})</span>
                       </span>
                     ))}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    <b>المعنى الناتج من تركيب الأجزاء: </b>
+                  <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <b>Combined Meaning: </b>
                     {activeDetailTerm.morphology.literalSynthesisAr}
                   </p>
                 </div>
@@ -500,7 +500,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-slate-500">
-                      جملة جديدة لـ {activeDetailTerm.term}
+                      New sentence for {activeDetailTerm.term}
                     </span>
                     <button
                       type="button"
@@ -508,7 +508,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                       className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1"
                     >
                       <Sparkles className="w-3 h-3" />
-                      <span>ترجمة تلقائية</span>
+                      <span>Auto-Translate</span>
                     </button>
                   </div>
                   <MobileSafeInput
@@ -525,7 +525,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                     dir="auto"
                     value={newSentAr}
                     onValueChange={setNewSentAr}
-                    placeholder="الترجمة العربية..."
+                    placeholder="Translation (supports Arabic or any language)..."
                     className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs outline-none focus:border-emerald-500"
                     required
                   />
@@ -567,7 +567,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                             )
                           }
                           className="p-1 rounded text-slate-400 hover:text-emerald-500"
-                          title="نطق"
+                          title="Pronounce"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
@@ -577,11 +577,11 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                             onCopyToClipboard(
                               `${ex.en}\n${ex.ar}`,
                               `copy-ex-${activeDetailTerm.id}-${idx}`,
-                              'تم نسخ الجملة'
+                              'Sentence copied'
                             )
                           }
                           className="p-1 rounded text-slate-400 hover:text-slate-200"
-                          title="نسخ"
+                          title="Copy"
                         >
                           {copiedId === `copy-ex-${activeDetailTerm.id}-${idx}` ? (
                             <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -591,7 +591,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                         </button>
                       </div>
                     </div>
-                    <p className="text-xs text-emerald-700 dark:text-emerald-300/95 leading-relaxed">
+                    <p dir="auto" className="text-xs text-emerald-700 dark:text-emerald-300/95 leading-relaxed">
                       {ex.ar}
                     </p>
                   </div>
@@ -612,12 +612,12 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                           onTriggerTTS(sent.en, `sheet-sent-${sent.id}`)
                         }
                         className="p-1 rounded text-slate-400 hover:text-emerald-500 shrink-0 pt-0.5"
-                        title="نطق"
+                        title="Pronounce"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <p className="text-xs text-emerald-700 dark:text-emerald-300/95 leading-relaxed">
+                    <p dir="auto" className="text-xs text-emerald-700 dark:text-emerald-300/95 leading-relaxed">
                       {sent.ar}
                     </p>
                   </div>
@@ -675,7 +675,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                     className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                   >
                     <span>
-                      مواضع الورود في مصطلحات أخرى ({concordanceMatches.length})
+                      Occurrences in other terms ({concordanceMatches.length})
                     </span>
                     {concordanceOpen ? (
                       <ChevronUp className="w-3.5 h-3.5" />
@@ -726,7 +726,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-bold">
-                تحرير شامل لبطاقة المصطلح ({editDraft.term})
+                Edit Term Card ({editDraft.term})
               </h3>
               <button
                 type="button"
@@ -741,7 +741,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  المصطلح الإنجليزي:
+                  English Term:
                 </label>
                 <MobileSafeInput
                   type="text"
@@ -757,7 +757,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
               <div>
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  الترجمة العربية المعتمدة (UMD):
+                  Translation (UMD):
                 </label>
                 <MobileSafeInput
                   type="text"
@@ -775,7 +775,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
             {/* Pronunciation */}
             <div className="space-y-1">
               <label className="text-xs text-slate-500 block mb-1">
-                النطق الصوتي (IPA):
+                Phonetic Pronunciation (IPA):
               </label>
               <MobileSafeInput
                 type="text"
@@ -788,11 +788,11 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
               />
             </div>
 
-            {/* Row 4: Arabic & English Definitions + Clinical Note */}
+            {/* Row 4: Definitions + Clinical Note */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs text-slate-500 block mb-1">
-                  التعريف العربي:
+                  Translated Definition:
                 </label>
                 <MobileSafeTextarea
                   rows={3}
@@ -808,7 +808,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
               <div>
                 <label className="text-xs text-slate-500 block mb-1">
-                  التعريف الإنجليزي:
+                  English Definition:
                 </label>
                 <MobileSafeTextarea
                   rows={3}
@@ -824,7 +824,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
             <div>
               <label className="text-xs text-slate-500 block mb-1">
-                الملاحظة السريرية (Clinical Note):
+                Clinical Note:
               </label>
               <MobileSafeInput
                 type="text"
@@ -833,7 +833,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                 onValueChange={(val) =>
                   setEditDraft({ ...editDraft, clinicalNote: val })
                 }
-                placeholder="ملاحظة تشخيصية أو دوائية إضافية..."
+                placeholder="Additional diagnostic or pharmacological note..."
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
               />
             </div>
@@ -842,7 +842,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
             <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  الأمثلة السياقية ({editDraft.examples.length}):
+                  Contextual Examples ({editDraft.examples.length}):
                 </label>
                 <button
                   type="button"
@@ -855,7 +855,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                   className="px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>إضافة مثال</span>
+                  <span>Add Example</span>
                 </button>
               </div>
 
@@ -867,7 +867,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] font-mono text-slate-400">
-                        مثال #{i + 1}
+                        Example #{i + 1}
                       </span>
                       {editDraft.examples.length > 1 && (
                         <button
@@ -907,7 +907,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                         next[i] = { ...next[i], ar: val };
                         setEditDraft({ ...editDraft, examples: next });
                       }}
-                      placeholder="الترجمة العربية للمثال..."
+                      placeholder="Example translation..."
                       className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
                     />
                   </div>
@@ -919,7 +919,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
               <div>
                 <label className="text-xs text-slate-500 block mb-1">
-                  المرادفات (مفصولة بفاصلة):
+                  Synonyms (comma-separated):
                 </label>
                 <MobileSafeInput
                   type="text"
@@ -935,7 +935,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
               <div>
                 <label className="text-xs text-slate-500 block mb-1">
-                  المفاهيم الأعم (Broader):
+                  Broader Concepts:
                 </label>
                 <MobileSafeInput
                   type="text"
@@ -951,7 +951,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
               <div>
                 <label className="text-xs text-slate-500 block mb-1">
-                  المصطلحات المرتبطة (Related):
+                  Related Terms:
                 </label>
                 <MobileSafeInput
                   type="text"

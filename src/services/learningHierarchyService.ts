@@ -139,7 +139,7 @@ function inferBlockAndSubjectForTopic(
 function splitBilingualHeading(rawHeading?: string): { headingEn: string; headingAr: string } {
   const clean = (rawHeading || '').trim();
   if (!clean) {
-    return { headingEn: 'Section Overview', headingAr: 'نظرة عامة على القسم' };
+    return { headingEn: 'Section Overview', headingAr: 'Section Overview' };
   }
   if (clean.includes('—')) {
     const [left, right] = clean.split('—').map((s) => s.trim());
@@ -249,7 +249,7 @@ export function buildContextualContentBlocksForTopic(topic: TopicArticle): Topic
           type: 'clinical_note',
           order: orderCounter++,
           titleEn: 'High-Yield Clinical & Exam Correlation',
-          titleAr: 'ملاحظة سريرية وامتحانية هامة',
+          titleAr: 'High-Yield Clinical & Exam Correlation',
           text: trimmed,
           noteSeverity: 'high-yield'
         });
@@ -632,15 +632,15 @@ function sanitizeEntityTitleAr(
 
   const upperCode = (code || '').toUpperCase();
   if (upperCode === 'BLD' || upperCode.includes('HEME')) {
-    return 'بلوك أمراض الدم والجهاز اللمفاوي';
+    return 'Hematology & Lymphatic System Block';
   }
   if (upperCode.includes('CVS') || upperCode.includes('CARD')) {
-    return 'بلوك القلب والأوعية الدموية';
+    return 'Cardiovascular System Block';
   }
   if (upperCode.includes('PARA') || upperCode.includes('INF')) {
-    return 'بلوك الأمراض المعدية والأحياء الدقيقة والطفيليات';
+    return 'Infectious Diseases, Microbiology & Parasitology Block';
   }
-  return (titleEn || code || 'مقرر طبي عام').trim();
+  return (titleEn || code || 'General Medical Course').trim();
 }
 
 const hierarchyMemoryStore = ((
@@ -810,7 +810,7 @@ export function normalizeAcademicBookResource(
     ...(raw as AcademicBookResource),
     id: String(raw.id || ''),
     titleEn: String(raw.titleEn || raw.titleAr || raw.id || 'Medical Book'),
-    titleAr: String(raw.titleAr || raw.titleEn || raw.id || 'كتاب طبي'),
+    titleAr: String(raw.titleAr || raw.titleEn || raw.id || 'Medical Book'),
     year:
       typeof raw.year === 'number'
         ? raw.year
@@ -844,7 +844,7 @@ export function normalizeAcademicExamPackage(
     ...(raw as AcademicExamPackage),
     id: String(raw.id || ''),
     titleEn: String(raw.titleEn || raw.titleAr || raw.id || 'Exam Package'),
-    titleAr: String(raw.titleAr || raw.titleEn || raw.id || 'اختبار تقييمي'),
+    titleAr: String(raw.titleAr || raw.titleEn || raw.id || 'Assessment Exam'),
     passingScorePercent: passing,
     passingPercent: passing
   };

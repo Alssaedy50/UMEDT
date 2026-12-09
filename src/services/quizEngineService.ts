@@ -203,8 +203,8 @@ export function buildInitialSeedQuizBank(
         'Folic acid supplementation alone should NEVER be given empirically when Vitamin B12 deficiency has not been excluded, because it can mask hematologic findings while neurological damage progresses.',
       questionAr: 'لا يجوز إعطاء حمض الفوليك وحده دون استبعاد عوز فيتامين B12 لأنه قد يحسّن فقر الدم بينما يستمر التلف العصبي بالتفاقم.',
       options: [
-        { key: 'T', textEn: 'True (صحيح)', textAr: 'صحيح' },
-        { key: 'F', textEn: 'False (خطأ)', textAr: 'خطأ' }
+        { key: 'T', textEn: 'True', textAr: 'صحيح' },
+        { key: 'F', textEn: 'False', textAr: 'خطأ' }
       ],
       correctOptionKeys: ['T'],
       explanationEn:
@@ -431,7 +431,7 @@ export function validateSingleQuizQuestion(
       lineOrIndex: indexOrLine,
       field: 'questionEn',
       severity: 'error',
-      messageAr: `السؤال رقم ${indexOrLine}: نص السؤال باللغة الإنجليزية مفقود أو قصير جداً.`
+      messageAr: `Question #${indexOrLine}: English question text is missing or too short.`
     });
   }
 
@@ -446,7 +446,7 @@ export function validateSingleQuizQuestion(
         lineOrIndex: indexOrLine,
         field: 'options',
         severity: 'error',
-        messageAr: `السؤال رقم ${indexOrLine}: يجب توفير خيارين (A, B) على الأقل لأسئلة الاختيار.`
+        messageAr: `Question #${indexOrLine}: At least two options (A, B) are required for choice questions.`
       });
     }
     const emptyOpt = options.find((o) => !o.textEn || !o.textEn.trim());
@@ -455,7 +455,7 @@ export function validateSingleQuizQuestion(
         lineOrIndex: indexOrLine,
         field: 'options',
         severity: 'error',
-        messageAr: `السؤال رقم ${indexOrLine}: الخيار (${emptyOpt.key}) فارغ بدون نص.`
+        messageAr: `Question #${indexOrLine}: Option (${emptyOpt.key}) is empty.`
       });
     }
     if (correctKeys.length === 0) {
@@ -463,7 +463,7 @@ export function validateSingleQuizQuestion(
         lineOrIndex: indexOrLine,
         field: 'correctOptionKeys',
         severity: 'error',
-        messageAr: `السؤال رقم ${indexOrLine}: لم يتم تحديد الإجابة الصحيحة.`
+        messageAr: `Question #${indexOrLine}: No correct answer specified.`
       });
     } else {
       const validKeySet = new Set(options.map((o) => o.key.toUpperCase()));
@@ -473,7 +473,7 @@ export function validateSingleQuizQuestion(
             lineOrIndex: indexOrLine,
             field: 'correctOptionKeys',
             severity: 'error',
-            messageAr: `السؤال رقم ${indexOrLine}: رمز الإجابة الصحيحة (${ck}) غير موجود ضمن الخيارات المتاحة (${Array.from(validKeySet).join(', ')}).`
+            messageAr: `Question #${indexOrLine}: Correct answer key (${ck}) is not among available options (${Array.from(validKeySet).join(', ')}).`
           });
         }
       }
@@ -483,7 +483,7 @@ export function validateSingleQuizQuestion(
         lineOrIndex: indexOrLine,
         field: 'imageUrl',
         severity: 'warning',
-        messageAr: `السؤال رقم ${indexOrLine}: سؤال مبني على صورة ولكن لم يتم إرفاق رابط أو ملف صورة بعد.`
+        messageAr: `Question #${indexOrLine}: Image-based question has no image URL or file attached yet.`
       });
     }
   } else if (type === 'true_false') {
@@ -492,7 +492,7 @@ export function validateSingleQuizQuestion(
         lineOrIndex: indexOrLine,
         field: 'correctOptionKeys',
         severity: 'error',
-        messageAr: `السؤال رقم ${indexOrLine}: سؤال صح/خطأ يتطلب تحديد الإجابة (T أو F).`
+        messageAr: `Question #${indexOrLine}: True/False question requires specifying T or F as the answer.`
       });
     }
   } else if (type === 'matching') {
@@ -502,7 +502,7 @@ export function validateSingleQuizQuestion(
         lineOrIndex: indexOrLine,
         field: 'matchingPairs',
         severity: 'error',
-        messageAr: `السؤال رقم ${indexOrLine}: سؤال المطابقة (Matching) يتطلب زوجين على الأقل.`
+        messageAr: `Question #${indexOrLine}: Matching question requires at least two pairs.`
       });
     }
   } else if (type === 'fill_blank' || type === 'short_answer') {
@@ -514,7 +514,7 @@ export function validateSingleQuizQuestion(
         lineOrIndex: indexOrLine,
         field: 'acceptableAnswers',
         severity: 'error',
-        messageAr: `السؤال رقم ${indexOrLine}: يجب إدخال إجابة نموذجية مقبولة واحدة على الأقل.`
+        messageAr: `Question #${indexOrLine}: At least one acceptable answer is required.`
       });
     }
   }
@@ -525,7 +525,7 @@ export function validateSingleQuizQuestion(
       lineOrIndex: indexOrLine,
       field: 'explanationEn',
       severity: 'warning',
-      messageAr: `السؤال رقم ${indexOrLine}: يفضّل إضافة تفسير علمي (Explanation) لتوضيح سبب صحة الإجابة.`
+      messageAr: `Question #${indexOrLine}: Adding a scientific explanation is recommended.`
     });
   }
 
@@ -605,7 +605,7 @@ export function parseAndValidateBulkQuestionsText(
           lineOrIndex: 1,
           field: 'rawText',
           severity: 'error',
-          messageAr: 'النص المُلصق فارغ. يرجى لصق الأسئلة أو استخدام القالب القياسي.'
+          messageAr: 'Pasted text is empty. Please paste questions or use the standard template.'
         }
       ]
     };
@@ -634,7 +634,7 @@ export function parseAndValidateBulkQuestionsText(
           lineOrIndex: idx + 1,
           field: 'format',
           severity: 'error',
-          messageAr: `السطر ${idx + 1}: تعذر قراءة الخيارات أو الإجابة الصحيحة في هذا السطر.`,
+          messageAr: `Line ${idx + 1}: Unable to parse options or correct answer on this line.`,
           rawSnippet: line.slice(0, 90)
         });
       }
@@ -810,7 +810,7 @@ export function parseAndValidateQuestionsJsonOrCsv(
               lineOrIndex: 1,
               field: 'json',
               severity: 'error',
-              messageAr: 'ملف JSON لا يحتوي على مصفوفة أسئلة صالحة (questions array).'
+              messageAr: 'JSON file does not contain a valid questions array.'
             }
           ]
         };
@@ -924,7 +924,7 @@ export function parseAndValidateQuestionsJsonOrCsv(
             lineOrIndex: 1,
             field: 'json',
             severity: 'error',
-            messageAr: `خطأ في صياغة ملف JSON: ${err instanceof Error ? err.message : 'Invalid JSON'}`
+            messageAr: `JSON syntax error: ${err instanceof Error ? err.message : 'Invalid JSON'}`
           }
         ]
       };

@@ -111,12 +111,12 @@ export function loadImportGroups(): ImportGroupView[] {
       .reduce((n, [, v]) => n + (typeof v === 'number' ? v : 0), 0);
     if (legacyTotal === 0) continue;
     groups.push({
-      id: entry.id, name: entry.sourceName || 'استيراد سابق',
+      id: entry.id, name: entry.sourceName || 'Previous Import',
       sourceName: entry.sourceName || '', sourceType: entry.sourceType || 'unknown',
       packageId: entry.packageId, createdAt: entry.timestamp || '',
       ids: {}, counts: {}, ignoredDuplicates: counts.ignoredDuplicates || 0,
       requiresReview: true,
-      reviewReason: 'عملية قديمة لا تحتوي على معرّفات العناصر ومصدر كل تعديل؛ لا يمكن حذفها انتقائياً بأمان.',
+      reviewReason: 'Legacy import lacks item IDs and per-edit provenance; it cannot be selectively deleted safely.',
       rollbackSnapshotId: entry.rollbackSnapshotId, legacy: true,
       total: legacyTotal
     });
@@ -176,11 +176,11 @@ export function dismissImportGroupRecord(id: string): boolean {
 export async function deleteImportGroup(id: string): Promise<{success:boolean; message:string}> {
   const groups = readGroups();
   const group = groups.find(g => g.id === id);
-  if (!group) return { success:false, message:'المجموعة غير موجودة أو أنها استيراد قديم غير قابل للحذف الانتقائي.' };
-  if (group.requiresReview) return { success:false, message:group.reviewReason || 'تحتاج هذه المجموعة إلى مراجعة قبل الحذف.' };
+  if (!group) return { success:false, message:'Group not found or belongs to a legacy import that cannot be selectively deleted.' };
+  if (group.requiresReview) return { success:false, message:group.reviewReason || 'This group requires review before deletion.' };
   let backupId: string | undefined;
   try {
-    const backup = await createDataBackupSnapshot({ trigger:'manual', label:`نسخة أمان قبل حذف مجموعة: ${group.name}` });
+    const backup = await createDataBackupSnapshot({ trigger:'manual', label:`Safety backup before deleting group: ${group.name}` });
     backupId = backup.backupId;
     const state = loadAppState();
     const currentQuizQuestions = loadQuizQuestions(state.topics, state.terms);
@@ -204,11 +204,11 @@ export async function deleteImportGroup(id: string): Promise<{success:boolean; m
       const fingerprints = group.fingerprints?.[domain];
       const rows = currentRows[domain] || [];
       const otherGroupOwns = groups.some(other => other.id !== id && (other.ids[domain] || []).some(recordId => ids.includes(recordId)));
-      if (otherGroupOwns) return { success:false, message:'توجد مشاركة في معرّفات عناصر المجموعة مع عملية استيراد أخرى؛ أُوقف الحذف لحماية البيانات.' };
+      if (otherGroupOwns) return { success:false, message:'Item IDs are shared with another import group; deletion stopped to protect data.' };
       if (!fingerprints || ids.some(recordId => {
         const row = rows.find(item => item.id === recordId);
         return !row || fingerprints[recordId] !== JSON.stringify(row);
-      })) return { success:false, message:'تغيرت بعض العناصر بعد استيرادها أو لا تتوفر بصمتها الأصلية؛ أُوقف الحذف لحماية تعديلاتك. يلزم مراجعة هذه المجموعة.' };
+      })) return { success:false, message:'Some items changed after import or lack original fingerprints; deletion stopped to protect your edits.' };
     }
     const remove = <T extends { id: string }>(domain: ImportGroupDomain, rows: T[]): T[] => {
       const ids = new Set(group.ids[domain] || []);
@@ -220,7 +220,7 @@ export async function deleteImportGroup(id: string): Promise<{success:boolean; m
       (!group.ids.topics?.length || saveTopics(remove('topics', state.topics))) &&
       (!group.ids.affixes?.length || saveCustomAffixes(remove('affixes', state.customAffixes || []))) &&
       (!group.ids.abbreviations?.length || saveCustomAbbreviations(remove('abbreviations', state.customAbbreviations || [])));
-    if (!writesOk) throw new Error('فشل حفظ أحد أجزاء الحذف؛ ستتم استعادة نسخة الأمان.');
+    if (!writesOk) throw new Error('Failed to save part of the deletion; restoring safety backup.');
     if (group.ids.questions?.length) {
       const targetQuestionIds = new Set(group.ids.questions);
       const hasInQuizStore = currentQuizQuestions.some((item) => targetQuestionIds.has(item.id));
@@ -229,19 +229,19 @@ export async function deleteImportGroup(id: string): Promise<{success:boolean; m
         saveQuizQuestions(remove('questions', currentQuizQuestions));
         const afterQuiz = loadQuizQuestions(state.topics, state.terms);
         if (afterQuiz.some(item => targetQuestionIds.has(item.id))) {
-          throw new Error('تعذر التحقق من حذف أسئلة المجموعة.');
+          throw new Error('Could not verify deletion of group quiz questions.');
         }
       }
       if (hasInMcqStore) {
         saveStoredMcqQuestions(remove('questions', currentStoredMcqQuestions));
         if (loadStoredMcqQuestions().some(item => targetQuestionIds.has(item.id))) {
-          throw new Error('تعذر التحقق من حذف أسئلة المجموعة.');
+          throw new Error('Could not verify deletion of group MCQ questions.');
         }
       }
     }
     if (group.ids.clinicalCases?.length) {
       saveStoredClinicalCases(remove('clinicalCases', loadStoredClinicalCases()));
-      if (loadStoredClinicalCases().some(item => group.ids.clinicalCases?.includes(item.id))) throw new Error('تعذر التحقق من حذف الحالات السريرية.');
+      if (loadStoredClinicalCases().some(item => group.ids.clinicalCases?.includes(item.id))) throw new Error('Could not verify deletion of clinical cases.');
     }
     if (group.ids.drugs?.length) {
       const targetDrugIds = new Set(group.ids.drugs);
@@ -251,23 +251,23 @@ export async function deleteImportGroup(id: string): Promise<{success:boolean; m
       const nextDrugs = loadDrugs().filter((d) => !targetDrugIds.has(d.id));
       await saveDrugs(nextDrugs);
       if (loadDrugs().some((d) => targetDrugIds.has(d.id))) {
-        throw new Error('تعذر التحقق من حذف سجلات الأدوية.');
+        throw new Error('Could not verify deletion of drug records.');
       }
     }
-    if (!writeGroups(groups.filter(g => g.id !== id))) throw new Error('تعذر تحديث سجل المجموعات في التخزين المحلي؛ ستتم استعادة نسخة الأمان.');
+    if (!writeGroups(groups.filter(g => g.id !== id))) throw new Error('Failed to update import group registry in local storage; restoring safety backup.');
     notifyImportDataMutated('import-group-delete', id);
-    return { success:true, message:`حُذفت مساهمات مجموعة «${group.name}» فقط، مع الاحتفاظ بنسخة أمان.` };
+    return { success:true, message:`Removed contributions from "${group.name}" only; a safety backup was kept.` };
   } catch (error) {
     try {
       if (backupId) {
         const restored = await restoreDataBackupById(backupId);
         if (!restored.result.success) {
-          return { success:false, message:`فشل الحذف والاستعادة التلقائية: ${restored.result.errors.join(' | ')}` };
+          return { success:false, message:`Deletion and automatic restore failed: ${restored.result.errors.join(' | ')}` };
         }
       }
     } catch (restoreError) {
-      return { success:false, message:`حدث خطأ أثناء الحذف وفشلت استعادة النسخة الاحتياطية: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}` };
+      return { success:false, message:`Deletion failed and backup restore failed: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}` };
     }
-    return { success:false, message:`تعذر حذف المجموعة: ${error instanceof Error ? error.message : String(error)}. تم استرجاع نسخة الأمان عند توفرها.` };
+    return { success:false, message:`Could not delete group: ${error instanceof Error ? error.message : String(error)}. Safety backup restored where available.` };
   }
 }

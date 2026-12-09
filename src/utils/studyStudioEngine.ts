@@ -288,12 +288,11 @@ export function computeNextSm2Rated(
 }
 
 export function formatNextIntervalAr(srs: SpacedRepetitionData, grade: Sm2RatingGrade): string {
-  if (grade === 'again') return 'خلال 10 د';
+  if (grade === 'again') return 'in 10m';
   const days = srs.interval;
-  if (days <= 1) return 'غداً';
-  if (days === 2) return 'بعد يومين';
-  if (days <= 10) return `بعد ${days} أيام`;
-  return `بعد ${days} يوماً`;
+  if (days <= 1) return 'Tomorrow';
+  if (days === 2) return 'in 2 days';
+  return `in ${days} days`;
 }
 
 export function shuffleCopy<T>(items: T[]): T[] {
@@ -976,9 +975,9 @@ export function getTopicTitleForQuestion(
 ): string {
   if (q.topicId) {
     const topic = topicById.get(q.topicId);
-    if (topic) return topic.titleAr || topic.title || topic.titleEn || 'موضوع طبي';
+    if (topic) return topic.titleEn || topic.title || topic.titleAr || 'Medical Topic';
   }
-  return q.sourceLabel || 'مركز اختبارات المواضيع';
+  return q.sourceLabel || 'Topic Quiz Center';
 }
 
 /**

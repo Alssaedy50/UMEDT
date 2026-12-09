@@ -414,8 +414,8 @@ function normalizeQuestionItem(
       .filter((x): x is UnifiedQuizOption => x !== null);
   } else if (qType === 'true_false') {
     options = [
-      { key: 'T', textEn: 'True', textAr: 'صحيح' },
-      { key: 'F', textEn: 'False', textAr: 'خطأ' }
+      { key: 'T', textEn: 'True' },
+      { key: 'F', textEn: 'False' }
     ];
   }
 
@@ -710,7 +710,7 @@ function normalizeTopicArticle(
         id: secId,
         heading: 'Core Overview',
         headingEn: 'Core Overview',
-        headingAr: 'الملخص العلمي',
+        headingAr: 'Core Overview',
         paragraphs: [body],
         contentBlocks: [
           {
@@ -739,7 +739,7 @@ function normalizeTopicArticle(
     ...(Array.isArray(raw.relatedDrugIds)
       ? { relatedDrugIds: raw.relatedDrugIds.map(String).filter(Boolean) }
       : {}),
-    author: String(raw.author || 'استيراد UMEDT'),
+    author: String(raw.author || 'UMEDT Import'),
     publishedAt: String(raw.publishedAt || new Date().toISOString().slice(0, 10)),
     readingTimeMinutes: Math.max(1, Number(raw.readingTimeMinutes) || 5),
     favorite: Boolean(raw.favorite),
@@ -820,7 +820,7 @@ export function normalizeDictionaryTerm(
     collections: Array.isArray(raw.collections)
       ? raw.collections.map((c) => String(c))
       : [],
-    ingestedAt: String(raw.ingestedAt || 'مستورد الآن'),
+    ingestedAt: String(raw.ingestedAt || 'Just imported'),
     definitionAr: defAr,
     definitionEn: defEn,
     examples,
@@ -1509,7 +1509,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
           id: secId,
           heading: 'Core Overview',
           headingEn: 'Core Overview',
-          headingAr: 'الملخص العلمي',
+          headingAr: 'Core Overview',
           paragraphs: [activeTopic.subtitle || activeTopic.titleAr || activeTopic.titleEn],
           contentBlocks: [
             {
@@ -1607,7 +1607,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
           category: 'Medical',
           blockId,
           subjectId,
-          author: 'استيراد UMEDT',
+          author: 'UMEDT Import',
           publishedAt: new Date().toISOString().slice(0, 10),
           readingTimeMinutes: 6,
           favorite: false,
@@ -1869,7 +1869,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             category: 'Medical',
             blockId: activeBlockId,
             subjectId: activeSubjectId,
-            author: 'استيراد UMEDT',
+            author: 'UMEDT Import',
             publishedAt: new Date().toISOString().slice(0, 10),
             readingTimeMinutes: 5,
             favorite: false,
@@ -1921,9 +1921,9 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       if (/^(term|term_en|english|word|المصطلح|#)$/i.test(cells[0])) return;
 
       const tEn = cells[0].replace(/^\*\*|\*\*$/g, '').trim();
-      const tAr = (cells[1] || '').replace(/^\*\*|\*\*$/g, '').trim() || 'مصطلح طبي';
+      const tAr = (cells[1] || '').replace(/^\*\*|\*\*$/g, '').trim();
       if (!tEn) return;
-      const defAr = cells[2] || `مصطلح طبي سريري يعني ${tAr}.`;
+      const defAr = cells[2] || '';
       const defEn = cells[3] || `Clinical medical term: ${tEn}.`;
       const exEn = cells[4] || '';
       const exAr = cells[5] || '';
@@ -1995,10 +1995,8 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             : cleaned.split(',');
     const tEn = (parts[0] || '').trim().replace(/^["']|["']$/g, '');
     if (!tEn || /^(term|term_en|english|word|المصطلح)$/i.test(tEn)) return;
-    const tAr = (parts[1] || '').trim().replace(/^["']|["']$/g, '') || 'مصطلح طبي';
-    const defAr =
-      (parts[2] || '').trim().replace(/^["']|["']$/g, '') ||
-      `مصطلح طبي سريري يعني ${tAr}.`;
+    const tAr = (parts[1] || '').trim().replace(/^["']|["']$/g, '');
+    const defAr = (parts[2] || '').trim().replace(/^["']|["']$/g, '');
     const defEn =
       (parts[3] || '').trim().replace(/^["']|["']$/g, '') ||
       `Clinical medical term: ${tEn}.`;
@@ -2122,7 +2120,7 @@ export function importUniversalAiOrLocalContent(params: {
     buckets.studyStats = null;
     buckets.dynamicCollections = [];
     if (ignoredTopicsCount > 0 && buckets.terms.length > 0) {
-      warnings.push(`تم تجاهل ${ignoredTopicsCount} موضوع لأن نوع الاستيراد المحدد هو «مصطلحات».`);
+      warnings.push(`Ignored ${ignoredTopicsCount} topic(s) because the selected import type is "Terms".`);
     }
   } else if (targetType === 'topics') {
     const ignoredTermsCount = buckets.terms.length;
@@ -2143,7 +2141,7 @@ export function importUniversalAiOrLocalContent(params: {
       buckets.mediaAssets = [];
     }
     if (ignoredTermsCount > 0 && buckets.topics.length > 0) {
-      warnings.push(`تم تجاهل ${ignoredTermsCount} مصطلح لأن نوع الاستيراد المحدد هو «مواضيع».`);
+      warnings.push(`Ignored ${ignoredTermsCount} term(s) because the selected import type is "Topics".`);
     }
   }
 
@@ -2196,7 +2194,7 @@ export function importUniversalAiOrLocalContent(params: {
         }
       }
       if (savedMindMapCount > 0) {
-        const mmSummary = `${savedMindMapCount} خريطة ذهنية`;
+        const mmSummary = `${savedMindMapCount} mind map(s)`;
         return {
           success: true,
           sourceFormat: 'umedt-mindmap-json',
@@ -2216,7 +2214,7 @@ export function importUniversalAiOrLocalContent(params: {
           },
           warnings,
           errors: [],
-          messageAr: `تم استيراد وحفظ ${mmSummary} بنجاح`,
+          messageAr: `Successfully imported and saved ${mmSummary}`,
           summaryText: mmSummary,
           updatedTerms: emptyStateReturn.terms,
           updatedSentences: emptyStateReturn.sentences,
@@ -2229,10 +2227,10 @@ export function importUniversalAiOrLocalContent(params: {
     }
     const emptyMsg =
       targetType === 'terms'
-        ? 'لم يتم العثور على أي مصطلحات صالحة في المحتوى. تأكد من اختيار «مصطلحات» أو «مواضيع» بشكل مطابق للبيانات.'
+        ? 'No valid terms were found in the content. Make sure the selected import type ("Terms" or "Topics") matches your data.'
         : targetType === 'topics'
-        ? 'لم يتم العثور على أي مواضيع صالحة في المحتوى. تأكد من اختيار «مواضيع» أو «مصطلحات» بشكل مطابق للبيانات.'
-        : 'لم يتم العثور على سجلات صالحة متوافقة مع UMEDT في النص أو الملف.';
+        ? 'No valid topics were found in the content. Make sure the selected import type ("Topics" or "Terms") matches your data.'
+        : 'No valid UMEDT-compatible records were found in the provided text or file.';
     return {
       success: false,
       sourceFormat: buckets.sourceFormat,
@@ -2253,7 +2251,7 @@ export function importUniversalAiOrLocalContent(params: {
       warnings,
       errors: errors.length > 0 ? errors : [emptyMsg],
       messageAr: emptyMsg,
-      summaryText: 'لا توجد عناصر مستوردة',
+      summaryText: 'No imported items',
       updatedTerms: emptyStateReturn.terms,
       updatedSentences: emptyStateReturn.sentences,
       updatedTopics: emptyStateReturn.topics,
@@ -2268,7 +2266,7 @@ export function importUniversalAiOrLocalContent(params: {
   try {
     void createDataBackupSnapshot({
       trigger: 'manual',
-      label: params.sourceLabel || 'نسخ تلقائي قبل الاستيراد الشامل'
+      label: params.sourceLabel || 'Automatic backup before universal import'
     }).then((snap) => {
       preBackupId = snap.backupId;
     });
@@ -2330,10 +2328,10 @@ export function importUniversalAiOrLocalContent(params: {
       nextSubjects = Array.from(subjectsMap.values()).sort((a, b) => a.order - b.order);
     } else {
       if (buckets.blocks.length > 0) {
-        warnings.push('تم تجاهل سجلات البلوكات الواردة؛ تُنشأ البلوكات محلياً من إدارة البلوكات داخل التطبيق فقط.');
+        warnings.push('Ignored incoming block records; blocks can only be created locally in Block Manager.');
       }
       if (buckets.subjects.length > 0) {
-        warnings.push('تم تجاهل سجلات المواد الواردة؛ تُنشأ المواد محلياً من إدارة المواد داخل التطبيق فقط.');
+        warnings.push('Ignored incoming subject records; subjects can only be created locally in Subject Manager.');
       }
     }
 
@@ -2356,7 +2354,7 @@ export function importUniversalAiOrLocalContent(params: {
         localSubject && String(localSubject.blockId || '') === topicBlockId
       );
       if (!hasValidHierarchy) {
-        warnings.push('حُفظ الموضوع "' + String(tp.titleEn || tp.title || tp.id) + '" كموضوع مستقل لأن البلوك أو المادة المحددة غير موجودين. افتح الموضوع واختر بلوكاً ومادة موجودين أو أنشئ هيكلاً جديداً لربطه به.');
+        warnings.push('Saved topic "' + String(tp.titleEn || tp.title || tp.id) + '" as standalone because its target block or subject does not exist. Open the topic to link it to an existing block and subject.');
       }
       removed.topics = removed.topics.filter((id) => id !== tp.id);
       permDeleted.topics = permDeleted.topics.filter((id) => id !== tp.id);
@@ -2587,7 +2585,7 @@ export function importUniversalAiOrLocalContent(params: {
       const v = validateSingleQuizQuestion(q);
       if (!v.valid || !v.normalized) {
         const errIssue = v.issues.find((iss) => iss.severity === 'error');
-        warnings.push(`تم تجاوز سؤال (${q.id}): ${errIssue?.messageAr || v.issues[0]?.messageAr || 'غير مكتمل'}`);
+        warnings.push(`Skipped question (${q.id}): ${errIssue?.messageAr || v.issues[0]?.messageAr || 'Incomplete'}`);
         continue;
       }
       validatedIncomingQuestions.push(v.normalized);
@@ -2718,23 +2716,23 @@ export function importUniversalAiOrLocalContent(params: {
     }
 
     const summaryParts: string[] = [];
-    if (counts.blocks > 0) summaryParts.push(`${counts.blocks} بلوك`);
-    if (counts.subjects > 0) summaryParts.push(`${counts.subjects} مادة`);
-    if (counts.topics > 0) summaryParts.push(`${counts.topics} موضوع`);
-    if (counts.books > 0) summaryParts.push(`${counts.books} كتاب`);
-    if (counts.exams > 0) summaryParts.push(`${counts.exams} اختبار`);
-    if (counts.questions > 0) summaryParts.push(`${counts.questions} سؤال`);
-    if (counts.terms > 0) summaryParts.push(`${counts.terms} مصطلح`);
-    if (counts.sentences > 0) summaryParts.push(`${counts.sentences} جملة`);
-    if (counts.affixes > 0) summaryParts.push(`${counts.affixes} جذر`);
-    if (counts.abbreviations > 0) summaryParts.push(`${counts.abbreviations} اختصار`);
+    if (counts.blocks > 0) summaryParts.push(`${counts.blocks} block(s)`);
+    if (counts.subjects > 0) summaryParts.push(`${counts.subjects} subject(s)`);
+    if (counts.topics > 0) summaryParts.push(`${counts.topics} topic(s)`);
+    if (counts.books > 0) summaryParts.push(`${counts.books} book(s)`);
+    if (counts.exams > 0) summaryParts.push(`${counts.exams} exam(s)`);
+    if (counts.questions > 0) summaryParts.push(`${counts.questions} question(s)`);
+    if (counts.terms > 0) summaryParts.push(`${counts.terms} term(s)`);
+    if (counts.sentences > 0) summaryParts.push(`${counts.sentences} sentence(s)`);
+    if (counts.affixes > 0) summaryParts.push(`${counts.affixes} affix(es)`);
+    if (counts.abbreviations > 0) summaryParts.push(`${counts.abbreviations} abbreviation(s)`);
 
     const summaryLabel =
       summaryParts.length > 0
         ? summaryParts.join(' · ')
         : skippedDuplicates > 0
-          ? `تم تجاهل ${skippedDuplicates} مكرر (لا عناصر جديدة)`
-          : 'محتوى مطابق مسبقاً';
+          ? `Skipped ${skippedDuplicates} duplicate(s) (no new items)`
+          : 'Content already up to date';
 
     return {
       success: true,
@@ -2744,10 +2742,10 @@ export function importUniversalAiOrLocalContent(params: {
       errors,
       messageAr:
         summaryParts.length > 0
-          ? `تم الاستيراد بنجاح (${summaryLabel})${skippedDuplicates > 0 ? ` · تم تجاهل ${skippedDuplicates} مكرر` : ''}`
+          ? `Import completed (${summaryLabel})${skippedDuplicates > 0 ? ` · Skipped ${skippedDuplicates} duplicate(s)` : ''}`
           : skippedDuplicates > 0
-            ? `جميع العناصر (${skippedDuplicates}) موجودة مسبقاً دون الحاجة لإعادة الإضافة.`
-            : 'جميع العناصر المستوردة مطابقة للمحتوى المحلي مسبقاً.',
+            ? `All ${skippedDuplicates} item(s) already exist locally.`
+            : 'All imported items already match local content.',
       summaryText: summaryLabel,
       updatedTerms: nextTerms,
       updatedSentences: nextSentences,
@@ -2781,7 +2779,7 @@ export function importUniversalAiOrLocalContent(params: {
       void restoreDataBackupById(preBackupId);
     }
     const msg =
-      err instanceof Error ? err.message : 'فشل الاستيراد — تم التراجع عن التغييرات.';
+      err instanceof Error ? err.message : 'Import failed — changes were rolled back.';
     return {
       success: false,
       sourceFormat: buckets.sourceFormat,
@@ -2970,12 +2968,12 @@ function extractStoreEntriesFromZipBytes(
       rawName.startsWith('\\') ||
       /^[a-zA-Z]:/.test(rawName)
     ) {
-      throw new Error(`مسار ملف غير آمن (Zip Slip) داخل الحزمة: "${rawName}".`);
+      throw new Error(`Unsafe file path (Zip Slip) inside archive: "${rawName}".`);
     }
     const lowerRaw = rawName.toLowerCase();
     for (const ext of blockedExtensions) {
       if (lowerRaw.endsWith(ext)) {
-        throw new Error(`امتداد ملف خطير أو تنفيذي محظور داخل الحزمة: "${rawName}".`);
+        throw new Error(`Dangerous or executable file extension blocked inside archive: "${rawName}".`);
       }
     }
 
@@ -2996,7 +2994,7 @@ function extractStoreEntriesFromZipBytes(
           /\son[a-z]+\s*=/i.test(svgText) ||
           /javascript\s*:/i.test(svgText)
         ) {
-          throw new Error(`ملف الرسم الاتجاهي "${rawName}" يحتوي على نص برمجي محظور.`);
+          throw new Error(`Vector SVG file "${rawName}" contains blocked active script content.`);
         }
       }
       result[safeName] = entryBytes;
@@ -3068,7 +3066,7 @@ export function importUniversalZipArchiveBytes(
     return importUniversalAiOrLocalContent({
       rawText: '',
       conflictPolicy: options?.conflictPolicy || 'merge',
-      sourceLabel: options?.sourceLabel || 'استيراد أرشيف ZIP شامل',
+      sourceLabel: options?.sourceLabel || 'Universal ZIP Archive Import',
       syncToCloud: options?.syncToCloud,
       importTargetType: options?.importTargetType
     });
@@ -3120,7 +3118,7 @@ export function importUniversalZipArchiveBytes(
   return importUniversalAiOrLocalContent({
     rawText: JSON.stringify(mergedWrapper),
     conflictPolicy: options?.conflictPolicy || 'merge',
-    sourceLabel: options?.sourceLabel || 'استيراد أرشيف ZIP شامل',
+    sourceLabel: options?.sourceLabel || 'Universal ZIP Archive Import',
     syncToCloud: options?.syncToCloud,
     importTargetType: options?.importTargetType
   });

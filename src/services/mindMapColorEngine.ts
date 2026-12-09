@@ -17,11 +17,11 @@ export const MIND_MAP_COLOR_MODES: Array<{
   labelAr: string;
   shortLabelAr: string;
 }> = [
-  { id: 'branch', labelAr: 'تلوين كل قسم / فرع', shortLabelAr: 'كل قسم' },
-  { id: 'single', labelAr: 'لون واحد موحد', shortLabelAr: 'لون موحد' },
-  { id: 'card', labelAr: 'تلوين كل بطاقة', shortLabelAr: 'كل بطاقة' },
-  { id: 'level', labelAr: 'حسب المستوى الهرمي', shortLabelAr: 'حسب المستوى' },
-  { id: 'role', labelAr: 'حسب الدور الطبي', shortLabelAr: 'الدور الطبي' }
+  { id: 'branch', labelAr: 'Color by Branch', shortLabelAr: 'By Branch' },
+  { id: 'single', labelAr: 'Single Unified Color', shortLabelAr: 'Unified' },
+  { id: 'card', labelAr: 'Color Each Card', shortLabelAr: 'Per Card' },
+  { id: 'level', labelAr: 'By Hierarchy Level', shortLabelAr: 'By Level' },
+  { id: 'role', labelAr: 'By Clinical Role', shortLabelAr: 'By Role' }
 ];
 
 export const MIND_MAP_COLOR_SWATCHES = [

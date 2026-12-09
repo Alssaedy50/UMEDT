@@ -57,57 +57,57 @@ export interface CardiacCycleState {
 export const CARDIAC_CYCLE_STAGES: SimulationAnimationStage[] = [
   {
     id: 'atrial_systole',
-    labelAr: 'الانقباض الأذيني (Atrial Systole)',
+    labelAr: 'Atrial Systole',
     labelEn: 'Atrial Systole',
     startNorm: 0.0,
     endNorm: 0.11,
     descriptionAr:
-      'ينقبض الأذينان عقب موجة P في تخطيط القلب لدفع آخر 20% من الدم نحو البطينين عبر الصمامين التاجي وثلاثي الشرفات.'
+      'Both atria contract following the ECG P wave, pushing the final ~20% of ventricular filling through the mitral and tricuspid valves.'
   },
   {
     id: 'isovolumetric_contraction',
-    labelAr: 'الانقباض متساوي الحجم (Isovolumetric Contraction)',
+    labelAr: 'Isovolumetric Contraction',
     labelEn: 'Isovolumetric Contraction',
     startNorm: 0.11,
     endNorm: 0.17,
     descriptionAr:
-      'يرتفع ضغط البطينين بسرعة مع مركب QRS، فيُغلق الصمامان الأذينيان البطينيان (الصوت القلبي الأول S1) بينما تبقى الصمامات الهلالية مغلقة.'
+      'Ventricular pressure rises sharply with the QRS complex, snapping the AV valves shut (first heart sound S1) while semilunar valves remain closed.'
   },
   {
     id: 'ventricular_ejection',
-    labelAr: 'قذف البطينين (Ventricular Ejection)',
+    labelAr: 'Ventricular Ejection',
     labelEn: 'Ventricular Ejection',
     startNorm: 0.17,
     endNorm: 0.43,
     descriptionAr:
-      'عندما يتجاوز ضغط البطين الأيسر ضغط الأبهر (~80 mmHg) ينفتح الصمام الأبهري والرئوي ويُقذف الدم المؤكسج وغير المؤكسج إلى الدورتين.'
+      'Once left ventricular pressure exceeds aortic pressure (~80 mmHg), the aortic and pulmonary valves open to eject blood into both circulations.'
   },
   {
     id: 'isovolumetric_relaxation',
-    labelAr: 'الارتخاء متساوي الحجم (Isovolumetric Relaxation)',
+    labelAr: 'Isovolumetric Relaxation',
     labelEn: 'Isovolumetric Relaxation',
     startNorm: 0.43,
     endNorm: 0.51,
     descriptionAr:
-      'يهبط ضغط البطينين أسفل ضغط الأبهر والشريان الرئوي عقب موجة T، فينغلق الصمامان الأبهري والرئوي محدثَين الصوت القلبي الثاني S2 وثلمة الديكروتيك.'
+      'Ventricular pressure falls below aortic and pulmonary artery pressure after the T wave, closing the semilunar valves (second heart sound S2 and dicrotic notch).'
   },
   {
     id: 'rapid_filling',
-    labelAr: 'الامتلاء البطيني السريع (Rapid Ventricular Filling)',
+    labelAr: 'Rapid Ventricular Filling',
     labelEn: 'Rapid Filling',
     startNorm: 0.51,
     endNorm: 0.74,
     descriptionAr:
-      'ينخفض ضغط البطينين دون الضغط الأذيني فينفتح الصمامان التاجي وثلاثي الشرفات، ويتدفق قرابة 70% من حجم الامتلاء بشكل سلبي سريع.'
+      'Ventricular pressure drops below atrial pressure, opening the mitral and tricuspid valves so ~70% of filling flows passively and rapidly.'
   },
   {
     id: 'diastasis',
-    labelAr: 'الامتلاء البطيء / الركود الانبساطي (Diastasis)',
+    labelAr: 'Diastasis (Reduced Filling)',
     labelEn: 'Diastasis (Reduced Filling)',
     startNorm: 0.74,
     endNorm: 1.0,
     descriptionAr:
-      'يتباطأ تدفق الدم نحو البطينين مع تقارب الضغط الأذيني والبطيني قبل بدء موجة P للدورة القلبية التالية.'
+      'Blood flow into the ventricles slows as atrial and ventricular pressures equilibrate just before the next P wave.'
   }
 ];
 
@@ -115,168 +115,168 @@ export const CARDIAC_ANATOMICAL_STRUCTURES: AnatomicalStructureMeta[] = [
   {
     id: 'right_atrium',
     nameEn: 'Right Atrium',
-    nameAr: 'الأذين الأيمن',
+    nameAr: 'Right Atrium',
     category: 'chamber',
     termLookupKeys: ['Right Atrium', 'Atrium', 'Atrial'],
     physiologicalRoleAr:
-      'يستقبل الدم غير المؤكسج العائد من الجسم عبر الوريدين الأجوفين العلوي والسفلي، ويحتوي على العقدة الجيبية الأذينية (SA Node).',
+      'Receives deoxygenated systemic venous blood from the superior and inferior venae cavae and houses the sinoatrial (SA) pacemaker node.',
     physiologicalRoleEn:
       'Receives deoxygenated systemic venous blood from the venae cavae and houses the sinoatrial (SA) pacemaker node.',
-    clinicalNoteAr: 'توسّع الأذين الأيمن يظهر بموجة P مدببة (P pulmonale) في تخطيط القلب.',
+    clinicalNoteAr: 'Right atrial enlargement produces peaked P waves (P pulmonale) on ECG.',
     linkedTopicKeywords: ['cardiac', 'heart', 'atrium', 'circulation'],
     colorHex: '#2563eb'
   },
   {
     id: 'right_ventricle',
     nameEn: 'Right Ventricle',
-    nameAr: 'البطين الأيمن',
+    nameAr: 'Right Ventricle',
     category: 'chamber',
     termLookupKeys: ['Right Ventricle', 'Ventricle', 'Ventricular'],
     physiologicalRoleAr:
-      'يضخ الدم غير المؤكسج عبر الصمام الرئوي إلى الشريان الرئوي نحو الرئتين بضغط انقباضي منخفض نسبياً (~25 mmHg).',
+      'Pumps deoxygenated blood through the pulmonary valve into the pulmonary trunk at low systolic pressure (~25/4 mmHg).',
     physiologicalRoleEn:
       'Pumps deoxygenated blood through the pulmonary valve into the pulmonary circulation at low pressure (~25/4 mmHg).',
-    clinicalNoteAr: 'جداره العضلي أرق من البطين الأيسر بمقدار الثلث نظراً لانخفاض مقاومة الدورة الرئوية.',
+    clinicalNoteAr: 'Its muscular wall is roughly one-third as thick as the left ventricle due to low pulmonary vascular resistance.',
     linkedTopicKeywords: ['cardiac', 'ventricle', 'pulmonary'],
     colorHex: '#1d4ed8'
   },
   {
     id: 'left_atrium',
     nameEn: 'Left Atrium',
-    nameAr: 'الأذين الأيسر',
+    nameAr: 'Left Atrium',
     category: 'chamber',
     termLookupKeys: ['Left Atrium', 'Atrium', 'Pulmonary'],
     physiologicalRoleAr:
-      'يستقبل الدم المؤكسج العائد من الرئتين عبر الأوردة الرئوية الأربعة ويدفعه عبر الصمام التاجي إلى البطين الأيسر.',
+      'Receives oxygenated blood from the four pulmonary veins and delivers it across the mitral valve into the left ventricle.',
     physiologicalRoleEn:
       'Receives oxygenated blood from the four pulmonary veins and delivers it across the mitral valve into the left ventricle.',
-    clinicalNoteAr: 'تضيق الصمام التاجي يؤدي لارتفاع ضغط الأذين الأيسر واحتقان الرئة.',
+    clinicalNoteAr: 'Mitral stenosis elevates left atrial pressure and can cause pulmonary venous congestion.',
     linkedTopicKeywords: ['cardiac', 'atrium', 'mitral'],
     colorHex: '#dc2626'
   },
   {
     id: 'left_ventricle',
     nameEn: 'Left Ventricle',
-    nameAr: 'البطين الأيسر',
+    nameAr: 'Left Ventricle',
     category: 'chamber',
     termLookupKeys: ['Left Ventricle', 'Ventricle', 'Myocardium', 'Systole'],
     physiologicalRoleAr:
-      'الحجرة العضلية الأقوى في القلب؛ تولد ضغطاً انقباضياً ~120 mmHg لقذف الدم المؤكسج عبر الصمام الأبهري إلى كامل الجسم.',
+      'Primary high-pressure pumping chamber generating ~120 mmHg systolic pressure to perfuse systemic circulation via the aorta.',
     physiologicalRoleEn:
       'Primary high-pressure pumping chamber generating ~120 mmHg systolic pressure to perfuse systemic circulation via the aorta.',
-    clinicalNoteAr: 'الكسْر القذفي الطبيعي (Ejection Fraction) يتراوح بين 55% و70%.',
+    clinicalNoteAr: 'Normal left ventricular ejection fraction (EF) ranges from 55% to 70%.',
     linkedTopicKeywords: ['cardiac', 'ventricle', 'systole', 'heart failure'],
     colorHex: '#b91c1c'
   },
   {
     id: 'tricuspid_valve',
     nameEn: 'Tricuspid Valve',
-    nameAr: 'الصمام ثلاثي الشرفات',
+    nameAr: 'Tricuspid Valve',
     category: 'valve',
     termLookupKeys: ['Tricuspid Valve', 'Tricuspid', 'Valve'],
     physiologicalRoleAr:
-      'صمام أذيني بطيني أيمن يمنع ارتجاع الدم من البطين الأيمن إلى الأذين الأيمن أثناء الانقباض البطيني.',
+      'Right atrioventricular valve preventing systolic regurgitation from the right ventricle into the right atrium.',
     physiologicalRoleEn:
       'Right atrioventricular valve preventing systolic regurgitation from the right ventricle into the right atrium.',
-    clinicalNoteAr: 'يسهم انغلاقه مع الصمام التاجي في تكوين الصوت القلبي الأول (S1).',
+    clinicalNoteAr: 'Its closure alongside the mitral valve generates the first heart sound (S1).',
     linkedTopicKeywords: ['valve', 'cardiac', 'auscultation'],
     colorHex: '#38bdf8'
   },
   {
     id: 'pulmonary_valve',
     nameEn: 'Pulmonary Valve',
-    nameAr: 'الصمام الرئوي',
+    nameAr: 'Pulmonary Valve',
     category: 'valve',
     termLookupKeys: ['Pulmonary Valve', 'Semilunar Valve', 'Valve'],
     physiologicalRoleAr:
-      'صمام هلالي ينفتح عند ارتفاع ضغط البطين الأيمن فوق ضغط الشريان الرئوي (~8–10 mmHg) وينغلق في بداية الانبساط.',
+      'Semilunar outflow valve opening during RV ejection (~8-10 mmHg) and closing at diastole onset to prevent pulmonary regurgitation.',
     physiologicalRoleEn:
       'Semilunar outflow valve opening during RV ejection and closing at diastole onset to prevent pulmonary regurgitation.',
-    clinicalNoteAr: 'تأخر انغلاقه أثناء الشهيق يفسّر الانشطار الفسيولوجي للصوت القلبي الثاني (S2).',
+    clinicalNoteAr: 'Delayed closure during inspiration explains physiological splitting of the second heart sound (S2).',
     linkedTopicKeywords: ['valve', 'pulmonary', 'heart sounds'],
     colorHex: '#0ea5e9'
   },
   {
     id: 'mitral_valve',
     nameEn: 'Mitral (Bicuspid) Valve',
-    nameAr: 'الصمام التاجي (ثنائي الشرفات)',
+    nameAr: 'Mitral (Bicuspid) Valve',
     category: 'valve',
     termLookupKeys: ['Mitral Valve', 'Mitral', 'Bicuspid', 'Valve'],
     physiologicalRoleAr:
-      'ينظم مرور الدم المؤكسج من الأذين الأيسر إلى البطين الأيسر أثناء الانبساط ويمنع ارتجاعه خلال الانقباض.',
+      'Left atrioventricular valve permitting diastolic LV filling and sealing tightly during high-pressure systole.',
     physiologicalRoleEn:
       'Left atrioventricular valve permitting diastolic LV filling and sealing tightly during high-pressure systole.',
-    clinicalNoteAr: 'انغلاقه هو المكوّن الأساسي للصوت القلبي الأول (M1 من S1) ويُسمع بوضوح عند قمة القلب.',
+    clinicalNoteAr: 'Its closure forms the primary M1 component of S1, best heard at the cardiac apex.',
     linkedTopicKeywords: ['mitral', 'valve', 'cardiac'],
     colorHex: '#f59e0b'
   },
   {
     id: 'aortic_valve',
     nameEn: 'Aortic Valve',
-    nameAr: 'الصمام الأبهري',
+    nameAr: 'Aortic Valve',
     category: 'valve',
     termLookupKeys: ['Aortic Valve', 'Aortic', 'Semilunar', 'Valve'],
     physiologicalRoleAr:
-      'صمام هلالي ثلاثي الشرفات ينفتح عندما يتجاوز ضغط البطين الأيسر الضغط الانبساطي للأبهر (~80 mmHg).',
+      'Three-cusp semilunar valve opening when LV pressure exceeds aortic diastolic pressure (~80 mmHg) and closing to create the dicrotic notch.',
     physiologicalRoleEn:
       'Three-cusp semilunar valve opening when LV pressure exceeds aortic diastolic pressure (~80 mmHg) and closing to create the dicrotic notch.',
-    clinicalNoteAr: 'انغلاقه يُحدث المكوّن A2 من الصوت القلبي الثاني (S2) وثلمة الديكروتيك على منحنى الأبهر.',
+    clinicalNoteAr: 'Its closure produces the A2 component of S2 and the dicrotic notch on the aortic pressure curve.',
     linkedTopicKeywords: ['aortic', 'valve', 'wiggers'],
     colorHex: '#fbbf24'
   },
   {
     id: 'aorta',
     nameEn: 'Aorta (Aortic Arch)',
-    nameAr: 'الشريان الأبهر (قوس الأبهر)',
+    nameAr: 'Aorta (Aortic Arch)',
     category: 'vessel',
     termLookupKeys: ['Aorta', 'Aortic', 'Artery', 'Systemic'],
     physiologicalRoleAr:
-      'الشريان الجهازي الرئيسي؛ يخزّن جداره المرن الطاقة خلال الانقباض ليحافظ على تدفق الدم الانبساطي (تأثير ويندكيسل Windkessel).',
+      'Elastic systemic conduit whose recoil (Windkessel effect) sustains arterial pressure and coronary perfusion during diastole.',
     physiologicalRoleEn:
       'Elastic systemic conduit whose recoil (Windkessel effect) sustains arterial pressure and coronary perfusion during diastole.',
-    clinicalNoteAr: 'الضغط الأبهري الطبيعي ~120/80 mmHg وتغذي الشرايين التاجية عضلة القلب أساساً أثناء الانبساط.',
+    clinicalNoteAr: 'Normal aortic pressure is ~120/80 mmHg; coronary arteries primarily perfuse the myocardium during diastole.',
     linkedTopicKeywords: ['aorta', 'vascular', 'blood pressure'],
     colorHex: '#ef4444'
   },
   {
     id: 'pulmonary_artery',
     nameEn: 'Pulmonary Trunk & Arteries',
-    nameAr: 'الجذع والشرايين الرئوية',
+    nameAr: 'Pulmonary Trunk & Arteries',
     category: 'vessel',
     termLookupKeys: ['Pulmonary Artery', 'Pulmonary', 'Artery'],
     physiologicalRoleAr:
-      'ينقل الدم غير المؤكسج من البطين الأيمن إلى الرئتين اليمنى واليسرى لتبادل الغازات في الأسناخ الرئوية.',
+      'Carries deoxygenated venous blood from the right ventricle to the pulmonary capillary bed for gas exchange.',
     physiologicalRoleEn:
       'Carries deoxygenated venous blood from the right ventricle to the pulmonary capillary bed for oxygenation.',
-    clinicalNoteAr: 'فرط ضغط الشريان الرئوي يزيد الحمل البعدي (Afterload) على البطين الأيمن.',
+    clinicalNoteAr: 'Pulmonary hypertension increases right ventricular afterload.',
     linkedTopicKeywords: ['pulmonary', 'circulation', 'vascular'],
     colorHex: '#3b82f6'
   },
   {
     id: 'vena_cava',
     nameEn: 'Superior & Inferior Vena Cava',
-    nameAr: 'الوريد الأجوف العلوي والسفلي',
+    nameAr: 'Superior & Inferior Vena Cava',
     category: 'vessel',
     termLookupKeys: ['Vena Cava', 'Venous', 'Vein'],
     physiologicalRoleAr:
-      'يعيدان الدم الوريدي منخفض الأكسجين من الجزء العلوي والسفلي للجسم مباشرة إلى الأذين الأيمن.',
+      'Major systemic veins returning low-pressure deoxygenated blood into the right atrium (preload determinant).',
     physiologicalRoleEn:
       'Major systemic veins returning low-pressure deoxygenated blood into the right atrium (preload determinant).',
-    clinicalNoteAr: 'الضغط الوريدي الوداجي (JVP) يعكس مباشرة تقلبات ضغط الأذين الأيمن (موجات a, c, v).',
+    clinicalNoteAr: 'Jugular venous pressure (JVP) directly reflects right atrial pressure waves (a, c, v).',
     linkedTopicKeywords: ['vena cava', 'venous', 'preload'],
     colorHex: '#1e40af'
   },
   {
     id: 'conduction_septum',
     nameEn: 'Interventricular Septum & Conduction System',
-    nameAr: 'الحاجز بين البطينين ونظام التوصيل الكهربائي',
+    nameAr: 'Interventricular Septum & Conduction System',
     category: 'conduction',
     termLookupKeys: ['Conduction', 'ECG', 'Electrocardiogram', 'Septum', 'Purkinje'],
     physiologicalRoleAr:
-      'يفصل البطينين ويحمل حزمة هيس وألياف بوركنجي التي تنقل النبضة الكهربائية بدقة لتزامن انقباض البطينين مع مركب QRS.',
+      'Muscular septum housing the His-Purkinje conduction network coordinating rapid synchronized ventricular depolarization (QRS).',
     physiologicalRoleEn:
       'Muscular septum housing the His-Purkinje conduction network coordinating rapid synchronized ventricular depolarization (QRS).',
-    clinicalNoteAr: 'تأخير العقدة الأذينية البطينية (AV Node) يمنح البطينين وقتاً كافياً للامتلاء قبل الانقباض.',
+    clinicalNoteAr: 'AV nodal delay gives the ventricles sufficient time to fill before contracting.',
     linkedTopicKeywords: ['ecg', 'conduction', 'action potential', 'arrhythmia'],
     colorHex: '#10b981'
   }
@@ -285,7 +285,7 @@ export const CARDIAC_ANATOMICAL_STRUCTURES: AnatomicalStructureMeta[] = [
 export const CARDIAC_CYCLE_PARAMETERS: SimulationParameterSpec[] = [
   {
     id: 'heartRateBpm',
-    labelAr: 'معدل ضربات القلب (HR)',
+    labelAr: 'Heart Rate (HR)',
     labelEn: 'Heart Rate',
     unit: 'BPM',
     min: 40,
@@ -295,7 +295,7 @@ export const CARDIAC_CYCLE_PARAMETERS: SimulationParameterSpec[] = [
   },
   {
     id: 'playbackSpeed',
-    labelAr: 'سرعة المحاكاة',
+    labelAr: 'Playback Speed',
     labelEn: 'Playback Speed',
     unit: 'x',
     min: 0.25,
@@ -525,24 +525,24 @@ export function createCardiacCycleBenchmarkManifest(): SimulationManifest {
     schemaVersion: '1.0',
     id: 'umedt-sim-cardiac-cycle-3d',
     title: 'Interactive 3D Cardiac Cycle Simulation',
-    titleAr: 'محاكاة الدورة القلبية التفاعلية ثلاثية الأبعاد',
+    titleAr: 'Interactive 3D Cardiac Cycle Simulation',
     version: '1.0.0',
     author: 'UMEDT Medical Physiology Lab',
     classification: 'validated_simulation',
     scientificValidationNote:
-      'نموذج فسيولوجي مترابط لمعادلات مخطط ويغرز (Wiggers Diagram)، وتدرّجات الضغط الصمامية، ومنحنى تخطيط القلب الكهربائي (Lead II ECG)، والأصوات القلبية S1/S2.',
+      'Coupled physiological model of Wiggers diagram curves, pressure-gradient valve dynamics, Lead II ECG waveform, and S1/S2 heart sounds.',
     runtime: 'cardiac-cycle-v1',
     entryHtml: 'index.html',
     summaryAr:
-      'محاكاة طبية تفاعلية ثلاثية الأبعاد تعمل دون إنترنت بالكامل: تشمل الحجرات الأربع، الصمامات الأربع، تدفق الدم المؤكسج وغير المؤكسج، منحنيات الضغط والحجم، تخطيط القلب ECG، الأصوات القلبية S1/S2، والتحكم بمعدل النبض 40–180 BPM.',
+      'Offline-first 3D interactive cardiac cycle simulation featuring four chambers, pressure-driven heart valves, directional oxygenated/deoxygenated blood flow, synchronized Wiggers curves, Lead II ECG, S1/S2 sounds, and live heart rate control (40-180 BPM).',
     summaryEn:
       'Offline-first 3D interactive cardiac cycle simulation featuring four chambers, pressure-driven heart valves, directional oxygenated/deoxygenated blood flow, synchronized Wiggers curves, Lead II ECG, S1/S2 sounds, and live heart rate control (40-180 BPM).',
     specialty: 'Cardiovascular Physiology',
     tags: ['Cardiology', 'Cardiac Cycle', 'Wiggers Diagram', 'ECG', 'Heart Valves', '3D'],
     educationalObjectivesAr: [
-      'التمييز البصري والفسيولوجي بين الانقباض الأذيني، الانقباض والارتخاء متساويَي الحجم، القذف، والامتلاء السريع.',
-      'ربط تدرّجات الضغط بين الأذينين والبطينين والأبهر بلحظات انفتاح وانغلاق الصمامات الأربع وظهور الصوتين S1 وS2.',
-      'تتبّع مسار الدم غير المؤكسج (الأزرق) والمؤكسج (الأحمر) وملاحظة تأثير تغيّر معدل النبض على النتاج القلبي (CO).'
+      'Distinguish visually and hemodynamically between atrial systole, isovolumetric contraction and relaxation, ejection, and rapid filling.',
+      'Correlate pressure gradients across the atria, ventricles, and aorta with valve opening/closure and S1/S2 heart sounds.',
+      'Trace deoxygenated (blue) and oxygenated (red) blood pathways and observe how heart rate changes affect cardiac output (CO).'
     ],
     equations: [
       'SV = EDV - ESV (mL)',

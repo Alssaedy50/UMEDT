@@ -326,9 +326,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   isDark: true,
   conflictPolicy: 'merge',
   sharedStoragePath: '/storage/emulated/0/DictEngine/ingest/',
-  lastBackupTime: 'تخزين محلي تلقائي (LocalStorage)',
+  lastBackupTime: 'Automatic Local Storage',
   fontFamily: 'cairo',
   fontSizeScale: 'md',
+  fontScalePercent: 100,
+  fontColor: 'default',
   colorTheme: 'emerald'
 };
 
@@ -859,7 +861,7 @@ function probeStorageQuotaBeforeWrite(
       fits: false,
       requiredBytes,
       reason:
-        'QuotaExceededError: مساحة التخزين المحلية ممتلئة؛ تعذر تخصيص المساحة المطلوبة للحزمة الجديدة.'
+        'QuotaExceededError: Local storage is full; could not allocate required space for the new package.'
     };
   }
 
@@ -869,10 +871,10 @@ function probeStorageQuotaBeforeWrite(
     return {
       fits: false,
       requiredBytes,
-      reason: `QuotaExceededError: حجم البيانات المراد حفظها (${(
+      reason: `QuotaExceededError: Payload size (${(
         requiredBytes /
         (1024 * 1024)
-      ).toFixed(2)} MB) يتجاوز السعة الآمنة للتخزين المحلي.`
+      ).toFixed(2)} MB) exceeds safe local storage capacity.`
     };
   }
 
@@ -892,7 +894,7 @@ function probeStorageQuotaBeforeWrite(
     return {
       fits: false,
       requiredBytes,
-      reason: `QuotaExceededError: مساحة التخزين ممتلئة (${
+      reason: `QuotaExceededError: Storage is full (${
         err instanceof Error ? err.message : String(err)
       }).`
     };
@@ -1125,8 +1127,8 @@ export function createInitialOnlineUpdateStatus(
     availableDataVersion: config?.lastAvailableVersion || null,
     availableManifest: null,
     message: hasUrl
-      ? 'جاهز لفحص التحديثات السحابية من مستودع GitHub / CDN.'
-      : 'وضع عدم الاتصال نشط · يمكنك ضبط رابط مستودع GitHub / CDN لتفعيل التحديثات السحابية التلقائية.',
+      ? 'Ready to check for cloud updates from GitHub / CDN repository.'
+      : 'Offline mode active · Configure a GitHub / CDN repository URL to enable automatic cloud updates.',
     error: null,
     lastCheckedAt: config?.lastCheckedAt || null
   };
@@ -1231,7 +1233,7 @@ export function runSafeVersionedStorageMigration(options?: {
       backupId,
       createdAt: new Date().toISOString(),
       trigger: 'auto-pre-update',
-      label: 'نسخة احتياطية تلقائية قبل ترقية مخطط التخزين',
+      label: 'Automatic backup before storage schema upgrade',
       targetDataVersion: rawMeta?.dataVersion || BUNDLED_DATA_VERSION,
       sha256Checksum: '0'.repeat(64),
       sizeKb: 1,
@@ -1783,7 +1785,7 @@ export function syncTermExamplesToSentences(
           linkedTermIds: linkedIds,
           tags: [term.term],
           favorite: Boolean(term.favorite),
-          createdAt: 'الآن · مرتبط تلقائياً'
+          createdAt: 'Now · Auto-linked'
         });
       }
     }
@@ -2168,7 +2170,7 @@ export async function executeAtomicPackageImport(
         errorReason?: string;
       }> => {
         if (options?.simulateMediaPersistenceFailure) {
-          const reason = `فشل حفظ ملف الوسائط '${mediaFile.relativePath}' في قاعدة البيانات المحلية (IndexedDB).`;
+          const reason = `Failed to save media file '${mediaFile.relativePath}' to local database (IndexedDB).`;
           mediaFilesFailed += 1;
           failureReasons.push(reason);
           return { ok: false, idbKey: '', dataUrl: '', errorReason: reason };
@@ -2179,7 +2181,7 @@ export async function executeAtomicPackageImport(
           /^[0-9a-f]{64}$/i.test(context.expectedSha256.trim()) &&
           context.expectedSha256.trim().toLowerCase() !== mediaFile.sha256.toLowerCase()
         ) {
-          const reason = `عدم تطابق بصمة SHA-256 لملف الوسائط '${mediaFile.relativePath}'.`;
+          const reason = `SHA-256 checksum mismatch for media file '${mediaFile.relativePath}'.`;
           mediaFilesFailed += 1;
           failureReasons.push(reason);
           return { ok: false, idbKey: '', dataUrl: '', errorReason: reason };
@@ -2231,7 +2233,7 @@ export async function executeAtomicPackageImport(
         if (!saveRes.success || !saveRes.verifiedInIdb) {
           const reason =
             saveRes.errorAr ||
-            `تعذر حفظ ملف الوسائط '${mediaFile.relativePath}' في الذاكرة المحلية (IndexedDB).`;
+            `Could not save media file '${mediaFile.relativePath}' to local storage (IndexedDB).`;
           mediaFilesFailed += 1;
           failureReasons.push(reason);
           return { ok: false, idbKey: '', dataUrl: '', errorReason: reason };
@@ -2270,7 +2272,7 @@ export async function executeAtomicPackageImport(
             expectedSha256: ma.sha256
           });
           if (!persisted.ok) {
-            throw new Error(persisted.errorReason || `فشل حفظ الوسيط '${ma.id}'.`);
+            throw new Error(persisted.errorReason || `Failed to save media asset '${ma.id}'.`);
           }
           // Keep local archive path & bind mediaIdbKey; NEVER convert bundled media to external URL
           const preservedRelPath = ma.relativePath || matchedFile.relativePath;
@@ -2286,7 +2288,7 @@ export async function executeAtomicPackageImport(
             rawUrl: preservedRelPath
           });
         } else if (relCandidate && shouldVerifyLocalRefs) {
-          const reason = `ملف الوسائط المحلي '${relCandidate}' المرتبط بـ '${ma.id}' غير موجود داخل أرشيف ZIP.`;
+          const reason = `Local media file '${relCandidate}' linked to '${ma.id}' is missing from the ZIP archive.`;
           mediaFilesFailed += 1;
           failureReasons.push(reason);
           throw new Error(reason);
@@ -2336,7 +2338,7 @@ export async function executeAtomicPackageImport(
                   });
                   if (!persisted.ok) {
                     throw new Error(
-                      persisted.errorReason || `فشل حفظ وسيط القسم '${cb.id}' داخل الموضوع '${tp.id}'.`
+                      persisted.errorReason || `Failed to save section media '${cb.id}' in topic '${tp.id}'.`
                     );
                   }
                   return {
@@ -2361,7 +2363,7 @@ export async function executeAtomicPackageImport(
                 }
 
                 if (relCandidate && shouldVerifyLocalRefs) {
-                  const reason = `ملف الوسائط المحلي '${relCandidate}' المشار إليه في الكتلة '${cb.id}' داخل الموضوع '${tp.id}' غير موجود في الحزمة.`;
+                  const reason = `Local media file '${relCandidate}' referenced in block '${cb.id}' of topic '${tp.id}' is missing from the package.`;
                   mediaFilesFailed += 1;
                   failureReasons.push(reason);
                   throw new Error(reason);
@@ -2391,7 +2393,7 @@ export async function executeAtomicPackageImport(
                 topicId: tp.id
               });
               if (!persisted.ok) {
-                throw new Error(persisted.errorReason || `فشل حفظ الصورة '${img.id}'.`);
+                throw new Error(persisted.errorReason || `Failed to save image '${img.id}'.`);
               }
               return {
                 ...img,
@@ -2411,7 +2413,7 @@ export async function executeAtomicPackageImport(
             }
 
             if (relCandidate && shouldVerifyLocalRefs) {
-              const reason = `الصورة المحلية '${relCandidate}' المشار إليها في الموضوع '${tp.id}' مفقودة من الحزمة.`;
+              const reason = `Local image '${relCandidate}' referenced in topic '${tp.id}' is missing from the package.`;
               mediaFilesFailed += 1;
               failureReasons.push(reason);
               throw new Error(reason);
@@ -2444,7 +2446,7 @@ export async function executeAtomicPackageImport(
                 topicId: tp.id
               });
               if (!persisted.ok) {
-                throw new Error(persisted.errorReason || `فشل حفظ المرفق '${att.id}'.`);
+                throw new Error(persisted.errorReason || `Failed to save attachment '${att.id}'.`);
               }
               return {
                 ...att,
@@ -2464,7 +2466,7 @@ export async function executeAtomicPackageImport(
             }
 
             if (relCandidate && shouldVerifyLocalRefs) {
-              const reason = `المرفق المحلي '${relCandidate}' المشار إليه في الموضوع '${tp.id}' مفقود من الحزمة.`;
+              const reason = `Local attachment '${relCandidate}' referenced in topic '${tp.id}' is missing from the package.`;
               mediaFilesFailed += 1;
               failureReasons.push(reason);
               throw new Error(reason);
@@ -2483,7 +2485,7 @@ export async function executeAtomicPackageImport(
                 topicId: tp.id
               });
               if (!persisted.ok) {
-                throw new Error(persisted.errorReason || `فشل حفظ ملف الرابط '${lnk.id}'.`);
+                throw new Error(persisted.errorReason || `Failed to save link file '${lnk.id}'.`);
               }
               return {
                 ...lnk,
@@ -2520,7 +2522,7 @@ export async function executeAtomicPackageImport(
             blockId: bk.blockId
           });
           if (!persisted.ok) {
-            throw new Error(persisted.errorReason || `فشل حفظ ملف الكتاب '${bk.id}'.`);
+            throw new Error(persisted.errorReason || `Failed to save book file '${bk.id}'.`);
           }
           nextBk = {
             ...nextBk,
@@ -2537,7 +2539,7 @@ export async function executeAtomicPackageImport(
             blockId: bk.blockId
           });
           if (!persistedCover.ok) {
-            throw new Error(persistedCover.errorReason || `فشل حفظ غلاف الكتاب '${bk.id}'.`);
+            throw new Error(persistedCover.errorReason || `Failed to save book cover '${bk.id}'.`);
           }
           nextBk = {
             ...nextBk,
@@ -2557,7 +2559,7 @@ export async function executeAtomicPackageImport(
             blockId: q.blockId
           });
           if (!persisted.ok) {
-            throw new Error(persisted.errorReason || `فشل حفظ صورة السؤال '${q.id}'.`);
+            throw new Error(persisted.errorReason || `Failed to save question image '${q.id}'.`);
           }
           enrichedPayloadQuestions.push({
             ...q,
@@ -2579,7 +2581,7 @@ export async function executeAtomicPackageImport(
         });
         if (!persisted.ok) {
           throw new Error(
-            persisted.errorReason || `فشل حفظ ملف الوسائط المضمن '${mediaFile.relativePath}'.`
+            persisted.errorReason || `Failed to save bundled media file '${mediaFile.relativePath}'.`
           );
         }
         enrichedPayloadMediaAssets.push(
@@ -2991,7 +2993,7 @@ export async function executeAtomicPackageImport(
         const restored = loadAppState();
         const quotaErr =
           quotaProbe.reason ||
-          'QuotaExceededError: مساحة التخزين ممتلئة؛ تم التراجع الذري الكامل لحماية البيانات الحالية.';
+          'QuotaExceededError: Local storage is full; performed full atomic rollback to protect existing data.';
         return {
           result: {
             success: false,
@@ -3035,7 +3037,7 @@ export async function executeAtomicPackageImport(
 
       if (!primaryWritesOk) {
         throw new Error(
-          'فشل حفظ الحزمة في التخزين المحلي؛ تم التراجع التلقائي الكامل (Atomic Rollback) للحفاظ على سلامة البيانات.'
+          'Failed to save package to local storage; automatic atomic rollback executed to preserve data integrity.'
         );
       }
 
@@ -3044,7 +3046,7 @@ export async function executeAtomicPackageImport(
       if ((effectivePayload.books || []).length > 0 || hasPublicDeletionFor('books')) saveAcademicBooks(nextBooks);
       if ((effectivePayload.questions || []).length > 0 || hasPublicDeletionFor('questions')) {
         if (!safeWriteJson(LEARNING_STORAGE_KEYS.QUIZ_QUESTIONS, nextQuestions)) {
-          throw new Error('فشل حفظ بنك الأسئلة المرتبط بالحزمة.');
+          throw new Error('Failed to save the question bank linked to this package.');
         }
         saveQuizQuestions(nextQuestions);
       }
@@ -3125,7 +3127,7 @@ export async function executeAtomicPackageImport(
 
       // Commit VersionMetadata ONLY AFTER all collections and required media assets have succeeded
       if (!saveVersionMetadata(nextVersionMeta)) {
-        throw new Error('فشل تسجيل إصدار الحزمة الجديد (VersionMetadata).');
+        throw new Error('Failed to record new package version (VersionMetadata).');
       }
 
       // Stage 5: Commit WAL transaction once all keys and VersionMetadata are safely written
@@ -3197,7 +3199,7 @@ export async function executeAtomicPackageImport(
           const groupId = `import-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
           const groupName = options?.fileNameHint || effectivePayload.manifest.description?.trim() ||
             effectivePayload.manifest.packageId ||
-            'مجموعة بيانات مستوردة';
+            'Imported Data Group';
           const group = {
             id: groupId,
             name: groupName,
@@ -3211,11 +3213,11 @@ export async function executeAtomicPackageImport(
             ignoredDuplicates: ignoredCount,
             requiresReview: mode === 'replace' || hasCollision || hasUnsupportedContent,
             reviewReason: mode === 'replace'
-              ? 'استيراد بوضع الاستبدال؛ لا يمكن عكسه انتقائياً دون التأثير على البيانات السابقة.'
+              ? 'Imported in replace mode; cannot be selectively reverted without affecting previous data.'
               : hasCollision
-                ? 'تضمنت الحزمة سجلات موجودة مسبقاً أو تم تحديثها؛ الحذف الانتقائي معطّل لحماية المحتوى السابق.'
+                ? 'Package included existing or updated records; selective deletion is disabled to protect prior content.'
                 : hasUnsupportedContent
-                  ? 'تتضمن الحزمة بيانات موسعة أو وسائط مرتبطة؛ يلزم دعم تنظيف هذه العناصر واعتمادياتها قبل تفعيل الحذف.'
+                  ? 'Package includes extended records or linked media; full dependency cleanup is required before enabling deletion.'
                   : undefined
           };
           const registryKey = 'umedt_import_groups_v1';
@@ -3317,7 +3319,7 @@ export async function executeAtomicPackageImport(
             totalSentencesAfter: restored.sentences.length
           },
           versionMetadata: restored.versionMetadata,
-          errors: [`تم إلغاء العملية والتراجع الكامل عن التغييرات: ${errMsg}`],
+          errors: [`Operation cancelled and all changes were rolled back: ${errMsg}`],
           warnings: []
         },
         state: restored
@@ -3583,7 +3585,7 @@ export function exportTermsAndSentencesCsv(
         'SENTENCE',
         s.category,
         '',
-        'Sentence · جملة سياقية',
+        'Sentence · Contextual',
         s.ar,
         s.en,
         s.en,
@@ -3631,15 +3633,15 @@ export function buildAiLinguisticAuditPack(
     sentences: compactSentences
   };
 
-  return `أنت مدقق لغوي وطبي خبير ومختص في المعجم الطبي الموحد لمنظمة الصحة العالمية (WHO Unified Medical Dictionary - UMD).
-المهمة المطلوبة منك:
-1. مراجعة بيانات القاموس الطبي المرفقة بالأسفل (المصطلحات terms والجمل السياقية sentences).
-2. تصحيح أي أخطاء إملائية، نحوية، أو ركاكة في الصياغة العربية في الحقول: (translation, definitionAr, examples[].ar, sentences[].ar).
-3. التأكد من دقة المصطلح العربي وفق معيار المعجم الطبي الموحد (WHO UMD) وسلامة علامات الترقيم والهمزات.
-4. الإبقاء على الكلمات والمصطلحات الإنجليزية المذكورة داخل التعريف العربي (definitionAr) كما هي لكي يستمر نظام الربط الشبكي التلقائي (Knowledge Graph) بالعمل.
-5. أعد إخراج البيانات المصححة بالكامل ككود JSON صالح فقط (بنفس الهيكل تماماً: {"terms": [...], "sentences": [...]}) بدون حذف أي عنصر، لكي أقوم بنسخه ولصقه مباشرة في تطبيقي الطبي لتحديث البيانات.
+  return `You are an expert medical linguist and bilingual clinical lexicographer specializing in the WHO Unified Medical Dictionary (UMD).
+Your task:
+1. Review the attached medical dictionary dataset below (\`terms\` and contextual \`sentences\`).
+2. Fix any spelling, grammatical, or phrasing issues in the bilingual fields (\`translation\`, \`definitionAr\`, \`examples[].ar\`, \`sentences[].ar\`) as well as English medical definitions.
+3. Ensure accurate medical terminology aligned with WHO UMD standards and proper punctuation.
+4. Preserve all English medical terms embedded inside definitions so that the automated Knowledge Graph cross-linking continues to work accurately.
+5. Output ONLY valid corrected JSON using the exact same structure (\`{"terms": [...], "sentences": [...]}\`) without omitting any entry, so it can be pasted directly back into the app to update the database.
 
-بيانات التطبيق للمراجعة والتدقيق:
+Application dataset for review and audit:
 \`\`\`json
 ${JSON.stringify(auditPayload, null, 2)}
 \`\`\``;
@@ -3672,7 +3674,7 @@ export function importFullDatabaseJson(
         rolledBack: false,
         termsCount: 0,
         sentencesCount: 0,
-        error: validation.errors[0] || 'فشل التحقق من صحة البيانات؛ لم يتم استيراد أي سجل.',
+        error: validation.errors[0] || 'Data validation failed; no records were imported.',
         errors: validation.errors
       };
     }
@@ -3735,7 +3737,7 @@ export function importFullDatabaseJson(
           rolledBack: true,
           termsCount: 0,
           sentencesCount: 0,
-          error: 'فشل الحفظ الذري في التخزين المحلي؛ تم التراجع عن جميع التغييرات.'
+          error: 'Atomic write to local storage failed; all changes were rolled back.'
         };
       }
 
@@ -3873,7 +3875,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
       installedDataVersion,
       availableDataVersion: manifest.dataVersion,
       availableManifest: manifest,
-      message: compat.reason || 'الحزمة السحابية غير متوافقة مع إصدار التطبيق أو المخطط الحالي.',
+      message: compat.reason || 'Cloud package is incompatible with the current app or schema version.',
       error: compat.reason || 'Incompatible package',
       lastCheckedAt: nowIso
     };
@@ -3882,7 +3884,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
   }
 
   if (!manifest.downloadUrl || !manifest.downloadUrl.trim()) {
-    const errText = 'بيان التحديث السحابي (Manifest) لا يحتوي على رابط تنزيل الحزمة (downloadUrl).';
+    const errText = 'Cloud update manifest does not include a package download URL (downloadUrl).';
     const status: OnlineUpdateStatus = {
       phase: 'error',
       progressPercent: null,
@@ -3904,7 +3906,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
       progressPercent: 5,
       availableDataVersion: manifest.dataVersion,
       availableManifest: manifest,
-      message: `جاري تنزيل حزمة البيانات الطبية (${manifest.dataVersion})...`,
+      message: `Downloading medical data package (${manifest.dataVersion})...`,
       error: null
     });
 
@@ -3916,7 +3918,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
         options.onStatusChange?.({
           phase: 'downloading',
           progressPercent: pct !== null ? Math.max(5, Math.round(pct * 0.65)) : 40,
-          message: `جاري تنزيل حزمة البيانات الطبية (${manifest.dataVersion})... ${
+          message: `Downloading medical data package (${manifest.dataVersion})... ${
             pct !== null ? `${pct}%` : ''
           }`
         });
@@ -3927,14 +3929,14 @@ export async function downloadAndInstallRemoteUpdate(options: {
     options.onStatusChange?.({
       phase: 'verifying',
       progressPercent: 75,
-      message: 'جاري التحقق من بصمة التكامل الرقمية (SHA-256 Checksum)...'
+      message: 'Verifying digital integrity fingerprint (SHA-256 Checksum)...'
     });
 
     const expectedSha256 = manifest.sha256 || manifest.checksum;
     const checksumResult = await verifyPackageChecksum(packageBytes, expectedSha256);
     if (!checksumResult.valid) {
       const reason =
-        checksumResult.reason || 'فشل التحقق من بصمة SHA-256 للحزمة المحمّلة.';
+        checksumResult.reason || 'SHA-256 checksum verification failed for the downloaded package.';
       const status: OnlineUpdateStatus = {
         phase: 'error',
         progressPercent: null,
@@ -3955,7 +3957,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
       phase: 'verifying',
       progressPercent: 85,
       checksumVerified: true,
-      message: 'جاري التحقق من التوقيع الرقمي للحزمة (Public Key Verification)...'
+      message: 'Verifying package digital signature (Public Key Verification)...'
     });
 
     const embeddedPublicKeyPem = getEmbeddedTrustedPublicKeyPem();
@@ -3977,7 +3979,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
 
     if (!sigResult.skipped && !sigResult.verified) {
       const reason =
-        sigResult.reason || 'فشل التحقق من التوقيع الرقمي للحزمة بالمفتاح العام.';
+        sigResult.reason || 'Digital signature verification failed using the trusted public key.';
       const status: OnlineUpdateStatus = {
         phase: 'error',
         progressPercent: null,
@@ -4000,7 +4002,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
       progressPercent: 92,
       checksumVerified: true,
       signatureVerified: sigResult.verified,
-      message: 'جاري التثبيت الذري الآمن (Atomic Import) وتحديث الفهارس...'
+      message: 'Running atomic installation (Atomic Import) and updating indexes...'
     });
 
     const urlPath = manifest.downloadUrl.split('?')[0];
@@ -4024,14 +4026,14 @@ export async function downloadAndInstallRemoteUpdate(options: {
 
     if (!importResult.success) {
       const errReason =
-        importResult.errors[0] || 'فشل التحقق من بنية السجلات أثناء الاستيراد الذري.';
+        importResult.errors[0] || 'Record structure validation failed during atomic import.';
       const status: OnlineUpdateStatus = {
         phase: 'error',
         progressPercent: null,
         installedDataVersion: currentState.versionMetadata.dataVersion,
         availableDataVersion: manifest.dataVersion,
         availableManifest: manifest,
-        message: `تم رفض التحديث وحماية البيانات الحالية: ${errReason}`,
+        message: `Update rejected and existing data protected: ${errReason}`,
         error: errReason,
         lastCheckedAt: nowIso,
         checksumVerified: true,
@@ -4059,7 +4061,7 @@ export async function downloadAndInstallRemoteUpdate(options: {
       installedDataVersion: nextState.versionMetadata.dataVersion,
       availableDataVersion: manifest.dataVersion,
       availableManifest: manifest,
-      message: `تم تحديث البيانات الطبية بنجاح إلى الإصدار ${nextState.versionMetadata.dataVersion} (${importResult.summary.termsImported} مصطلح، ${importResult.summary.sentencesImported} جملة).`,
+      message: `Medical data updated successfully to version ${nextState.versionMetadata.dataVersion} (${importResult.summary.termsImported} terms, ${importResult.summary.sentencesImported} sentences).`,
       error: null,
       lastCheckedAt: nowIso,
       checksumVerified: true,
@@ -4087,8 +4089,8 @@ export async function downloadAndInstallRemoteUpdate(options: {
       availableDataVersion: manifest.dataVersion,
       availableManifest: manifest,
       message: isOfflineErr
-        ? 'تعذر إكمال تنزيل التحديث بسبب انقطاع الاتصال؛ بياناتك المحلية محفوظة وتعمل بالكامل.'
-        : `تعذر تثبيت التحديث السحابي: ${errMsg}`,
+        ? 'Could not complete update download due to lost connection; your local data remains safe and fully operational.'
+        : `Could not install cloud update: ${errMsg}`,
       error: errMsg,
       lastCheckedAt: nowIso
     };
@@ -4140,7 +4142,7 @@ export async function runOnlineUpdateCycle(options?: {
       availableDataVersion: null,
       availableManifest: null,
       message:
-        'لم يتم إعداد رابط مستودع البيانات السحابي (GitHub / CDN) بعد. يعمل التطبيق بكامل كفاءته محلياً (Offline-First).',
+        'Cloud data repository URL (GitHub / CDN) is not configured yet. The app runs fully locally (Offline-First).',
       error: null,
       lastCheckedAt: config.lastCheckedAt || null
     });
@@ -4159,7 +4161,7 @@ export async function runOnlineUpdateCycle(options?: {
       installedDataVersion,
       availableDataVersion: config.lastAvailableVersion || null,
       availableManifest: null,
-      message: 'الفحص التلقائي عند بدء التشغيل متوقف حسب السياسة المختارة.',
+      message: 'Automatic startup update check is disabled by the selected policy.',
       error: null,
       lastCheckedAt: config.lastCheckedAt || null
     });
@@ -4173,7 +4175,7 @@ export async function runOnlineUpdateCycle(options?: {
       installedDataVersion,
       availableDataVersion: config.lastAvailableVersion || null,
       availableManifest: null,
-      message: 'الجهاز غير متصل بالإنترنت حالياً؛ يعمل المعجم والمترجم محلياً بدون اتصال.',
+      message: 'Device is currently offline; the dictionary and translator work fully offline.',
       error: null,
       lastCheckedAt: config.lastCheckedAt || null
     });
@@ -4186,7 +4188,7 @@ export async function runOnlineUpdateCycle(options?: {
     installedDataVersion,
     availableDataVersion: config.lastAvailableVersion || null,
     availableManifest: null,
-    message: 'جاري الاتصال بمستودع GitHub / CDN لفحص توفر تحديثات طبية جديدة...',
+    message: 'Connecting to GitHub / CDN repository to check for new medical updates...',
     error: null,
     lastCheckedAt: nowIso
   });
@@ -4212,7 +4214,7 @@ export async function runOnlineUpdateCycle(options?: {
         installedDataVersion,
         availableDataVersion: checkRes.manifest.dataVersion,
         availableManifest: checkRes.manifest,
-        message: `قاعدة البيانات الطبية محدّثة إلى آخر إصدار متاح (${installedDataVersion}).`,
+        message: `Medical database is up to date (${installedDataVersion}).`,
         error: null,
         lastCheckedAt: nowIso
       });
@@ -4228,7 +4230,7 @@ export async function runOnlineUpdateCycle(options?: {
         availableManifest: checkRes.manifest,
         message:
           checkRes.reason ||
-          `يتوفر تحديث (${checkRes.manifest.dataVersion}) لكنه غير متوافق مع إصدار التطبيق أو المخطط الحالي.`,
+          `Update (${checkRes.manifest.dataVersion}) is available but incompatible with the current app or schema version.`,
         error: checkRes.reason || 'Incompatible update',
         lastCheckedAt: nowIso
       });
@@ -4244,7 +4246,7 @@ export async function runOnlineUpdateCycle(options?: {
         installedDataVersion,
         availableDataVersion: checkRes.manifest.dataVersion,
         availableManifest: checkRes.manifest,
-        message: `يتوفر إصدار بيانات طبية جديد ومتوافق (${checkRes.manifest.dataVersion}) جاهز للتنزيل والتثبيت.`,
+        message: `New compatible medical data release (${checkRes.manifest.dataVersion}) is ready to download and install.`,
         error: null,
         lastCheckedAt: nowIso
       });
@@ -4290,8 +4292,8 @@ export async function runOnlineUpdateCycle(options?: {
       availableDataVersion: config.lastAvailableVersion || null,
       availableManifest: null,
       message: isOfflineErr
-        ? 'تعذر الوصول إلى خادم التحديثات (وضع عدم الاتصال)؛ جميع البيانات المحلية تعمل بشكل طبيعي.'
-        : `تعذر فحص التحديثات السحابية: ${errMsg}`,
+        ? 'Could not reach the update server (offline mode); all local data continues working normally.'
+        : `Could not check for cloud updates: ${errMsg}`,
       error: errMsg,
       lastCheckedAt: nowIso
     });
@@ -4370,18 +4372,18 @@ function buildDefaultBackupLabel(
 ): string {
   if (trigger === 'auto-pre-update') {
     return targetVersion
-      ? `نسخة تلقائية (${installedVersion}) قبل التحديث السحابي إلى ${targetVersion}`
-      : `نسخة تلقائية قبل التحديث السحابي (${installedVersion})`;
+      ? `Auto backup (${installedVersion}) before cloud update to ${targetVersion}`
+      : `Auto backup before cloud update (${installedVersion})`;
   }
   if (trigger === 'auto-pre-import') {
     return targetVersion
-      ? `نسخة تلقائية (${installedVersion}) قبل استيراد الحزمة ${targetVersion}`
-      : `نسخة تلقائية قبل الاستيراد المحلي (${installedVersion})`;
+      ? `Auto backup (${installedVersion}) before importing package ${targetVersion}`
+      : `Auto backup before local import (${installedVersion})`;
   }
   if (trigger === 'pre-rollback') {
-    return `نسخة أمان قبل الاسترجاع (${installedVersion})`;
+    return `Safety backup before restore (${installedVersion})`;
   }
-  return `نقطة استعادة يدوية (${installedVersion})`;
+  return `Manual restore point (${installedVersion})`;
 }
 
 /**
@@ -4514,7 +4516,7 @@ export async function verifyStoredBackupById(
       expectedSha256: '',
       actualSha256: '',
       schemaCompatible: false,
-      errors: ['لم يتم العثور على النسخة الاحتياطية المطلوبة في السجل.']
+      errors: ['Requested backup was not found in history.']
     };
   }
   return verifyBackupRecordIntegrity(record);
@@ -4754,7 +4756,7 @@ export async function restoreDataBackupById(
         preservedPersonalTermsCount: 0,
         checksumVerified: false,
         versionMetadata: currentState.versionMetadata,
-        errors: ['النسخة الاحتياطية المطلوبة غير موجودة في سجل الاسترجاع المحلي.']
+        errors: ['Requested backup was not found in local restore history.']
       },
       state: currentState
     };
@@ -4805,7 +4807,7 @@ export async function restoreDataBackupById(
 
     const nextSettings: AppSettings = {
       ...currentState.settings,
-      lastBackupTime: `استرجاع ذري للإصدار ${restoredVersionMeta.dataVersion}`
+      lastBackupTime: `Atomic restore to version ${restoredVersionMeta.dataVersion}`
     };
 
     // Write directly to storage (note: we write the exact restored terms/sentences/topics)
@@ -4855,7 +4857,7 @@ export async function restoreDataBackupById(
           checksumVerified: true,
           versionMetadata: untouched.versionMetadata,
           errors: [
-            'فشل حفظ البيانات أثناء الاسترجاع؛ تم التراجع التلقائي الكامل (Atomic Rollback) دون أي تغيير جزئي.'
+            'Failed to write data during restore; automatic atomic rollback executed with zero partial changes.'
           ]
         },
         state: untouched
@@ -4907,7 +4909,7 @@ export async function restoreDataBackupById(
         checksumVerified: true,
         versionMetadata: untouched.versionMetadata,
         errors: [
-          `تم التراجع الذري عن الاسترجاع بسبب خطأ غير متوقع: ${
+          `Atomic rollback executed during restore due to an unexpected error: ${
             err instanceof Error ? err.message : String(err)
           }`
         ]
@@ -4946,7 +4948,7 @@ export async function rollbackToPreviousDataVersion(options?: {
         preservedPersonalTermsCount: 0,
         checksumVerified: false,
         versionMetadata: currentState.versionMetadata,
-        errors: ['لا توجد نسخ احتياطية سابقة محفوظة للتراجع إليها.']
+        errors: ['No previous backups are saved to roll back to.']
       },
       state: currentState
     };
@@ -5264,7 +5266,7 @@ export async function publishNewDataRelease(options: {
     if (backupCfg.autoBackupBeforeUpdate) {
       await createDataBackupSnapshot({
         trigger: 'manual',
-        label: `نقطة استعادة تلقائية (${state.versionMetadata.dataVersion}) قبل إصدار الحزمة ${bundle.manifest.dataVersion}`,
+        label: `Auto restore point (${state.versionMetadata.dataVersion}) before publishing package ${bundle.manifest.dataVersion}`,
         targetDataVersion: bundle.manifest.dataVersion
       });
     }
@@ -5377,14 +5379,14 @@ export async function runSecurityAndReliabilityAuditSuite(
       cases.push({
         id: 'crypto-valid-sign-verify',
         category: 'crypto-signature',
-        titleAr: '1. التوقيع الرقمي المعتمد والتحقق من البصمة (ECDSA P-256 + SHA-256)',
+        titleAr: '1. Trusted Digital Signature & Checksum Verification (ECDSA P-256 + SHA-256)',
         descriptionAr:
-          'توليد زوج مفاتيح تشفير حقيقي وتوقيع حزمة ZIP والتحقق من صحة التوقيع وبصمة SHA-256.',
+          'Generate a real cryptographic key pair, sign a ZIP package, and verify both the digital signature and SHA-256 digest.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `نجح التوقيع والتحقق الرقمي بالمفتاح العام (Key ID: ${keyPairA.fingerprintSha256}).`
-          : 'فشل التحقق من التوقيع الرقمي الصحيح.',
+          ? `Digital signing and public-key verification succeeded (Key ID: ${keyPairA.fingerprintSha256}).`
+          : 'Valid digital signature verification failed.',
         technicalProof: `Alg=ECDSA-P256-SHA256 | SHA256=${exactZipSha.actualHex.slice(0, 16)}... | Verified=${verified.verified}`
       });
     }
@@ -5420,14 +5422,14 @@ export async function runSecurityAndReliabilityAuditSuite(
       cases.push({
         id: 'crypto-tampered-payload-defense',
         category: 'crypto-signature',
-        titleAr: '2. كشف التلاعب بمحتوى الحزمة بعد التوقيع (1-Byte Tamper Defense)',
+        titleAr: '2. Post-Signature Payload Tamper Detection (1-Byte Tamper Defense)',
         descriptionAr:
-          'تعديل بايت واحد داخل الحزمة الموقعة والتأكد من رفضها فوراً بواسطة SHA-256 والتوقيع الرقمي.',
+          'Flip a single byte inside a signed package and verify immediate rejection by both SHA-256 and digital signature checks.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? 'تم اكتشاف التعديل غير المصرح به ورفض الحزمة المعدّلة قبل فك ضغطها.'
-          : 'فشل النظام في كشف التلاعب بالحزمة.',
+          ? 'Unauthorized modification was detected and the tampered package was rejected prior to extraction.'
+          : 'System failed to detect package tampering.',
         technicalProof: `TamperedByteIdx=${midIndex} | ChecksumValid=${shaCheck.valid} | SignatureVerified=${sigCheck.verified}`
       });
     }
@@ -5464,14 +5466,14 @@ export async function runSecurityAndReliabilityAuditSuite(
       cases.push({
         id: 'crypto-wrong-key-unsigned-defense',
         category: 'crypto-signature',
-        titleAr: '3. حظر الحزم غير الموقعة أو الموقعة بمفتاح مزيف (Unauthorized Key Rejection)',
+        titleAr: '3. Block Unsigned or Untrusted-Key Packages (Unauthorized Key Rejection)',
         descriptionAr:
-          'اختبار رفض الحزم الموقعة بمفتاح خاص مختلف عن المفتاح العام المعتمد في التطبيق أو الخالية من التوقيع.',
+          'Verify rejection of packages signed with an unauthorized private key or missing a signature altogether.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? 'تم رفض التوقيع الصادر عن مفتاح غير معتمد وكذلك الحزمة الخالية من التوقيع بنجاح.'
-          : 'تم قبول مفتاح غير مصرح به عن طريق الخطأ.',
+          ? 'Both the unauthorized-key signature and the unsigned package were rejected successfully.'
+          : 'An unauthorized key was mistakenly accepted.',
         technicalProof: `AttackerKey=${keyPairB.fingerprintSha256.slice(0, 8)} != TrustedKey=${keyPairA.fingerprintSha256.slice(0, 8)} | Rejected=${passed}`
       });
     }
@@ -5496,14 +5498,14 @@ export async function runSecurityAndReliabilityAuditSuite(
       cases.push({
         id: 'zip-bomb-defense',
         category: 'zip-hardening',
-        titleAr: '4. الحماية من قنابل الضغط والملفات المتمددة (Zip Bomb Defense)',
+        titleAr: '4. Compression Bomb & Expansion Limit Protection (Zip Bomb Defense)',
         descriptionAr:
-          'اختبار فك ضغط أرشيف ZIP ذي نسبة تمدد عالية يتجاوز السقف المسموح والتأكد من إجهاض التدفق فوراً.',
+          'Test extraction of a high-expansion ZIP archive exceeding safe limits and confirm immediate stream abort.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `تم إجهاض فك ضغط قنبلة ZIP بنجاح (${inspection.violationCode}): ${inspection.reason}`
-          : 'فشل إيقاف ملف Zip Bomb.',
+          ? `Zip bomb decompression was aborted successfully (${inspection.violationCode}): ${inspection.reason}`
+          : 'Failed to stop the Zip Bomb archive.',
         technicalProof: `Compressed=${zipBombBytes.byteLength}B | ObservedRatio=${inspection.maxObservedCompressionRatio}:1 | Code=${inspection.violationCode}`
       });
     }
@@ -5532,14 +5534,14 @@ export async function runSecurityAndReliabilityAuditSuite(
       cases.push({
         id: 'zip-slip-and-malware-defense',
         category: 'zip-hardening',
-        titleAr: '5. الحماية من اختراق المسارات (Zip Slip) والملفات التنفيذية وتلف CRC-32',
+        titleAr: '5. Zip Slip Path Traversal, Executable Files & CRC-32 Corruption Defense',
         descriptionAr:
-          'فحص حظر المسارات الخبيثة (../../etc/...) والملفات التنفيذية (.sh/.exe) وتلف البصمة الداخلية CRC-32.',
+          'Verify blocking of malicious traversal paths (../../etc/...), executables (.sh/.exe), and corrupted CRC-32 checksums.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? 'تم حظر اختراق المسارات (../) والملف التنفيذي (.sh) والملف التالف (CRC-32) قبل استخراج أي بيانات.'
-          : 'لم يتم حظر جميع متجهات أرشيف ZIP الخبيثة.',
+          ? 'Blocked path traversal (../), executable payload (.sh), and corrupted file (CRC-32) before extracting any data.'
+          : 'Not all malicious ZIP archive vectors were blocked.',
         technicalProof: `ZipSlip=${slipRes.inspection.violationCode} | Exec=${execRes.inspection.violationCode} | CRC32=${crcRes.inspection.violationCode}`
       });
     }
@@ -5585,19 +5587,19 @@ export async function runSecurityAndReliabilityAuditSuite(
 
       const passed =
         Boolean(caughtError) &&
-        (streamAborted || caughtError.includes('حماية التنزيل'));
+        (streamAborted || caughtError.includes('Download Security Guard'));
 
       cases.push({
         id: 'download-stream-cap-defense',
         category: 'zip-hardening',
-        titleAr: '6. قطع التنزيل المتدفق عند تجاوز الحجم الأقصى (Oversized Stream Cut-off)',
+        titleAr: '6. Streaming Download Cap Enforcement (Oversized Stream Cut-off)',
         descriptionAr:
-          'محاكاة خادم يرسل ملفاً ضخماً مع ترويسة Content-Length مزيفة والتأكد من قطع الاتصال المتدفق فوراً.',
+          'Simulate a server streaming an oversized file with a spoofed Content-Length header and verify immediate stream cut-off.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `تم قطع التدفق الشبكي بنجاح فور تجاوز السقف المسموح (32 KB): ${caughtError}`
-          : 'لم يتم إيقاف التنزيل المتدفق الضخم.',
+          ? `Network stream cut off immediately upon exceeding the 32 KB limit: ${caughtError}`
+          : 'Failed to abort the oversized streaming download.',
         technicalProof: `StreamCancelled=${streamAborted} | MaxCap=32KB | Error=${caughtError.slice(0, 60)}`
       });
     }
@@ -5641,14 +5643,14 @@ export async function runSecurityAndReliabilityAuditSuite(
       cases.push({
         id: 'storage-quota-exceeded-rollback',
         category: 'crash-storage-safety',
-        titleAr: '7. منع فقدان البيانات عند امتلاء التخزين (QuotaExceededError Rollback)',
+        titleAr: '7. Data Loss Prevention on Full Storage (QuotaExceededError Rollback)',
         descriptionAr:
-          'محاكاة امتلاء ذاكرة الجهاز أثناء كتابة التحديث والتحقق من التراجع الذري الكامل دون فقدان أي مصطلح.',
+          'Simulate a full device storage error during update writes and confirm complete atomic rollback with zero lost terms.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `تم التراجع الذري الكامل عند امتلاء التخزين؛ بقيت جميع المصطلحات (${afterState.terms.length}) والمفضلة (${beforeFavCount}) والإصدار (${beforeVersion}) سليمة 100%.`
-          : 'حدث تغيير جزئي في البيانات عند امتلاء التخزين.',
+          ? `Full atomic rollback succeeded on quota error; all terms (${afterState.terms.length}), favorites (${beforeFavCount}), and version (${beforeVersion}) remained 100% intact.`
+          : 'Partial data mutation occurred on storage quota error.',
         technicalProof: `RolledBack=${importOutcome.result.rolledBack} | Terms=${beforeTermCount}->${afterState.terms.length} | Version=${afterState.versionMetadata.dataVersion}`
       });
     }
@@ -5702,14 +5704,14 @@ export async function runSecurityAndReliabilityAuditSuite(
       cases.push({
         id: 'app-crash-wal-auto-recovery',
         category: 'crash-storage-safety',
-        titleAr: '8. الاستعادة التلقائية عند انقطاع التطبيق المفاجئ أثناء التحديث (WAL Crash Recovery)',
+        titleAr: '8. Automatic Crash Recovery Mid-Update (WAL Crash Recovery)',
         descriptionAr:
-          'محاكاة انقطاع التطبيق أو نفاد البطارية في منتصف كتابة التحديث والتحقق من استعادة سجل WAL للبيانات كاملة عند التشغيل.',
+          'Simulate an unexpected app crash or battery loss mid-update and verify automatic Write-Ahead Log recovery on restart.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `نجح سجل المعاملات المسبق (Write-Ahead Log) في كشف الانقطاع واستعادة الإصدار (${preCrashVersion}) وكافة المصطلحات (${preCrashTermCount}) تلقائياً.`
-          : 'فشلت استعادة البيانات بعد محاكاة انقطاع التطبيق.',
+          ? `Write-Ahead Log (WAL) detected the interruption and automatically restored version (${preCrashVersion}) and all ${preCrashTermCount} terms.`
+          : 'Failed to recover data after simulated app interruption.',
         technicalProof: `CrashSimulated=${crashSimulated} | WalDetected=${walPendingAfterCrash} | RestoredTerms=${recoveredState.terms.length}/${preCrashTermCount}`
       });
     }
@@ -5958,7 +5960,7 @@ export function applyPartialDatabaseUpdate(
         storageKeysSkipped: ALL_DATA_DOMAINS.map((d) => DOMAIN_STORAGE_KEY_MAP[d]),
         domainMetrics,
         versionMetadata: current.versionMetadata,
-        errors: ['يجب تحديد قسم واحد على الأقل لتنفيذ التحديث الجزئي لقاعدة البيانات.'],
+        errors: ['At least one domain must be selected to execute a partial database update.'],
         warnings: []
       },
       state: current
@@ -6113,7 +6115,7 @@ export function applyPartialDatabaseUpdate(
             id: inc.id || `sent-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             linkedTermIds: linkedIds,
             tags: inc.tags || [],
-            createdAt: inc.createdAt || 'الآن · تحديث جزئي'
+            createdAt: inc.createdAt || 'Now · Partial Update'
           };
           const newIdx = working.length;
           working.push(newSent);
@@ -6179,7 +6181,7 @@ export function applyPartialDatabaseUpdate(
             images: inc.images || [],
             links: inc.links || [],
             attachments: inc.attachments || [],
-            publishedAt: inc.publishedAt || 'الآن · تحديث جزئي'
+            publishedAt: inc.publishedAt || 'Now · Partial Update'
           };
           const newIdx = working.length;
           working.push(newTopic);
@@ -6360,7 +6362,7 @@ export function applyPartialDatabaseUpdate(
     const quotaCheck = probeStorageQuotaBeforeWrite(serializedDeltaBatch);
     if (!quotaCheck.fits) {
       throw new Error(
-        quotaCheck.reason || 'QuotaExceededError: تعذر كتابة التحديث الجزئي لامتلاء التخزين.'
+        quotaCheck.reason || 'QuotaExceededError: Could not write partial update because storage is full.'
       );
     }
 
@@ -6576,14 +6578,14 @@ export async function runStage6DataManagementDiagnosticSuite(): Promise<DataMana
 
       cases.push({
         id: 'stage6-multi-domain-crud',
-        titleAr: '1. إدارة السجلات الموحدة (المصطلحات، الجمل، الموضوعات، الاختصارات، الجذور)',
+        titleAr: '1. Unified Multi-Domain Record Management (Terms, Sentences, Topics, Abbreviations, Affixes)',
         descriptionAr:
-          'إضافة وتحديث سجلات طبية عبر الأقسام الخمسة والتحقق من الربط الشبكي وسلامة الحقول.',
+          'Create and update medical records across all five domains and verify knowledge graph linking and field integrity.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? 'تم إنشاء وتحديث المصطلح والجملة السريرية والموضوع والاختصار والجذر الصرفي بنجاح.'
-          : 'فشل إنشاء أحد السجلات الطبية في الأقسام الخمسة.',
+          ? 'Successfully created and updated the term, clinical sentence, topic, abbreviation, and morphological affix.'
+          : 'Failed to create one of the medical records across the five domains.',
         technicalProof: `Terms=${patchRes.result.domainMetrics.terms.inserted + patchRes.result.domainMetrics.terms.merged} | Sent=${patchRes.result.domainMetrics.sentences.inserted + patchRes.result.domainMetrics.sentences.merged} | Topics=${patchRes.result.domainMetrics.topics.inserted + patchRes.result.domainMetrics.topics.merged} | Abbr=${patchRes.result.domainMetrics.abbreviations.inserted + patchRes.result.domainMetrics.abbreviations.merged}`
       });
     }
@@ -6632,14 +6634,14 @@ export async function runStage6DataManagementDiagnosticSuite(): Promise<DataMana
 
       cases.push({
         id: 'stage6-partial-update-isolation',
-        titleAr: '2. كفاءة التحديث الجزئي الانتقائي دون المساس بالأقسام الأخرى (Delta Isolation)',
+        titleAr: '2. Selective Partial Update Isolation (Delta Isolation)',
         descriptionAr:
-          'تحديث جدول الاختصارات فقط والتحقق من عدم إعادة كتابة مفاتيح المصطلحات أو الجمل أو الموضوعات في التخزين.',
+          'Update only the abbreviations table and verify that terms, sentences, and topics storage keys remain untouched.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `تم تحديث قسم الاختصارات فقط (مفتاح تخزين واحد) مع تخطي 4 أقسام غير مستهدفة دون أي عملية كتابة إضافية.`
-          : 'تم المساس بأقسام غير مستهدفة أثناء التحديث الجزئي.',
+          ? 'Updated only the abbreviations domain (1 storage key) while skipping 4 untargeted domains with zero extra writes.'
+          : 'Untargeted domains were touched during the partial update.',
         technicalProof: `WrittenKeys=[${partialOutcome.result.storageKeysWritten.join(',')}] | SkippedDomains=${partialOutcome.result.domainsUntouched.length}`
       });
     }
@@ -6685,14 +6687,14 @@ export async function runStage6DataManagementDiagnosticSuite(): Promise<DataMana
 
       cases.push({
         id: 'stage6-conflict-and-duplicate-scanner',
-        titleAr: '3. كشف التكرار والتعارض الدلالي على مستوى الحقول (Field-Level Conflict Detection)',
+        titleAr: '3. Field-Level Duplicate & Semantic Conflict Scanner',
         descriptionAr:
-          'فحص السجلات المكررة واكتشاف اختلاف الترجمة أو التعريف أو المفكوك الطبي قبل الدمج.',
+          'Scan duplicate records and detect differences in translations, definitions, or medical expansions prior to merging.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `اكتشف الفاحص ${scanReport.totalDuplicatesFound} تكرارات و ${scanReport.totalConflictsFound} تعارضات حقلية بدقة في ${scanReport.durationMs} ملي ثانية.`
-          : 'لم يتم اكتشاف التعارضات المحقونة.',
+          ? `Scanner accurately detected ${scanReport.totalDuplicatesFound} duplicates and ${scanReport.totalConflictsFound} field conflicts in ${scanReport.durationMs} ms.`
+          : 'Injected conflicts were not detected.',
         technicalProof: `Duplicates=${scanReport.totalDuplicatesFound} | Conflicts=${scanReport.totalConflictsFound} | Scanned=${scanReport.totalRecordsScanned}`
       });
     }
@@ -6788,14 +6790,14 @@ export async function runStage6DataManagementDiagnosticSuite(): Promise<DataMana
 
       cases.push({
         id: 'stage6-smart-merge-user-state-preservation',
-        titleAr: '4. الدمج الذكي ومنع تكرار السجل مع حماية المفضلة وتقدم المراجعة (Smart Merge)',
+        titleAr: '4. Smart Merge Deduplication & User Favorites / SRS State Preservation',
         descriptionAr:
-          'دمج سجل وارد يحمل نفس المفتاح المعياري مع دمج الأمثلة والمجموعات والاحتفاظ بحالة المفضلة وبيانات SM-2.',
+          'Merge an incoming record sharing the same normalized key while combining examples/collections and preserving favorites and SM-2 data.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `تم توحيد السجل دون تكرار (نسخة واحدة فقط) ودمج ${mergedTerm!.examples.length} أمثلة مع الاحتفاظ بالمفضلة وتقدم SM-2.`
-          : 'فشل الدمج الذكي أو فُقدت بيانات المستخدم الشخصية.',
+          ? `Consolidated record with zero duplicates (1 entry) and merged ${mergedTerm!.examples.length} examples while preserving favorites and SM-2 progress.`
+          : 'Smart merge failed or personal user state was lost.',
         technicalProof: `Duplicates=0 | Examples=${mergedTerm?.examples.length} | FavPreserved=${mergedTerm?.favorite} | SRS_Reps=${mergedTerm?.srsData?.repetitions}`
       });
     }
@@ -6843,14 +6845,14 @@ export async function runStage6DataManagementDiagnosticSuite(): Promise<DataMana
 
       cases.push({
         id: 'stage6-keep-existing-and-selective-delete',
-        titleAr: '5. التحقق من سياسة تجاهل المكرر (Keep-Existing) والحذف الانتقائي للسجلات',
+        titleAr: '5. Keep-Existing Policy & Selective Record Deletion Verification',
         descriptionAr:
-          'رفض تعديل السجل الموجود عند اختيار سياسة الإبقاء على السجل القديم، وحذف سجل محدد بمعرفه.',
+          'Prevent overwriting an existing record when keep-existing policy is selected, and delete a targeted record by ID.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? 'تم الإبقاء على الاختصار الأصلي (DCM) دون تغيير، وحذف الاختصار المستهدف (HCM) بدقة.'
-          : 'فشل اختبار سياسة Keep-Existing أو الحذف الانتقائي.',
+          ? 'Preserved the original abbreviation (DCM) unchanged and accurately deleted the targeted abbreviation (HCM).'
+          : 'Keep-Existing policy or selective deletion test failed.',
         technicalProof: `DCM="${dcmAfterKeep?.defaultExpansionEn}" | Skipped=${keepRes.result.domainMetrics.abbreviations.skipped} | Deleted=${delRes.result.domainMetrics.abbreviations.deleted}`
       });
     }
@@ -6887,14 +6889,14 @@ export async function runStage6DataManagementDiagnosticSuite(): Promise<DataMana
 
       cases.push({
         id: 'stage6-global-deduplication-cleanup',
-        titleAr: '6. التطهير الشامل للسجلات المكررة وتوحيد المعرفات (Global Deduplication)',
+        titleAr: '6. Global In-Place Database Deduplication & Cleanup Engine',
         descriptionAr:
-          'حقن سجلات مكررة في التخزين وتشغيل محرك التطهير الشامل للتحقق من دمجها وتصفير التكرارات.',
+          'Inject duplicate records into storage and run the global cleanup engine to verify merging and zero remaining duplicates.',
         passed,
         durationMs: Math.max(1, Date.now() - t0),
         detailsAr: passed
-          ? `تم اكتشاف السجلات المكررة ودمج ${cleaned.duplicatesRemoved} سجل مكرر؛ أصبحت قاعدة البيانات خالية تماماً من أي تكرار (0 تكرار).`
-          : 'بقيت سجلات مكررة بعد تشغيل محرك التطهير.',
+          ? `Detected and merged ${cleaned.duplicatesRemoved} duplicate records; database is now completely free of duplicates (0 duplicates).`
+          : 'Duplicate records remained after running the cleanup engine.',
         technicalProof: `DupsBefore=${scanBefore.totalDuplicatesFound} | Removed=${cleaned.duplicatesRemoved} | DupsAfter=${cleaned.reportAfter.totalDuplicatesFound}`
       });
     }
@@ -7505,8 +7507,8 @@ export async function runColdRestartPersistenceVerification(): Promise<ColdResta
       restorePersistedAfterRestart;
 
     const summaryText = allPassed
-      ? 'نجح اختبار بقاء التحديثات والاستعادة والمفضلة وتقدم SM-2 واسترداد WAL التلقائي بعد إغلاق التطبيق وإعادة تشغيله البارد بنسبة 100%.'
-      : 'فشل أحد اختبارات إعادة التشغيل البارد.';
+      ? 'Cold-restart verification passed 100%: updates, backup restores, favorites, SM-2 progress, and automatic WAL recovery all survived restart.'
+      : 'One or more cold-restart persistence checks failed.';
 
     return {
       verifiedAt: new Date().toISOString(),
@@ -7649,14 +7651,14 @@ export async function runStage7FinalReleaseReadinessSuite(
     cases.push({
       id: 'stage7-android-offline-e2e',
       category: 'android-offline',
-      titleAr: '1. جاهزية Android والعمل الكامل في وضع عدم الاتصال (100% Offline Mode E2E)',
+      titleAr: '1. Android Readiness & Full Offline Mode E2E (100% Offline)',
       descriptionAr:
-        'فحص عمل البحث المعجمي، المترجم السريري ذي الطبقات الأربع، المحلل الصرفي، فك التباس الاختصارات، وحماية التحديث عند انقطاع الإنترنت.',
+        'Verify offline dictionary search, 4-layer clinical translator, morphology analyzer, abbreviation disambiguation, and offline update fallback.',
       passed: androidOfflinePassed,
       durationMs: Math.max(1, Date.now() - t0),
       detailsAr: androidOfflinePassed
-        ? 'جميع محركات البحث والترجمة السريرية والتفكيك الصرفي وفك التباس الاختصارات تعمل محلياً 100% بدون إنترنت مع توافق كامل مع PWA وAndroid WebView.'
-        : 'فشل أحد محركات الوضع المحلي بدون إنترنت.',
+        ? 'All search, clinical translation, morphological decomposition, and abbreviation disambiguation engines run 100% locally offline with full PWA and Android WebView compatibility.'
+        : 'One of the offline engines failed verification.',
       technicalProof: `OfflineSearch=${offlineSearchEn.length}/${offlineSearchAr.length} | GC-NMT=OK | Morph="${offlineMorph.synthesizedAr}" | Abbr="${offlineAbbr.expansionEn}"`
     });
   }
@@ -7669,45 +7671,45 @@ export async function runStage7FinalReleaseReadinessSuite(
   cases.push({
     id: 'stage7-cold-restart-update-persistence',
     category: 'restart-persistence',
-    titleAr: '2. بقاء التحديثات والبيانات الشخصية بعد إغلاق التطبيق وإعادة تشغيله (Cold Restart)',
+    titleAr: '2. Update & Personal Data Persistence Across Cold Restart',
     descriptionAr:
-      'تطبيق تحديث بيانات مع إضافة مفضلة وجدول مراجعة SM-2 ثم محاكاة إغلاق التطبيق وإعادة تشغيله من الصفر.',
+      'Apply a data update along with favorites and SM-2 schedules, then simulate closing and cold-booting the app from scratch.',
     passed:
       coldRestartResult.updatePersistedAfterRestart &&
       coldRestartResult.personalFavoritesPreserved &&
       coldRestartResult.personalSrsPreserved,
     durationMs: Math.max(1, Math.round(coldRestartResult.durationMs * 0.35)),
     detailsAr: coldRestartResult.updatePersistedAfterRestart
-      ? `احتفظ التطبيق بالإصدار المحدث (${coldRestartResult.installedVersionAfterRestart}) والمصطلحات الجديدة والمفضلة وجدول SM-2 بعد إعادة التشغيل البارد.`
-      : 'فُقدت بعض التحديثات أو البيانات الشخصية بعد إعادة تشغيل التطبيق.',
+      ? `App retained updated version (${coldRestartResult.installedVersionAfterRestart}), new terms, favorites, and SM-2 schedule after cold restart.`
+      : 'Some updates or personal data were lost after restarting the app.',
     technicalProof: `VersionAfterReboot=${coldRestartResult.installedVersionAfterRestart} | FavPreserved=${coldRestartResult.personalFavoritesPreserved} | SM2_Interval=14d`
   });
 
   cases.push({
     id: 'stage7-cold-restart-wal-crash-recovery',
     category: 'restart-persistence',
-    titleAr: '3. الاسترداد الذري التلقائي (WAL Recovery) عند إغلاق التطبيق فجأة أثناء التحديث',
+    titleAr: '3. Automatic Atomic WAL Recovery After Forced Mid-Update Kill',
     descriptionAr:
-      'محاكاة إغلاق قسري للتطبيق في منتصف كتابة التحديث ثم إعادة تشغيله للتحقق من استعادة النسخة السليمة تلقائياً.',
+      'Simulate a forced app termination mid-update, then restart to confirm automatic rollback to the healthy baseline.',
     passed: coldRestartResult.crashWalRecoveredOnRestart,
     durationMs: Math.max(1, Math.round(coldRestartResult.durationMs * 0.35)),
     detailsAr: coldRestartResult.crashWalRecoveredOnRestart
-      ? 'اكتشف محرك الإقلاع وجود معاملة WAL معلقة وقام بالتراجع الذري التلقائي واستعادة قاعدة البيانات السليمة 100%.'
-      : 'فشل استرداد سجل المعاملات WAL بعد الإغلاق القسري.',
+      ? 'Startup recovery detected the pending WAL transaction and automatically rolled back to a 100% healthy database.'
+      : 'WAL transaction recovery failed after simulated forced termination.',
     technicalProof: `WAL_AutoRecovery=PASSED | RestoredVersion=${coldRestartResult.installedVersionAfterRestart} | ZeroCorruption=true`
   });
 
   cases.push({
     id: 'stage7-cold-restart-backup-restore',
     category: 'restart-persistence',
-    titleAr: '4. ثبات الاستعادة والتراجع (Backup Restore) بعد إغلاق التطبيق وإعادة تشغيله',
+    titleAr: '4. Backup Restore Persistence Across App Cold Restart',
     descriptionAr:
-      'استعادة نسخة احتياطية موثقة ببصمة SHA-256 ثم إغلاق التطبيق وإعادة تشغيله للتحقق من ثبات الإصدار المسترجع.',
+      'Restore a SHA-256 verified backup, then close and restart the app to verify the restored version persists.',
     passed: coldRestartResult.restorePersistedAfterRestart,
     durationMs: Math.max(1, Math.round(coldRestartResult.durationMs * 0.3)),
     detailsAr: coldRestartResult.restorePersistedAfterRestart
-      ? `ثبتت استعادة الإصدار (${coldRestartResult.installedVersionBefore}) بعد إعادة تشغيل التطبيق مع الاحتفاظ الكامل بمفضلة المستخدم وتقدم SM-2.`
-      : 'فشل ثبات النسخة المسترجعة بعد إعادة التشغيل.',
+      ? `Restored version (${coldRestartResult.installedVersionBefore}) persisted across app restart with all user favorites and SM-2 progress intact.`
+      : 'Restored backup version did not persist across restart.',
     technicalProof: `RestoredVersion=${coldRestartResult.installedVersionBefore} | SHA256_Verified=true | PersonalDataRetained=true`
   });
 
@@ -7719,33 +7721,33 @@ export async function runStage7FinalReleaseReadinessSuite(
   cases.push({
     id: 'stage7-large-db-search-and-graph-benchmark',
     category: 'large-db-performance',
-    titleAr: `5. اختبار الأداء والسرعة مع قاعدة بيانات كبيرة (${largeDbBenchmark.scaleRecords.toLocaleString()} سجل طبي)`,
+    titleAr: `5. Large Database Performance Benchmark (${largeDbBenchmark.scaleRecords.toLocaleString()} Medical Records)`,
     descriptionAr:
-      'قياس زمن استجابة البحث الفوري (إنجليزي/عربي/أمثلة) وربط شبكة المعرفة والترجمة السريرية على قاعدة بيانات ضخمة.',
+      'Measure instant search latency (English, Arabic, examples), Knowledge Graph linking, and clinical translation on a large dataset.',
     passed: largeDbBenchmark.passedPerformanceSla,
     durationMs:
       largeDbBenchmark.generationDurationMs +
       Math.round(largeDbBenchmark.searchLatencyEnMs + largeDbBenchmark.searchLatencyArMs) +
       largeDbBenchmark.knowledgeGraphSyncDurationMs,
     detailsAr: largeDbBenchmark.passedPerformanceSla
-      ? `أداء فائق: البحث الإنجليزي في ${largeDbBenchmark.searchLatencyEnMs}ms، البحث العربي في ${largeDbBenchmark.searchLatencyArMs}ms، والبحث في الأمثلة في ${largeDbBenchmark.searchLatencyExamplesMs}ms بمعدل معالجة ${largeDbBenchmark.throughputRecordsPerSec.toLocaleString()} سجل/ثانية.`
-      : 'تجاوز زمن البحث الحد المعياري المسموح.',
+      ? `High performance: English search ${largeDbBenchmark.searchLatencyEnMs}ms, Arabic search ${largeDbBenchmark.searchLatencyArMs}ms, examples search ${largeDbBenchmark.searchLatencyExamplesMs}ms at ${largeDbBenchmark.throughputRecordsPerSec.toLocaleString()} records/sec.`
+      : 'Search latency exceeded the target performance SLA.',
     technicalProof: `Records=${largeDbBenchmark.scaleRecords} | SearchEN=${largeDbBenchmark.searchLatencyEnMs}ms | SearchAR=${largeDbBenchmark.searchLatencyArMs}ms | Throughput=${largeDbBenchmark.throughputRecordsPerSec}/s`
   });
 
   cases.push({
     id: 'stage7-large-db-partial-delta-performance',
     category: 'large-db-performance',
-    titleAr: '6. كفاءة التحديث الجزئي والمترجم الهجين مع قواعد البيانات الكبيرة',
+    titleAr: '6. Partial Delta Update & Hybrid Translator Efficiency on Large Database',
     descriptionAr:
-      'قياس سرعة التحديث الجزئي الانتقائي وزمن معالجة الطبقات الأربع للمترجم السريري مع قاعدة البيانات الموسعة.',
+      'Measure selective partial update speed and 4-layer clinical translator pipeline latency on the expanded database.',
     passed:
       largeDbBenchmark.translatorPipelineDurationMs < 1500 &&
       largeDbBenchmark.partialDeltaUpdateDurationMs < 1000,
     durationMs:
       largeDbBenchmark.translatorPipelineDurationMs +
       largeDbBenchmark.partialDeltaUpdateDurationMs,
-    detailsAr: `تمت معالجة الترجمة السريرية الهجينة في ${largeDbBenchmark.translatorPipelineDurationMs}ms والتحديث الجزئي الانتقائي في ${largeDbBenchmark.partialDeltaUpdateDurationMs}ms فقط (حجم الذاكرة ${largeDbBenchmark.memoryPayloadKb} KB).`,
+    detailsAr: `Hybrid clinical translation completed in ${largeDbBenchmark.translatorPipelineDurationMs}ms and selective partial update in ${largeDbBenchmark.partialDeltaUpdateDurationMs}ms (payload ${largeDbBenchmark.memoryPayloadKb} KB).`,
     technicalProof: `GC_NMT_Pipeline=${largeDbBenchmark.translatorPipelineDurationMs}ms | PartialDelta=${largeDbBenchmark.partialDeltaUpdateDurationMs}ms | Payload=${largeDbBenchmark.memoryPayloadKb}KB`
   });
 
@@ -7781,14 +7783,14 @@ export async function runStage7FinalReleaseReadinessSuite(
     cases.push({
       id: 'stage7-security-and-hygiene-gate',
       category: 'production-release',
-      titleAr: '7. بوابة الأمان التشفيري ونظافة قاعدة البيانات قبل الإصدار النهائي',
+      titleAr: '7. Cryptographic Security & Database Hygiene Pre-Release Gate',
       descriptionAr:
-        'التحقق من التوقيع الرقمي ECDSA-P256، سلامة سجل WAL، وخلو قاعدة البيانات من أي تكرار أو تعارض.',
+        'Verify ECDSA-P256 digital signatures, WAL integrity, and zero duplicates or conflicts in the database.',
       passed: securityAndHygienePassed,
       durationMs: Math.max(1, Date.now() - t0),
       detailsAr: securityAndHygienePassed
-        ? `اجتاز النظام فحص التوقيع الرقمي (ECDSA-P256-SHA256) وفحص نقاء البيانات (${dupReport.totalRecordsScanned} سجل، 0 تكرار، WAL سليم 100%).`
-        : 'يوجد تكرار في قاعدة البيانات أو خلل في التوقيع الرقمي.',
+        ? `Passed ECDSA-P256-SHA256 signature verification and database hygiene scan (${dupReport.totalRecordsScanned} records, 0 duplicates, WAL 100% healthy).`
+        : 'Database duplicates detected or digital signature check failed.',
       technicalProof: `ECDSA_P256=VERIFIED | Duplicates=${dupReport.totalDuplicatesFound} | WAL_Healthy=${storageRel.walHealthy} | StorageUsed=${storageRel.usagePercent}%`
     });
   }
@@ -7841,11 +7843,11 @@ export async function runStage7FinalReleaseReadinessSuite(
       schemaVersion: DB_SCHEMA_VERSION,
       cdnBaseUrl: DEFAULT_CDN_RELEASE_BASE_URL,
       packageFormat: 'zip',
-      summary: `الإصدار الإنتاجي النهائي المعتمد (${targetProdVersion}) لمنظومة UMED-2 DictEngine`,
+      summary: `Certified final production release (${targetProdVersion}) for UMED-2 DictEngine`,
       changes: [
-        'اجتياز جميع اختبارات المرحلة السابعة (Android Offline + Cold Restart + Large DB Benchmark)',
-        'توقيع رقمي معتمد ECDSA-P256-SHA256 مع بصمة التكامل SHA-256',
-        'دعم التثبيت الفوري كتطبيق مستقل (Offline-First Web, PWA & Android APK)'
+        'Passed all Stage 7 verification checks (Android Offline + Cold Restart + Large DB Benchmark)',
+        'Signed with ECDSA-P256-SHA256 and verified SHA-256 integrity checksum',
+        'Ready for standalone deployment (Offline-First Web, PWA & Android APK)'
       ],
       privateKeyPem: keyPair.privateKeyPem,
       publicKeyPem: keyPair.publicKeyPem,
@@ -7865,14 +7867,14 @@ export async function runStage7FinalReleaseReadinessSuite(
     cases.push({
       id: 'stage7-production-release-bundle',
       category: 'production-release',
-      titleAr: '8. بناء وتوقيع حزمة الإصدار الإنتاجي النهائي (Final Production Release Bundle)',
+      titleAr: '8. Build & Sign Final Production Release Bundle',
       descriptionAr:
-        'توليد حزمة ZIP الإنتاجية الموقعة رقمياً وملف manifest.json وسجل الإصدار وشهادة الاعتماد الإنتاجي.',
+        'Generate the signed production ZIP bundle, manifest.json, release log, and production readiness certificate.',
       passed: releaseBundlePassed,
       durationMs: Math.max(1, Date.now() - t0),
       detailsAr: releaseBundlePassed
-        ? `تم تجهيز وتوقيع الإصدار الإنتاجي النهائي (${targetProdVersion}) بحجم ${releaseSizeKb} KB وبصمة SHA-256 موثقة.`
-        : 'تعذر إتمام بناء حزمة الإصدار الإنتاجي.',
+        ? `Built and signed final production release (${targetProdVersion}) at ${releaseSizeKb} KB with verified SHA-256 checksum.`
+        : 'Failed to build the production release bundle.',
       technicalProof: `Bundle=${prodBundle.packageFileName} (${releaseSizeKb}KB) | SHA256=${releaseSha256.slice(0, 16)}... | KeyID=${releaseKeyFp.slice(0, 16)}...`
     });
   }
@@ -7886,32 +7888,32 @@ export async function runStage7FinalReleaseReadinessSuite(
   const releaseCertificateMarkdown = [
     `# UMED-2 DictEngine — Final Production Release Certificate (Stage 7)`,
     ``,
-    `- **الحالة الإنتاجية (Release Status):** ${productionReady ? 'PASSED & PRODUCTION READY (معتمد للإطلاق النهائي)' : 'NEEDS REVIEW'}`,
-    `- **إصدار التطبيق (App / APK Version):** \`v${APP_VERSION}\``,
-    `- **إصدار البيانات (Installed Data Version):** \`${currentState.versionMetadata.dataVersion}\``,
-    `- **مخطط القاعدة (Schema Version):** \`v${DB_SCHEMA_VERSION}\``,
-    `- **تاريخ الاعتماد (Certified At):** \`${new Date().toISOString()}\``,
-    `- **نتيجة الاختبارات النهائية:** \`${passedCount} / ${totalCount} Passed (${totalDurationMs} ms)\``,
+    `- **Release Status:** ${productionReady ? 'PASSED & PRODUCTION READY' : 'NEEDS REVIEW'}`,
+    `- **App / APK Version:** \`v${APP_VERSION}\``,
+    `- **Installed Data Version:** \`${currentState.versionMetadata.dataVersion}\``,
+    `- **Schema Version:** \`v${DB_SCHEMA_VERSION}\``,
+    `- **Certified At:** \`${new Date().toISOString()}\``,
+    `- **Final Verification Result:** \`${passedCount} / ${totalCount} Passed (${totalDurationMs} ms)\``,
     ``,
-    `## 1. ملخص فحوصات الجاهزية الإنتاجية (Stage 7 Verification Summary)`,
+    `## 1. Stage 7 Verification Summary`,
     ``,
     ...cases.map(
       (c) =>
         `- **[${c.passed ? 'PASS' : 'FAIL'}]** **${c.titleAr}** (${c.durationMs} ms)\n  - ${c.detailsAr}\n  - Proof: \`${c.technicalProof}\``
     ),
     ``,
-    `## 2. نتائج اختبار الأداء مع قاعدة البيانات الكبيرة (Large DB Benchmark: ${largeDbBenchmark.scaleRecords.toLocaleString()} Records)`,
+    `## 2. Large DB Benchmark (${largeDbBenchmark.scaleRecords.toLocaleString()} Records)`,
     ``,
-    `- **إجمالي السجلات المختبرة:** ${largeDbBenchmark.scaleRecords.toLocaleString()} سجل (${largeDbBenchmark.termsGenerated.toLocaleString()} مصطلح، ${largeDbBenchmark.sentencesGenerated.toLocaleString()} جملة سريرية)`,
-    `- **زمن البحث الإنجليزي (FTS EN):** \`${largeDbBenchmark.searchLatencyEnMs} ms\``,
-    `- **زمن البحث العربي (FTS AR):** \`${largeDbBenchmark.searchLatencyArMs} ms\``,
-    `- **زمن البحث في الجمل السياقية:** \`${largeDbBenchmark.searchLatencyExamplesMs} ms\``,
-    `- **زمن ربط شبكة المعرفة (Knowledge Graph Sync):** \`${largeDbBenchmark.knowledgeGraphSyncDurationMs} ms\``,
-    `- **زمن الترجمة السريرية الهجينة (4-Layer GC-NMT):** \`${largeDbBenchmark.translatorPipelineDurationMs} ms\``,
-    `- **زمن التحديث الجزئي الانتقائي (Partial Delta Update):** \`${largeDbBenchmark.partialDeltaUpdateDurationMs} ms\``,
-    `- **معدل المعالجة القياسي (Throughput):** \`${largeDbBenchmark.throughputRecordsPerSec.toLocaleString()} records/sec\``,
+    `- **Total Records Tested:** ${largeDbBenchmark.scaleRecords.toLocaleString()} records (${largeDbBenchmark.termsGenerated.toLocaleString()} terms, ${largeDbBenchmark.sentencesGenerated.toLocaleString()} clinical sentences)`,
+    `- **English Search Latency (FTS EN):** \`${largeDbBenchmark.searchLatencyEnMs} ms\``,
+    `- **Arabic Search Latency (FTS AR):** \`${largeDbBenchmark.searchLatencyArMs} ms\``,
+    `- **Contextual Sentences Search Latency:** \`${largeDbBenchmark.searchLatencyExamplesMs} ms\``,
+    `- **Knowledge Graph Sync Latency:** \`${largeDbBenchmark.knowledgeGraphSyncDurationMs} ms\``,
+    `- **Hybrid Clinical Translation (4-Layer GC-NMT):** \`${largeDbBenchmark.translatorPipelineDurationMs} ms\``,
+    `- **Partial Delta Update Latency:** \`${largeDbBenchmark.partialDeltaUpdateDurationMs} ms\``,
+    `- **Throughput:** \`${largeDbBenchmark.throughputRecordsPerSec.toLocaleString()} records/sec\``,
     ``,
-    `## 3. بصمة الحزمة الإنتاجية الموقعة (Signed Production Package Integrity)`,
+    `## 3. Signed Production Package Integrity`,
     ``,
     `- **SHA-256 Checksum:** \`${releaseSha256}\``,
     `- **Signing Key Fingerprint:** \`${releaseKeyFp}\``,

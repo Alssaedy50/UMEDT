@@ -130,7 +130,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
   // 1. Boxed Warning
   if (drug.boxedWarning) {
     sections.push({
-      heading: 'تحذير سريري هام (Boxed Warning)',
+      heading: 'Boxed Warning',
       lines: [{ text: drug.boxedWarning, dir: isTextRtl(drug.boxedWarning) ? 'rtl' : 'ltr', bold: true }],
       tone: 'danger'
     });
@@ -138,19 +138,19 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
 
   // 2. Identity & Study Chain
   const idLines: Array<{ text: string; dir: 'rtl' | 'ltr'; bold?: boolean }> = [
-    { text: `العائلة الدوائية: ${drug.drugClass}${drug.drugClassAr ? ` · ${drug.drugClassAr}` : ''}`, dir: 'rtl', bold: true },
-    { text: `الجهاز المستهدف: ${system.nameAr} (${system.nameEn})`, dir: 'rtl' }
+    { text: `Drug Class: ${drug.drugClass}${drug.drugClassAr ? ` · ${drug.drugClassAr}` : ''}`, dir: 'ltr', bold: true },
+    { text: `Target System: ${system.nameEn}`, dir: 'ltr' }
   ];
   if (stem) {
-    idLines.push({ text: `اللاحقة الدوائية (${stem.stem}): ${stem.coreConceptAr}`, dir: 'rtl' });
+    idLines.push({ text: `INN Stem (${stem.stem}): ${stem.coreConceptAr}`, dir: isTextRtl(stem.coreConceptAr) ? 'rtl' : 'ltr' });
   }
   if (drug.brandNames.length > 0) {
-    idLines.push({ text: `الأسماء التجارية: ${drug.brandNames.join(', ')}`, dir: 'rtl' });
+    idLines.push({ text: `Brand Names: ${drug.brandNames.join(', ')}`, dir: 'ltr' });
   }
   if (drug.strengths.length > 0 || drug.dosageForms.length > 0) {
     idLines.push({
-      text: `التراكيز والأشكال: ${[drug.strengths.join(', '), drug.dosageForms.join(', '), drug.routesOfAdministration?.join(', ')].filter(Boolean).join(' · ')}`,
-      dir: 'rtl'
+      text: `Strengths & Forms: ${[drug.strengths.join(', '), drug.dosageForms.join(', '), drug.routesOfAdministration?.join(', ')].filter(Boolean).join(' · ')}`,
+      dir: 'ltr'
     });
   }
   if (drug.atcCode) {
@@ -160,17 +160,17 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
     idLines.push({ text: `Barcodes: ${drug.barcodes.join(', ')}`, dir: 'ltr' });
   }
   sections.push({
-    heading: 'الهوية السريرية والتصنيف الطبي',
+    heading: 'Clinical Identity & Classification',
     lines: idLines,
     tone: 'emerald'
   });
 
   // Beginner Learning Sequence Summary
   sections.push({
-    heading: 'تسلسل الفهم والحفظ (5 خطوات)',
+    heading: '5-Step Learning Sequence',
     lines: chain.map((s) => ({
       text: `${s.stepNumber}. ${s.titleAr}: ${s.summaryAr}`,
-      dir: 'rtl' as const
+      dir: isTextRtl(s.summaryAr) ? 'rtl' : 'ltr'
     })),
     tone: 'normal'
   });
@@ -191,7 +191,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
   }
   if (moaLines.length > 0) {
     sections.push({
-      heading: 'آلية العمل والديناميكا الدوائية (MOA & Pharmacodynamics)',
+      heading: 'MOA & Pharmacodynamics',
       lines: moaLines,
       tone: 'normal'
     });
@@ -209,10 +209,10 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
   if (pk?.distribution) pkLines.push({ text: `Distribution: ${pk.distribution}`, dir: 'ltr' });
   if (pk?.metabolism) pkLines.push({ text: `Metabolism: ${pk.metabolism}`, dir: 'ltr' });
   if (pk?.elimination) pkLines.push({ text: `Elimination: ${pk.elimination}`, dir: 'ltr' });
-  if (pk?.summaryAr) pkLines.push({ text: pk.summaryAr, dir: 'rtl' });
+  if (pk?.summaryAr) pkLines.push({ text: pk.summaryAr, dir: isTextRtl(pk.summaryAr) ? 'rtl' : 'ltr' });
   if (pkLines.length > 0) {
     sections.push({
-      heading: 'الحركية الدوائية (ADME & Pharmacokinetics)',
+      heading: 'ADME & Pharmacokinetics',
       lines: pkLines,
       tone: 'normal'
     });
@@ -224,7 +224,8 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
     indDoseLines.push({ text: `Indications: ${drug.indications.join(' · ')}`, dir: 'ltr', bold: true });
   }
   if (drug.indicationsAr && drug.indicationsAr.length > 0) {
-    indDoseLines.push({ text: `الاستطبابات: ${drug.indicationsAr.join(' · ')}`, dir: 'rtl' });
+    const arInd = drug.indicationsAr.join(' · ');
+    indDoseLines.push({ text: arInd, dir: isTextRtl(arInd) ? 'rtl' : 'ltr' });
   }
   const dose = drug.dosageAndAdministration;
   if (dose?.adult) indDoseLines.push({ text: `Adult Dose: ${dose.adult}`, dir: 'ltr' });
@@ -233,10 +234,10 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
   if (dose?.hepaticAdjustment) indDoseLines.push({ text: `Hepatic Adjustment: ${dose.hepaticAdjustment}`, dir: 'ltr' });
   if (dose?.maxDailyDose) indDoseLines.push({ text: `Max Daily Dose: ${dose.maxDailyDose}`, dir: 'ltr' });
   if (dose?.administrationNotes) indDoseLines.push({ text: `Administration: ${dose.administrationNotes}`, dir: 'ltr' });
-  if (dose?.notesAr) indDoseLines.push({ text: dose.notesAr, dir: 'rtl' });
+  if (dose?.notesAr) indDoseLines.push({ text: dose.notesAr, dir: isTextRtl(dose.notesAr) ? 'rtl' : 'ltr' });
   if (indDoseLines.length > 0) {
     sections.push({
-      heading: 'الاستطبابات والجرعات السريرية (Indications & Dosing)',
+      heading: 'Indications & Clinical Dosing',
       lines: indDoseLines,
       tone: 'normal'
     });
@@ -248,7 +249,8 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
     safetyLines.push({ text: `Contraindications: ${drug.contraindications.join(' · ')}`, dir: 'ltr', bold: true });
   }
   if (drug.contraindicationsAr && drug.contraindicationsAr.length > 0) {
-    safetyLines.push({ text: `موانع الاستعمال: ${drug.contraindicationsAr.join(' · ')}`, dir: 'rtl' });
+    const arContra = drug.contraindicationsAr.join(' · ');
+    safetyLines.push({ text: arContra, dir: isTextRtl(arContra) ? 'rtl' : 'ltr' });
   }
   if (drug.precautions.length > 0) {
     safetyLines.push({ text: `Precautions: ${drug.precautions.join(' · ')}`, dir: 'ltr' });
@@ -263,11 +265,11 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
     safetyLines.push({ text: `Rare Adverse Effects: ${drug.adverseEffects.rare.join(', ')}`, dir: 'ltr' });
   }
   if (drug.adverseEffects?.summaryAr) {
-    safetyLines.push({ text: drug.adverseEffects.summaryAr, dir: 'rtl' });
+    safetyLines.push({ text: drug.adverseEffects.summaryAr, dir: isTextRtl(drug.adverseEffects.summaryAr) ? 'rtl' : 'ltr' });
   }
   if (safetyLines.length > 0) {
     sections.push({
-      heading: 'الموانع والاحتياطات والأعراض الجانبية',
+      heading: 'Contraindications, Precautions & Adverse Effects',
       lines: safetyLines,
       tone: drug.contraindications.length > 0 ? 'warning' : 'normal'
     });
@@ -276,7 +278,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
   // 7. Drug Interactions
   if (drug.drugInteractions.length > 0) {
     sections.push({
-      heading: `التداخلات الدوائية (Drug Interactions · ${drug.drugInteractions.length})`,
+      heading: `Drug Interactions (${drug.drugInteractions.length})`,
       lines: drug.drugInteractions.map((inter) => ({
         text: `[${inter.severity.toUpperCase()}] ${inter.interactingDrug}: ${inter.clinicalEffect}${inter.management ? ` | Management: ${inter.management}` : ''}`,
         dir: 'ltr' as const
@@ -301,7 +303,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
   }
   if (popLines.length > 0) {
     sections.push({
-      heading: 'الفئات الخاصة والسمية والمراقبة السريرية',
+      heading: 'Special Populations, Toxicity & Monitoring',
       lines: popLines,
       tone: 'normal'
     });
@@ -315,7 +317,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
         richLines.push({ text: `${block.title || ''}${block.titleAr ? ` — ${block.titleAr}` : ''}`, dir: isTextRtl(block.titleAr || '') ? 'rtl' : 'ltr', bold: true });
       }
       if (block.content) richLines.push({ text: block.content, dir: isTextRtl(block.content) ? 'rtl' : 'ltr' });
-      if (block.contentAr) richLines.push({ text: block.contentAr, dir: 'rtl' });
+      if (block.contentAr) richLines.push({ text: block.contentAr, dir: isTextRtl(block.contentAr) ? 'rtl' : 'ltr' });
       if (block.items?.length) {
         for (const it of block.items) {
           richLines.push({ text: `• ${it}`, dir: isTextRtl(it) ? 'rtl' : 'ltr' });
@@ -333,7 +335,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
     }
     if (richLines.length > 0) {
       sections.push({
-        heading: 'الشروحات العلمية والجداول السريرية',
+        heading: 'Scientific Explanations & Clinical Tables',
         lines: richLines,
         tone: 'normal'
       });
@@ -343,7 +345,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
   // 10. Personal Notes & References
   if (drug.personalNotes && drug.personalNotes.trim()) {
     sections.push({
-      heading: 'ملاحظاتي الدراسية الخاصة',
+      heading: 'Personal Study Notes',
       lines: [{ text: drug.personalNotes.trim(), dir: isTextRtl(drug.personalNotes) ? 'rtl' : 'ltr' }],
       tone: 'emerald'
     });
@@ -357,7 +359,7 @@ function buildDrugSections(drug: DrugRecord): PdfSectionBlock[] {
     dir: 'ltr'
   });
   sections.push({
-    heading: 'المراجع والتوثيق',
+    heading: 'References & Documentation',
     lines: refLines,
     tone: 'normal'
   });
@@ -423,7 +425,7 @@ export async function renderDrugsAsPdfBytes(
 ): Promise<Uint8Array> {
   const safeDrugs = drugs.filter(Boolean);
   if (safeDrugs.length === 0) {
-    throw new Error('لا توجد أدوية محددة لتصديرها إلى PDF.');
+    throw new Error('No drugs selected for PDF export.');
   }
 
   const theme: DrugReaderTheme =
@@ -438,7 +440,7 @@ export async function renderDrugsAsPdfBytes(
   const docTitle =
     options?.titleAr ||
     (isMulti
-      ? `دليل الأدوية السريري (${safeDrugs.length} دواء)`
+      ? `Clinical Drug Guide (${safeDrugs.length} drugs)`
       : `${safeDrugs[0].genericName}${safeDrugs[0].genericNameAr ? ` — ${safeDrugs[0].genericNameAr}` : ''}`);
 
   pdfDoc.setTitle(docTitle);
@@ -522,12 +524,12 @@ export async function renderDrugsAsPdfBytes(
       });
       ty += 22;
     }
-    const sub = options?.subtitleAr || `مُصدّر من UMEDT · ${new Date().toLocaleDateString('ar-EG')}`;
+    const sub = options?.subtitleAr || `Exported from UMEDT · ${new Date().toLocaleDateString('en-US')}`;
     drawPdfMixedTextLine({
       page,
       text: sub,
-      baseDir: 'rtl',
-      align: 'right',
+      baseDir: isTextRtl(sub) ? 'rtl' : 'ltr',
+      align: isTextRtl(sub) ? 'right' : 'left',
       xLeft: padX + 12,
       xRight: padX + contentW - 12,
       yBaseline: pageH - (cursorY + hdrH - 9),
@@ -605,11 +607,11 @@ export async function renderDrugsAsPdfBytes(
       fontBundle.latBoldGlyphSet
     );
     const sys = classifyDrugBodySystem(drug);
-    const subtitleStr = `${drug.drugClass} · ${sys.nameAr}`;
+    const subtitleStr = `${drug.drugClass} · ${sys.nameEn}`;
     const bannerH = 14 + titleLines.length * 21 + 20;
 
     drawPdfRoundedRect(page, padX, cursorY, pageH, contentW, bannerH, 10, headerBgRgb, cardBorderRgb, 1);
-    drawPdfRoundedRect(page, padX + contentW - 5, cursorY + 8, pageH, 3.5, bannerH - 16, 2, accentRgb);
+    drawPdfRoundedRect(page, padX + 2, cursorY + 8, pageH, 3.5, bannerH - 16, 2, accentRgb);
 
     let yTitle = cursorY + 12;
     for (const tl of titleLines) {
@@ -618,8 +620,8 @@ export async function renderDrugsAsPdfBytes(
         text: tl,
         baseDir: 'ltr',
         align: 'left',
-        xLeft: padX + 12,
-        xRight: padX + contentW - 14,
+        xLeft: padX + 14,
+        xRight: padX + contentW - 12,
         yBaseline: pageH - (yTitle + 13),
         fontSize: 15.5,
         color: titleRgb,
@@ -633,10 +635,10 @@ export async function renderDrugsAsPdfBytes(
     drawPdfMixedTextLine({
       page,
       text: subtitleStr,
-      baseDir: 'rtl',
-      align: 'right',
-      xLeft: padX + 12,
-      xRight: padX + contentW - 14,
+      baseDir: 'ltr',
+      align: 'left',
+      xLeft: padX + 14,
+      xRight: padX + contentW - 12,
       yBaseline: pageH - (cursorY + bannerH - 8),
       fontSize: 9.5,
       color: accentRgb,
@@ -706,8 +708,8 @@ export async function renderDrugsAsPdfBytes(
         drawPdfMixedTextLine({
           page,
           text: sec.heading,
-          baseDir: 'rtl',
-          align: 'right',
+          baseDir: 'ltr',
+          align: 'left',
           xLeft: padX + cardPadX,
           xRight: padX + contentW - cardPadX,
           yBaseline: pageH - (cursorY + cardPadY + 9),
@@ -746,8 +748,8 @@ export async function renderDrugsAsPdfBytes(
         drawPdfMixedTextLine({
           page,
           text: sec.heading,
-          baseDir: 'rtl',
-          align: 'right',
+          baseDir: 'ltr',
+          align: 'left',
           xLeft: padX + 4,
           xRight: padX + contentW - 4,
           yBaseline: pageH - (cursorY + 10),
@@ -842,11 +844,11 @@ export async function renderDrugsAsPdfBytes(
   // Vector Page Numbers
   const totalPages = pages.length;
   for (let i = 0; i < totalPages; i++) {
-    const footerStr = `UMEDT Pharmacology · صفحة ${i + 1} من ${totalPages}`;
+    const footerStr = `UMEDT Pharmacology · Page ${i + 1} of ${totalPages}`;
     drawPdfMixedTextLine({
       page: pages[i],
       text: footerStr,
-      baseDir: 'rtl',
+      baseDir: 'ltr',
       align: 'center',
       xLeft: padX,
       xRight: padX + contentW,
@@ -902,7 +904,7 @@ export async function renderSingleDrugAsPngBytes(
   options?: DrugExportOptions
 ): Promise<Uint8Array> {
   if (typeof document === 'undefined') {
-    throw new Error('توليد الصور يتطلب بيئة متصفح.');
+    throw new Error('Image generation requires a browser environment.');
   }
 
   const palette = getExportPalette(options?.paperTheme || 'light');
@@ -944,7 +946,7 @@ export async function renderSingleDrugAsPngBytes(
 
   // Header Card
   drawRoundedRectCanvas(ctx, padX, 40, innerW, 128, 22, palette.headerBg, palette.cardBorder);
-  drawRoundedRectCanvas(ctx, width - padX - 10, 56, 6, 96, 3, palette.accent);
+  drawRoundedRectCanvas(ctx, padX + 4, 56, 6, 96, 3, palette.accent);
 
   ctx.textBaseline = 'top';
   ctx.direction = 'ltr';
@@ -954,12 +956,12 @@ export async function renderSingleDrugAsPngBytes(
   ctx.fillText(drug.genericName, padX + 26, 60, innerW - 60);
 
   const sys = classifyDrugBodySystem(drug);
-  ctx.direction = 'rtl';
-  ctx.textAlign = 'right';
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
   ctx.fillStyle = palette.accent;
   ctx.font = '700 22px system-ui, "Noto Sans Arabic", sans-serif';
-  const arSubtitle = `${drug.genericNameAr ? `${drug.genericNameAr} · ` : ''}${drug.drugClass} · ${sys.shortAr}`;
-  ctx.fillText(arSubtitle, width - padX - 28, 112, innerW - 60);
+  const arSubtitle = `${drug.genericNameAr ? `${drug.genericNameAr} · ` : ''}${drug.drugClass} · ${sys.nameEn}`;
+  ctx.fillText(arSubtitle, padX + 26, 112, innerW - 60);
 
   let cursorY = 188;
   for (const item of measuredSections) {
@@ -987,11 +989,11 @@ export async function renderSingleDrugAsPngBytes(
 
     drawRoundedRectCanvas(ctx, padX, cursorY, innerW, item.cardH, 18, fill, border);
 
-    ctx.direction = 'rtl';
-    ctx.textAlign = 'right';
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'left';
     ctx.fillStyle = item.sec.tone === 'danger' ? palette.dangerText : palette.accent;
     ctx.font = '800 24px system-ui, "Noto Sans Arabic", sans-serif';
-    ctx.fillText(item.sec.heading, width - padX - cardPad, cursorY + cardPad);
+    ctx.fillText(item.sec.heading, padX + cardPad, cursorY + cardPad);
 
     let ly = cursorY + cardPad + 40;
     for (const block of item.wrapped) {
@@ -1008,11 +1010,11 @@ export async function renderSingleDrugAsPngBytes(
     cursorY += item.cardH + 18;
   }
 
-  ctx.direction = 'rtl';
+  ctx.direction = 'ltr';
   ctx.textAlign = 'center';
   ctx.fillStyle = palette.metaColor;
   ctx.font = '600 18px system-ui, "Noto Sans Arabic", sans-serif';
-  ctx.fillText('UMEDT Pharmacology Reference · دراسة وفهم الأدوية', width / 2, finalHeight - 36);
+  ctx.fillText('UMEDT Pharmacology Reference · Clinical Drug Guide', width / 2, finalHeight - 36);
 
   const dataUrl = canvas.toDataURL('image/png');
   return base64ToUint8Array(dataUrl.slice(dataUrl.indexOf(',') + 1));
@@ -1026,7 +1028,7 @@ export async function renderDrugGroupSheetAsPngBytes(
   options?: DrugExportOptions
 ): Promise<Uint8Array> {
   if (typeof document === 'undefined') {
-    throw new Error('توليد الصور يتطلب بيئة متصفح.');
+    throw new Error('Image generation requires a browser environment.');
   }
   const safeDrugs = drugs.slice(0, 20);
   const palette = getExportPalette(options?.paperTheme || 'light');
@@ -1046,12 +1048,12 @@ export async function renderDrugGroupSheetAsPngBytes(
       `MOA: ${moaText.slice(0, 180)}`,
       innerW - 44
     );
-    const indText = drug.indicationsAr?.join(' · ') || drug.indications.slice(0, 3).join(' · ');
+    const indText = drug.indications.slice(0, 3).join(' · ') || drug.indicationsAr?.join(' · ') || '';
     const indLines = indText
-      ? wrapCanvasTextLines(pCtx, `الاستطبابات: ${indText}`, innerW - 44)
+      ? wrapCanvasTextLines(pCtx, `Indications: ${indText}`, innerW - 44)
       : [];
     const doseStr = drug.dosageAndAdministration?.adult
-      ? `الجرعة: ${drug.dosageAndAdministration.adult}`
+      ? `Dose: ${drug.dosageAndAdministration.adult}`
       : '';
     const doseLines = doseStr ? wrapCanvasTextLines(pCtx, doseStr, innerW - 44) : [];
     const totalLines = moaLines.length + indLines.length + doseLines.length;
@@ -1072,22 +1074,26 @@ export async function renderDrugGroupSheetAsPngBytes(
   ctx.fillRect(0, 0, width, totalH);
 
   drawRoundedRectCanvas(ctx, padX, 34, innerW, 108, 20, palette.headerBg, palette.cardBorder);
-  ctx.direction = 'rtl';
-  ctx.textAlign = 'right';
+  const groupTitle = options?.titleAr || `Drug Group Summary (${safeDrugs.length} drugs)`;
+  const groupSub = options?.subtitleAr || 'UMEDT Clinical Pharmacology · Drug Overview';
+  ctx.direction = isTextRtl(groupTitle) ? 'rtl' : 'ltr';
+  ctx.textAlign = isTextRtl(groupTitle) ? 'right' : 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = palette.titleColor;
   ctx.font = '800 30px system-ui, "Noto Sans Arabic", sans-serif';
   ctx.fillText(
-    options?.titleAr || `ملخص مجموعة أدوية (${safeDrugs.length} دواء)`,
-    width - padX - 24,
+    groupTitle,
+    isTextRtl(groupTitle) ? width - padX - 24 : padX + 24,
     52,
     innerW - 48
   );
+  ctx.direction = isTextRtl(groupSub) ? 'rtl' : 'ltr';
+  ctx.textAlign = isTextRtl(groupSub) ? 'right' : 'left';
   ctx.fillStyle = palette.accent;
   ctx.font = '700 20px system-ui, "Noto Sans Arabic", sans-serif';
   ctx.fillText(
-    options?.subtitleAr || 'UMEDT Clinical Pharmacology · ترتيب وفهم الأدوية',
-    width - padX - 24,
+    groupSub,
+    isTextRtl(groupSub) ? width - padX - 24 : padX + 24,
     98,
     innerW - 48
   );
@@ -1105,14 +1111,14 @@ export async function renderDrugGroupSheetAsPngBytes(
       `${row.idx + 1}. ${row.drug.genericName}${row.drug.strengths[0] ? ` (${row.drug.strengths[0]})` : ''}`,
       padX + 22,
       y + 18,
-      innerW - 260
+      innerW - 360
     );
 
-    ctx.direction = 'rtl';
+    ctx.direction = 'ltr';
     ctx.textAlign = 'right';
     ctx.fillStyle = palette.accent;
     ctx.font = '700 19px system-ui, "Noto Sans Arabic", sans-serif';
-    ctx.fillText(`${row.drug.drugClass} · ${row.sys.shortAr}`, width - padX - 22, y + 20, 340);
+    ctx.fillText(`${row.drug.drugClass} · ${row.sys.nameEn}`, width - padX - 22, y + 20, 340);
 
     let ly = y + 58;
     ctx.font = '500 20px system-ui, "Noto Sans Arabic", sans-serif';
@@ -1125,30 +1131,32 @@ export async function renderDrugGroupSheetAsPngBytes(
       ly += 28;
     }
     for (const line of row.indLines) {
-      ctx.direction = 'rtl';
-      ctx.textAlign = 'right';
+      const rtl = isTextRtl(line);
+      ctx.direction = rtl ? 'rtl' : 'ltr';
+      ctx.textAlign = rtl ? 'right' : 'left';
       ctx.fillStyle = palette.accent;
-      ctx.fillText(line, width - padX - 22, ly, innerW - 44);
+      ctx.fillText(line, rtl ? width - padX - 22 : padX + 22, ly, innerW - 44);
       ly += 28;
     }
     for (const line of row.doseLines) {
-      ctx.direction = 'rtl';
-      ctx.textAlign = 'right';
+      const rtl = isTextRtl(line);
+      ctx.direction = rtl ? 'rtl' : 'ltr';
+      ctx.textAlign = rtl ? 'right' : 'left';
       ctx.fillStyle = palette.metaColor;
-      ctx.fillText(line, width - padX - 22, ly, innerW - 44);
+      ctx.fillText(line, rtl ? width - padX - 22 : padX + 22, ly, innerW - 44);
       ly += 28;
     }
 
     y += row.h + 14;
   }
 
-  ctx.direction = 'rtl';
+  ctx.direction = 'ltr';
   ctx.textAlign = 'center';
   ctx.fillStyle = palette.metaColor;
   ctx.font = '600 17px system-ui, "Noto Sans Arabic", sans-serif';
   ctx.fillText(
     drugs.length > 20
-      ? `تم عرض أول 20 دواء في الصورة · استخدم خيار PDF أو ZIP الصور لتضمين كافة الأدوية (${drugs.length})`
+      ? `Showing first 20 drugs · Use PDF or Images ZIP to export all ${drugs.length} drugs`
       : 'UMEDT Pharmacology Studio',
     width / 2,
     totalH - 32

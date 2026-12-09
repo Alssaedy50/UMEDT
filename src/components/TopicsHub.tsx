@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Search,
   Plus,
-  ArrowRight,
+  ArrowLeft,
   Star,
   Volume2,
   BookOpen,
@@ -165,6 +165,7 @@ interface TopicsHubProps {
   }) => void;
   onOpenDrug?: (drugId: string) => void;
   onOpenFlashcards?: () => void;
+  onSubPageOpenChange?: (isOpen: boolean) => void;
   showToast: (message: string, type?: string) => void;
 }
 
@@ -259,6 +260,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   onHierarchyChanged,
   onOpenDrug,
   onOpenFlashcards,
+  onSubPageOpenChange,
   showToast
 }) => {
   // 1. Hierarchical Platform State
@@ -485,13 +487,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   const [draftBlockId, setDraftBlockId] = useState<string>('');
   const [draftSubjectId, setDraftSubjectId] = useState<string>('');
   const [draftRelatedTopicIds, setDraftRelatedTopicIds] = useState<string[]>([]);
-  const [draftAuthor, setDraftAuthor] = useState<string>('محرر المنظومة المعرفية');
+  const [draftAuthor, setDraftAuthor] = useState<string>('Knowledge System Editor');
   const [draftSections, setDraftSections] = useState<TopicSection[]>([
     {
       id: 'sec-1',
       headingEn: 'Introduction & Clinical Overview',
-      headingAr: 'مقدمة الموضوع والإطار العام',
-      heading: 'Introduction & Clinical Overview — مقدمة الموضوع والإطار العام',
+      headingAr: '',
+      heading: 'Introduction & Clinical Overview',
       paragraphs: [''],
       contentBlocks: [
         {
@@ -530,6 +532,36 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       onInitialTopicConsumed?.();
     }
   }, [initialTopicId, onInitialTopicConsumed]);
+
+  useEffect(() => {
+    const isOpenedPage =
+      viewMode !== 'list' ||
+      isQuizModalOpen ||
+      isExportModalOpen ||
+      isMindMapStudioOpen ||
+      isDrugLinkPopupOpen ||
+      activePopup !== null ||
+      termsPopupTopicId !== null ||
+      actionMenuTopicId !== null ||
+      hierarchyModalMode !== null ||
+      Boolean(blockDeleteTarget) ||
+      Boolean(selectionState);
+    onSubPageOpenChange?.(isOpenedPage);
+    return () => onSubPageOpenChange?.(false);
+  }, [
+    viewMode,
+    isQuizModalOpen,
+    isExportModalOpen,
+    isMindMapStudioOpen,
+    isDrugLinkPopupOpen,
+    activePopup,
+    termsPopupTopicId,
+    actionMenuTopicId,
+    hierarchyModalMode,
+    blockDeleteTarget,
+    selectionState,
+    onSubPageOpenChange
+  ]);
 
   const activeTopic = useMemo(
     () => topics.find((t) => t.id === selectedTopicId) || topics[0] || null,
@@ -769,6 +801,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       const detected = detectedTermsByTopicId[topic.id] || [];
       for (const dt of detected) {
         const isSavedFromTopic =
+          (dt.collections || []).includes('Extracted from Topics') ||
           (dt.collections || []).includes('مستخرج من المواضيع') ||
           (dt.linkedTopicIds || []).includes(topic.id) ||
           dt.favorite ||
@@ -850,16 +883,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   // Return complete, exact Block and Subject names typed by the user without trimming punctuation or cutting words
   const getShortBlockNameAr = (block?: MedicalBlock): string => {
     if (!block) return '';
+    const rawEn = String(block.titleEn || '').trim();
     const rawAr = String(block.titleAr || '').trim();
+    const validEn = /[\p{L}\p{N}]/u.test(rawEn) ? rawEn : '';
     const validAr = /[\p{L}\p{N}]/u.test(rawAr) ? rawAr : '';
-    return validAr || String(block.titleEn || '').trim() || block.code;
+    return validEn || validAr || block.code;
   };
 
   const getShortSubjectNameAr = (subj?: MedicalSubject): string => {
     if (!subj) return '';
+    const rawEn = String(subj.titleEn || '').trim();
     const rawAr = String(subj.titleAr || '').trim();
+    const validEn = /[\p{L}\p{N}]/u.test(rawEn) ? rawEn : '';
     const validAr = /[\p{L}\p{N}]/u.test(rawAr) ? rawAr : '';
-    return validAr || String(subj.titleEn || '').trim() || subj.code;
+    return validEn || validAr || subj.code;
   };
 
   const lastReadTopic = useMemo(() => {
@@ -1011,8 +1048,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               {
                 id: `sec-mindmap-${Date.now()}`,
                 headingEn: 'Interactive Mind Map',
-                headingAr: 'الخريطة الذهنية التفاعلية',
-                heading: 'Interactive Mind Map — الخريطة الذهنية التفاعلية',
+                headingAr: '',
+                heading: 'Interactive Mind Map',
                 paragraphs: [],
                 contentBlocks: [newBlock]
               }
@@ -1044,8 +1081,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     );
     showToast(
       existingEmbedded
-        ? `تم تحديث الخريطة الذهنية داخل "${targetTopic.titleAr || targetTopic.titleEn}"`
-        : `تم إدراج الخريطة الذهنية داخل "${targetTopic.titleAr || targetTopic.titleEn}"`,
+        ? `Mind map updated inside "${targetTopic.titleEn || targetTopic.titleAr}"`
+        : `Mind map inserted into "${targetTopic.titleEn || targetTopic.titleAr}"`,
       'success'
     );
   };
@@ -1078,11 +1115,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const cleanEn = liveEn.trim();
     const cleanAr = liveAr.trim();
     const cleanCode = liveCode.trim();
-    if (!cleanEn || !cleanAr) {
-      showToast('يرجى إدخال الاسم الإنجليزي والاسم العربي', 'info');
+    if (!cleanEn && !cleanAr) {
+      showToast('Please enter a name before saving', 'info');
       return;
     }
 
+    const effectiveEn = cleanEn || cleanAr;
+    const effectiveAr = cleanAr || cleanEn;
     const nowIso = new Date().toISOString();
 
     if (hierarchyModalMode === 'block') {
@@ -1092,10 +1131,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       const nextBlock: MedicalBlock = {
         id: editingHierarchyId || `block-custom-${Date.now()}`,
         code: (cleanCode || 'BLK-MED').toUpperCase(),
-        titleEn: cleanEn,
-        titleAr: cleanAr,
-        descriptionEn: cleanEn,
-        descriptionAr: hDescAr.trim() || cleanAr,
+        titleEn: effectiveEn,
+        titleAr: effectiveAr,
+        descriptionEn: effectiveEn,
+        descriptionAr: hDescAr.trim() || effectiveAr,
         colorAccent: existingBlock?.colorAccent || 'emerald',
         order: existingBlock?.order ?? blocks.length + 1,
         createdAt: existingBlock?.createdAt || nowIso,
@@ -1115,13 +1154,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       }
       showToast(
         editingHierarchyId
-          ? `تم تحديث البلوك "${cleanAr}"`
-          : `تم إنشاء البلوك "${cleanAr}"`
+          ? `Block "${effectiveEn}" updated`
+          : `Block "${effectiveEn}" created`
       );
       onHierarchyChanged?.(
         editingHierarchyId
-          ? `تعديل بلوك: ${cleanAr}`
-          : `إضافة بلوك: ${cleanAr}`
+          ? `Edit block: ${effectiveEn}`
+          : `Add block: ${effectiveEn}`
       );
     } else if (hierarchyModalMode === 'subject') {
       const existingSubject = editingHierarchyId
@@ -1132,10 +1171,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         blockId: liveParentBlockId || undefined,
         isStandalone: !liveParentBlockId,
         code: (cleanCode || 'SUBJ').toUpperCase(),
-        titleEn: cleanEn,
-        titleAr: cleanAr,
-        descriptionEn: cleanEn,
-        descriptionAr: hDescAr.trim() || cleanAr,
+        titleEn: effectiveEn,
+        titleAr: effectiveAr,
+        descriptionEn: effectiveEn,
+        descriptionAr: hDescAr.trim() || effectiveAr,
         order: existingSubject?.order ?? subjects.length + 1,
         createdAt: existingSubject?.createdAt || nowIso,
         updatedAt: nowIso
@@ -1153,13 +1192,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       setDraftSubjectId(nextSubj.id);
       showToast(
         editingHierarchyId
-          ? `تم تحديث المادة "${cleanAr}"`
-          : `تم إنشاء المادة "${cleanAr}"`
+          ? `Subject "${effectiveEn}" updated`
+          : `Subject "${effectiveEn}" created`
       );
       onHierarchyChanged?.(
         editingHierarchyId
-          ? `تعديل مادة: ${cleanAr}`
-          : `إضافة مادة: ${cleanAr}`
+          ? `Edit subject: ${effectiveEn}`
+          : `Add subject: ${effectiveEn}`
       );
     }
 
@@ -1198,7 +1237,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       }
 
       showToast(
-        `تم حذف البلوك "${blockDeleteTarget.titleAr}" بأمان مع الاحتفاظ بـ ${linkedSubjects.length} مادة و ${linkedTopics.length} موضوع.`
+        `Block "${blockDeleteTarget.titleEn || blockDeleteTarget.titleAr}" deleted safely; kept ${linkedSubjects.length} subjects and ${linkedTopics.length} topics.`
       );
     } else {
       // Cascade delete linked subjects and topics
@@ -1211,7 +1250,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       }
 
       showToast(
-        `تم حذف البلوك "${blockDeleteTarget.titleAr}" مع ${linkedSubjects.length} مادة و ${linkedTopics.length} موضوع مرتبط.`
+        `Block "${blockDeleteTarget.titleEn || blockDeleteTarget.titleAr}" deleted along with ${linkedSubjects.length} subjects and ${linkedTopics.length} linked topics.`
       );
     }
 
@@ -1219,7 +1258,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       setActiveBlockFilter('ALL');
       setActiveSubjectFilter('ALL');
     }
-    onHierarchyChanged?.(`حذف بلوك: ${blockDeleteTarget.titleAr || blockDeleteTarget.titleEn}`);
+    onHierarchyChanged?.(`Delete block: ${blockDeleteTarget.titleEn || blockDeleteTarget.titleAr}`);
     setBlockDeleteTarget(null);
     setBlockDeleteConfirmed(false);
   };
@@ -1231,8 +1270,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     if (activeSubjectFilter === subj.id) {
       setActiveSubjectFilter('ALL');
     }
-    onHierarchyChanged?.(`حذف مادة: ${subj.titleAr || subj.titleEn}`);
-    showToast(`تم حذف المادة "${subj.titleAr}" مع الاحتفاظ بالمواضيع.`);
+    onHierarchyChanged?.(`Delete subject: ${subj.titleEn || subj.titleAr}`);
+    showToast(`Subject "${subj.titleEn || subj.titleAr}" deleted while keeping its topics.`);
   };
 
   // Match only an exact one- or two-word entry in the canonical dictionary.
@@ -1450,13 +1489,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
     const morphPartsSummary = [
       morphResult.prefix
-        ? `سابقة ${morphResult.prefix.affix} (${morphResult.prefix.meaningAr})`
+        ? `Prefix ${morphResult.prefix.affix} (${morphResult.prefix.meaningAr})`
         : null,
       ...(morphResult.roots || []).map(
-        (r) => `جذر ${r.affix} (${r.meaningAr})`
+        (r) => `Root ${r.affix} (${r.meaningAr})`
       ),
       morphResult.suffix
-        ? `لاحقة ${morphResult.suffix.affix} (${morphResult.suffix.meaningAr})`
+        ? `Suffix ${morphResult.suffix.affix} (${morphResult.suffix.meaningAr})`
         : null
     ]
       .filter(Boolean)
@@ -1465,7 +1504,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const defaultDefAr = quickLookup?.definitionAr
       ? quickLookup.definitionAr
       : morphPartsSummary
-        ? `التحليل الصرفي: ${morphPartsSummary}.`
+        ? `Morphology: ${morphPartsSummary}.`
         : '';
 
     const mappedCat = mapTopicCategoryToDictionaryCategory(activeTopic.category);
@@ -1514,9 +1553,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       if (sentRes.layer4FinalOutputAr) {
         setEditableExampleAr(sentRes.layer4FinalOutputAr);
       }
-      showToast('تم تحسين الترجمة السياقية للكلمة وجملتها عبر الذكاء الاصطناعي');
+      showToast('Contextual translation refined successfully');
     } catch {
-      showToast('تعذر الاتصال بالخادم، تم الاعتماد على المحرك الهجين المحلي', 'info');
+      showToast('Could not connect to server; using local offline engine', 'info');
     } finally {
       setIsRefiningWithAI(false);
     }
@@ -1529,7 +1568,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const cleanTerm = (domTerm || editableNewTerm).trim();
     const cleanTrans = (domTrans || editableTranslationAr).trim();
     if (!cleanTerm || !cleanTrans) {
-      showToast('يرجى إدخال المصطلح وترجمته العربية قبل الحفظ', 'info');
+      showToast('Please enter both the term and its translation before saving', 'info');
       return;
     }
 
@@ -1550,7 +1589,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       .filter((name): name is string => Boolean(name));
 
     const subjTitle = activeTopic?.subjectId
-      ? subjectMap.get(activeTopic.subjectId)?.titleAr
+      ? subjectMap.get(activeTopic.subjectId)?.titleEn ||
+        subjectMap.get(activeTopic.subjectId)?.titleAr
       : undefined;
 
     const newTermObj: DictionaryTerm = {
@@ -1564,12 +1604,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       specialty:
         subjTitle ||
         (activeTopic
-          ? TOPIC_CATEGORY_META[activeTopic.category].labelAr
-          : 'مواضيع ومقالات'),
+          ? TOPIC_CATEGORY_META[activeTopic.category].labelEn
+          : 'Topics & Articles'),
       keepEnglish: true,
       favorite: saveAlsoAsFavorite,
       collections: [
-        'مستخرج من المواضيع',
+        'Extracted from Topics',
         ...(subjTitle ? [subjTitle] : [])
       ],
       linkedTopicIds: activeTopic ? [activeTopic.id] : [],
@@ -1577,7 +1617,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       linkedBlockIds: activeTopic?.blockId ? [activeTopic.blockId] : [],
       lastStudiedAt: new Date().toISOString(),
       studyCount: 1,
-      ingestedAt: 'الآن',
+      ingestedAt: 'Just now',
       definitionAr: editableDefinitionAr.trim(),
       definitionEn: cleanExEn || '',
       examples,
@@ -1595,12 +1635,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             en: cleanExEn,
             ar: cleanExAr || cleanTrans,
             category: editableCategory,
-            specialty: activeTopic?.titleEn || activeTopic?.title || 'مواضيع',
+            specialty: activeTopic?.titleEn || activeTopic?.title || 'Topics',
             sourceType: 'long_text',
             linkedTermIds: [newTermId, ...relatedIds],
             tags: [cleanTerm],
             favorite: false,
-            createdAt: 'الآن · مقتبس من موضوع'
+            createdAt: 'Just now · Quoted from Topic'
           }
         ]
       : [];
@@ -1670,7 +1710,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     setDraftBlockId(defaultBlock);
     setDraftSubjectId(defaultSubj);
     setDraftRelatedTopicIds([]);
-    setDraftAuthor(savedTopicDraft?.author || 'محرر المنظومة المعرفية');
+    setDraftAuthor(savedTopicDraft?.author || 'Knowledge System Editor');
     setDraftSections(
       savedTopicDraft?.sections && savedTopicDraft.sections.length > 0
         ? savedTopicDraft.sections
@@ -1678,8 +1718,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             {
               id: `sec-${Date.now()}-1`,
               headingEn: 'Introduction & Clinical Overview',
-              headingAr: 'مقدمة الموضوع والإطار العام',
-              heading: 'Introduction & Clinical Overview — مقدمة الموضوع والإطار العام',
+              headingAr: '',
+              heading: 'Introduction & Clinical Overview',
               paragraphs: [''],
               contentBlocks: [
                 {
@@ -1744,8 +1784,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             {
               id: `sec-${Date.now()}`,
               headingEn: 'Main Section',
-              headingAr: 'المحتوى الرئيسي',
-              heading: 'Main Section — المحتوى الرئيسي',
+              headingAr: '',
+              heading: 'Main Section',
               paragraphs: [''],
               contentBlocks: [
                 {
@@ -1782,7 +1822,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             caption: file.name.replace(/\.[^/.]+$/, '')
           }
         ]);
-        showToast(`تم إرفاق الصورة "${file.name}" في الموضوع`);
+        showToast(`Image "${file.name}" attached to topic`);
       }
     };
     reader.readAsDataURL(file);
@@ -1797,12 +1837,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       {
         id: `img-${Date.now()}`,
         url: cleanUrl,
-        caption: newImageCaption.trim() || 'صورة توضيحية مرفقة بالموضوع'
+        caption: newImageCaption.trim() || 'Illustrative figure attached to topic'
       }
     ]);
     setNewImageUrl('');
     setNewImageCaption('');
-    showToast('تمت إضافة الصورة إلى الموضوع');
+    showToast('Image added to topic');
   };
 
   const handleAddReferenceLink = () => {
@@ -1826,7 +1866,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     setNewLinkTitle('');
     setNewLinkUrl('');
     setNewLinkDesc('');
-    showToast('تمت إضافة الرابط المرجعي إلى الموضوع');
+    showToast('Reference link added to topic');
   };
 
   const handleAttachmentFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1855,7 +1895,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           contentDataUrlOrText: resultStr
         }
       ]);
-      showToast(`تم رفع الملف "${file.name}" (${sizeLabel}) وإرفاقه بالموضوع`);
+      showToast(`File "${file.name}" (${sizeLabel}) uploaded and attached to topic`);
     };
 
     if (isTextLike) {
@@ -1878,7 +1918,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     if (rawBlocks.length === 0) return;
 
     const generatedSections: TopicSection[] = [];
-    let currentHeading = 'Section 1 — القسم الأول';
+    let currentHeading = 'Section 1';
     let currentParagraphs: string[] = [];
 
     for (const block of rawBlocks) {
@@ -1928,7 +1968,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       setShowBulkPasteHelper(false);
       setBulkRawArticleText('');
       showToast(
-        `تم تقسيم النص الطويل تلقائياً إلى ${generatedSections.length} أقسام منظمة`
+        `Long text automatically split into ${generatedSections.length} structured sections`
       );
     }
   };
@@ -1939,7 +1979,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const cleanTitleAr = (draftTitleArInputRef.current?.value ?? draftTitleAr).trim();
 
     if (!cleanTitleEn && !cleanTitleAr) {
-      showToast('يرجى كتابة عنوان الموضوع (بالعربية أو الإنجليزية) قبل النشر', 'info');
+      showToast('Please enter a topic title before publishing', 'info');
       return;
     }
 
@@ -1974,8 +2014,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       blockId: draftBlockId || undefined,
       subjectId: draftSubjectId || undefined,
       relatedTopicIds: draftRelatedTopicIds,
-      author: draftAuthor.trim() || 'محرر المنظومة المعرفية',
-      publishedAt: editingTopicId ? 'محدّث الآن' : 'الآن',
+      author: draftAuthor.trim() || 'Knowledge System Editor',
+      publishedAt: editingTopicId ? 'Updated just now' : 'Just now',
       readingTimeMinutes,
       favorite: editingTopicId
         ? Boolean(topics.find((t) => t.id === editingTopicId)?.favorite)
@@ -2055,10 +2095,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       if (res.initiated) {
         showToast(res.messageAr);
       } else {
-        showToast(res.error || 'تعذر حفظ الملف المرفق', 'info');
+        showToast(res.error || 'Failed to save attachment', 'info');
       }
     } catch {
-      showToast('تعذر تنزيل الملف المرفق', 'info');
+      showToast('Failed to download attachment', 'info');
     }
   };
 
@@ -2092,7 +2132,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               new CustomEvent('umed:data-mutated', { detail: { source: 'quiz-save' } })
             );
           }
-          onHierarchyChanged?.(`تحديث بنك الأسئلة (${merged.mergedQuestions.length} سؤال)`);
+          onHierarchyChanged?.(`Updated question bank (${merged.mergedQuestions.length} questions)`);
         }}
         onReplaceAllQuestions={(nextAll) => {
           setQuizQuestions(nextAll);
@@ -2102,7 +2142,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               new CustomEvent('umed:data-mutated', { detail: { source: 'quiz-relink' } })
             );
           }
-          onHierarchyChanged?.(`تحديث روابط بنك الأسئلة (${nextAll.length} سؤال)`);
+          onHierarchyChanged?.(`Updated question bank links (${nextAll.length} questions)`);
         }}
         onDeleteQuestion={(qId) => {
           const next = quizQuestions.filter((q) => q.id !== qId);
@@ -2113,7 +2153,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               new CustomEvent('umed:data-mutated', { detail: { source: 'quiz-delete' } })
             );
           }
-          onHierarchyChanged?.('حذف سؤال من بنك الاختبارات');
+          onHierarchyChanged?.('Deleted question from quiz bank');
         }}
         attempts={quizAttempts}
         onSaveAttempt={(attempt) => {
@@ -2123,7 +2163,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             entityType: 'quiz',
             entityId: attempt.id,
             titleEn: attempt.title,
-            titleAr: `نتيجة الاختبار: ${attempt.scorePercent}% (${attempt.correctCount}/${attempt.totalQuestions})`,
+            titleAr: `Quiz Score: ${attempt.scorePercent}% (${attempt.correctCount}/${attempt.totalQuestions})`,
             blockId: attempt.blockId,
             subjectId: attempt.subjectId,
             progressPercent: attempt.scorePercent
@@ -2178,7 +2218,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           setViewMode('reader');
           setIsMindMapStudioOpen(false);
         }}
-        backLabel={mindMapInitialTopic ? 'العودة للموضوع' : 'العودة للمواضيع'}
+        backLabel={mindMapInitialTopic ? 'Back to Topic' : 'Back to Topics'}
         showToast={showToast}
       />
 
@@ -2196,11 +2236,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
                 {hierarchyModalMode === 'block'
                   ? editingHierarchyId
-                    ? 'تعديل البلوك'
-                    : 'بلوك جديد'
+                    ? 'Edit Block'
+                    : 'New Block'
                   : editingHierarchyId
-                  ? 'تعديل المادة'
-                  : 'مادة جديدة'}
+                  ? 'Edit Subject'
+                  : 'New Subject'}
               </h3>
               <button
                 type="button"
@@ -2219,7 +2259,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="sm:col-span-2">
                   <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    الاسم الإنجليزي *
+                    English Name *
                   </label>
                   <input
                     ref={hTitleEnInputRef}
@@ -2241,7 +2281,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    الاختصار (Code)
+                    Code
                   </label>
                   <input
                     ref={hCodeInputRef}
@@ -2262,7 +2302,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
               <div>
                 <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                  الاسم العربي *
+                  Secondary / Arabic Name *
                 </label>
                 <input
                   ref={hTitleArInputRef}
@@ -2276,17 +2316,17 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   spellCheck={true}
                   placeholder={
                     hierarchyModalMode === 'block'
-                      ? 'أمراض الدم'
-                      : 'الطفيليات الطبية'
+                      ? 'Optional Arabic or local block name'
+                      : 'Optional Arabic or local subject name'
                   }
-                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-900 dark:text-white text-right"
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-900 dark:text-white"
                 />
               </div>
 
               {hierarchyModalMode === 'subject' && (
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    البلوك التابع له
+                    Parent Block
                   </label>
                   <select
                     ref={hParentBlockSelectRef}
@@ -2295,7 +2335,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     defaultValue={hParentBlockId}
                     className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white"
                   >
-                    <option value="">مادة مستقلة</option>
+                    <option value="">Standalone Subject</option>
                     {blocks.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.code} · {getShortBlockNameAr(b)}
@@ -2311,13 +2351,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   onClick={() => setHierarchyModalMode(null)}
                   className="min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
                 >
-                  إلغاء
+                  Cancel
                 </button>
                 <button
                   type="submit"
                   className="min-h-[38px] px-5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
                 >
-                  حفظ
+                  Save
                 </button>
               </div>
             </form>
@@ -2349,7 +2389,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  إضافة موضوع جديد
+                  Add New Topic
                 </h3>
                 <button
                   type="button"
@@ -2366,12 +2406,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               {/* Step 1: Compact Pop-up Trigger for Medical Block */}
               <div className="space-y-1.5">
                 <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300 block">
-                  1. البلوك الطبي
+                  1. Medical Block
                 </span>
                 <button
                   type="button"
                   onClick={() => setSetupPickerMode('block')}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 flex items-center justify-between gap-2 text-right transition-colors"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 flex items-center justify-between gap-2 text-left transition-colors"
                 >
                   <div className="flex items-start gap-2 min-w-0 flex-1">
                     {selectedSetupBlock ? (
@@ -2396,7 +2436,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       </>
                     ) : (
                       <span className="text-xs font-bold text-slate-400">
-                        اختر البلوك الطبي...
+                        Select medical block...
                       </span>
                     )}
                   </div>
@@ -2407,12 +2447,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               {/* Step 2: Compact Pop-up Trigger for Medical Subject */}
               <div className="space-y-1.5">
                 <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300 block">
-                  2. المادة العلمية
+                  2. Academic Subject
                 </span>
                 <button
                   type="button"
                   onClick={() => setSetupPickerMode('subject')}
-                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 flex items-center justify-between gap-2 text-right transition-colors"
+                  className="w-full min-h-[46px] px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 flex items-center justify-between gap-2 text-left transition-colors"
                 >
                   <div className="flex items-start gap-2 min-w-0 flex-1">
                     {selectedSetupSubject ? (
@@ -2437,7 +2477,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       </>
                     ) : (
                       <span className="text-xs font-bold text-slate-400">
-                        اختر المادة أو أنشئ مادة جديدة...
+                        Select subject or create a new one...
                       </span>
                     )}
                   </div>
@@ -2454,7 +2494,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   }}
                   className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
                 >
-                  إلغاء
+                  Cancel
                 </button>
                 <button
                   type="button"
@@ -2467,8 +2507,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   }}
                   className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
                 >
-                  <span>متابعة لكتابة الموضوع</span>
-                  <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                  <span>Continue to Editor</span>
+                  <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
                 </button>
               </div>
             </div>
@@ -2488,7 +2528,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
               <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {setupPickerMode === 'block' ? 'اختيار البلوك الطبي' : 'اختيار المادة العلمية'}
+                {setupPickerMode === 'block' ? 'Select Medical Block' : 'Select Academic Subject'}
               </h4>
               <button
                 type="button"
@@ -2513,7 +2553,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           setSetupSubjectId(firstSub ? firstSub.id : '');
                           setSetupPickerMode(null);
                         }}
-                        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                           isSelected
                             ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                             : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -2553,7 +2593,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             setSetupSubjectId(s.id);
                             setSetupPickerMode(null);
                           }}
-                          className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                          className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                             isSelected
                               ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                               : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -2597,7 +2637,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1.5 text-xs font-extrabold"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{setupPickerMode === 'block' ? 'بلوك جديد' : 'مادة جديدة'}</span>
+              <span>{setupPickerMode === 'block' ? 'New Block' : 'New Subject'}</span>
             </button>
           </div>
         </div>
@@ -2615,7 +2655,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                اختيار البلوك الطبي
+                Select Medical Block
               </h3>
               <button
                 type="button"
@@ -2636,7 +2676,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   setShowAllTopicsFlat(false);
                   setActivePopup(null);
                 }}
-                className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                   activeBlockFilter === 'ALL'
                     ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -2647,7 +2687,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     ALL ({topics.length})
                   </span>
                   <span className="text-xs font-extrabold">
-                    كل البلوكات ({blocks.length})
+                    All Blocks ({blocks.length})
                   </span>
                 </div>
                 {activeBlockFilter === 'ALL' && (
@@ -2673,7 +2713,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       setShowAllTopicsFlat(false);
                       setActivePopup(null);
                     }}
-                    className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                    className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                       isSelected
                         ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -2711,7 +2751,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1.5 text-xs font-extrabold"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>بلوك جديد</span>
+              <span>New Block</span>
             </button>
           </div>
         </div>
@@ -2729,7 +2769,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                اختيار المادة العلمية
+                Select Academic Subject
               </h3>
               <button
                 type="button"
@@ -2748,7 +2788,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   setShowAllTopicsFlat(false);
                   setActivePopup(null);
                 }}
-                className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                   activeSubjectFilter === 'ALL'
                     ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -2759,7 +2799,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     ALL ({visibleSubjects.length})
                   </span>
                   <span className="text-xs font-extrabold">
-                    كل المواد
+                    All Subjects
                   </span>
                 </div>
                 {activeSubjectFilter === 'ALL' && (
@@ -2782,7 +2822,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       setShowAllTopicsFlat(false);
                       setActivePopup(null);
                     }}
-                    className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                    className={`w-full min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors ${
                       isSelected
                         ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
@@ -2825,7 +2865,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1.5 text-xs font-extrabold"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>مادة جديدة</span>
+              <span>New Subject</span>
             </button>
           </div>
         </div>
@@ -2843,7 +2883,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                الهيكل والأدوات
+                Structure & Tools
               </h3>
               <button
                 type="button"
@@ -2863,11 +2903,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <div className="flex items-center gap-2.5">
                   <FolderKanban className="w-4 h-4 text-emerald-500" />
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    البلوكات والمواد
+                    Blocks & Subjects
                   </span>
                 </div>
                 <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                  {blocks.length} بلوك · {subjects.length} مادة
+                  {blocks.length} blocks · {subjects.length} subjects
                 </span>
               </button>
 
@@ -2879,11 +2919,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <div className="flex items-center gap-2.5">
                   <BookmarkCheck className="w-4 h-4 text-emerald-500" />
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    مصطلحات المواضيع
+                    Topic Terms
                   </span>
                 </div>
                 <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                  {topicLinkedAndStudiedTerms.length} مصطلح
+                  {topicLinkedAndStudiedTerms.length} terms
                 </span>
               </button>
 
@@ -2899,11 +2939,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <div className="flex items-center gap-2.5">
                   <Network className="w-4 h-4 text-emerald-500" />
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    الخرائط الذهنية التفاعلية
+                    Interactive Mind Maps
                   </span>
                 </div>
                 <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                  {mindMaps.length} خريطة
+                  {mindMaps.length} maps
                 </span>
               </button>
 
@@ -2915,11 +2955,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <div className="flex items-center gap-2.5">
                   <History className="w-4 h-4 text-emerald-500" />
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    سجل التعلم
+                    Learning History
                   </span>
                 </div>
                 <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                  {recentLearning.length} نشاط
+                  {recentLearning.length} entries
                 </span>
               </button>
 
@@ -2937,7 +2977,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <div className="flex items-center gap-2.5">
                   <Download className="w-4 h-4 text-emerald-500" />
                   <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    تصدير المواضيع والبلوكات
+                    Export Topics & Blocks
                   </span>
                 </div>
                 <span className="text-xs font-bold text-slate-400">ZIP / JSON</span>
@@ -2968,7 +3008,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  البلوكات ({blocks.length})
+                  Blocks ({blocks.length})
                 </button>
                 <button
                   type="button"
@@ -2979,7 +3019,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  المواد ({subjects.length})
+                  Subjects ({subjects.length})
                 </button>
               </div>
 
@@ -2996,7 +3036,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    {activePopup === 'blocks_manager' ? 'بلوك جديد' : 'مادة جديدة'}
+                    {activePopup === 'blocks_manager' ? 'New Block' : 'New Subject'}
                   </span>
                 </button>
                 <button
@@ -3013,7 +3053,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <div className="space-y-3 max-h-[60dvh] overflow-y-auto pr-1">
                 {blocks.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-500">
-                    لا توجد بلوكات حالياً. يمكنك إضافة بلوك جديد من الزر أعلاه.
+                    No blocks yet. Add a new block using the button above.
                   </div>
                 ) : (
                   blocks.map((block) => {
@@ -3031,8 +3071,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       >
                         <div className="w-full space-y-1">
                           <div className="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                            <span dir="ltr">{block.code}</span> · {blockSubjects.length} مادة ·{' '}
-                            {blockTopics.length} موضوع
+                            <span dir="ltr">{block.code}</span> · {blockSubjects.length} subjects ·{' '}
+                            {blockTopics.length} topics
                           </div>
                           <div
                             dir="auto"
@@ -3052,10 +3092,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             type="button"
                             onClick={() => openBlockDeleteSafetyModal(block)}
                             className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
-                            title="حذف البلوك مع نظام أمان"
+                            title="Delete block safely"
                           >
                             <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>حذف</span>
+                            <span>Delete</span>
                           </button>
                           <button
                             type="button"
@@ -3070,7 +3110,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             }}
                             className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold whitespace-nowrap"
                           >
-                            تعديل
+                            Edit
                           </button>
                           <button
                             type="button"
@@ -3082,7 +3122,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             }}
                             className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold whitespace-nowrap"
                           >
-                            عرض
+                            View
                           </button>
                         </div>
                       </div>
@@ -3104,7 +3144,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           <span dir="ltr" className="font-mono">
                             {subj.code}
                           </span>{' '}
-                          · {subjTopics.length} موضوع
+                          · {subjTopics.length} topics
                         </div>
                         <div
                           dir="auto"
@@ -3126,7 +3166,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1 whitespace-nowrap"
                         >
                           <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>حذف</span>
+                          <span>Delete</span>
                         </button>
                         <button
                           type="button"
@@ -3142,7 +3182,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           }}
                           className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold whitespace-nowrap"
                         >
-                          تعديل
+                          Edit
                         </button>
                         <button
                           type="button"
@@ -3153,7 +3193,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           }}
                           className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold whitespace-nowrap"
                         >
-                          عرض
+                          View
                         </button>
                       </div>
                     </div>
@@ -3165,7 +3205,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         </div>
       )}
 
-      {/* BLOCK DELETION SAFETY SYSTEM POPUP CARD (نظام أمان حذف البلوك) */}
+      {/* BLOCK DELETION SAFETY SYSTEM POPUP CARD */}
       {blockDeleteTarget && (
         <div
           onClick={() => setBlockDeleteTarget(null)}
@@ -3178,13 +3218,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <span className="text-[11px] font-extrabold text-rose-600 dark:text-rose-400 block">
-                  نظام الأمان لحذف البلوك الطبي
+                  Safe Medical Block Deletion
                 </span>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
-                  {blockDeleteTarget.titleAr}
+                <h3 dir="auto" className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                  {blockDeleteTarget.titleEn || blockDeleteTarget.titleAr}
                 </h3>
-                <p dir="ltr" className="text-xs font-mono text-slate-500 text-left">
-                  {blockDeleteTarget.titleEn} ({blockDeleteTarget.code})
+                <p dir="auto" className="text-xs font-mono text-slate-500 text-left">
+                  {blockDeleteTarget.code}{blockDeleteTarget.titleAr ? ` · ${blockDeleteTarget.titleAr}` : ''}
                 </p>
               </div>
               <button
@@ -3197,10 +3237,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             </div>
 
             <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-              <span>البيانات المرتبطة بهذا البلوك:</span>
+              <span>Linked items in this block:</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">
-                {subjects.filter((s) => s.blockId === blockDeleteTarget.id).length} مادة ·{' '}
-                {topics.filter((t) => t.blockId === blockDeleteTarget.id).length} موضوع
+                {subjects.filter((s) => s.blockId === blockDeleteTarget.id).length} subjects ·{' '}
+                {topics.filter((t) => t.blockId === blockDeleteTarget.id).length} topics
               </span>
             </div>
 
@@ -3221,7 +3261,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     onChange={() => setBlockDeleteMode('unlink_keep')}
                     className="text-emerald-600"
                   />
-                  <span>حذف البلوك فقط والاحتفاظ بالمواد والمواضيع (آمن)</span>
+                  <span>Delete block only and keep subjects & topics (Safe)</span>
                 </div>
               </label>
 
@@ -3241,7 +3281,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     onChange={() => setBlockDeleteMode('cascade_all')}
                     className="text-rose-600"
                   />
-                  <span>حذف البلوك مع جميع مواده ومواضيعه نهائياً</span>
+                  <span>Permanently delete block with all its subjects & topics</span>
                 </div>
               </label>
             </div>
@@ -3254,7 +3294,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   onChange={(e) => setBlockDeleteConfirmed(e.target.checked)}
                   className="w-4 h-4 rounded text-rose-600"
                 />
-                <span>تأكيد الأمان للمتابعة بالحذف</span>
+                <span>Confirm safe deletion to proceed</span>
               </label>
 
               <button
@@ -3266,7 +3306,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 }}
                 className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
               >
-                نسخ احتياطي للبلوك أولاً
+                Backup block first
               </button>
             </div>
 
@@ -3276,7 +3316,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 onClick={() => setBlockDeleteTarget(null)}
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
               >
-                إلغاء
+                Cancel
               </button>
               <button
                 type="button"
@@ -3285,7 +3325,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 className="min-h-[40px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-extrabold flex items-center gap-1.5 transition-all"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>تأكيد حذف البلوك</span>
+                <span>Confirm Delete Block</span>
               </button>
             </div>
           </div>
@@ -3305,10 +3345,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  المصطلحات المرتبطة بالمواضيع ({topicLinkedAndStudiedTerms.length})
+                  Topic-Linked Terms ({topicLinkedAndStudiedTerms.length})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  انقر على أي مصطلح لفتح بطاقته الكاملة أو الاستماع لنطقه
+                  Tap any term to open its full card or listen to its pronunciation
                 </p>
               </div>
               <button
@@ -3330,7 +3370,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                 }`}
               >
-                كل مصطلحات المواضيع
+                All Topic Terms
               </button>
               <button
                 type="button"
@@ -3341,7 +3381,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                 }`}
               >
-                المحفوظة والمدروسة فقط
+                Saved & Studied Only
               </button>
             </div>
 
@@ -3356,14 +3396,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 cursor-pointer flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
+                    <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
                       {item.term.translation}
                     </div>
-                    <div className="text-[11px] text-slate-500 line-clamp-1">
+                    <div dir="auto" className="text-[11px] text-slate-500 line-clamp-1">
                       {item.term.definitionAr}
                     </div>
                   </div>
-                  <div className="text-left shrink-0">
+                  <div className="text-right shrink-0">
                     <div
                       dir="ltr"
                       className="text-xs font-mono font-extrabold text-slate-900 dark:text-white"
@@ -3400,7 +3440,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                سجل التعلم الأخير ({recentLearning.length})
+                Recent Learning History ({recentLearning.length})
               </h3>
               <button
                 type="button"
@@ -3421,19 +3461,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     <div className="min-w-0 space-y-0.5">
                       <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
                         {item.entityType === 'topic'
-                          ? 'موضوع أكاديمي'
+                          ? 'Academic Topic'
                           : item.entityType === 'quiz'
-                          ? 'محاولة اختبار'
-                          : 'مادة علمية'}{' '}
-                        · {new Date(item.accessedAt).toLocaleString('ar-EG')}
+                          ? 'Quiz Attempt'
+                          : 'Academic Subject'}{' '}
+                        · {new Date(item.accessedAt).toLocaleString('en-US')}
                       </div>
                       <div
-                        dir="ltr"
+                        dir="auto"
                         className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white text-left whitespace-normal break-words [overflow-wrap:anywhere] leading-relaxed"
                       >
                         {item.titleEn}
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 whitespace-normal break-words [overflow-wrap:anywhere] leading-relaxed">
+                      <div dir="auto" className="text-xs text-slate-600 dark:text-slate-300 whitespace-normal break-words [overflow-wrap:anywhere] leading-relaxed">
                         {item.titleAr}
                       </div>
                     </div>
@@ -3447,7 +3487,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         }}
                         className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold shrink-0"
                       >
-                        قراءة
+                        Read
                       </button>
                     )}
                     {item.entityType === 'quiz' && (
@@ -3462,7 +3502,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         }
                         className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold shrink-0"
                       >
-                        النتيجة
+                        Result
                       </button>
                     )}
                   </div>
@@ -3470,7 +3510,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               </div>
             ) : (
               <div className="p-8 text-center text-xs text-slate-500">
-                افتح أي موضوع أو قم بإجراء اختبار ليظهر سجل نشاطك التعليمي هنا تلقائياً.
+                Open any topic or take a quiz to automatically track your learning history here.
               </div>
             )}
           </div>
@@ -3490,15 +3530,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="min-w-0">
                 <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block">
-                  بطاقة مصطلحات الموضوع المنبثقة
+                  Topic Medical Terms
                 </span>
                 <h3
-                  dir="ltr"
+                  dir="auto"
                   className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white text-left break-words mt-0.5"
                 >
                   {popupTargetTopic.titleEn || popupTargetTopic.title}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p dir="auto" className="text-xs text-slate-500 mt-0.5">
                   {popupTargetTopic.titleAr || popupTargetTopic.subtitle}
                 </p>
               </div>
@@ -3523,10 +3563,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 cursor-pointer flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
+                      <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
                         {dt.translation}
                       </div>
-                      <div className="text-[11px] text-slate-500 line-clamp-2">
+                      <div dir="auto" className="text-[11px] text-slate-500 line-clamp-2">
                         {dt.definitionAr}
                       </div>
                     </div>
@@ -3568,7 +3608,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               </div>
             ) : (
               <div className="p-6 text-center text-xs text-slate-500">
-                افتح الموضوع وانقر مرتين على أي كلمة لترجمتها وإضافتها فوراً.
+                Open the topic and double-click any word to translate and save it immediately.
               </div>
             )}
 
@@ -3578,15 +3618,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 onClick={() => setTermsPopupTopicId(null)}
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
               >
-                إغلاق
+                Close
               </button>
               <button
                 type="button"
                 onClick={() => handleOpenTopicInReader(popupTargetTopic)}
                 className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
               >
-                <span>قراءة الموضوع كاملاً</span>
-                <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                <span>Read Full Topic</span>
+                <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
               </button>
             </div>
           </div>
@@ -3606,10 +3646,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="min-w-0">
                 <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block">
-                  إدارة الموضوع
+                  Manage Topic
                 </span>
                 <h3
-                  dir="ltr"
+                  dir="auto"
                   className="text-sm font-extrabold text-slate-900 dark:text-white text-left break-words mt-0.5"
                 >
                   {popupTargetTopic.titleEn || popupTargetTopic.title}
@@ -3630,7 +3670,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 onClick={() => openEditTopicEditor(popupTargetTopic)}
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
               >
-                <span>تعديل الموضوع وإضافة محتوى</span>
+                <span>Edit Topic & Add Content</span>
                 <Edit3 className="w-4 h-4 text-emerald-500" />
               </button>
 
@@ -3640,7 +3680,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
               >
                 <span>
-                  الخرائط الذهنية التفاعلية للموضوع (
+                  Interactive Mind Maps for Topic (
                   {getMindMapsForTopic(popupTargetTopic, mindMaps).length})
                 </span>
                 <Network className="w-4 h-4 text-emerald-500" />
@@ -3657,7 +3697,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 }
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
               >
-                <span>تنزيل وتصدير الموضوع مستقلاً</span>
+                <span>Download & Export Standalone Topic</span>
                 <Download className="w-4 h-4 text-emerald-500" />
               </button>
 
@@ -3670,7 +3710,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 }}
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-between"
               >
-                <span>حذف الموضوع</span>
+                <span>Delete Topic</span>
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
@@ -3696,14 +3736,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               onClick={() => setViewMode(selectedTopicId ? 'reader' : 'list')}
               className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2 transition-colors"
             >
-              <ArrowRight className="w-4 h-4" />
-              <span>العودة للمواضيع</span>
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back to Topics</span>
             </button>
             <div>
               <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
                 {editingTopicId
-                  ? 'تعديل الموضوع الأكاديمي'
-                  : 'إنشاء موضوع طبي وتعليمي جديد'}
+                  ? 'Edit Academic Topic'
+                  : 'Create New Medical Topic'}
               </h1>
             </div>
           </div>
@@ -3714,7 +3754,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 transition-colors"
           >
             <FileText className="w-4 h-4" />
-            <span>لصق محاضرة طويلة وتقسيمها تلقائياً</span>
+            <span>Paste Long Lecture & Auto-Split</span>
           </button>
         </div>
 
@@ -3723,7 +3763,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <div className="p-5 rounded-3xl bg-emerald-500/5 border border-emerald-500/30 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                أداة التقسيم التلقائي للمحاضرات والمقالات الطبية الطويلة
+                Auto-Split Tool for Long Medical Lectures & Articles
               </h3>
               <button
                 type="button"
@@ -3735,9 +3775,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             </div>
             <MobileSafeTextarea
               rows={7}
+              dir="auto"
               value={bulkRawArticleText}
               onValueChange={setBulkRawArticleText}
-              placeholder="الصق النص الكامل للمحاضرة أو الورقة العلمية هنا..."
+              placeholder="Paste the full text of your lecture or article here..."
               className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 text-xs leading-relaxed focus:outline-none focus:border-emerald-500"
             />
             <div className="flex justify-end gap-2">
@@ -3746,7 +3787,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 onClick={handleSplitBulkTextIntoSections}
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
               >
-                تقسيم النص إلى أقسام ووحدات محتوى الآن
+                Split Text into Sections & Blocks
               </button>
             </div>
           </div>
@@ -3756,13 +3797,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           {/* 1. Academic Hierarchy & Bilingual Titles Card */}
           <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-              1. العنوان الأكاديمي والتصنيف الهيكلي (البلوك والمادة)
+              1. Academic Title & Hierarchy (Block & Subject)
             </h2>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  العنوان الأكاديمي الإنجليزي (English Title)
+                  English Title
                 </label>
                 <MobileSafeInput
                   ref={draftTitleEnInputRef}
@@ -3777,7 +3818,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  العنوان بالعربية (Arabic Title)
+                  Secondary / Arabic Title
                 </label>
                 <MobileSafeInput
                   ref={draftTitleArInputRef}
@@ -3785,7 +3826,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   dir="auto"
                   value={draftTitleAr}
                   onValueChange={setDraftTitleAr}
-                  placeholder="مثال: فقر الدم بعوز الحديد والتشخيص التفريقي"
+                  placeholder="Optional Arabic or secondary title..."
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -3795,14 +3836,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    البلوك الطبي
+                    Medical Block
                   </label>
                   <button
                     type="button"
                     onClick={() => openHierarchyModal('block')}
                     className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400"
                   >
-                    + بلوك جديد
+                    + New Block
                   </button>
                 </div>
                 <select
@@ -3823,10 +3864,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   }}
                   className="w-full min-h-[44px] px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
-                  <option value="">اختر البلوك الطبي...</option>
+                  <option value="">Select medical block...</option>
                   {blocks.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.titleAr} — {b.titleEn}
+                      {b.titleEn || b.titleAr}{b.titleAr && b.titleEn && b.titleAr !== b.titleEn ? ` — ${b.titleAr}` : ''}
                     </option>
                   ))}
                 </select>
@@ -3835,14 +3876,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    المادة العلمية
+                    Academic Subject
                   </label>
                   <button
                     type="button"
                     onClick={() => openHierarchyModal('subject', { parentBlockId: draftBlockId })}
                     className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400"
                   >
-                    + مادة جديدة
+                    + New Subject
                   </button>
                 </div>
                 <select
@@ -3851,7 +3892,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   onChange={(e) => setDraftSubjectId(e.target.value)}
                   className="w-full min-h-[44px] px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
-                  <option value="">اختر المادة العلمية...</option>
+                  <option value="">Select academic subject...</option>
                   {(() => {
                     const scopedSubjects = draftBlockId
                       ? subjects.filter(
@@ -3865,7 +3906,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       scopedSubjects.length > 0 ? scopedSubjects : subjects;
                     return displaySubjects.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.titleAr} — {s.titleEn}
+                        {s.titleEn || s.titleAr}{s.titleAr && s.titleEn && s.titleAr !== s.titleEn ? ` — ${s.titleAr}` : ''}
                       </option>
                     ));
                   })()}
@@ -3879,7 +3920,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  2. أقسام الموضوع ووحدات المحتوى المتكاملة
+                  2. Topic Sections & Content Blocks
                 </h2>
               </div>
               <button
@@ -3890,10 +3931,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     {
                       id: `sec-${Date.now()}-${prev.length + 1}`,
                       headingEn: `Section ${prev.length + 1}`,
-                      headingAr: `القسم ${prev.length + 1}`,
-                      heading: `Section ${prev.length + 1} — القسم ${
-                        prev.length + 1
-                      }`,
+                      headingAr: '',
+                      heading: `Section ${prev.length + 1}`,
                       paragraphs: [''],
                       contentBlocks: [
                         {
@@ -3909,7 +3948,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1.5 shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                <span>إضافة قسم جديد</span>
+                <span>Add Section</span>
               </button>
             </div>
 
@@ -3950,7 +3989,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             )
                           );
                         }}
-                        placeholder={`الترجمة العربية لعنوان القسم ${idx + 1}...`}
+                        placeholder={`Optional Arabic / secondary heading for section ${idx + 1}...`}
                         className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                       />
                     </div>
@@ -3964,7 +4003,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             )
                           }
                           className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10"
-                          title="حذف القسم"
+                          title="Delete Section"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -4013,13 +4052,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               onClick={() => setViewMode(selectedTopicId ? 'reader' : 'list')}
               className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
             >
-              إلغاء
+              Cancel
             </button>
             <button
               type="submit"
               className="min-h-[44px] px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold shadow-lg shadow-emerald-600/20"
             >
-              {editingTopicId ? 'حفظ التعديلات ونشر الموضوع' : 'نشر الموضوع الآن'}
+              {editingTopicId ? 'Save Changes & Publish' : 'Publish Topic Now'}
             </button>
           </div>
         </form>
@@ -4077,17 +4116,17 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
         {/* Clean Wrapped Reader Toolbar (Zero Horizontal Scrolling, Zero Duplicate Buttons) */}
         <div className="p-3 sm:p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectionState(null);
-              setViewMode('list');
-            }}
-            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors"
-          >
-            <ArrowRight className="w-4 h-4" />
-            <span>Topics</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectionState(null);
+                setViewMode('list');
+              }}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Topics</span>
+            </button>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -4206,19 +4245,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       · <span dir="auto">{getShortSubjectNameAr(activeSubject)}</span>
                     </>
                   ) : (
-                    TOPIC_CATEGORY_META[activeTopic.category].labelAr
+                    TOPIC_CATEGORY_META[activeTopic.category].labelEn
                   )}
                 </strong>
                 {' · '}
-                {activeTopic.sections.length} أقسام ·{' '}
-                {activeTopic.readingTimeMinutes} د قراءة
+                {activeTopic.sections.length} sections ·{' '}
+                {activeTopic.readingTimeMinutes} min read
               </span>
 
               <button
                 type="button"
                 onClick={(e) => onToggleFavoriteTopic(activeTopic.id, e)}
                 className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-xs font-bold flex items-center gap-1.5 transition-colors"
-                title="حفظ في المفضلة"
+                title="Save to Favorites"
               >
                 <Star
                   className={`w-4 h-4 ${
@@ -4228,7 +4267,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   }`}
                 />
                 <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                  {activeTopic.favorite ? 'في المفضلة' : 'مفضلة'}
+                  {activeTopic.favorite ? 'Favorited' : 'Favorite'}
                 </span>
               </button>
             </div>
@@ -4241,7 +4280,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             </h1>
 
             {secondaryTitle && secondaryTitle !== primaryTitle && (
-              <div className="text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed">
+              <div dir="auto" className="text-sm sm:text-base font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed">
                 {secondaryTitle}
               </div>
             )}
@@ -4277,7 +4316,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           {idx + 1}. {cleanedEn}
                         </h2>
                         {cleanedAr && cleanedAr !== cleanedEn && (
-                          <div className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                          <div dir="auto" className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400">
                             {cleanedAr}
                           </div>
                         )}
@@ -4293,7 +4332,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             )
                           }
                           className="min-h-[34px] min-w-[34px] p-1.5 rounded-xl bg-slate-50 hover:bg-emerald-500/10 dark:bg-slate-950 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 border border-slate-200/70 dark:border-slate-800 flex items-center justify-center shrink-0 transition-colors"
-                          title="الاستماع لنص هذا القسم"
+                          title="Listen to this section"
                         >
                           <Volume2 className="w-4 h-4" />
                         </button>
@@ -4418,7 +4457,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                         <Network className="w-4 h-4 text-emerald-500" />
-                        <span>الخرائط الذهنية المرتبطة بالموضوع ({externalTopicMindMaps.length})</span>
+                        <span>Linked Mind Maps ({externalTopicMindMaps.length})</span>
                       </h3>
                       <button
                         type="button"
@@ -4426,7 +4465,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1"
                       >
                         <Network className="w-3.5 h-3.5" />
-                        <span>استوديو الخرائط</span>
+                        <span>Mind Map Studio</span>
                       </button>
                     </div>
                     <div className="space-y-3">
@@ -4451,7 +4490,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   <div className="space-y-2.5">
                     <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <ImageIcon className="w-4 h-4 text-emerald-500" />
-                      <span>الوسائط والرسومات المرفقة ({extraMedia.length})</span>
+                      <span>Attached Media & Diagrams ({extraMedia.length})</span>
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {extraMedia.map((ma) => {
@@ -4487,10 +4526,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             resolvedSrc.startsWith('data:video/') ||
                             mediaKind === 'video_file');
                         const displayTitle =
-                          ma.titleAr ||
-                          ma.captionAr ||
                           ma.titleEn ||
                           ma.captionEn ||
+                          ma.titleAr ||
+                          ma.captionAr ||
                           ma.fileName ||
                           ma.id;
                         const hasImageError = Boolean(failedMediaIds[ma.id]);
@@ -4508,7 +4547,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5"
                           >
                             <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-extrabold text-slate-900 dark:text-white truncate">
+                              <span dir="auto" className="font-extrabold text-slate-900 dark:text-white truncate">
                                 {displayTitle}
                               </span>
                               <span
@@ -4518,7 +4557,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                     : 'bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                                 }`}
                               >
-                                {offlineHref ? 'محلي' : mediaKind.toUpperCase()}
+                                {offlineHref ? 'LOCAL' : mediaKind.toUpperCase()}
                               </span>
                             </div>
 
@@ -4574,7 +4613,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                   className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
-                                  <span>{isPdfOpenInline ? 'إخفاء PDF' : 'معاينة PDF'}</span>
+                                  <span>{isPdfOpenInline ? 'Hide PDF' : 'Preview PDF'}</span>
                                 </button>
                               )}
 
@@ -4600,10 +4639,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                           [ma.id]: res.dataUrl
                                         }));
                                         setFailedMediaIds((prev) => ({ ...prev, [ma.id]: false }));
-                                        showToast('تم حفظ المرفق للعمل دون إنترنت', 'success');
+                                        showToast('Attachment saved for offline access', 'success');
                                       } else {
                                         showToast(
-                                          res.errorAr || res.messageAr || 'تعذر حفظ المرفق أوفلاين',
+                                          res.errorAr || res.messageAr || 'Could not save attachment offline',
                                           'info'
                                         );
                                       }
@@ -4614,7 +4653,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                   className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-50"
                                 >
                                   <Download className="w-3.5 h-3.5" />
-                                  <span>{isSavingOffline ? 'جاري الحفظ...' : 'حفظ أوفلاين'}</span>
+                                  <span>{isSavingOffline ? 'Saving...' : 'Save Offline'}</span>
                                 </button>
                               )}
 
@@ -4634,7 +4673,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                   className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-extrabold inline-flex items-center gap-1.5"
                                 >
                                   <Download className="w-3.5 h-3.5" />
-                                  <span>{hasImageError ? 'عرض من المصدر' : 'فتح خارجياً'}</span>
+                                  <span>{hasImageError ? 'Open Source' : 'Open Externally'}</span>
                                 </button>
                               )}
                             </div>
@@ -4650,7 +4689,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                         <GraduationCap className="w-4 h-4 text-emerald-500" />
-                        <span>أسئلة الموضوع التفاعلية ({topicQuizQuestions.length})</span>
+                        <span>Topic Interactive Questions ({topicQuizQuestions.length})</span>
                       </h3>
                       <button
                         type="button"
@@ -4664,7 +4703,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         }
                         className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
                       >
-                        اختبار شامل للموضوع
+                        Full Topic Quiz
                       </button>
                     </div>
                     <div className="space-y-2">
@@ -4679,17 +4718,17 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           >
                             <div className="flex items-start justify-between gap-2">
                               <p
-                                dir="ltr"
+                                dir="auto"
                                 className="text-xs font-extrabold text-slate-900 dark:text-white leading-relaxed"
                               >
                                 Q{qIdx + 1}. {q.questionEn}
                               </p>
                               <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 shrink-0">
-                                {q.options?.length || 0} خيارات
+                                {q.options?.length || 0} options
                               </span>
                             </div>
                             {q.questionAr && (
-                              <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+                              <p dir="auto" className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
                                 {q.questionAr}
                               </p>
                             )}
@@ -4711,7 +4750,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   <div className="space-y-2">
                     <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <GraduationCap className="w-4 h-4 text-emerald-500" />
-                      <span>الاختبارات التقييمية المرتبطة ({topicExams.length})</span>
+                      <span>Linked Assessment Exams ({topicExams.length})</span>
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {topicExams.map((ex) => (
@@ -4720,12 +4759,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                              {ex.titleAr || ex.titleEn}
+                            <div dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                              {ex.titleEn || ex.titleAr}
                             </div>
                             <div className="text-[11px] font-mono tabular-nums text-slate-500">
-                              {ex.questions?.length || ex.questionIds?.length || 0} سؤال
-                              {ex.durationMinutes ? ` · ${ex.durationMinutes} د` : ''}
+                              {ex.questions?.length || ex.questionIds?.length || 0} questions
+                              {ex.durationMinutes ? ` · ${ex.durationMinutes}m` : ''}
                             </div>
                           </div>
                           <button
@@ -4741,7 +4780,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             }
                             className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shrink-0"
                           >
-                            بدء
+                            Start
                           </button>
                         </div>
                       ))}
@@ -4825,11 +4864,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             >
                               <div className="min-w-0 space-y-1">
                                 {note.title && (
-                                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                                  <div dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white">
                                     {note.title}
                                   </div>
                                 )}
-                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                                <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
                                   {note.content}
                                 </p>
                               </div>
@@ -4838,11 +4877,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                 onClick={() => {
                                   const nextNotes = deleteUserStudyNote(note.id);
                                   setUserNotes(nextNotes);
-                                  onHierarchyChanged?.('حذف ملاحظة دراسية');
-                                  showToast('تم حذف الملاحظة', 'info');
+                                  onHierarchyChanged?.('Deleted study note');
+                                  showToast('Note deleted', 'info');
                                 }}
                                 className="min-h-[36px] min-w-[36px] rounded-xl text-rose-500 hover:bg-rose-500/10 flex items-center justify-center shrink-0"
-                                title="حذف الملاحظة"
+                                title="Delete Note"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -4857,7 +4896,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           dir="auto"
                           value={newNoteTitle}
                           onValueChange={setNewNoteTitle}
-                          placeholder="عنوان الملاحظة (اختياري)..."
+                          placeholder="Note title (optional)..."
                           className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                         />
                         <MobileSafeTextarea
@@ -4865,7 +4904,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           dir="auto"
                           value={newNoteContent}
                           onValueChange={setNewNoteContent}
-                          placeholder="اكتب ملاحظتك السريرية الخاصة على هذا الموضوع..."
+                          placeholder="Write your clinical study note for this topic..."
                           className="w-full p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs leading-relaxed"
                         />
                         <div className="flex justify-end">
@@ -4883,12 +4922,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               setUserNotes(nextNotes);
                               setNewNoteTitle('');
                               setNewNoteContent('');
-                              onHierarchyChanged?.('إضافة ملاحظة دراسية');
-                              showToast('تم حفظ الملاحظة أوفلاين');
+                              onHierarchyChanged?.('Added study note');
+                              showToast('Note saved offline');
                             }}
                             className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
                           >
-                            حفظ الملاحظة
+                            Save Note
                           </button>
                         </div>
                       </div>
@@ -4906,14 +4945,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <button
                   type="button"
                   onClick={() => handleOpenTopicInReader(prevTopic)}
-                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 text-right transition-colors space-y-1"
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 text-left transition-colors space-y-1"
                 >
                   <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
-                    <ArrowRight className="w-3.5 h-3.5" />
-                    <span>الموضوع السابق</span>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Previous Topic</span>
                   </span>
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1">
-                    {prevTopic.titleAr || prevTopic.titleEn || prevTopic.title}
+                  <div dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1">
+                    {prevTopic.titleEn || prevTopic.titleAr || prevTopic.title}
                   </div>
                 </button>
               ) : (
@@ -4924,14 +4963,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <button
                   type="button"
                   onClick={() => handleOpenTopicInReader(nextTopic)}
-                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 text-left transition-colors space-y-1"
+                  className="p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 text-right transition-colors space-y-1"
                 >
                   <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center justify-end gap-1">
-                    <span>الموضوع التالي</span>
-                    <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                    <span>Next Topic</span>
+                    <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
                   </span>
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1 text-right">
-                    {nextTopic.titleAr || nextTopic.titleEn || nextTopic.title}
+                  <div dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1 text-right">
+                    {nextTopic.titleEn || nextTopic.titleAr || nextTopic.title}
                   </div>
                 </button>
               ) : null}
@@ -5032,7 +5071,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  فهرس أقسام الموضوع ({activeTopic.sections.length})
+                  Table of Contents ({activeTopic.sections.length})
                 </h3>
                 <button
                   type="button"
@@ -5060,7 +5099,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         {i + 1}. {cleanedEn}
                       </div>
                       {cleanedAr && cleanedAr !== cleanedEn && (
-                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        <div dir="auto" className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5">
                           {cleanedAr}
                         </div>
                       )}
@@ -5072,7 +5111,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               {relatedTopicsList.length > 0 && (
                 <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                   <div className="text-xs font-bold text-slate-500">
-                    مواضيع أخرى في نفس المادة ({relatedTopicsList.length}):
+                    Other Topics in This Subject ({relatedTopicsList.length}):
                   </div>
                   {relatedTopicsList.map((tp) => (
                     <button
@@ -5082,7 +5121,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         setIsTocSheetOpen(false);
                         handleOpenTopicInReader(tp);
                       }}
-                      className="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 text-right space-y-0.5 transition-colors"
+                      className="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 text-left space-y-0.5 transition-colors"
                     >
                       <div
                         dir="auto"
@@ -5091,7 +5130,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         {tp.titleEn || tp.title}
                       </div>
                       {tp.titleAr && tp.titleAr !== tp.titleEn && (
-                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
+                        <div dir="auto" className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
                           {tp.titleAr}
                         </div>
                       )}
@@ -5116,10 +5155,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div>
                   <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    المصطلحات المرتبطة بهذا الموضوع ({detectedTerms.length})
+                    Terms Linked to This Topic ({detectedTerms.length})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    انقر على أي مصطلح لمعاينة ترجمته السياقية أو فتح بطاقته
+                    Tap any term to preview its contextual translation or open its full card
                   </p>
                 </div>
                 <button
@@ -5169,13 +5208,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           suggestedPos: dt.pos
                         });
                       }}
-                      className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500 border border-slate-200/80 dark:border-slate-800 text-right transition-colors flex items-center justify-between gap-3"
+                      className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500 border border-slate-200/80 dark:border-slate-800 text-left transition-colors flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
+                        <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
                           {dt.translation}
                         </div>
-                        <div className="text-[11px] text-slate-500 break-words line-clamp-1">
+                        <div dir="auto" className="text-[11px] text-slate-500 break-words line-clamp-1">
                           {dt.definitionAr}
                         </div>
                       </div>
@@ -5190,7 +5229,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 </div>
               ) : (
                 <div className="p-6 text-center text-xs text-slate-500">
-                  انقر مرتين على أي كلمة في نص الموضوع لترجمتها وإضافتها للقاموس.
+                  Double-click any word in the topic text to translate and save it to the dictionary.
                 </div>
               )}
             </div>
@@ -5209,7 +5248,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  خيارات الموضوع والمرفقات
+                  Topic Options & Attachments
                 </h3>
                 <button
                   type="button"
@@ -5226,7 +5265,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   onClick={() => openEditTopicEditor(activeTopic)}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
                 >
-                  <span>تعديل الموضوع وإضافة محتوى</span>
+                  <span>Edit Topic & Add Content</span>
                   <Edit3 className="w-4 h-4 text-emerald-500" />
                 </button>
 
@@ -5235,7 +5274,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   onClick={() => openMindMapStudio({ topic: activeTopic })}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
                 >
-                  <span>الخرائط الذهنية</span>
+                  <span>Mind Maps</span>
                   <Network className="w-4 h-4 text-emerald-500" />
                 </button>
 
@@ -5250,7 +5289,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   }
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
                 >
-                  <span>تنزيل وتصدير الموضوع مستقلاً</span>
+                  <span>Download & Export Standalone Topic</span>
                   <Download className="w-4 h-4 text-emerald-500" />
                 </button>
 
@@ -5264,7 +5303,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     }}
                     className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-between"
                   >
-                    <span>حذف هذا الموضوع</span>
+                    <span>Delete This Topic</span>
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
@@ -5273,7 +5312,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               {activeTopic.attachments.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                   <div className="text-xs font-bold text-slate-500">
-                    المرفقات القابلة للتنزيل ({activeTopic.attachments.length}):
+                    Downloadable Attachments ({activeTopic.attachments.length}):
                   </div>
                   {activeTopic.attachments.map((att) => (
                     <div
@@ -5296,7 +5335,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         onClick={() => handleDownloadAttachment(att)}
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0"
                       >
-                        تنزيل
+                        Download
                       </button>
                     </div>
                   ))}
@@ -5321,7 +5360,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block">
-                        بطاقة القاموس · مصطلح مسجل
+                        Dictionary Card · Registered Term
                       </span>
                       <div className="flex items-center gap-2 flex-wrap mt-1">
                         <h4
@@ -5341,7 +5380,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold inline-flex items-center gap-1"
                         >
                           <Volume2 className="w-4 h-4" />
-                          <span>نطق</span>
+                          <span>Pronounce</span>
                         </button>
                       </div>
                     </div>
@@ -5366,9 +5405,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     </div>
                     <div className="space-y-1">
                       <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                        الشرح والتعريف بالعربية:
+                        Arabic Definition:
                       </span>
-                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      <p dir="auto" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                         {selectionState.matchedTerm.definitionAr}
                       </p>
                     </div>
@@ -5377,9 +5416,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <span className="text-xs font-bold text-slate-600 dark:text-slate-300 block">
-                        الترجمة العربية:
+                        Arabic Translation:
                       </span>
-                      <span className="text-base font-extrabold text-emerald-700 dark:text-emerald-300">
+                      <span dir="auto" className="text-base font-extrabold text-emerald-700 dark:text-emerald-300">
                         {selectionState.matchedTerm.translation}
                       </span>
                     </div>
@@ -5390,11 +5429,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
                   {selectionState.matchedTerm.examples?.[0] && (
                     <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                      <span className="text-[11px] font-bold text-slate-500">Example · مثال:</span>
+                      <span className="text-[11px] font-bold text-slate-500">Example:</span>
                       <p dir="ltr" className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed">
                         {selectionState.matchedTerm.examples[0].en}
                       </p>
-                      <p className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                      <p dir="auto" className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
                         {selectionState.matchedTerm.examples[0].ar}
                       </p>
                     </div>
@@ -5404,7 +5443,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-slate-500">
-                          الجملة السياقية في الموضوع:
+                          Context Sentence in Topic:
                         </span>
                         <button
                           type="button"
@@ -5417,7 +5456,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
-                          <span>نطق الجملة</span>
+                          <span>Pronounce Sentence</span>
                         </button>
                       </div>
                       <p
@@ -5426,7 +5465,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       >
                         {selectionState.quotedSentenceEn}
                       </p>
-                      <p className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                      <p dir="auto" className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
                         {selectionState.quotedSentenceAr}
                       </p>
                     </div>
@@ -5466,8 +5505,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         />
                         <span>
                           {selectionState.matchedTerm.favorite
-                            ? 'محفوظ في المفضلة'
-                            : 'حفظ في المفضلة'}
+                            ? 'Saved in Favorites'
+                            : 'Save to Favorites'}
                         </span>
                       </button>
                     )}
@@ -5512,7 +5551,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-xs font-bold flex items-center gap-1.5"
                         >
                           <Plus className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>ربط الجملة</span>
+                          <span>Link Sentence</span>
                         </button>
                       )}
 
@@ -5521,10 +5560,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       onClick={() =>
                         handleOpenTermWithStudyLog(selectionState.matchedTerm!)
                       }
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 mr-auto"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 ml-auto"
                     >
-                      <span>فتح بطاقة المصطلح</span>
-                      <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+                      <span>Open Term Card</span>
+                      <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
                     </button>
                   </div>
                 </div>
@@ -5533,13 +5572,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   <div className="space-y-2 border-b border-slate-100 dark:border-slate-800 pb-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                        بطاقة الترجمة الفورية · تحليل وحفظ فوري
+                        Instant Translation Card · Analyze & Save
                       </span>
                       <button
                         type="button"
                         onClick={() => setSelectionState(null)}
                         className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
-                        aria-label="إغلاق"
+                        aria-label="Close"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -5564,7 +5603,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           className="min-h-[34px] px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
-                          <span>نطق</span>
+                          <span>Pronounce</span>
                         </button>
                         <button
                           type="button"
@@ -5574,15 +5613,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>
-                            {isRefiningWithAI ? 'جاري التحسين...' : 'تحسين الترجمة'}
+                            {isRefiningWithAI ? 'Refining...' : 'Refine Translation'}
                           </span>
                         </button>
                       </div>
                     </div>
 
                     {selectionState.morphologySummary && (
-                      <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block">
-                        تحليل الجذور التلقائي: {selectionState.morphologySummary}
+                      <span dir="auto" className="text-[11px] text-emerald-600 dark:text-emerald-400 block">
+                        Morphology Analysis: {selectionState.morphologySummary}
                       </span>
                     )}
                   </div>
@@ -5590,7 +5629,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        المصطلح بالإنجليزية *
+                        English Term *
                       </label>
                       <MobileSafeInput
                         ref={topicNewTermInputRef}
@@ -5603,7 +5642,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                        الترجمة بالعربية *
+                        Translation (Arabic / Local) *
                       </label>
                       <MobileSafeInput
                         ref={topicTranslationArInputRef}
@@ -5611,7 +5650,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         dir="auto"
                         value={editableTranslationAr}
                         onValueChange={setEditableTranslationAr}
-                        placeholder="اكتب الترجمة العربية..."
+                        placeholder="Enter translation..."
                         className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-emerald-500/50 text-xs font-bold text-emerald-700 dark:text-emerald-300"
                       />
                     </div>
@@ -5619,14 +5658,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
                   <div>
                     <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                      التعريف المختصر (اختياري):
+                      Brief Definition (optional):
                     </label>
                     <MobileSafeInput
                       type="text"
                       dir="auto"
                       value={editableDefinitionAr}
                       onValueChange={setEditableDefinitionAr}
-                      placeholder="اختياري..."
+                      placeholder="Optional..."
                       className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                     />
                   </div>
@@ -5639,7 +5678,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         onChange={(e) => setSaveAlsoAsFavorite(e.target.checked)}
                         className="w-4 h-4 rounded text-emerald-600"
                       />
-                      <span>إضافة إلى المفضلة أيضاً</span>
+                      <span>Also add to Favorites</span>
                     </label>
 
                     <div className="flex items-center gap-2">
@@ -5648,7 +5687,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         onClick={() => setSelectionState(null)}
                         className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
                       >
-                        إغلاق
+                        Close
                       </button>
                       <button
                         type="submit"
@@ -5657,8 +5696,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         <Plus className="w-4 h-4" />
                         <span>
                           {saveAlsoAsFavorite
-                            ? 'حفظ في القاموس والمفضلة'
-                            : 'حفظ في القاموس'}
+                            ? 'Save to Dictionary & Favorites'
+                            : 'Save to Dictionary'}
                         </span>
                       </button>
                     </div>
@@ -5683,19 +5722,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       <button
         type="button"
         onClick={openNewTopicSetupModal}
-        aria-label="إضافة موضوع جديد"
-        title="إضافة موضوع جديد"
+        aria-label="Add New Topic"
+        title="Add New Topic"
         className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-40 w-11 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-lg shadow-emerald-600/25 flex items-center justify-center transition-transform active:scale-95"
       >
         <Plus className="w-5 h-5 stroke-[2.5]" />
       </button>
 
-      {/* Compact Control Surface: Title + Right-Aligned Action Chips + Search + Popup Card Filters */}
+      {/* Compact Control Surface: Title + Action Chips + Search + Popup Card Filters */}
       <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 space-y-2.5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
-              المواضيع
+              Topics
             </h1>
             <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
               {filteredTopics.length}
@@ -5708,20 +5747,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             type="button"
             onClick={() => setActivePopup('tools_hub')}
             className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-            title="الهيكل والأدوات"
+            title="Structure & Tools"
           >
             <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>الهيكل</span>
+            <span>Structure</span>
           </button>
 
           <button
             type="button"
             onClick={() => openMindMapStudio()}
             className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-            title="استوديو الخرائط الذهنية التفاعلية"
+            title="Interactive Mind Map Studio"
           >
             <Network className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>الخرائط ({mindMaps.length})</span>
+            <span>Mind Maps ({mindMaps.length})</span>
           </button>
 
           <button
@@ -5740,27 +5779,27 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
           >
             <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>الاختبارات ({quizQuestions.length})</span>
+            <span>Quizzes ({quizQuestions.length})</span>
           </button>
         </div>
 
         {/* Search Input + Compact Favorites Toggle */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <MobileSafeInput
               type="text"
               dir="auto"
               value={searchQuery}
               onValueChange={setSearchQuery}
-              placeholder="بحث في المواضيع أو المصطلحات..."
-              className="w-full min-h-[40px] pr-9 pl-9 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:border-emerald-500"
+              placeholder="Search topics or terms..."
+              className="w-full min-h-[40px] pl-9 pr-9 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:border-emerald-500"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="min-h-[34px] min-w-[34px] flex items-center justify-center absolute left-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                className="min-h-[34px] min-w-[34px] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -5775,7 +5814,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300'
                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
             }`}
-            title="المفضلة"
+            title="Favorites"
           >
             <Star
               className={`w-3.5 h-3.5 ${
@@ -5786,12 +5825,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </button>
         </div>
 
-        {/* Popup Card Filter Triggers (Full Arabic Names Without Truncation) */}
+        {/* Popup Card Filter Triggers */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
           <button
             type="button"
             onClick={() => setActivePopup('block_picker')}
-            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 text-right transition-colors ${
+            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 text-left transition-colors ${
               activeBlockFilter !== 'ALL'
                 ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
@@ -5799,7 +5838,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <span className="min-w-0 flex-1 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
               {activeBlockFilter === 'ALL'
-                ? `البلوك: الكل (${blocks.length})`
+                ? `Block: All (${blocks.length})`
                 : (() => {
                     const blk = blockMap.get(activeBlockFilter);
                     return blk ? (
@@ -5810,7 +5849,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         · <span dir="auto">{getShortBlockNameAr(blk)}</span>
                       </>
                     ) : (
-                      'البلوك المحدد'
+                      'Selected Block'
                     );
                   })()}
             </span>
@@ -5820,7 +5859,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <button
             type="button"
             onClick={() => setActivePopup('subject_picker')}
-            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 text-right transition-colors ${
+            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 text-left transition-colors ${
               activeSubjectFilter !== 'ALL'
                 ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
@@ -5828,7 +5867,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <span className="min-w-0 flex-1 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
               {activeSubjectFilter === 'ALL'
-                ? `المادة: الكل (${visibleSubjects.length})`
+                ? `Subject: All (${visibleSubjects.length})`
                 : (() => {
                     const sub = subjectMap.get(activeSubjectFilter);
                     return sub ? (
@@ -5839,7 +5878,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         · <span dir="auto">{getShortSubjectNameAr(sub)}</span>
                       </>
                     ) : (
-                      'المادة المحددة'
+                      'Selected Subject'
                     );
                   })()}
             </span>
@@ -5861,7 +5900,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               }}
               className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 font-extrabold transition-colors"
             >
-              كل البلوكات
+              All Blocks
             </button>
             {activeBlockFilter !== 'ALL' && (() => {
               const blk = blockMap.get(activeBlockFilter);
@@ -5875,7 +5914,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                       setActiveSubjectFilter('ALL');
                       setShowAllTopicsFlat(false);
                     }}
-                    className={`px-2 py-1 rounded-lg font-extrabold text-right whitespace-normal break-words [overflow-wrap:anywhere] transition-colors ${
+                    className={`px-2 py-1 rounded-lg font-extrabold text-left whitespace-normal break-words [overflow-wrap:anywhere] transition-colors ${
                       activeSubjectFilter === 'ALL'
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                         : 'bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200'
@@ -5912,7 +5951,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               onClick={() => setShowAllTopicsFlat((prev) => !prev)}
               className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 transition-colors shrink-0"
             >
-              {showAllTopicsFlat ? 'عرض المواد فقط' : `عرض كل مواضيع البلوك (${filteredTopics.length})`}
+              {showAllTopicsFlat ? 'Show Subjects Only' : `Show All Block Topics (${filteredTopics.length})`}
             </button>
           )}
         </div>
@@ -5928,13 +5967,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <History className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-              متابعة:
+              Continue:
             </span>
-            <span className="font-extrabold text-slate-900 dark:text-white leading-snug break-words text-right">
-              {lastReadTopic.titleAr || lastReadTopic.titleEn || lastReadTopic.title}
+            <span dir="auto" className="font-extrabold text-slate-900 dark:text-white leading-snug break-words text-left">
+              {lastReadTopic.titleEn || lastReadTopic.titleAr || lastReadTopic.title}
             </span>
           </div>
-          <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 rotate-180 shrink-0" />
+          <ArrowLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 rotate-180 shrink-0" />
         </button>
       )}
 
@@ -5967,7 +6006,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <div className="flex items-center justify-between gap-2 px-1">
                 <h2 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                   <FolderKanban className="w-4 h-4 text-emerald-500" />
-                  <span>البلوكات الأكاديمية ({blocks.length})</span>
+                  <span>Academic Blocks ({blocks.length})</span>
                 </h2>
                 {filteredTopics.length > 0 && (
                   <button
@@ -5975,7 +6014,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     onClick={() => setShowAllTopicsFlat(true)}
                     className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 transition-colors"
                   >
-                    عرض كل المواضيع ({filteredTopics.length})
+                    Show All Topics ({filteredTopics.length})
                   </button>
                 )}
               </div>
@@ -5999,7 +6038,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         setActiveSubjectFilter('ALL');
                         setShowAllTopicsFlat(false);
                       }}
-                      className="group w-full text-right rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 shadow-xs"
+                      className="group w-full text-left rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 shadow-xs"
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
                         <span
@@ -6009,7 +6048,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           {blk.code}
                         </span>
                         <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                          {blkSubjects.length} مادة · {blkTopicsCount} موضوع
+                          {blkSubjects.length} subjects · {blkTopicsCount} topics
                         </span>
                       </div>
 
@@ -6020,17 +6059,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         >
                           {blk.titleEn}
                         </div>
-                        <div
-                          dir="auto"
-                          className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]"
-                        >
-                          {getShortBlockNameAr(blk)}
-                        </div>
+                        {blk.titleAr && blk.titleAr !== blk.titleEn && (
+                          <div
+                            dir="auto"
+                            className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]"
+                          >
+                            {blk.titleAr}
+                          </div>
+                        )}
                       </div>
 
                       <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-extrabold text-slate-500 dark:text-slate-400 w-full">
-                        <span>فتح المواد داخل البلوك</span>
-                        <ArrowRight className="w-4 h-4 rotate-180 text-emerald-500" />
+                        <span>Open Block Subjects</span>
+                        <ArrowLeft className="w-4 h-4 rotate-180 text-emerald-500" />
                       </div>
                     </button>
                   );
@@ -6040,7 +6081,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               {orphanTopics.length > 0 && (
                 <div className="space-y-2.5 pt-2">
                   <h3 className="text-xs font-extrabold text-slate-500 px-1">
-                    مواضيع مستقلة ({orphanTopics.length})
+                    Standalone Topics ({orphanTopics.length})
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {orphanTopics.map((topic) => {
@@ -6066,15 +6107,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           </div>
                           <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
                             <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                              <span>{detected.length} مصطلح · {tQuestions.length} اختبار</span>
+                              <span>{detected.length} terms · {tQuestions.length} quizzes</span>
                               <button
                                 type="button"
                                 onClick={(e) => openEditTopicEditor(topic, e)}
                                 className="min-h-[28px] px-2 py-0.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold inline-flex items-center gap-1"
-                                title="ربط الموضوع ببلوك ومادة أو إنشاء هيكل جديد"
+                                title="Link topic to a block & subject or create a new structure"
                               >
                                 <FolderKanban className="w-3 h-3" />
-                                <span>ربط ببلوك ومادة</span>
+                                <span>Assign Block & Subject</span>
                               </button>
                               <button
                                 type="button"
@@ -6082,10 +6123,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                 className="min-h-[28px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1"
                               >
                                 <Network className="w-3 h-3 text-emerald-500" />
-                                <span>خريطة</span>
+                                <span>Map</span>
                               </button>
                             </div>
-                            <span>{topic.sections.length} أقسام</span>
+                            <span>{topic.sections.length} sections</span>
                           </div>
                         </article>
                       );
@@ -6115,7 +6156,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <div className="flex items-center justify-between gap-2 px-1">
                   <h2 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <BookOpen className="w-4 h-4 text-emerald-500" />
-                    <span>المواد داخل البلوك ({blkSubjects.length})</span>
+                    <span>Subjects in Block ({blkSubjects.length})</span>
                   </h2>
                 </div>
 
@@ -6132,7 +6173,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           setActiveSubjectFilter(sub.id);
                           setShowAllTopicsFlat(false);
                         }}
-                        className="group w-full text-right rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 shadow-xs"
+                        className="group w-full text-left rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 shadow-xs"
                       >
                         <div className="flex items-center justify-between gap-2 w-full">
                           <span
@@ -6142,7 +6183,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             {sub.code}
                           </span>
                           <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                            {subTopicsCount} موضوع
+                            {subTopicsCount} topics
                           </span>
                         </div>
 
@@ -6153,17 +6194,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           >
                             {sub.titleEn}
                           </div>
-                          <div
-                            dir="auto"
-                            className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]"
-                          >
-                            {getShortSubjectNameAr(sub)}
-                          </div>
+                          {sub.titleAr && sub.titleAr !== sub.titleEn && (
+                            <div
+                              dir="auto"
+                              className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]"
+                            >
+                              {sub.titleAr}
+                            </div>
+                          )}
                         </div>
 
                         <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-extrabold text-slate-500 dark:text-slate-400 w-full">
-                          <span>عرض مواضيع المادة</span>
-                          <ArrowRight className="w-4 h-4 rotate-180 text-emerald-500" />
+                          <span>View Subject Topics</span>
+                          <ArrowLeft className="w-4 h-4 rotate-180 text-emerald-500" />
                         </div>
                       </button>
                     );
@@ -6173,7 +6216,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 {directBlockTopics.length > 0 && (
                   <div className="space-y-2.5 pt-2">
                     <h3 className="text-xs font-extrabold text-slate-500 px-1">
-                      مواضيع عامة في البلوك ({directBlockTopics.length})
+                      General Block Topics ({directBlockTopics.length})
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       {directBlockTopics.map((topic) => {
@@ -6220,17 +6263,17 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             </div>
                             <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
                               <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                                <span>{detected.length} مصطلح · {tQuestions.length} اختبار</span>
+                                <span>{detected.length} terms · {tQuestions.length} quizzes</span>
                                 <button
                                   type="button"
                                   onClick={() => openMindMapStudio({ topic })}
                                   className="min-h-[28px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1"
                                 >
                                   <Network className="w-3 h-3 text-emerald-500" />
-                                  <span>خريطة</span>
+                                  <span>Map</span>
                                 </button>
                               </div>
-                              <span>{topic.sections.length} أقسام</span>
+                              <span>{topic.sections.length} sections</span>
                             </div>
                           </article>
                         );
@@ -6293,7 +6336,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           </span>
                         )}
                         <span className="text-[10px] text-slate-400 shrink-0">
-                          · {topic.readingTimeMinutes} د
+                          · {topic.readingTimeMinutes} min
                         </span>
                       </div>
 
@@ -6305,7 +6348,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           type="button"
                           onClick={(e) => onToggleFavoriteTopic(topic.id, e)}
                           className="min-h-[32px] min-w-[32px] rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-amber-400 flex items-center justify-center"
-                          title="المفضلة"
+                          title="Favorites"
                         >
                           <Star
                             className={`w-3.5 h-3.5 ${
@@ -6320,7 +6363,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           type="button"
                           onClick={() => setActionMenuTopicId(topic.id)}
                           className="min-h-[32px] min-w-[32px] rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center"
-                          title="خيارات"
+                          title="Options"
                         >
                           <MoreHorizontal className="w-4 h-4" />
                         </button>
@@ -6343,7 +6386,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   </div>
 
                   {/* Compact Bottom Row */}
-                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-start gap-2 text-[11px] min-w-0">
+                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] min-w-0">
                     <div
                       className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full"
                       onClick={(e) => e.stopPropagation()}
@@ -6353,9 +6396,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           type="button"
                           onClick={(e) => openEditTopicEditor(topic, e)}
                           className="min-h-[30px] px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold whitespace-nowrap"
-                          title="اختر بلوكاً ومادة أو أنشئ هيكلاً جديداً"
+                          title="Assign a block & subject or create a new structure"
                         >
-                          ربط ببلوك ومادة
+                          Assign Block & Subject
                         </button>
                       )}
                       <button
@@ -6363,7 +6406,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         onClick={() => setTermsPopupTopicId(topic.id)}
                         className="min-h-[30px] px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold whitespace-nowrap"
                       >
-                        المصطلحات ({detected.length})
+                        Terms ({detected.length})
                       </button>
 
                       {tQuestions.length > 0 && (
@@ -6379,7 +6422,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           }
                           className="min-h-[30px] px-2.5 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold whitespace-nowrap"
                         >
-                          اختبار ({tQuestions.length})
+                          Quiz ({tQuestions.length})
                         </button>
                       )}
 
@@ -6394,18 +6437,18 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                 ? 'bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300'
                                 : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
                             }`}
-                            title="الخريطة الذهنية التفاعلية للموضوع"
+                            title="Interactive Mind Map for Topic"
                           >
                             <Network className="w-3 h-3 shrink-0" />
-                            <span>خريطة{topicMapsCount > 0 ? ` (${topicMapsCount})` : ''}</span>
+                            <span>Map{topicMapsCount > 0 ? ` (${topicMapsCount})` : ''}</span>
                           </button>
                         );
                       })()}
                     </div>
 
                     <span className="text-slate-400 dark:text-slate-500 font-bold text-[11px] inline-flex items-center gap-1">
-                      <span>{topic.sections.length} أقسام</span>
-                      <ArrowRight className="w-3.5 h-3.5 rotate-180 text-emerald-500" />
+                      <span>{topic.sections.length} sections</span>
+                      <ArrowLeft className="w-3.5 h-3.5 rotate-180 text-emerald-500" />
                     </span>
                   </div>
                 </article>
@@ -6416,7 +6459,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
             <BookOpen className="w-6 h-6 text-slate-400 mx-auto" />
             <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-              لا توجد مواضيع مطابقة
+              No Matching Topics Found
             </h3>
             <button
               type="button"
@@ -6430,7 +6473,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               }}
               className="min-h-[36px] px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold"
             >
-              إظهار الكل
+              Show All
             </button>
           </div>
         );

@@ -22,7 +22,7 @@ import {
   Palette,
   Eye,
   EyeOff,
-  ArrowRight,
+  ArrowLeft,
   Pipette,
   Send,
   Smartphone,
@@ -110,7 +110,7 @@ function formatNoteDateTime(iso?: string): string {
   try {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleString('ar', {
+    return d.toLocaleString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -286,8 +286,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (existing.length > 0) return existing;
     const initial = createBlankMedicalDrawing({
       title: initialTopic
-        ? `مذكرة: ${initialTopic.titleAr || initialTopic.titleEn || initialTopic.title}`
-        : 'مذكرة 1',
+        ? `Note: ${initialTopic.titleEn || initialTopic.titleAr || initialTopic.title}`
+        : 'Note 1',
       linkedTopicId: initialTopic?.id
     });
     return upsertMedicalDrawing(initial);
@@ -369,7 +369,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
   } | null>(null);
   const [isCanvasTextFontPickerOpen, setIsCanvasTextFontPickerOpen] = useState<boolean>(false);
 
-  // Note Hub (النوتة) Conversation & Composer State
+  // Note Hub Conversation & Composer State
   const [writingDraftTitle, setWritingDraftTitle] = useState<string>(activeDoc?.title || '');
   const [writingDraftBody, setWritingDraftBody] = useState<string>('');
   const [writingFontSize, setWritingFontSize] = useState<number>(18);
@@ -546,9 +546,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (nextLocked) {
       setSelectedElementId(null);
       if (activeTool === 'move') setActiveTool('pen');
-      showToast('تم قفل العنصر للرسم فوقه');
+      showToast('Element locked for drawing on top');
     } else {
-      showToast('تم فتح قفل العنصر');
+      showToast('Element unlocked');
     }
   };
 
@@ -565,9 +565,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (shouldLockAll) {
       setSelectedElementId(null);
       if (activeTool === 'move') setActiveTool('pen');
-      showToast('تم قفل جميع الأشكال للرسم فوقها');
+      showToast('All shapes locked for drawing on top');
     } else {
-      showToast('تم فتح قفل جميع الأشكال');
+      showToast('All shapes unlocked');
     }
   };
 
@@ -589,7 +589,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
   const handleCreateNewMemo = () => {
     const created = createBlankMedicalDrawing({
-      title: `مذكرة ${drawings.length + 1}`,
+      title: `Note ${drawings.length + 1}`,
       linkedTopicId: initialTopic?.id
     });
     const list = upsertMedicalDrawing(created);
@@ -603,13 +603,13 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     setUndoStack([]);
     setRedoStack([]);
     setSelectedElementId(null);
-    showToast('تم إنشاء مذكرة جديدة');
+    showToast('New note created');
   };
 
   const handleDeleteMemoById = (memoId: string) => {
     const remaining = deleteMedicalDrawing(memoId);
     if (remaining.length === 0) {
-      const fresh = createBlankMedicalDrawing({ title: 'مذكرة 1' });
+      const fresh = createBlankMedicalDrawing({ title: 'Note 1' });
       const saved = upsertMedicalDrawing(fresh);
       setDrawings(saved);
       setActiveDrawingId(fresh.id);
@@ -622,7 +622,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     setActivePopoverId(null);
     setUndoStack([]);
     setRedoStack([]);
-    showToast('تم حذف النوتة');
+    showToast('Note deleted');
   };
 
   const handleClearCanvasElements = () => {
@@ -630,7 +630,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     commitDocumentUpdate({ ...activeDoc, elements: [] }, true);
     setSelectedElementId(null);
     setMoreCardSection(null);
-    showToast('تم مسح الرسم');
+    showToast('Canvas cleared');
   };
 
   // Compute the center of the current visible canvas viewport so inserted shapes/images always appear in view
@@ -734,7 +734,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         setSelectedElementId(newImageEl.id);
         setActiveTool('pen');
         setMoreCardSection(null);
-        showToast('تم استيراد الصورة');
+        showToast('Image imported');
       };
       img.src = rawDataUrl;
     };
@@ -1205,17 +1205,17 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         if (clipResult.text && clipResult.text.length > 0) {
           insertTextIntoComposer(clipResult.text);
           noteComposerInputRef.current?.focus();
-          showToast(`تم لصق النص بالكامل (${clipResult.text.length} حرف)`);
+          showToast(`Pasted full text (${clipResult.text.length} chars)`);
           return;
         }
-        showToast('الحافظة فارغة');
+        showToast('Clipboard is empty');
         return;
       }
     } catch {
       // Clipboard API blocked; focus textarea so user can use native paste
     }
     noteComposerInputRef.current?.focus();
-    showToast('اضغط مطولاً داخل مربع الكتابة لاختيار «لصق»');
+    showToast('Long-press inside the text box and select "Paste"');
   };
 
   const handleCommitNoteComposer = (e?: React.FormEvent) => {
@@ -1241,7 +1241,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             }
           : entry
       );
-      showToast('تم تحديث الملاحظة');
+      showToast('Note updated');
     } else {
       const newEntry: MedicalNoteEntry = {
         id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1293,7 +1293,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       setTimeout(resetComposerHeight, 0);
     }
     setActivePopoverId(null);
-    showToast('تم حذف الملاحظة');
+    showToast('Note deleted');
   };
 
   const handleCopyNoteEntryText = async (rawText: string) => {
@@ -1301,7 +1301,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     setActivePopoverId(null);
     if (!clean) return;
     const ok = await writeClipboardTextSafe(clean);
-    showToast(ok ? 'تم نسخ النص بالكامل' : 'تعذر النسخ');
+    showToast(ok ? 'Full text copied' : 'Failed to copy');
   };
 
   const handlePasteNoteEntryToCanvas = (entry: MedicalNoteEntry) => {
@@ -1350,7 +1350,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     setActiveTool('pen');
     setActivePopoverId(null);
     setIsNoteHubOpen(false);
-    showToast('تم لصق النص في شاشة الرسم');
+    showToast('Text pasted onto drawing canvas');
   };
 
   const resolveDocWithFlushedDraft = (targetDoc: MedicalDrawingDocument): MedicalDrawingDocument => {
@@ -1413,7 +1413,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     return entries
       .map((entry, idx) => {
         const stamp = formatNoteDateTime(entry.createdAt);
-        const edited = entry.updatedAt ? ` (عُدّلت: ${formatNoteDateTime(entry.updatedAt)})` : '';
+        const edited = entry.updatedAt ? ` (Edited: ${formatNoteDateTime(entry.updatedAt)})` : '';
         return `[#${idx + 1} • ${stamp}${edited}]\n${entry.text.trim()}`;
       })
       .join('\n\n────────────────────\n\n');
@@ -1599,7 +1599,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (!activeDoc) return;
     const validElements = activeDoc.elements.filter((el) => !el.isEraser);
     if (validElements.length === 0) {
-      showToast('لوحة الرسم فارغة');
+      showToast('Drawing canvas is empty');
       return;
     }
     const snap = await rasterizeDocumentDrawingPng(activeDoc);
@@ -1610,9 +1610,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       });
       setDrawings(updatedList);
       setMoreCardSection(null);
-      showToast('تم حفظ الرسم في النوتة');
+      showToast('Drawing saved to note');
     } else {
-      showToast('تعذر حفظ الرسم');
+      showToast('Failed to save drawing');
     }
   };
 
@@ -1623,7 +1623,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       snapshotDataUrl: undefined
     });
     setDrawings(updatedList);
-    showToast('تمت إزالة الرسم من النوتة');
+    showToast('Drawing removed from note');
   };
 
   // Unified Export / Share Note in PDF, PNG Image, or Plain Text
@@ -1635,12 +1635,12 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (!rawTargetDoc || isBusySavingOrSending) return;
     setActivePopoverId(null);
     const targetDoc = resolveDocWithFlushedDraft(rawTargetDoc);
-    const title = (targetDoc.title || 'مذكرة').trim();
+    const title = (targetDoc.title || 'Note').trim();
     const body = buildFormattedMemoTranscript(targetDoc);
     const hasDrawing = Boolean(targetDoc.snapshotDataUrl);
 
     if (!body && !hasDrawing) {
-      showToast('النوتة فارغة لا يمكن تصديرها');
+      showToast('Note is empty and cannot be exported');
       return;
     }
 
@@ -1649,7 +1649,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       const safeName = title.replace(/[^\w\u0600-\u06FF-]+/g, '-').slice(0, 44) || 'memo';
 
       if (format === 'pdf') {
-        showToast('جاري تجهيز ملف PDF...');
+        showToast('Preparing PDF file...');
         const pdfBytes = await renderNoteAsPdfBytes(targetDoc, {
           paperTheme: writingPaperTheme,
           fontFamily: writingFontFamily,
@@ -1663,8 +1663,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
           });
           showToast(
             res.initiated
-              ? `تم حفظ النوتة كـ PDF (${res.sizeKB} KB)`
-              : res.error || 'تعذر حفظ ملف PDF'
+              ? `Note saved as PDF (${res.sizeKB} KB)`
+              : res.error || 'Failed to save PDF file'
           );
         } else {
           const res = await shareFileWithVerification({
@@ -1672,15 +1672,15 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             content: pdfBytes,
             mime: 'application/pdf',
             title,
-            text: `مذكرة طبية PDF: ${title}`
+            text: `Medical Note PDF: ${title}`
           });
-          showToast(res.initiated ? res.messageAr : 'تعذرت مشاركة ملف PDF');
+          showToast(res.initiated ? res.messageAr : 'Failed to share PDF file');
         }
         return;
       }
 
       if (format === 'png') {
-        showToast('جاري تجهيز صورة النوتة...');
+        showToast('Preparing note image...');
         const pngBytes = await renderNoteAsPngBytes(targetDoc, {
           paperTheme: writingPaperTheme,
           fontFamily: writingFontFamily,
@@ -1694,8 +1694,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
           });
           showToast(
             res.initiated
-              ? `تم حفظ النوتة كصورة (${res.sizeKB} KB)`
-              : res.error || 'تعذر حفظ الصورة'
+              ? `Note saved as image (${res.sizeKB} KB)`
+              : res.error || 'Failed to save image'
           );
         } else {
           const res = await shareFileWithVerification({
@@ -1703,15 +1703,15 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             content: pngBytes,
             mime: 'image/png',
             title,
-            text: `مذكرة طبية: ${title}`
+            text: `Medical Note: ${title}`
           });
-          showToast(res.initiated ? res.messageAr : 'تعذرت مشاركة الصورة');
+          showToast(res.initiated ? res.messageAr : 'Failed to share image');
         }
         return;
       }
 
       // Plain text (.txt) + optional drawing PNG
-      const fullContent = `# ${title}\nالتاريخ: ${formatNoteDateTime(
+      const fullContent = `# ${title}\nDate: ${formatNoteDateTime(
         targetDoc.updatedAt || new Date().toISOString()
       )}\n\n${body}\n`;
 
@@ -1739,7 +1739,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             if (resImg.initiated) savedAny = true;
           }
         }
-        showToast(savedAny ? 'تم حفظ النوتة النصية في الهاتف' : 'تعذر حفظ النوتة');
+        showToast(savedAny ? 'Text note saved to device' : 'Failed to save note');
       } else {
         const res = await shareFileWithVerification({
           filename: `${safeName}.txt`,
@@ -1748,11 +1748,11 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
           title,
           text: fullContent
         });
-        showToast(res.initiated ? res.messageAr : 'تعذرت مشاركة النوتة');
+        showToast(res.initiated ? res.messageAr : 'Failed to share note');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'تعذر معالجة النوتة';
-      showToast(`خطأ أثناء التصدير: ${msg}`);
+      const msg = err instanceof Error ? err.message : 'Failed to process note';
+      showToast(`Export error: ${msg}`);
     } finally {
       setIsBusySavingOrSending(false);
     }
@@ -1763,10 +1763,10 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     if (!rawTargetDoc || isBusySavingOrSending) return;
     setActivePopoverId(null);
     const targetDoc = resolveDocWithFlushedDraft(rawTargetDoc);
-    const title = (targetDoc.title || 'مذكرة').trim();
+    const title = (targetDoc.title || 'Note').trim();
     const body = buildFormattedMemoTranscript(targetDoc);
     if (!body && !targetDoc.snapshotDataUrl) {
-      showToast('النوتة فارغة لا يمكن رفعها');
+      showToast('Note is empty and cannot be uploaded');
       return;
     }
 
@@ -1777,12 +1777,12 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     const cleanChatId = (tgConfig.chatId || '').trim();
 
     if (!cleanToken || !cleanChatId) {
-      showToast('يرجى إعداد رمز البوت ومعرف القناة في إعدادات تليجرام أولاً');
+      showToast('Please configure the Bot Token and Channel ID in Telegram settings first');
       return;
     }
 
     setIsBusySavingOrSending(true);
-    showToast('جاري رفع النوتة إلى تليجرام...');
+    showToast('Uploading note to Telegram...');
 
     const sendDocWithNativeFallback = async (
       docFilename: string,
@@ -1840,7 +1840,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             };
             const tgJson = wrapper.body ? JSON.parse(wrapper.body) : null;
             if (wrapper.ok && tgJson?.ok) return { ok: true };
-            return { ok: false, error: tgJson?.description || wrapper.error || 'فشل الرفع' };
+            return { ok: false, error: tgJson?.description || wrapper.error || 'Upload failed' };
           } catch (nativeErr) {
             return {
               ok: false,
@@ -1848,7 +1848,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             };
           }
         }
-        return { ok: false, error: err instanceof Error ? err.message : 'تعذر الاتصال بتليجرام' };
+        return { ok: false, error: err instanceof Error ? err.message : 'Unable to connect to Telegram' };
       }
     };
 
@@ -1917,18 +1917,18 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       }
 
       if (sentAnything) {
-        showToast(`تم رفع النوتة «${title}» إلى تليجرام بنجاح`);
+        showToast(`Note "${title}" uploaded to Telegram successfully`);
       } else {
         showToast(
           redactBotTokenFromText(
-            lastError ? `فشل رفع النوتة إلى تليجرام: ${lastError}` : 'تعذر رفع النوتة إلى تليجرام',
+            lastError ? `Failed to upload note to Telegram: ${lastError}` : 'Failed to upload note to Telegram',
             cleanToken
           )
         );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'تعذر الاتصال بتليجرام';
-      showToast(redactBotTokenFromText(`تعذر الاتصال بتليجرام: ${msg}`, cleanToken));
+      const msg = err instanceof Error ? err.message : 'Unable to connect to Telegram';
+      showToast(redactBotTokenFromText(`Unable to connect to Telegram: ${msg}`, cleanToken));
     } finally {
       setIsBusySavingOrSending(false);
     }
@@ -1938,36 +1938,36 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
   const renderNoteActionMenu = (memo: MedicalDrawingDocument) => (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="absolute left-0 top-9 z-50 w-48 rounded-2xl border border-slate-700 bg-slate-900/98 backdrop-blur-xl p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
+      className="absolute right-0 top-9 z-50 w-48 rounded-2xl border border-slate-700 bg-slate-900/98 backdrop-blur-xl p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
     >
       <button
         type="button"
         disabled={isBusySavingOrSending}
         onClick={() => void handleExportOrShareNote(memo, 'pdf', 'save')}
-        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-emerald-300 disabled:opacity-50"
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-emerald-300 disabled:opacity-50"
       >
         <FileDown className="w-3.5 h-3.5 shrink-0" />
-        <span>حفظ كـ PDF</span>
+        <span>Save as PDF</span>
       </button>
 
       <button
         type="button"
         disabled={isBusySavingOrSending}
         onClick={() => void handleExportOrShareNote(memo, 'png', 'save')}
-        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-sky-300 disabled:opacity-50"
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-sky-300 disabled:opacity-50"
       >
         <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-        <span>حفظ كـ صورة</span>
+        <span>Save as Image</span>
       </button>
 
       <button
         type="button"
         disabled={isBusySavingOrSending}
         onClick={() => void handleExportOrShareNote(memo, 'txt', 'save')}
-        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-slate-200 disabled:opacity-50"
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-slate-200 disabled:opacity-50"
       >
         <Smartphone className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-        <span>حفظ كنص (.txt)</span>
+        <span>Save as Text (.txt)</span>
       </button>
 
       <div className="h-px bg-slate-800 my-1" />
@@ -1976,30 +1976,30 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         type="button"
         disabled={isBusySavingOrSending}
         onClick={() => void handleExportOrShareNote(memo, 'pdf', 'share')}
-        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-teal-300 disabled:opacity-50"
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-teal-300 disabled:opacity-50"
       >
         <Share2 className="w-3.5 h-3.5 shrink-0" />
-        <span>مشاركة كـ PDF</span>
+        <span>Share as PDF</span>
       </button>
 
       <button
         type="button"
         disabled={isBusySavingOrSending}
         onClick={() => void handleExportOrShareNote(memo, 'png', 'share')}
-        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-cyan-300 disabled:opacity-50"
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-cyan-300 disabled:opacity-50"
       >
         <Share2 className="w-3.5 h-3.5 shrink-0" />
-        <span>مشاركة كـ صورة</span>
+        <span>Share as Image</span>
       </button>
 
       <button
         type="button"
         disabled={isBusySavingOrSending}
         onClick={() => void handleUploadMemoToTelegram(memo)}
-        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-indigo-300 disabled:opacity-50"
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-indigo-300 disabled:opacity-50"
       >
         <Send className="w-3.5 h-3.5 shrink-0" />
-        <span>الرفع إلى تليجرام</span>
+        <span>Upload to Telegram</span>
       </button>
 
       <div className="h-px bg-slate-800 my-1" />
@@ -2007,10 +2007,10 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       <button
         type="button"
         onClick={() => handleDeleteMemoById(memo.id)}
-        className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-right text-rose-400"
+        className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-left text-rose-400"
       >
         <Trash2 className="w-3.5 h-3.5 shrink-0" />
-        <span>حذف النوتة</span>
+        <span>Delete Note</span>
       </button>
     </div>
   );
@@ -2342,7 +2342,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
   return (
     <div
-      dir="rtl"
+      dir="ltr"
       className="fixed inset-0 z-[260] w-screen h-dvh overflow-hidden select-none touch-none bg-slate-950"
     >
       {/* Hidden File Input for Importing Images from Phone Storage */}
@@ -2409,7 +2409,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
 
         {/* PERMANENT UNHIDEABLE COMPACT QUICK BAR (Bottom-Left): Pen, Eraser, Undo & Redo */}
         <div
-          dir="rtl"
+          dir="ltr"
           data-draw-ui="true"
           onPointerDown={(e) => e.stopPropagation()}
           className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-2.5 z-30 flex items-center gap-1 rounded-full bg-slate-900/88 backdrop-blur-md border border-white/20 px-1.5 py-1 shadow-[0_6px_22px_rgba(0,0,0,0.45)] pointer-events-auto"
@@ -2420,7 +2420,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               setSelectedElementId(null);
               setActiveTool('pen');
             }}
-            title="قلم / كتابة"
+            title="Pen / Draw"
             className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
               activeTool === 'pen'
                 ? 'bg-emerald-500 text-slate-950 shadow-sm'
@@ -2435,7 +2435,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               setSelectedElementId(null);
               setActiveTool('eraser');
             }}
-            title="ممحاة / حذف"
+            title="Eraser / Delete"
             className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
               activeTool === 'eraser'
                 ? 'bg-rose-500 text-white shadow-sm'
@@ -2451,7 +2451,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             type="button"
             disabled={undoStack.length === 0}
             onClick={handleUndo}
-            title="تراجع"
+            title="Undo"
             className="w-8 h-8 rounded-full flex items-center justify-center text-slate-100 hover:bg-white/10 active:scale-90 transition-all disabled:opacity-30"
           >
             <Undo2 className="w-4 h-4" strokeWidth={2.4} />
@@ -2460,7 +2460,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             type="button"
             disabled={redoStack.length === 0}
             onClick={handleRedo}
-            title="تقدم"
+            title="Redo"
             className="w-8 h-8 rounded-full flex items-center justify-center text-slate-100 hover:bg-white/10 active:scale-90 transition-all disabled:opacity-30"
           >
             <Redo2 className="w-4 h-4" strokeWidth={2.4} />
@@ -2470,7 +2470,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         {/* FLOATING QUICK BAR FOR SELECTED SHAPE / IMAGE / TEXT (Positioned cleanly above bottom bar) */}
         {selectedElement && (
           <div
-            dir="rtl"
+            dir="ltr"
             data-draw-ui="true"
             onPointerDown={(e) => e.stopPropagation()}
             className="fixed bottom-[max(3.85rem,calc(env(safe-area-inset-bottom)+3.25rem))] inset-x-0 z-30 flex justify-center pointer-events-none px-12"
@@ -2480,22 +2480,22 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                 <>
                   <span className="text-[11px] font-bold text-amber-300 px-1.5 flex items-center gap-1 shrink-0">
                     <Lock className="w-3.5 h-3.5" />
-                    مقفل
+                    Locked
                   </span>
                   <button
                     type="button"
                     onClick={handleToggleLockSelectedElement}
                     className="h-7 px-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-bold flex items-center gap-1 shrink-0"
-                    title="فتح قفل العنصر"
+                    title="Unlock element"
                   >
                     <Unlock className="w-3.5 h-3.5" />
-                    فتح
+                    Unlock
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedElementId(null)}
                     className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
-                    title="إغلاق"
+                    title="Close"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2519,7 +2519,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                 : 'ring-1 ring-white/55 opacity-95'
                             }`}
                             style={{ backgroundColor: hex }}
-                            title="تغيير اللون"
+                            title="Change color"
                           />
                         );
                       })}
@@ -2527,7 +2527,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         type="button"
                         onClick={() => colorInputRef.current?.click()}
                         className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center shrink-0"
-                        title="لون مخصص"
+                        title="Custom color"
                       >
                         <Pipette className="w-3.5 h-3.5 text-emerald-300" />
                       </button>
@@ -2552,7 +2552,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         });
                       }}
                       className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center shrink-0"
-                      title="تعديل النص"
+                      title="Edit text"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
@@ -2567,7 +2567,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         type="button"
                         onClick={() => scaleSelectedElement(0.85)}
                         className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
-                        title="تصغير"
+                        title="Shrink"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
@@ -2575,7 +2575,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         type="button"
                         onClick={() => scaleSelectedElement(1.18)}
                         className="w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
-                        title="تكبير"
+                        title="Enlarge"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -2585,7 +2585,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         type="button"
                         onClick={handleToggleLockSelectedElement}
                         className="w-6 h-6 rounded-full bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 flex items-center justify-center shrink-0"
-                        title="قفل الشكل للرسم فوقه"
+                        title="Lock shape to draw over it"
                       >
                         <Lock className="w-3.5 h-3.5" />
                       </button>
@@ -2596,7 +2596,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     type="button"
                     onClick={handleDeleteSelectedElement}
                     className="w-6 h-6 rounded-full bg-rose-500/20 hover:bg-rose-500/35 text-rose-400 flex items-center justify-center shrink-0"
-                    title="حذف"
+                    title="Delete"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -2605,7 +2605,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     type="button"
                     onClick={() => setSelectedElementId(null)}
                     className="w-6 h-6 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0"
-                    title="تأكيد"
+                    title="Done"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
@@ -2618,7 +2618,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         {/* PERSISTENT FLOATING TOP MAIN BAR (4 Main Sections stay visible & active section stays selected) */}
         {!isDockHidden && (
           <div
-            dir="rtl"
+            dir="ltr"
             data-draw-ui="true"
             onPointerDown={(e) => e.stopPropagation()}
             className="absolute top-[max(0.6rem,env(safe-area-inset-top))] inset-x-2.5 z-25 flex justify-center pointer-events-none"
@@ -2629,9 +2629,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   type="button"
                   onClick={onCloseDrawing}
                   className="w-8 h-8 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-all shrink-0"
-                  title="خروج"
+                  title="Exit"
                 >
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
 
@@ -2649,7 +2649,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300/60'
                     : 'bg-slate-800 text-emerald-400 hover:bg-slate-700'
                 }`}
-                title="الأدوات"
+                title="Tools"
               >
                 <ActiveToolIcon className="w-4 h-4" />
               </button>
@@ -2666,7 +2666,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300/60'
                     : 'bg-slate-800 text-white hover:bg-slate-700'
                 }`}
-                title="اللون والحجم"
+                title="Color & Size"
               >
                 <Palette className="w-4 h-4" />
                 <span
@@ -2687,21 +2687,21 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     ? 'bg-emerald-500 text-slate-950 shadow-md ring-2 ring-emerald-300/60'
                     : 'bg-slate-800 text-rose-400 hover:bg-slate-700'
                 }`}
-                title="الأشكال والصور"
+                title="Shapes & Images"
               >
                 <Shapes className="w-4 h-4" />
               </button>
 
-              {/* MAIN SECTION 4: THE NOTE HUB (النوتة) */}
+              {/* MAIN SECTION 4: THE NOTE HUB */}
               <button
                 type="button"
                 onClick={handleOpenNoteHub}
                 className="relative w-9 h-9 rounded-full bg-slate-800 text-teal-300 hover:bg-slate-700 flex items-center justify-center transition-all shrink-0"
-                title="النوتة"
+                title="Notes"
               >
                 <FileText className="w-4 h-4" />
                 {drawings.length > 0 && (
-                  <span className="absolute -top-1 -left-1 min-w-4 h-4 px-1 rounded-full bg-slate-700 border border-slate-500/80 text-white text-[9px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-700 border border-slate-500/80 text-white text-[9px] font-bold flex items-center justify-center">
                     {drawings.length}
                   </span>
                 )}
@@ -2717,7 +2717,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   setIsDockHidden(true);
                 }}
                 className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-all shrink-0"
-                title="إخفاء"
+                title="Hide Toolbar"
               >
                 <EyeOff className="w-4 h-4" />
               </button>
@@ -2728,7 +2728,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         {/* MINIMAL RESTORE BUTTON WHEN DOCK IS HIDDEN */}
         {isDockHidden && (
           <div
-            dir="rtl"
+            dir="ltr"
             data-draw-ui="true"
             onPointerDown={(e) => e.stopPropagation()}
             className="fixed top-[max(0.65rem,env(safe-area-inset-top))] right-2.5 z-25 flex items-center pointer-events-auto"
@@ -2737,21 +2737,21 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               type="button"
               onClick={() => setIsDockHidden(false)}
               className="w-9 h-9 rounded-full bg-slate-900/88 backdrop-blur-md border border-white/20 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform"
-              title="إظهار"
+              title="Show Toolbar"
             >
               <Eye className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* RIGHT-SIDE ULTRA-SLIM UNIVERSAL-CONTRAST VERTICAL RAIL: BOTTOM-TO-TOP (من الأسفل إلى الأعلى)
+        {/* RIGHT-SIDE ULTRA-SLIM UNIVERSAL-CONTRAST VERTICAL RAIL: BOTTOM-TO-TOP
             Compatible with every paper & paint background */}
         {!isDockHidden && activeSideMenu !== null && (
           <div
-            dir="rtl"
+            dir="ltr"
             data-draw-ui="true"
             onPointerDown={(e) => e.stopPropagation()}
-            className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-2 z-25 flex items-end gap-2 pointer-events-none"
+            className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] right-2 z-25 flex flex-row-reverse items-end gap-2 pointer-events-none"
           >
             {/* 1. Compact High-Contrast Glass Capsule Growing Bottom-to-Top */}
             <div className="pointer-events-auto w-10 rounded-full bg-slate-900/88 backdrop-blur-md border border-white/20 shadow-[0_6px_24px_rgba(0,0,0,0.45)] flex flex-col-reverse items-center gap-1 py-1.5">
@@ -2761,11 +2761,11 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   {/* Primary Elements (Bottom) */}
                   {(
                     [
-                      { id: 'pen', title: 'قلم', icon: PenTool },
-                      { id: 'highlighter', title: 'تظليل', icon: Highlighter },
-                      { id: 'eraser', title: 'ممحاة', icon: Eraser },
-                      { id: 'text', title: 'نص', icon: Type },
-                      { id: 'move', title: 'تحريك وتحديد المقفل', icon: Move }
+                      { id: 'pen', title: 'Pen', icon: PenTool },
+                      { id: 'highlighter', title: 'Highlighter', icon: Highlighter },
+                      { id: 'eraser', title: 'Eraser', icon: Eraser },
+                      { id: 'text', title: 'Text', icon: Type },
+                      { id: 'move', title: 'Move & Select Locked', icon: Move }
                     ] as const
                   ).map((tool) => {
                     const Icon = tool.icon;
@@ -2794,7 +2794,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     type="button"
                     disabled={activeDoc.elements.length === 0 || isBusySavingOrSending}
                     onClick={() => void handleSaveDrawingAsNote()}
-                    title="حفظ الرسم كنوتة"
+                    title="Save drawing to note"
                     className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-25 text-emerald-400 hover:bg-emerald-500/20"
                   >
                     <Check className="w-4 h-4" strokeWidth={2.6} />
@@ -2806,7 +2806,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     onClick={() =>
                       setMoreCardSection((prev) => (prev === 'tools' ? null : 'tools'))
                     }
-                    title="المزيد"
+                    title="More"
                     className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
                       moreCardSection === 'tools'
                         ? 'bg-emerald-500/25 text-emerald-300'
@@ -2830,7 +2830,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         type="button"
                         onClick={() => applyColorChoice(hex)}
                         className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 hover:bg-white/10 transition-colors"
-                        title="لون"
+                        title="Color"
                       >
                         <span
                           className={`w-[18px] h-[18px] rounded-full transition-transform ${
@@ -2880,7 +2880,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     onClick={() =>
                       setMoreCardSection((prev) => (prev === 'style' ? null : 'style'))
                     }
-                    title="المزيد من الألوان والأحجام"
+                    title="More Colors & Sizes"
                     className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
                       moreCardSection === 'style'
                         ? 'bg-emerald-500/25 text-emerald-300'
@@ -2900,7 +2900,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     type="button"
                     onClick={() => imageInputRef.current?.click()}
                     className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all text-emerald-300 hover:bg-white/10"
-                    title="استيراد صورة"
+                    title="Import Image"
                   >
                     <ImageIcon className="w-4 h-4" strokeWidth={2.2} />
                   </button>
@@ -2941,8 +2941,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         onClick={handleToggleLockAllShapes}
                         title={
                           hasUnlockedLockableElements
-                            ? 'قفل جميع الأشكال للرسم فوقها'
-                            : 'فتح قفل جميع الأشكال'
+                            ? 'Lock all shapes to draw over them'
+                            : 'Unlock all shapes'
                         }
                         className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
                           !hasUnlockedLockableElements && hasLockedElements
@@ -2965,7 +2965,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     onClick={() =>
                       setMoreCardSection((prev) => (prev === 'insert' ? null : 'insert'))
                     }
-                    title="المزيد من الأشكال"
+                    title="More Shapes"
                     className={`w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all ${
                       moreCardSection === 'insert'
                         ? 'bg-emerald-500/25 text-emerald-300'
@@ -2987,7 +2987,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     type="button"
                     onClick={() => setMoreCardSection(null)}
                     className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
-                    title="إغلاق"
+                    title="Close"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2999,8 +2999,8 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     <div className="flex items-center justify-around gap-1">
                       {(
                         [
-                          { id: 'line', title: 'خط مستقيم', icon: Minus },
-                          { id: 'arrow', title: 'سهم', icon: ArrowUpRight }
+                          { id: 'line', title: 'Straight Line', icon: Minus },
+                          { id: 'arrow', title: 'Arrow', icon: ArrowUpRight }
                         ] as const
                       ).map((t) => {
                         const Icon = t.icon;
@@ -3028,7 +3028,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         type="button"
                         onClick={handleClearCanvasElements}
                         className="flex-1 h-9 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 flex items-center justify-center"
-                        title="مسح الكل"
+                        title="Clear All"
                       >
                         <RotateCcw className="w-4 h-4" />
                       </button>
@@ -3050,12 +3050,12 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         {!hasUnlockedLockableElements && hasLockedElements ? (
                           <>
                             <Unlock className="w-3.5 h-3.5" />
-                            <span>فتح قفل كل الأشكال</span>
+                            <span>Unlock All Shapes</span>
                           </>
                         ) : (
                           <>
                             <Lock className="w-3.5 h-3.5" />
-                            <span>قفل كل الأشكال للرسم فوقها</span>
+                            <span>Lock All Shapes</span>
                           </>
                         )}
                       </button>
@@ -3067,7 +3067,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         [
                           {
                             id: 'dark_grid',
-                            title: 'شبكة داكنة',
+                            title: 'Dark Grid',
                             previewStyle: {
                               backgroundColor: '#0b111e',
                               backgroundImage:
@@ -3077,12 +3077,12 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           },
                           {
                             id: 'plain_dark',
-                            title: 'داكن صافي',
+                            title: 'Plain Dark',
                             previewStyle: { backgroundColor: '#090d16' }
                           },
                           {
                             id: 'lined',
-                            title: 'ورق مسطر',
+                            title: 'Lined Paper',
                             previewStyle: {
                               backgroundColor: '#fffbeb',
                               backgroundImage:
@@ -3091,7 +3091,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           },
                           {
                             id: 'light_grid',
-                            title: 'شبكة فاتحة',
+                            title: 'Light Grid',
                             previewStyle: {
                               backgroundColor: '#f8fafc',
                               backgroundImage:
@@ -3101,7 +3101,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           },
                           {
                             id: 'plain_light',
-                            title: 'أبيض صافي',
+                            title: 'Plain White',
                             previewStyle: { backgroundColor: '#ffffff' }
                           }
                         ] as const
@@ -3137,7 +3137,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           setZoom((z) => Number(Math.min(4, z * 1.18).toFixed(2)))
                         }
                         className="w-8 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
-                        title="تكبير"
+                        title="Zoom In"
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
                       </button>
@@ -3157,7 +3157,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           setZoom((z) => Number(Math.max(0.25, z * 0.85).toFixed(2)))
                         }
                         className="w-8 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center"
-                        title="تصغير"
+                        title="Zoom Out"
                       >
                         <ZoomOut className="w-3.5 h-3.5" />
                       </button>
@@ -3172,7 +3172,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                       type="button"
                       onClick={() => colorInputRef.current?.click()}
                       className="w-full h-9 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 flex items-center justify-center gap-2"
-                      title="عجلة الألوان اللانهائية"
+                      title="Infinite Color Wheel"
                     >
                       <span
                         className="w-5 h-5 rounded-full border border-white shrink-0"
@@ -3287,7 +3287,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
       {/* Compact Modal for Adding/Editing Keyboard Text on Canvas with On-Demand Pop-up Font Picker */}
       {editingCanvasTextModal && (
         <div
-          dir="rtl"
+          dir="ltr"
           className="fixed inset-0 z-[280] flex items-center justify-center bg-black/70 p-3 sm:p-4 backdrop-blur-xs"
           onClick={() => {
             setIsCanvasTextFontPickerOpen(false);
@@ -3313,7 +3313,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     setIsCanvasTextFontPickerOpen((prev) => !prev);
                   }}
                   className="h-8 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-100 flex items-center gap-1.5 max-w-[190px]"
-                  title="اختيار نوع الخط"
+                  title="Choose Font Family"
                 >
                   <Type className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span
@@ -3321,7 +3321,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     style={{ fontFamily: resolveDrawingFontCss(editingCanvasTextModal.fontFamily) }}
                   >
                     {DRAWING_FONT_FAMILIES.find((f) => f.id === editingCanvasTextModal.fontFamily)
-                      ?.labelAr || 'الخط'}
+                      ?.labelAr || 'Font'}
                   </span>
                   <ChevronDown
                     className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
@@ -3334,7 +3334,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                 {isCanvasTextFontPickerOpen && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute top-10 right-0 z-40 w-64 max-h-56 overflow-y-auto rounded-2xl border border-slate-700 bg-slate-950/98 backdrop-blur-xl p-1.5 shadow-2xl space-y-1"
+                    className="absolute top-10 left-0 z-40 w-64 max-h-56 overflow-y-auto rounded-2xl border border-slate-700 bg-slate-950/98 backdrop-blur-xl p-1.5 shadow-2xl space-y-1"
                   >
                     {DRAWING_FONT_FAMILIES.map((f) => {
                       const isSelected = editingCanvasTextModal.fontFamily === f.id;
@@ -3350,7 +3350,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                             });
                             setIsCanvasTextFontPickerOpen(false);
                           }}
-                          className={`w-full rounded-xl px-2.5 py-1.5 text-right flex items-center justify-between gap-2 transition-colors ${
+                          className={`w-full rounded-xl px-2.5 py-1.5 text-left flex items-center justify-between gap-2 transition-colors ${
                             isSelected
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                               : 'text-slate-200 hover:bg-slate-800/90'
@@ -3380,7 +3380,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   setActiveTool('pen');
                 }}
                 className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 shrink-0"
-                title="إغلاق"
+                title="Close"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3404,7 +3404,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                 fontSize: `${Math.min(32, Math.max(15, editingCanvasTextModal.fontSize))}px`,
                 color: editingCanvasTextModal.color
               }}
-              placeholder="اكتب النص..."
+              placeholder="Type text..."
               className="w-full rounded-2xl border border-slate-700 bg-slate-950 p-3 font-bold focus:outline-none focus:border-emerald-500"
             />
 
@@ -3439,7 +3439,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               <button
                 type="submit"
                 className="flex-1 min-h-9 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center"
-                title="تأكيد"
+                title="Confirm"
               >
                 <Check className="w-4 h-4" />
               </button>
@@ -3451,7 +3451,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   setActiveTool('pen');
                 }}
                 className="min-h-9 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center"
-                title="إلغاء"
+                title="Cancel"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3460,10 +3460,10 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
         </div>
       )}
 
-      {/* CENTRAL NOTE & MEMOS HUB (النوتة الاحترافية) */}
+      {/* CENTRAL NOTE & MEMOS HUB */}
       {isNoteHubOpen && (
         <div
-          dir="rtl"
+          dir="ltr"
           onClick={() => {
             if (activePopoverId) setActivePopoverId(null);
             if (isFontPopoverOpen) setIsFontPopoverOpen(false);
@@ -3482,7 +3482,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="relative z-30 flex items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0b1523] text-white px-3 py-2 shadow-md"
           >
-            {/* Right: Sidebar Drawer Toggle + Editable Memo Title */}
+            {/* Left: Sidebar Drawer Toggle + Editable Memo Title */}
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
@@ -3492,7 +3492,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   setIsFontPopoverOpen(false);
                 }}
                 className="relative w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-emerald-300 flex items-center justify-center shrink-0 transition-all"
-                title="المذكرات المحفوظة"
+                title="Saved Notes"
               >
                 <PanelRight className="w-4 h-4" />
               </button>
@@ -3516,7 +3516,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                       writingFontFamily
                     );
                   }}
-                  placeholder="عنوان المذكرة..."
+                  placeholder="Note title..."
                   className="w-full bg-transparent text-sm font-black text-white focus:outline-none truncate select-text"
                 />
                 <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
@@ -3526,7 +3526,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               </div>
             </div>
 
-            {/* Left: Current Note Export/Save/Share Menu + Return to Drawing Button */}
+            {/* Right: Current Note Export/Save/Share Menu + Return to Drawing Button */}
             <div className="flex items-center gap-1.5 shrink-0">
               <div className="relative">
                 <button
@@ -3539,7 +3539,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     );
                   }}
                   className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-200 flex items-center justify-center transition-all"
-                  title="حفظ ومشاركة النوتة"
+                  title="Save & Share Note"
                 >
                   <MoreVertical className="w-4 h-4" />
                 </button>
@@ -3553,7 +3553,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   setIsNoteHubOpen(false);
                 }}
                 className="w-9 h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0 shadow-sm transition-all"
-                title="لوحة الرسم"
+                title="Drawing Canvas"
               >
                 <PenTool className="w-4 h-4" />
               </button>
@@ -3583,7 +3583,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     type="button"
                     onClick={handleCreateNewMemo}
                     className="w-8 h-8 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center"
-                    title="نوتة جديدة"
+                    title="New Note"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -3591,7 +3591,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     type="button"
                     onClick={() => setIsMemosSidebarOpen(false)}
                     className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
-                    title="إغلاق"
+                    title="Close"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3634,10 +3634,10 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                             setActivePopoverId(null);
                             setIsMemosSidebarOpen(false);
                           }}
-                          className="flex-1 min-w-0 text-right space-y-1"
+                          className="flex-1 min-w-0 text-left space-y-1"
                         >
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-black text-white truncate">
+                            <span dir="auto" className="text-xs font-black text-white truncate">
                               {memo.title}
                             </span>
                             {isCurrent && (
@@ -3654,7 +3654,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           </div>
 
                           {lastSnippet ? (
-                            <p className="text-[11px] text-slate-300 line-clamp-2 leading-relaxed">
+                            <p dir="auto" className="text-[11px] text-slate-300 line-clamp-2 leading-relaxed">
                               {lastSnippet}
                             </p>
                           ) : null}
@@ -3671,7 +3671,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                               );
                             }}
                             className="w-7 h-7 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
-                            title="خيارات النوتة"
+                            title="Note Options"
                           >
                             <MoreVertical className="w-3.5 h-3.5" />
                           </button>
@@ -3711,7 +3711,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           type="button"
                           onClick={handleRemoveSavedDrawingFromNote}
                           className="w-6 h-6 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 flex items-center justify-center"
-                          title="إزالة الرسم من النوتة"
+                          title="Remove drawing from note"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -3720,7 +3720,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                       <div
                         onClick={() => setIsNoteHubOpen(false)}
                         className="cursor-pointer rounded-2xl border border-slate-800/80 bg-slate-950 p-2 flex items-center justify-center max-h-56 overflow-hidden"
-                        title="اضغط للتعديل في لوحة الرسم"
+                        title="Tap to edit on drawing canvas"
                       >
                         <img
                           src={activeDoc.snapshotDataUrl}
@@ -3790,7 +3790,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                       ? 'text-slate-300 hover:bg-slate-800'
                                       : 'text-slate-600 hover:bg-slate-200/80'
                                   }`}
-                                  title="خيارات الرسالة"
+                                  title="Message Options"
                                 >
                                   <MoreVertical className="w-4 h-4" />
                                 </button>
@@ -3798,24 +3798,24 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                 {isMenuOpen && (
                                   <div
                                     onClick={(e) => e.stopPropagation()}
-                                    className="absolute left-0 top-8 z-50 w-44 rounded-2xl border border-slate-700 bg-slate-900/98 backdrop-blur-xl p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
+                                    className="absolute right-0 top-8 z-50 w-44 rounded-2xl border border-slate-700 bg-slate-900/98 backdrop-blur-xl p-1.5 shadow-2xl text-[11px] font-bold text-slate-100 space-y-0.5"
                                   >
                                     <button
                                       type="button"
                                       onClick={() => handleStartEditNoteEntry(entry)}
-                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-slate-100"
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-slate-100"
                                     >
                                       <Edit3 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-                                      <span>تعديل</span>
+                                      <span>Edit</span>
                                     </button>
 
                                     <button
                                       type="button"
                                       onClick={() => handlePasteNoteEntryToCanvas(entry)}
-                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-right text-teal-300"
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-800 flex items-center gap-2 text-left text-teal-300"
                                     >
                                       <PenTool className="w-3.5 h-3.5 shrink-0" />
-                                      <span>لصق إلى شاشة الرسم</span>
+                                      <span>Paste to Canvas</span>
                                     </button>
 
                                     <div className="h-px bg-slate-800 my-1" />
@@ -3823,10 +3823,10 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteNoteEntry(entry.id)}
-                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-right text-rose-400"
+                                      className="w-full px-2.5 py-2 rounded-xl hover:bg-rose-500/20 flex items-center gap-2 text-left text-rose-400"
                                     >
                                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                      <span>حذف</span>
+                                      <span>Delete</span>
                                     </button>
                                   </div>
                                 )}
@@ -3888,10 +3888,10 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                       ? 'bg-amber-900/10 hover:bg-amber-900/15 text-amber-950'
                                       : 'bg-slate-100 hover:bg-slate-200 text-sky-700'
                                 }`}
-                                title="نسخ النص"
+                                title="Copy Text"
                               >
                                 <Copy className="w-3.5 h-3.5" />
-                                <span>نسخ</span>
+                                <span>Copy</span>
                               </button>
                             </div>
                           </div>
@@ -3917,12 +3917,12 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                 {isExpanded ? (
                                   <>
                                     <ChevronUp className="w-3.5 h-3.5" />
-                                    <span>إخفاء النص</span>
+                                    <span>Show Less</span>
                                   </>
                                 ) : (
                                   <>
                                     <ChevronDown className="w-3.5 h-3.5" />
-                                    <span>إظهار المزيد</span>
+                                    <span>Show More</span>
                                   </>
                                 )}
                               </button>
@@ -3945,7 +3945,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                     <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>تعديل الملاحظة</span>
+                        <span>Editing Note</span>
                       </div>
                       <button
                         type="button"
@@ -3955,7 +3955,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           resetComposerHeight();
                         }}
                         className="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
-                        title="إلغاء التعديل"
+                        title="Cancel Edit"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -3963,7 +3963,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                   )}
 
                   {isFontPopoverOpen && (
-                    <div className="absolute bottom-full left-3 right-3 sm:right-auto sm:left-3 sm:w-80 mb-2 z-50 rounded-3xl border border-slate-700/90 bg-slate-900/98 backdrop-blur-xl p-3 shadow-2xl space-y-2.5">
+                    <div className="absolute bottom-full left-3 right-3 sm:left-auto sm:right-3 sm:w-80 mb-2 z-50 rounded-3xl border border-slate-700/90 bg-slate-900/98 backdrop-blur-xl p-3 shadow-2xl space-y-2.5">
                       <div className="flex items-center justify-between">
                         <Type className="w-4 h-4 text-emerald-300" />
                         <button
@@ -3979,9 +3979,9 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           {(
                             [
-                              { id: 'dark', color: '#0c1624', label: 'داكن' },
-                              { id: 'sepia', color: '#fcf8eb', label: 'ورقي' },
-                              { id: 'light', color: '#ffffff', label: 'فاتح' }
+                              { id: 'dark', color: '#0c1624', label: 'Dark' },
+                              { id: 'sepia', color: '#fcf8eb', label: 'Sepia' },
+                              { id: 'light', color: '#ffffff', label: 'Light' }
                             ] as const
                           ).map((th) => (
                             <button
@@ -4022,7 +4022,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         <div className="flex items-center justify-between text-[11px] font-bold text-slate-300">
                           <span className="flex items-center gap-1.5">
                             <Palette className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>لون النص</span>
+                            <span>Text Color</span>
                           </span>
                           {writingTextColor && (
                             <button
@@ -4030,7 +4030,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                               onClick={() => setWritingTextColor('')}
                               className="text-[10px] text-slate-400 hover:text-white"
                             >
-                              تلقائي
+                              Auto
                             </button>
                           )}
                         </div>
@@ -4038,7 +4038,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => setWritingTextColor('')}
-                            title="اللون التلقائي"
+                            title="Auto Color"
                             className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[10px] font-black transition-transform ${
                               !writingTextColor
                                 ? 'border-emerald-400 scale-110 bg-slate-800 text-emerald-300'
@@ -4073,7 +4073,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                             />
                           ))}
                           <label
-                            title="لون مخصص"
+                            title="Custom Color"
                             className="relative w-6 h-6 rounded-full border-2 border-slate-500 overflow-hidden cursor-pointer flex items-center justify-center"
                             style={{
                               background:
@@ -4102,7 +4102,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                                 setIsFontPopoverOpen(false);
                               }}
                               style={{ fontFamily: f.cssFamily }}
-                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold text-right truncate border transition-all ${
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold text-left truncate border transition-all ${
                                 isSelected
                                   ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-xs'
                                   : 'bg-slate-950/90 text-slate-200 border-slate-800 hover:border-slate-700'
@@ -4121,7 +4121,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                       type="submit"
                       disabled={!writingDraftBody.trim()}
                       className="w-10 h-10 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-slate-950 flex items-center justify-center shrink-0 shadow-md transition-all"
-                      title={editingNoteEntryId ? 'تأكيد' : 'إرسال'}
+                      title={editingNoteEntryId ? 'Confirm' : 'Send'}
                     >
                       {editingNoteEntryId ? (
                         <Check className="w-4 h-4" />
@@ -4181,7 +4181,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           handleCommitNoteComposer();
                         }
                       }}
-                      placeholder="اكتب ملاحظة..."
+                      placeholder="Write a note..."
                       style={{
                         fontFamily: resolveDrawingFontCss(writingFontFamily),
                         fontSize: `${Math.min(22, Math.max(14, writingFontSize))}px`,
@@ -4197,7 +4197,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                       type="button"
                       onClick={() => void handlePasteFromClipboardButton()}
                       className="w-10 h-10 rounded-2xl border bg-slate-900 border-slate-700/90 text-emerald-300 hover:bg-slate-800 flex items-center justify-center shrink-0 transition-all"
-                      title="لصق من الحافظة"
+                      title="Paste from Clipboard"
                     >
                       <ClipboardPaste className="w-4 h-4" />
                     </button>
@@ -4213,7 +4213,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           ? 'bg-emerald-500 text-slate-950 border-emerald-300'
                           : 'bg-slate-900 border-slate-700/90 text-slate-200 hover:bg-slate-800'
                       }`}
-                      title="الخط واللون"
+                      title="Font & Color"
                     >
                       <Type className="w-4 h-4" />
                       {writingTextColor && (

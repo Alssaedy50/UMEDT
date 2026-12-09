@@ -20,16 +20,16 @@ function validateRepositoryConfig(config: GitHubRepositoryConfig): GitHubReposit
   const repository = String(config.repository || '').trim();
   const branch = String(config.branch || '').trim();
   if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner)) {
-    throw new Error('اسم مالك المستودع غير صالح.');
+    throw new Error('Invalid repository owner name.');
   }
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(repository) || repository === '.' || repository === '..') {
-    throw new Error('اسم المستودع غير صالح.');
+    throw new Error('Invalid repository name.');
   }
   if (!branch || branch.length > 255 || /\s/.test(branch) || /[~^:?*\\]/.test(branch) ||
       branch.includes('[') || branch.includes(']') || branch.startsWith('/') ||
       branch.endsWith('/') || branch.includes('//') || branch.includes('..') ||
       branch.includes('@{') || branch.endsWith('.')) {
-    throw new Error('اسم الفرع غير صالح وفق قواعد Git.');
+    throw new Error('Invalid Git branch name.');
   }
   return { owner, repository, branch };
 }

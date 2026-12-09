@@ -780,7 +780,7 @@ function validateAndNormalizeDrugRecord(
         severity: 'error',
         code: 'INVALID_RECORD_SHAPE',
         recordRef,
-        message: `السجل (${recordRef}) ليس كائن دواء صالحاً.`
+        message: `Record (${recordRef}) is not a valid drug object.`
       }
     };
   }
@@ -795,7 +795,7 @@ function validateAndNormalizeDrugRecord(
         severity: 'error',
         code: 'TERM_RECORD_IN_DRUG_IMPORT',
         recordRef,
-        message: `السجل (${recordRef}) يبدو كمصطلح طبي وليس سجلاً دوائياً (يفتقد genericName).`
+        message: `Record (${recordRef}) appears to be a medical term rather than a drug record (missing genericName).`
       }
     };
   }
@@ -815,7 +815,7 @@ function validateAndNormalizeDrugRecord(
         severity: 'error',
         code: 'MISSING_GENERIC_NAME',
         recordRef,
-        message: `تم رفض السجل (${recordRef}): الاسم العلمي (genericName) مفقود أو قصير جداً.`
+        message: `Rejected (${recordRef}): genericName is missing or too short.`
       }
     };
   }
@@ -826,7 +826,7 @@ function validateAndNormalizeDrugRecord(
         severity: 'error',
         code: 'MISSING_DRUG_CLASS',
         recordRef,
-        message: `تم رفض «${genericName}» (${recordRef}): الفئة الدوائية (drugClass) مطلوبة.`
+        message: `Rejected "${genericName}" (${recordRef}): drugClass is required.`
       }
     };
   }
@@ -889,7 +889,7 @@ function validateAndNormalizeDrugRecord(
         severity: 'error',
         code: 'INCOMPLETE_CLINICAL_DATA',
         recordRef,
-        message: `تم رفض «${genericName}» (${recordRef}): يجب توفير آلية العمل أو الاستطبابات أو الجرعة على الأقل.`
+        message: `Rejected "${genericName}" (${recordRef}): at least mechanism of action, indications, or dosage is required.`
       }
     };
   }
@@ -1035,7 +1035,7 @@ function validateAndNormalizeDrugRecord(
             severity: 'warning',
             code: 'UNSUPPORTED_MEDIA_MIME',
             recordRef: `${genericName} -> ${matchedKey}`,
-            message: `تم تجاهل وسيط بصيغة غير مدعومة (${matchedKey}) في الدواء «${genericName}».`
+            message: `Ignored unsupported media format (${matchedKey}) in drug "${genericName}".`
           });
           return;
         }
@@ -1047,7 +1047,7 @@ function validateAndNormalizeDrugRecord(
           severity: 'warning',
           code: 'MISSING_ZIP_MEDIA',
           recordRef: `${genericName} -> ${relativePathRaw}`,
-          message: `ملف الوسائط «${relativePathRaw}» المذكور في «${genericName}» غير موجود داخل حزمة ZIP.`
+          message: `Media file "${relativePathRaw}" referenced in "${genericName}" was not found inside the ZIP package.`
         });
         return;
       }
@@ -1058,7 +1058,7 @@ function validateAndNormalizeDrugRecord(
         severity: 'warning',
         code: 'EMPTY_MEDIA_ASSET',
         recordRef: `${genericName} -> ${title}`,
-        message: `الوسيط «${title}» لا يحتوي على بيانات أو مسار صالح داخل الحزمة وتم تخطيه.`
+        message: `Media "${title}" has no valid data or path inside the package and was skipped.`
       });
       return;
     }
@@ -1351,11 +1351,11 @@ export async function parseDrugImportBytes(params: {
             severity: 'error',
             code: 'UNSUPPORTED_DRUG_FORMAT',
             message:
-              'صيغة الملف غير مدعومة لبيانات الأدوية. الصيغ المعتمدة حصراً هي: JSON (.json) و XLSX (.xlsx) و ZIP (.zip).'
+              'Unsupported file format for drug data. Supported formats are strictly JSON (.json), XLSX (.xlsx), and ZIP (.zip).'
           }
         ],
         warnings: [],
-        summaryMessage: 'تم رفض الملف: الصيغ المدعومة للأدوية هي .json و .xlsx و .zip فقط.'
+        summaryMessage: 'File rejected: supported drug formats are .json, .xlsx, and .zip only.'
       }
     };
   }
@@ -1381,11 +1381,11 @@ export async function parseDrugImportBytes(params: {
           {
             severity: 'error',
             code: 'SECURITY_REJECTED_SQLITE',
-            message: err instanceof Error ? err.message : 'تم رفض الملف لأسباب أمنية.'
+            message: err instanceof Error ? err.message : 'File rejected for security reasons.'
           }
         ],
         warnings: [],
-        summaryMessage: 'تم رفض الملف لأسباب أمنية.'
+        summaryMessage: 'File rejected for security reasons.'
       }
     };
   }
@@ -1419,11 +1419,11 @@ export async function parseDrugImportBytes(params: {
             {
               severity: 'error',
               code: 'INVALID_JSON',
-              message: `تعذر قراءة ملف JSON: ${err instanceof Error ? err.message : String(err)}`
+              message: `Failed to read JSON file: ${err instanceof Error ? err.message : String(err)}`
             }
           ],
           warnings: [],
-          summaryMessage: 'ملف JSON غير صالح ولا يمكن تحليله.'
+          summaryMessage: 'Invalid JSON file that cannot be parsed.'
         }
       };
     }
@@ -1436,7 +1436,7 @@ export async function parseDrugImportBytes(params: {
       errors.push({
         severity: 'error',
         code: 'NO_DRUG_RECORDS',
-        message: 'لم يتم العثور على أي سجلات أدوية داخل ملف JSON (تأكد من وجود مصفوفة drugs).'
+        message: 'No drug records found inside the JSON file (ensure a "drugs" array is present).'
       });
     }
     rawItems.forEach((item, idx) => {
@@ -1460,7 +1460,7 @@ export async function parseDrugImportBytes(params: {
       errors.push({
         severity: 'error',
         code: 'EMPTY_XLSX',
-        message: 'لم يتم العثور على أي جداول أو بيانات صالحة داخل ملف XLSX.'
+        message: 'No valid sheets or data found inside the XLSX file.'
       });
     } else {
       tables.forEach((table, tIdx) => {
@@ -1472,7 +1472,7 @@ export async function parseDrugImportBytes(params: {
           warnings.push({
             severity: 'warning',
             code: 'XLSX_SHEET_SKIPPED',
-            message: `تم تخطي ورقة العمل (${table.title || tIdx + 1}) لعدم وجود عمود الاسم العلمي (generic_name).`
+            message: `Skipped worksheet (${table.title || tIdx + 1}) because no generic_name column was found.`
           });
           return;
         }
@@ -1481,7 +1481,7 @@ export async function parseDrugImportBytes(params: {
           const rawObj = mapXlsxRowToRawDrug(table.headers, row);
           const res = validateAndNormalizeDrugRecord(
             rawObj,
-            `${table.title || 'Sheet1'} صف ${rIdx + 2}`,
+            `${table.title || 'Sheet1'} Row ${rIdx + 2}`,
             { defaultDataSource: params.fileName }
           );
           if (res.error) errors.push(res.error);
@@ -1505,7 +1505,7 @@ export async function parseDrugImportBytes(params: {
         severity: 'error',
         code: 'MISSING_MANIFEST',
         message:
-          'حزمة الأدوية المضغوطة (ZIP) يجب أن تحتوي على ملف manifest.json يحدد ملفات البيانات والوسائط.'
+          'Compressed drug package (ZIP) must contain a manifest.json specifying data and media files.'
       });
     } else {
       try {
@@ -1521,7 +1521,7 @@ export async function parseDrugImportBytes(params: {
             severity: 'error',
             code: 'INVALID_DRUG_MANIFEST_TYPE',
             message:
-              'ملف manifest.json لا يطابق نوع حزمة الأدوية (يجب تحديد packageType: "umedt-drug-package" أو contentType: "drugs").'
+              'manifest.json does not match a drug package type (must specify packageType: "umedt-drug-package" or contentType: "drugs").'
           });
         } else {
           const declaredDataFiles =
@@ -1547,7 +1547,7 @@ export async function parseDrugImportBytes(params: {
             errors.push({
               severity: 'error',
               code: 'NO_DATA_FILES_IN_ZIP',
-              message: 'لم يتم العثور على ملفات JSON للأدوية داخل مجلد data/ في حزمة ZIP.'
+              message: 'No drug JSON files found inside the data/ folder of the ZIP package.'
             });
           }
 
@@ -1558,7 +1558,7 @@ export async function parseDrugImportBytes(params: {
                 severity: 'error',
                 code: 'MISSING_DECLARED_DATA_FILE',
                 recordRef: dataPath,
-                message: `ملف البيانات «${dataPath}» المذكور في manifest.json غير موجود داخل حزمة ZIP.`
+                message: `Data file "${dataPath}" listed in manifest.json was not found inside the ZIP package.`
               });
               continue;
             }
@@ -1583,7 +1583,7 @@ export async function parseDrugImportBytes(params: {
                 severity: 'error',
                 code: 'INVALID_ZIP_DATA_JSON',
                 recordRef: dataPath,
-                message: `تعذر تحليل ملف البيانات (${dataPath}): ${err instanceof Error ? err.message : String(err)}`
+                message: `Failed to parse data file (${dataPath}): ${err instanceof Error ? err.message : String(err)}`
               });
             }
           }
@@ -1592,7 +1592,7 @@ export async function parseDrugImportBytes(params: {
         errors.push({
           severity: 'error',
           code: 'INVALID_MANIFEST_JSON',
-          message: `ملف manifest.json غير صالح: ${err instanceof Error ? err.message : String(err)}`
+          message: `Invalid manifest.json: ${err instanceof Error ? err.message : String(err)}`
         });
       }
     }
@@ -1684,8 +1684,8 @@ export async function commitParsedDrugBatch(params: {
           recordRef: incoming.genericName,
           message:
             versionCmp <= 0 && policy === 'newer_version'
-              ? `تم تخطي «${incoming.genericName}» (إصدار ${incoming.version}) لوجود إصدار مطابق أو أحدث محلياً (${existing.version}).`
-              : `تم تخطي السجل المكرر «${incoming.genericName}».`
+              ? `Skipped "${incoming.genericName}" (v${incoming.version}) because an identical or newer version exists locally (v${existing.version}).`
+              : `Skipped duplicate record "${incoming.genericName}".`
         });
         continue;
       }
@@ -1743,7 +1743,7 @@ export async function commitParsedDrugBatch(params: {
       errors.push({
         severity: 'error',
         code: 'DRUG_STORAGE_FAILED',
-        message: 'تعذر حفظ قاعدة الأدوية محلياً؛ لم يتم اعتماد نتائج الاستيراد.'
+        message: 'Failed to save the drug database locally; import changes were not committed.'
       });
     }
   }
@@ -1755,16 +1755,16 @@ export async function commitParsedDrugBatch(params: {
   const success = hasMutatedOrSkipped && rejectedCount === 0 && errors.length === 0 && !persistenceFailed;
 
   const summaryParts: string[] = [];
-  if (addedRecords.length > 0) summaryParts.push(`أُضيف ${addedRecords.length} دواء`);
-  if (updatedRecords.length > 0) summaryParts.push(`تحدّث ${updatedRecords.length}`);
-  if (skippedCount > 0) summaryParts.push(`تخطّي ${skippedCount} مكرر`);
-  if (rejectedCount > 0) summaryParts.push(`رُفض ${rejectedCount} غير مكتمل`);
-  if (mediaStoredCount > 0) summaryParts.push(`حُفظ ${mediaStoredCount} وسيط أوفلاين`);
+  if (addedRecords.length > 0) summaryParts.push(`Added ${addedRecords.length} drug(s)`);
+  if (updatedRecords.length > 0) summaryParts.push(`Updated ${updatedRecords.length}`);
+  if (skippedCount > 0) summaryParts.push(`Skipped ${skippedCount} duplicate(s)`);
+  if (rejectedCount > 0) summaryParts.push(`Rejected ${rejectedCount} incomplete`);
+  if (mediaStoredCount > 0) summaryParts.push(`Saved ${mediaStoredCount} offline media`);
 
   const summaryMessage =
     summaryParts.length > 0
       ? summaryParts.join(' · ')
-      : errors[0]?.message || 'لم يتم استيراد أي سجل دوائي.';
+      : errors[0]?.message || 'No drug records were imported.';
 
   return {
     report: {

@@ -47,10 +47,10 @@ interface SimulationFullScreenViewerProps {
 }
 
 const CAMERA_PRESET_BUTTONS: Array<{ id: CardiacCameraPreset; labelAr: string }> = [
-  { id: 'anterior', labelAr: 'أمامي' },
-  { id: 'cutaway', labelAr: 'مقطع داخلي' },
-  { id: 'valves', labelAr: 'الصمامات' },
-  { id: 'posterior', labelAr: 'خلفي' }
+  { id: 'anterior', labelAr: 'Anterior' },
+  { id: 'cutaway', labelAr: 'Cutaway' },
+  { id: 'valves', labelAr: 'Valves' },
+  { id: 'posterior', labelAr: 'Posterior' }
 ];
 
 export function matchStructureToDictionaryTerms(
@@ -235,7 +235,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
 
   return (
     <div
-      dir="rtl"
+      dir="ltr"
       className="fixed inset-0 z-[130] flex flex-col bg-[#071318] text-slate-100 overflow-hidden"
     >
       {/* Top Bar — clean UMEDT 2-button header */}
@@ -245,7 +245,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
             type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 flex items-center justify-center transition-colors"
-            title="إغلاق والعودة لصفحة الخرائط"
+            title="Close and return to Maps"
           >
             <X className="w-4 h-4" />
           </button>
@@ -255,12 +255,12 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
             className="h-8 px-2.5 rounded-xl bg-slate-800 hover:bg-emerald-900/50 text-slate-100 border border-emerald-700/50 text-[11px] font-extrabold flex items-center gap-1.5 transition-colors"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-            <span>الأدوات</span>
+            <span>Tools</span>
           </button>
         </div>
 
-        <div className="min-w-0 flex-1 text-right">
-          <div className="flex items-center justify-end gap-1.5">
+        <div className="min-w-0 flex-1 text-left">
+          <div className="flex items-center justify-start gap-1.5">
             <span
               className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-black border ${
                 manifest.classification === 'validated_simulation'
@@ -269,17 +269,17 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               }`}
             >
               {manifest.classification === 'validated_simulation'
-                ? 'محاكاة علمية موثّقة'
-                : 'مجسّم تعليمي'}
+                ? 'Validated Simulation'
+                : 'Educational Model'}
             </span>
-            <h2 className="text-xs sm:text-sm font-black truncate text-white">
-              {manifest.titleAr || manifest.title}
+            <h2 dir="auto" className="text-xs sm:text-sm font-black truncate text-white">
+              {manifest.title || manifest.titleAr}
             </h2>
           </div>
           <p className="text-[10px] text-slate-400 truncate mt-0.5">
             {isCardiacRuntime
-              ? `${cardiacState.phaseLabelAr} • اسحب للدوران • انقر على أي بنية تشريحية`
-              : 'تعمل محلياً 100% دون إنترنت • انقر على أي بنية لعرض الشرح والمصطلحات'}
+              ? `${cardiacState.phaseLabelEn} • Drag to rotate • Tap any anatomical structure`
+              : 'Runs 100% offline locally • Tap any structure to view details & terms'}
           </p>
         </div>
       </header>
@@ -417,7 +417,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                     : 'bg-slate-900 text-slate-400 border-slate-800'
                 }`}
               >
-                AV: {cardiacState.mitralOpen > 0.25 ? 'مفتوح' : 'مغلق'}
+                AV: {cardiacState.mitralOpen > 0.25 ? 'Open' : 'Closed'}
               </span>
               <span
                 className={`px-1.5 py-0.5 rounded border ${
@@ -426,7 +426,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                     : 'bg-slate-900 text-slate-400 border-slate-800'
                 }`}
               >
-                SL: {cardiacState.aorticOpen > 0.25 ? 'مفتوح' : 'مغلق'}
+                SL: {cardiacState.aorticOpen > 0.25 ? 'Open' : 'Closed'}
               </span>
               <span className="text-slate-300">
                 {cardiacState.s1Intensity > 0.45
@@ -478,12 +478,12 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-800 shrink-0">
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-black text-white">أدوات ومعلومات المحاكاة</span>
+                  <span className="text-xs font-black text-white">Simulation Tools & Info</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setToolsDrawerOpen(false)}
-                  aria-label="إغلاق"
+                  aria-label="Close"
                   className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -494,7 +494,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               <div className="space-y-1.5">
                 <label className="text-[11px] font-extrabold text-slate-300 flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                  جودة العرض
+                  Display Quality
                 </label>
                 <div className="grid grid-cols-4 gap-1">
                   {(['auto', 'low', 'medium', 'high'] as SimulationQualityTier[]).map((tier) => (
@@ -509,20 +509,20 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                       }`}
                     >
                       {tier === 'auto'
-                        ? 'تلقائي'
+                        ? 'Auto'
                         : tier === 'low'
-                          ? 'خفيف'
+                          ? 'Low'
                           : tier === 'medium'
-                            ? 'متوسط'
-                            : 'عالي'}
+                            ? 'Medium'
+                            : 'High'}
                     </button>
                   ))}
                 </div>
                 {rendererInfo && (
                   <p className="text-[10px] text-slate-400">
-                    المحرك: {rendererInfo.backend}
-                    {rendererInfo.webGpuSupported ? ' • WebGPU متاح' : ''}
-                    {rendererInfo.softwareGl ? ' • وضع رسوميات خفيف' : ''}
+                    Engine: {rendererInfo.backend}
+                    {rendererInfo.webGpuSupported ? ' • WebGPU Available' : ''}
+                    {rendererInfo.softwareGl ? ' • Lightweight Graphics' : ''}
                   </p>
                 )}
               </div>
@@ -539,7 +539,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
-                    مقطع تشريحي
+                    Cutaway View
                   </button>
                   <button
                     type="button"
@@ -551,7 +551,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                     }`}
                   >
                     <Tag className="w-3.5 h-3.5" />
-                    التسميات
+                    Labels
                   </button>
                   <button
                     type="button"
@@ -563,7 +563,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                     }`}
                   >
                     {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                    أصوات S1/S2
+                    S1/S2 Sounds
                   </button>
                   {isCardiacRuntime && (
                     <button
@@ -576,7 +576,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                       }`}
                     >
                       <Activity className="w-3.5 h-3.5" />
-                      مخطط ECG
+                      ECG Chart
                     </button>
                   )}
                 </div>
@@ -586,13 +586,14 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-extrabold text-slate-300 flex items-center gap-1.5">
                     <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                    البنى التشريحية ({manifest.structures.length})
+                    Anatomical Structures ({manifest.structures.length})
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {manifest.structures.map((st) => (
                       <button
                         key={st.id}
                         type="button"
+                        dir="auto"
                         onClick={() => {
                           setSelectedStructureId(st.id);
                           setToolsDrawerOpen(false);
@@ -603,7 +604,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                             : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-emerald-500/60'
                         }`}
                       >
-                        {st.nameAr && st.nameAr !== st.nameEn ? st.nameAr : st.nameEn || st.id}
+                        {st.nameEn || st.nameAr || st.id}
                       </button>
                     ))}
                   </div>
@@ -613,9 +614,9 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-emerald-400 font-extrabold text-[11px]">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  التصنيف والتحقق العلمي
+                  Scientific Classification & Validation
                 </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
+                <p dir="auto" className="text-[11px] text-slate-300 leading-relaxed">
                   {manifest.scientificValidationNote || manifest.summaryEn || manifest.summaryAr}
                 </p>
                 {manifest.equations && manifest.equations.length > 0 && (
@@ -637,9 +638,9 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                 <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-1.5">
                   <div className="text-[11px] font-extrabold text-white flex items-center gap-1.5">
                     <Info className="w-3.5 h-3.5 text-sky-400" />
-                    الأهداف التعليمية
+                    Learning Objectives
                   </div>
-                  <ul className="space-y-1 text-[11px] text-slate-300 list-disc pr-4">
+                  <ul dir="auto" className="space-y-1 text-[11px] text-slate-300 list-disc pl-4">
                     {manifest.educationalObjectivesAr.map((obj, idx) => (
                       <li key={idx}>{obj}</li>
                     ))}
@@ -657,7 +658,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                   className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  فتح الموضوع المرتبط: {linkedTopic.title}
+                  <span dir="auto">Open Linked Topic: {linkedTopic.title}</span>
                 </button>
               )}
               </div>
@@ -670,12 +671,12 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
           <div className="absolute bottom-20 left-3 right-3 sm:left-auto sm:right-3 sm:w-[360px] z-20 rounded-2xl border border-emerald-500/60 bg-[#091920] p-3.5 shadow-2xl">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs font-black text-white">
-                  {selectedStructure.nameAr || selectedStructure.nameEn}
+                <div dir="auto" className="text-xs font-black text-white">
+                  {selectedStructure.nameEn || selectedStructure.nameAr}
                 </div>
-                {selectedStructure.nameEn && selectedStructure.nameEn !== selectedStructure.nameAr && (
-                  <div dir="ltr" className="text-[11px] font-bold text-emerald-400 text-right">
-                    {selectedStructure.nameEn}
+                {selectedStructure.nameAr && selectedStructure.nameAr !== selectedStructure.nameEn && (
+                  <div dir="auto" className="text-[11px] font-bold text-emerald-400">
+                    {selectedStructure.nameAr}
                   </div>
                 )}
               </div>
@@ -688,19 +689,19 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               </button>
             </div>
 
-            <p className="text-[11px] text-slate-200 leading-relaxed mt-2">
-              {selectedStructure.physiologicalRoleAr || selectedStructure.physiologicalRoleEn}
+            <p dir="auto" className="text-[11px] text-slate-200 leading-relaxed mt-2">
+              {selectedStructure.physiologicalRoleEn || selectedStructure.physiologicalRoleAr}
             </p>
             {selectedStructure.clinicalNoteAr && (
-              <div className="mt-2 rounded-xl bg-emerald-950/60 border border-emerald-700/40 px-2.5 py-1.5 text-[10px] text-emerald-200">
-                <strong>ملاحظة سريرية:</strong> {selectedStructure.clinicalNoteAr}
+              <div dir="auto" className="mt-2 rounded-xl bg-emerald-950/60 border border-emerald-700/40 px-2.5 py-1.5 text-[10px] text-emerald-200">
+                <strong>Clinical Note:</strong> {selectedStructure.clinicalNoteAr}
               </div>
             )}
 
             <div className="mt-2.5 pt-2 border-t border-slate-800">
               <div className="text-[10px] font-extrabold text-slate-400 mb-1.5 flex items-center gap-1">
                 <BookOpen className="w-3 h-3 text-emerald-400" />
-                مصطلحات UMEDT المرتبطة
+                Linked UMEDT Terms
               </div>
               {matchedTerms.length > 0 ? (
                 <div className="space-y-1.5 max-h-28 overflow-y-auto">
@@ -709,24 +710,24 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                       key={term.id}
                       type="button"
                       onClick={() => onOpenTermDetail?.(term)}
-                      className="w-full text-right rounded-xl bg-slate-900 hover:bg-emerald-950/60 border border-slate-700 hover:border-emerald-500/60 px-2.5 py-1.5 transition-colors flex items-center justify-between gap-2"
+                      className="w-full text-left rounded-xl bg-slate-900 hover:bg-emerald-950/60 border border-slate-700 hover:border-emerald-500/60 px-2.5 py-1.5 transition-colors flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="text-[11px] font-extrabold text-white truncate">
                           {term.term}
                         </div>
-                        <div className="text-[10px] text-emerald-300 truncate">
+                        <div dir="auto" className="text-[10px] text-emerald-300 truncate">
                           {term.translation}
                         </div>
                       </div>
                       <span className="shrink-0 text-[10px] font-bold text-slate-400">
-                        التفاصيل
+                        Details
                       </span>
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className="text-[10px] text-slate-400">
+                <div dir="auto" className="text-[10px] text-slate-400">
                   {selectedStructure.physiologicalRoleEn}
                 </div>
               )}
@@ -745,14 +746,14 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
             >
               {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isPlaying ? 'إيقاف' : 'تشغيل'}</span>
+              <span>{isPlaying ? 'Pause' : 'Play'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleReset}
               className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 shrink-0"
-              title="إعادة ضبط المحاكاة والكاميرا"
+              title="Reset simulation & camera"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -766,9 +767,9 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                   value={Math.round(cardiacState.phaseNorm * 1000)}
                   onChange={(e) => handleScrub(Number(e.target.value) / 1000)}
                   className="w-full accent-emerald-500 h-1.5 cursor-pointer"
-                  aria-label="الخط الزمني للدورة القلبية"
+                  aria-label="Cardiac cycle timeline"
                 />
-                <span className="text-[10px] font-mono text-emerald-300 shrink-0 w-9 text-left">
+                <span className="text-[10px] font-mono text-emerald-300 shrink-0 w-9 text-right">
                   {Math.round(cardiacState.phaseNorm * 100)}%
                 </span>
               </div>
@@ -779,7 +780,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               onClick={() => setDockExpanded((v) => !v)}
               className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-bold flex items-center gap-1 shrink-0"
             >
-              <span>المتغيرات</span>
+              <span>Controls</span>
               {dockExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -789,7 +790,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2">
                   <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                    <span className="text-slate-300">معدل ضربات القلب (Heart Rate)</span>
+                    <span className="text-slate-300">Heart Rate</span>
                     <span className="text-emerald-400 font-black">{heartRateBpm} BPM</span>
                   </div>
                   <input
@@ -805,7 +806,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
 
                 <div className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2">
                   <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                    <span className="text-slate-300">سرعة العرض</span>
+                    <span className="text-slate-300">Playback Speed</span>
                     <span className="text-sky-400 font-black">{playbackSpeed.toFixed(2)}x</span>
                   </div>
                   <input
@@ -827,6 +828,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                     <button
                       key={st.id}
                       type="button"
+                      dir="auto"
                       onClick={() => handleScrub(st.startNorm + 0.01)}
                       className={`shrink-0 px-2.5 py-1 rounded-xl text-[10px] font-bold border transition-colors ${
                         isActive
@@ -834,7 +836,7 @@ export const SimulationFullScreenViewer: React.FC<SimulationFullScreenViewerProp
                           : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-500/60'
                       }`}
                     >
-                      {(st.labelAr || st.labelEn || st.id).split('(')[0].trim()}
+                      {(st.labelEn || st.labelAr || st.id).split('(')[0].trim()}
                     </button>
                   );
                 })}

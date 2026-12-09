@@ -53,23 +53,23 @@ export async function saveLocalMediaRecord(record: LocalMediaRecord): Promise<{
   if (!record || !record.id || !record.dataUrl) {
     return {
       success: false,
-      errorAr: 'بيانات الملف الصوتي غير مكتملة أو فارغة ولا يمكن حفظها.'
+      errorAr: 'Media file data is incomplete or empty and cannot be saved.'
     };
   }
 
   if (record.sizeBytes <= 0) {
     return {
       success: false,
-      errorAr: 'الملف الصوتي فارغ (0 بايت) — يرجى إعادة التسجيل أو اختيار ملف صالح.'
+      errorAr: 'Media file is empty (0 bytes) — please record again or choose a valid file.'
     };
   }
 
   if (record.sizeBytes > MAX_SAFE_MEDIA_BYTES) {
     return {
       success: false,
-      errorAr: `حجم الملف (${(record.sizeBytes / (1024 * 1024)).toFixed(
+      errorAr: `File size (${(record.sizeBytes / (1024 * 1024)).toFixed(
         1
-      )} MB) يتجاوز الحد الآمن للتخزين المحلي (15 MB).`
+      )} MB) exceeds the safe local storage limit (15 MB).`
     };
   }
 
@@ -77,7 +77,7 @@ export async function saveLocalMediaRecord(record: LocalMediaRecord): Promise<{
     return {
       success: false,
       errorAr:
-        'قاعدة البيانات المحلية (IndexedDB) غير متاحة أو معطلة في هذا المتصفح — تعذر حفظ الملف الصوتي بشكل دائم.'
+        'Local database (IndexedDB) is unavailable or disabled in this browser — unable to persist the media file.'
     };
   }
 
@@ -124,7 +124,7 @@ export async function saveLocalMediaRecord(record: LocalMediaRecord): Promise<{
       return {
         success: false,
         errorAr:
-          'فشل التحقق من ثبات الملف الصوتي في الذاكرة المحلية (IndexedDB) بعد الحفظ.'
+          'Failed to verify persistence of the media file in local storage (IndexedDB) after saving.'
       };
     }
 
@@ -147,8 +147,8 @@ export async function saveLocalMediaRecord(record: LocalMediaRecord): Promise<{
     return {
       success: false,
       errorAr: isQuota
-        ? 'مساحة التخزين المحلية (IndexedDB) ممتلئة — تعذر حفظ التسجيل الصوتي.'
-        : `تعذر حفظ الملف الصوتي في قاعدة البيانات المحلية (IndexedDB): ${errMsg}`
+        ? 'Local storage (IndexedDB) quota is full — unable to save the media recording.'
+        : `Failed to save media file to local database (IndexedDB): ${errMsg}`
     };
   }
 }
@@ -623,8 +623,8 @@ export async function downloadRemoteMediaToOfflineCache(params: {
       mimeType: detected.mimeType,
       sizeBytes: 0,
       verifiedInIdb: false,
-      messageAr: 'الرابط غير صالح للتنزيل المحلي.',
-      errorAr: 'الرابط غير صالح للتنزيل المحلي.'
+      messageAr: 'Invalid URL for local download.',
+      errorAr: 'Invalid URL for local download.'
     };
   }
 
@@ -639,7 +639,7 @@ export async function downloadRemoteMediaToOfflineCache(params: {
       sizeBytes: 0,
       verifiedInIdb: false,
       messageAr:
-        'هذا الرابط صفحة ويب تفاعلية وليس ملف وسائط مباشراً للتنزيل — افتحه مباشرة في المتصفح أو التطبيق الخارجي.',
+        'This link points to an interactive webpage rather than a direct media file — open it in the browser or an external app.',
       errorAr: 'NON_DOWNLOADABLE_WEBPAGE'
     };
   }
@@ -692,7 +692,7 @@ export async function downloadRemoteMediaToOfflineCache(params: {
                 sizeBytes: 0,
                 verifiedInIdb: false,
                 messageAr:
-                  'الرابط أعاد صفحة ويب (HTML) بدلاً من ملف وسائط قابل للتنزيل — افتحه عبر المتصفح.',
+                  'The URL returned an HTML webpage instead of a downloadable media file — open it in the browser.',
                 errorAr: 'HTML_RESPONSE_REJECTED'
               };
             }
@@ -730,7 +730,7 @@ export async function downloadRemoteMediaToOfflineCache(params: {
             mimeType: resolvedMime,
             sizeBytes: 0,
             verifiedInIdb: false,
-            messageAr: `تعذر تنزيل الوسائط من الرابط (${response?.status || 'Network Error'}).`,
+            messageAr: `Failed to download media from URL (${response?.status || 'Network Error'}).`,
             errorAr: `HTTP ${response?.status || 0}`
           };
         }
@@ -750,7 +750,7 @@ export async function downloadRemoteMediaToOfflineCache(params: {
             sizeBytes: 0,
             verifiedInIdb: false,
             messageAr:
-              'الرابط أعاد صفحة ويب (HTML) بدلاً من ملف وسائط مباشر — افتحه في المتصفح أو تطبيق خارجي.',
+              'The URL returned an HTML webpage instead of a direct media file — open it in the browser or an external app.',
             errorAr: 'HTML_RESPONSE_REJECTED'
           };
         }
@@ -770,7 +770,7 @@ export async function downloadRemoteMediaToOfflineCache(params: {
             mimeType: resolvedMime,
             sizeBytes: 0,
             verifiedInIdb: false,
-            messageAr: 'الملف الذي تم جلبه من الرابط فارغ (0 بايت).',
+            messageAr: 'The downloaded file is empty (0 bytes).',
             errorAr: 'EMPTY_REMOTE_PAYLOAD'
           };
         }
@@ -792,7 +792,7 @@ export async function downloadRemoteMediaToOfflineCache(params: {
             sizeBytes: 0,
             verifiedInIdb: false,
             messageAr:
-              'المحتوى المستلم عبارة عن صفحة HTML وليس ملفاً مباشراً — افتح الرابط في المتصفح.',
+              'The received content is an HTML page rather than a direct file — open the link in the browser.',
             errorAr: 'HTML_RESPONSE_REJECTED'
           };
         }
@@ -844,9 +844,9 @@ export async function downloadRemoteMediaToOfflineCache(params: {
       mimeType: resolvedMime,
       sizeBytes,
       verifiedInIdb,
-      messageAr: `تم تنزيل وحفظ "${record.fileName}" (${formatBytesLabel(
+      messageAr: `Downloaded and saved "${record.fileName}" (${formatBytesLabel(
         sizeBytes
-      )}) للعمل دون إنترنت.`
+      )}) for offline access.`
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -859,7 +859,7 @@ export async function downloadRemoteMediaToOfflineCache(params: {
       mimeType: detected.mimeType,
       sizeBytes: 0,
       verifiedInIdb: false,
-      messageAr: `تعذر تنزيل الملف للعمل أوفلاين: ${msg}`,
+      messageAr: `Failed to download file for offline use: ${msg}`,
       errorAr: msg
     };
   }
@@ -943,7 +943,7 @@ export function openMediaInExternalApp(
 ): { opened: boolean; messageAr: string } {
   const target = (urlOrDataUrl || '').trim();
   if (!target) {
-    return { opened: false, messageAr: 'لا يوجد رابط أو ملف لفتحه خارجياً.' };
+    return { opened: false, messageAr: 'No URL or file available to open externally.' };
   }
 
   const isHttpUrl = /^https?:\/\//i.test(target);
@@ -968,7 +968,7 @@ export function openMediaInExternalApp(
           if (parsed.ok) {
             return {
               opened: true,
-              messageAr: 'تم فتح الرابط في المتصفح / التطبيق الخارجي.'
+              messageAr: 'Opened link in browser / external app.'
             };
           }
         } else if (
@@ -994,7 +994,7 @@ export function openMediaInExternalApp(
             if (openRes.ok) {
               return {
                 opened: true,
-                messageAr: `تم فتح "${normalized.fileName}" في تطبيق خارجي.`
+                messageAr: `Opened "${normalized.fileName}" in an external app.`
               };
             }
           }
@@ -1023,15 +1023,15 @@ export function openMediaInExternalApp(
       return {
         opened: true,
         messageAr: isHttpUrl
-          ? 'تم فتح الرابط في المتصفح.'
-          : `تم فتح "${normalized.fileName}" في عارض خارجي.`
+          ? 'Opened link in browser.'
+          : `Opened "${normalized.fileName}" in an external viewer.`
       };
     }
   }
 
   return {
     opened: true,
-    messageAr: 'تم تجهيز فتح الوسائط خارجياً.'
+    messageAr: 'Prepared media to open externally.'
   };
 }
 

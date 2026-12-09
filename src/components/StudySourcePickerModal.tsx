@@ -83,7 +83,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   // Terms simple search & filter
   const [termQuery, setTermQuery] = useState('');
   const [termFilter, setTermFilter] = useState<'all' | 'favorites' | 'selected'>('all');
-  const [termSpecFilter, setTermSpecFilter] = useState('الكل');
+  const [termSpecFilter, setTermSpecFilter] = useState('All');
   const [termLimit, setTermLimit] = useState(PAGE_SIZE);
 
   // Sentences simple search & filter
@@ -94,7 +94,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
   // Topic quizzes simple search & filter
   const [quizQuery, setQuizQuery] = useState('');
   const [quizFilter, setQuizFilter] = useState<'all' | 'matched' | 'mistakes' | 'selected'>('all');
-  const [quizTopicFilter, setQuizTopicFilter] = useState('الكل');
+  const [quizTopicFilter, setQuizTopicFilter] = useState('All');
   const [quizLimit, setQuizLimit] = useState(PAGE_SIZE);
 
   useEffect(() => {
@@ -174,7 +174,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
       const label = (t.specialty || t.category || '').trim();
       if (label) s.add(label);
     }
-    return ['الكل', ...Array.from(s).sort()];
+    return ['All', ...Array.from(s).sort()];
   }, [terms]);
 
   const filteredTerms = useMemo(() => {
@@ -185,7 +185,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
           !selectedTopicIds.some((topicId) => topicTermIds.get(topicId)?.has(t.id))) return false;
       if (termFilter === 'favorites' && !t.favorite) return false;
       if (termFilter === 'selected' && !selectedTermSet.has(t.id)) return false;
-      if (termSpecFilter !== 'الكل') {
+      if (termSpecFilter !== 'All') {
         const label = (t.specialty || t.category || '').trim();
         if (label !== termSpecFilter) return false;
       }
@@ -261,7 +261,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
       if (quizFilter === 'selected' && !selectedQuizSet.has(item.id)) return false;
       if (quizFilter === 'matched' && !smartMatchedSet.has(item.id)) return false;
       if (quizFilter === 'mistakes' && !mistakeQuestionIds.has(item.id)) return false;
-      if (quizTopicFilter !== 'الكل' && item.topicId !== quizTopicFilter) return false;
+      if (quizTopicFilter !== 'All' && item.topicId !== quizTopicFilter) return false;
       if (q) {
         const topicTitle = getTopicTitleForQuestion(item, topicById);
         const hay = `${item.questionEn} ${item.questionAr || ''} ${topicTitle}`.toLowerCase();
@@ -328,16 +328,16 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
         <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-              مصادر الدراسة والاختبار
+              Study & Quiz Sources
             </h3>
             <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-              حدد موضوعات الخطة اليومية أو اختر عناصر جلسة مخصصة
+              Select topics for your daily plan or pick items for a custom session
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق"
+            aria-label="Close"
             className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -357,7 +357,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
               }`}
             >
               <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>المصطلحات</span>
+              <span>Terms</span>
               {selectedTermIds.length > 0 && (
                 <span className="font-mono text-[10px] opacity-90">({selectedTermIds.length})</span>
               )}
@@ -373,7 +373,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
               }`}
             >
               <MessageSquareQuote className="w-3.5 h-3.5 shrink-0" />
-              <span>الجمل</span>
+              <span>Sentences</span>
               {selectedSentenceIds.length > 0 && (
                 <span className="font-mono text-[10px] opacity-90">
                   ({selectedSentenceIds.length})
@@ -391,7 +391,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
               }`}
             >
               <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-              <span>أسئلة المواضيع</span>
+              <span>Topic Quizzes</span>
               {selectedTopicQuizIds.length > 0 && (
                 <span className="font-mono text-[10px] opacity-90">
                   ({selectedTopicQuizIds.length})
@@ -409,30 +409,31 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
               <section className="rounded-2xl border border-emerald-500/25 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">مصادر المصطلحات اليومية</h4>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">بدون تحديد موضوعات: كل المكتبة. عند التحديد: المصطلحات المرتبطة بالموضوعات المختارة فقط.</p>
+                    <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Daily Term Sources</h4>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">No topics selected: full library. When selected: only terms linked to chosen topics.</p>
                   </div>
-                  <span className="text-[10px] font-bold rounded-lg bg-white dark:bg-slate-900 px-2 py-1">{selectedTopicIds.length ? `${selectedTopicIds.length} موضوع` : 'كل المكتبة'}</span>
+                  <span className="text-[10px] font-bold rounded-lg bg-white dark:bg-slate-900 px-2 py-1 shrink-0">{selectedTopicIds.length ? `${selectedTopicIds.length} topics` : 'Full Library'}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => onChangeSelectedTopicIds([])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${selectedTopicIds.length === 0 ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 dark:border-slate-700'}`}>كل الموضوعات</button>
+                  <button type="button" onClick={() => onChangeSelectedTopicIds([])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${selectedTopicIds.length === 0 ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-300 dark:border-slate-700'}`}>All Topics</button>
                   {topics.map((topic) => {
                     const active = selectedTopicSet.has(topic.id);
                     const count = topicTermCounts.get(topic.id) || 0;
-                    return <button key={topic.id} type="button" onClick={() => onChangeSelectedTopicIds(active ? selectedTopicIds.filter((id) => id !== topic.id) : [...selectedTopicIds, topic.id])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`} aria-pressed={active}>{topic.title} <span className="opacity-75">({count})</span></button>;
+                    return <button key={topic.id} type="button" dir="auto" onClick={() => onChangeSelectedTopicIds(active ? selectedTopicIds.filter((id) => id !== topic.id) : [...selectedTopicIds, topic.id])} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border ${active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}`} aria-pressed={active}>{topic.title} <span className="opacity-75">({count})</span></button>;
                   })}
                 </div>
-                {selectedTopicIds.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">سيتم دمج المصطلحات من الموضوعات المختارة دون تكرار المصطلح نفسه.</p>}
+                {selectedTopicIds.length > 0 && <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Terms from selected topics will be merged without duplicates.</p>}
               </section>
               <div className="sticky top-0 bg-white dark:bg-slate-900 pt-1 pb-2 z-10 space-y-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <MobileSafeInput
                     type="text"
+                    dir="auto"
                     value={termQuery}
                     onValueChange={setTermQuery}
-                    placeholder={`ابحث في كامل المصطلحات (${terms.length.toLocaleString()})...`}
-                    className="w-full min-h-[42px] pr-9 pl-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none"
+                    placeholder={`Search all terms (${terms.length.toLocaleString()})...`}
+                    className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none"
                   />
                 </div>
 
@@ -440,9 +441,9 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {(
                       [
-                        { key: 'all', label: 'الكل' },
-                        { key: 'favorites', label: 'المفضلة' },
-                        { key: 'selected', label: `المحددة (${selectedTermIds.length})` }
+                        { key: 'all', label: 'All' },
+                        { key: 'favorites', label: 'Favorites' },
+                        { key: 'selected', label: `Selected (${selectedTermIds.length})` }
                       ] as const
                     ).map((f) => (
                       <button
@@ -462,12 +463,12 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       <select
                         value={termSpecFilter}
                         onChange={(e) => setTermSpecFilter(e.target.value)}
-                        aria-label="التخصص"
+                        aria-label="Specialty"
                         className="min-h-[30px] px-2 py-0.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 max-w-[140px]"
                       >
                         {specialties.map((s) => (
                           <option key={s} value={s}>
-                            {s === 'الكل' ? 'كل التخصصات' : s}
+                            {s === 'All' ? 'All Specialties' : s}
                           </option>
                         ))}
                       </select>
@@ -487,7 +488,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       className="min-h-[30px] px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1"
                     >
                       <CheckSquare className="w-3 h-3" />
-                      <span>تحديد الظاهر</span>
+                      <span>Select Visible</span>
                     </button>
                     {selectedTermIds.length > 0 && (
                       <button
@@ -495,7 +496,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                         onClick={() => onChangeSelectedTermIds([])}
                         className="min-h-[30px] px-2 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold"
                       >
-                        مسح
+                        Clear
                       </button>
                     )}
                   </div>
@@ -504,7 +505,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
 
               {filteredTerms.length === 0 ? (
                 <div className="py-12 text-center text-xs font-bold text-slate-400">
-                  لا توجد مصطلحات مطابقة.
+                  No matching terms found.
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -519,7 +520,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleTerm(t.id)}
-                          className="flex-1 min-w-0 text-right py-0.5 flex items-center gap-3"
+                          className="flex-1 min-w-0 text-left py-0.5 flex items-center gap-3"
                           aria-pressed={checked}
                         >
                           <div className={`w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 ${
@@ -534,7 +535,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                               <span dir="ltr" className="text-xs sm:text-sm font-mono font-extrabold text-slate-900 dark:text-white truncate">{t.term}</span>
                               {t.favorite && <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />}
                             </div>
-                            <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate mt-0.5">{t.translation}</div>
+                            <div dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate mt-0.5">{t.translation}</div>
                           </div>
                         </button>
                         <button
@@ -561,7 +562,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       onClick={() => setTermLimit((prev) => prev + PAGE_SIZE)}
                       className="w-full min-h-[40px] rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200"
                     >
-                      عرض المزيد ({(filteredTerms.length - termLimit).toLocaleString()} متبقي)
+                      Show More ({(filteredTerms.length - termLimit).toLocaleString()} remaining)
                     </button>
                   )}
                 </div>
@@ -574,13 +575,14 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
             <>
               <div className="sticky top-0 bg-white dark:bg-slate-900 pt-1 pb-2 z-10 space-y-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <MobileSafeInput
                     type="text"
+                    dir="auto"
                     value={sentenceQuery}
                     onValueChange={setSentenceQuery}
-                    placeholder={`ابحث في الجمل (${sentences.length.toLocaleString()})...`}
-                    className="w-full min-h-[42px] pr-9 pl-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none"
+                    placeholder={`Search sentences (${sentences.length.toLocaleString()})...`}
+                    className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none"
                   />
                 </div>
 
@@ -588,9 +590,9 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                   <div className="flex items-center gap-1.5">
                     {(
                       [
-                        { key: 'all', label: 'الكل' },
-                        { key: 'favorites', label: 'المفضلة' },
-                        { key: 'selected', label: `المحددة (${selectedSentenceIds.length})` }
+                        { key: 'all', label: 'All' },
+                        { key: 'favorites', label: 'Favorites' },
+                        { key: 'selected', label: `Selected (${selectedSentenceIds.length})` }
                       ] as const
                     ).map((f) => (
                       <button
@@ -621,7 +623,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       className="min-h-[30px] px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1"
                     >
                       <CheckSquare className="w-3 h-3" />
-                      <span>تحديد الظاهر</span>
+                      <span>Select Visible</span>
                     </button>
                     {selectedSentenceIds.length > 0 && (
                       <button
@@ -629,7 +631,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                         onClick={() => onChangeSelectedSentenceIds([])}
                         className="min-h-[30px] px-2 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold"
                       >
-                        مسح
+                        Clear
                       </button>
                     )}
                   </div>
@@ -638,7 +640,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
 
               {filteredSentences.length === 0 ? (
                 <div className="py-12 text-center text-xs font-bold text-slate-400">
-                  لا توجد جمل طبية مطابقة.
+                  No matching medical sentences found.
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -649,7 +651,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                         key={s.id}
                         type="button"
                         onClick={() => toggleSentence(s.id)}
-                        className={`w-full text-right p-3 rounded-2xl border transition-colors flex items-start gap-3 ${
+                        className={`w-full text-left p-3 rounded-2xl border transition-colors flex items-start gap-3 ${
                           checked
                             ? 'bg-emerald-500/10 border-emerald-500/50'
                             : 'bg-slate-50/70 dark:bg-slate-950/50 border-slate-200/80 dark:border-slate-800 hover:border-emerald-500/40'
@@ -676,7 +678,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0 mt-0.5" />
                             )}
                           </div>
-                          <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 leading-relaxed">
+                          <p dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-400 leading-relaxed">
                             {s.ar}
                           </p>
                         </div>
@@ -690,7 +692,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       onClick={() => setSentenceLimit((prev) => prev + PAGE_SIZE)}
                       className="w-full min-h-[40px] rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200"
                     >
-                      عرض المزيد
+                      Show More
                     </button>
                   )}
                 </div>
@@ -706,10 +708,10 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <span>دمج الأسئلة المرتبطة تلقائياً</span>
+                    <span>Auto-include linked topic questions</span>
                   </div>
                   <p className="text-[11px] text-indigo-700/85 dark:text-indigo-300/85 mt-0.5">
-                    يضيف تلقائياً أسئلة المواضيع المرتبطة بمصطلحاتك أثناء الاختبار
+                    Automatically adds topic quiz questions related to your terms during study
                   </p>
                 </div>
                 <button
@@ -727,7 +729,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                 >
                   <span
                     className={`block w-4 h-4 rounded-full bg-white shadow-xs transition-transform absolute top-1 ${
-                      autoIncludeMatchedTopicQuizzes ? 'right-1' : 'right-6'
+                      autoIncludeMatchedTopicQuizzes ? 'left-6' : 'left-1'
                     }`}
                   />
                 </button>
@@ -735,13 +737,14 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
 
               <div className="sticky top-0 bg-white dark:bg-slate-900 pt-1 pb-2 z-10 space-y-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <MobileSafeInput
                     type="text"
+                    dir="auto"
                     value={quizQuery}
                     onValueChange={setQuizQuery}
-                    placeholder={`ابحث في أسئلة المواضيع (${topicQuestions.length})...`}
-                    className="w-full min-h-[40px] pr-9 pl-3 py-1.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-xs font-bold text-slate-900 dark:text-white outline-none"
+                    placeholder={`Search topic questions (${topicQuestions.length})...`}
+                    className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-indigo-500 text-xs font-bold text-slate-900 dark:text-white outline-none"
                   />
                 </div>
 
@@ -749,12 +752,12 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {(
                       [
-                        { key: 'all', label: 'الكل' },
-                        { key: 'matched', label: `المرتبطة (${smartMatchedQuestions.length})` },
+                        { key: 'all', label: 'All' },
+                        { key: 'matched', label: `Linked (${smartMatchedQuestions.length})` },
                         ...(mistakeQuestionIds.size > 0
-                          ? [{ key: 'mistakes' as const, label: `أخطائي (${mistakeQuestionIds.size})` }]
+                          ? [{ key: 'mistakes' as const, label: `My Mistakes (${mistakeQuestionIds.size})` }]
                           : []),
-                        { key: 'selected', label: `المحددة (${selectedTopicQuizIds.length})` }
+                        { key: 'selected', label: `Selected (${selectedTopicQuizIds.length})` }
                       ] as const
                     ).map((f) => (
                       <button
@@ -774,13 +777,13 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       <select
                         value={quizTopicFilter}
                         onChange={(e) => setQuizTopicFilter(e.target.value)}
-                        aria-label="الموضوع"
+                        aria-label="Topic"
                         className="min-h-[30px] px-2 py-0.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 max-w-[150px]"
                       >
-                        <option value="الكل">كل المواضيع</option>
+                        <option value="All">All Topics</option>
                         {topicsWithQuestions.map((t) => (
                           <option key={t.id} value={t.id}>
-                            {t.titleAr || t.title || t.titleEn}
+                            {t.titleEn || t.title || t.titleAr}
                           </option>
                         ))}
                       </select>
@@ -800,7 +803,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       className="min-h-[30px] px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[11px] font-extrabold inline-flex items-center gap-1"
                     >
                       <CheckSquare className="w-3 h-3" />
-                      <span>تحديد الظاهر</span>
+                      <span>Select Visible</span>
                     </button>
                     {selectedTopicQuizIds.length > 0 && (
                       <button
@@ -808,7 +811,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                         onClick={() => onChangeSelectedTopicQuizIds([])}
                         className="min-h-[30px] px-2 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold"
                       >
-                        مسح
+                        Clear
                       </button>
                     )}
                   </div>
@@ -818,8 +821,8 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
               {filteredQuizzes.length === 0 ? (
                 <div className="py-12 text-center text-xs font-bold text-slate-400">
                   {topicQuestions.length === 0
-                    ? 'لا توجد أسئلة مضافة في مركز اختبارات المواضيع بعد.'
-                    : 'لا توجد أسئلة مطابقة.'}
+                    ? 'No questions added in the Topic Quiz Center yet.'
+                    : 'No matching questions found.'}
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -832,7 +835,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                         key={q.id}
                         type="button"
                         onClick={() => toggleQuiz(q.id)}
-                        className={`w-full text-right p-3 rounded-2xl border transition-colors flex items-start gap-3 ${
+                        className={`w-full text-left p-3 rounded-2xl border transition-colors flex items-start gap-3 ${
                           checked
                             ? 'bg-indigo-500/10 border-indigo-500/50'
                             : 'bg-slate-50/70 dark:bg-slate-950/50 border-slate-200/80 dark:border-slate-800 hover:border-indigo-500/40'
@@ -849,26 +852,26 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                         </div>
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
-                            <span className="text-indigo-600 dark:text-indigo-400 truncate">
+                            <span dir="auto" className="text-indigo-600 dark:text-indigo-400 truncate">
                               {getTopicTitleForQuestion(q, topicById)}
                             </span>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {isMatched && (
                                 <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
                                   <Link2 className="w-3 h-3" />
-                                  <span>مرتبط</span>
+                                  <span>Linked</span>
                                 </span>
                               )}
                               {isMistake && (
                                 <span className="inline-flex items-center gap-0.5 text-rose-600 dark:text-rose-400">
                                   <AlertCircle className="w-3 h-3" />
-                                  <span>خطأ سابق</span>
+                                  <span>Past Mistake</span>
                                 </span>
                               )}
                             </div>
                           </div>
                           <p
-                            dir="ltr"
+                            dir="auto"
                             className="text-xs font-bold text-slate-900 dark:text-white text-left line-clamp-2 leading-relaxed"
                           >
                             {q.questionEn}
@@ -884,7 +887,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                       onClick={() => setQuizLimit((prev) => prev + PAGE_SIZE)}
                       className="w-full min-h-[40px] rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200"
                     >
-                      عرض المزيد
+                      Show More
                     </button>
                   )}
                 </div>
@@ -902,18 +905,18 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                   <span className="font-mono text-emerald-600 dark:text-emerald-400">
                     {selectedTermIds.length}
                   </span>{' '}
-                  مصطلح ·{' '}
+                  terms ·{' '}
                   <span className="font-mono text-sky-600 dark:text-sky-400">
                     {selectedSentenceIds.length}
                   </span>{' '}
-                  جملة ·{' '}
+                  sentences ·{' '}
                   <span className="font-mono text-indigo-600 dark:text-indigo-400">
                     {selectedTopicQuizIds.length}
                   </span>{' '}
-                  سؤال
+                  questions
                 </>
               ) : (
-                <span>لم يتم تحديد عناصر بعد</span>
+                <span>No items selected yet</span>
               )}
             </div>
             {totalSelectedCount > 0 && (
@@ -924,7 +927,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
                   onChangeSelectedSentenceIds([]);
                   onChangeSelectedTopicQuizIds([]);
                 }}
-                title="مسح كل التحديد"
+                title="Clear all selections"
                 className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 transition-colors shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -942,7 +945,7 @@ export const StudySourcePickerModal: React.FC<StudySourcePickerModalProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs sm:text-sm font-extrabold flex items-center gap-1.5 shrink-0 transition-colors"
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span>ابدأ الاختبار ({totalSelectedCount})</span>
+            <span>Start Quiz ({totalSelectedCount})</span>
           </button>
         </div>
       </div>

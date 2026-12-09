@@ -88,13 +88,13 @@ const TableBlockEditorFields: React.FC<{
           dir="auto"
           value={blk.titleAr || ''}
           onValueChange={(val) => onUpdate({ titleAr: val })}
-          placeholder="عنوان الجدول بالعربية..."
+          placeholder="Secondary / Arabic Title (optional)..."
           className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
         />
       </div>
       <div className="space-y-1">
         <label className="text-[11px] font-bold text-slate-500 block">
-          عناوين الأعمدة (افصل بين الأعمدة بعلامة | ):
+          Column headers (separate columns with | ):
         </label>
         <MobileSafeInput
           type="text"
@@ -111,7 +111,7 @@ const TableBlockEditorFields: React.FC<{
       </div>
       <div className="space-y-1">
         <label className="text-[11px] font-bold text-slate-500 block">
-          صفوف الجدول (كل سطر يمثل صفاً، وافصل الخلايا بعلامة | ):
+          Table rows (one row per line, separate cells with | ):
         </label>
         <MobileSafeTextarea
           rows={4}
@@ -145,7 +145,7 @@ const MindMapBlockEditorFields: React.FC<{
   const currentDoc: MindMapDocument =
     blk.mindMapData ||
     (blk.mindMapId ? savedMaps.find((m) => m.id === blk.mindMapId) : undefined) ||
-    createBlankMindMap({ title: blk.titleEn || blk.titleAr || 'خريطة ذهنية' });
+    createBlankMindMap({ title: blk.titleEn || blk.titleAr || 'Mind Map' });
 
   const handleCreateNewIndependentMap = () => {
     // Ensure current map is safely persisted in system storage before creating the new one
@@ -155,7 +155,7 @@ const MindMapBlockEditorFields: React.FC<{
     const freshTitle =
       blk.titleEn?.trim() ||
       blk.titleAr?.trim() ||
-      `خريطة ذهنية جديدة (${savedMaps.length + 1})`;
+      `New Mind Map (${savedMaps.length + 1})`;
     const created = createBlankMindMap({
       title: freshTitle
     });
@@ -170,7 +170,7 @@ const MindMapBlockEditorFields: React.FC<{
       mindMapId: linkedDoc.id,
       mindMapData: linkedDoc
     });
-    showToast('تم إنشاء خريطة تفاعلية جديدة مستقلة مع الاحتفاظ بالخريطة السابقة في النظام');
+    showToast('Created a new standalone interactive mind map while keeping the previous one saved.');
   };
 
   const handleApplyParsed = () => {
@@ -181,7 +181,7 @@ const MindMapBlockEditorFields: React.FC<{
       linkedTopicId: topicId && topicId !== 'draft-topic' ? topicId : undefined
     });
     if (!res.success || !res.document) {
-      showToast(res.error || 'تعذر تحليل النص المدخل', 'info');
+      showToast(res.error || 'Could not parse the pasted content.', 'info');
       return;
     }
     const saved = res.document;
@@ -193,7 +193,7 @@ const MindMapBlockEditorFields: React.FC<{
     });
     setRawPaste('');
     setShowImportBox(false);
-    showToast(`تم إنشاء واستيراد الخريطة الجديدة (${saved.nodes.length} عقدة) مع حفظ السابقة في النظام`);
+    showToast(`Imported new mind map (${saved.nodes.length} nodes) while keeping the previous one saved.`);
   };
 
   return (
@@ -212,7 +212,7 @@ const MindMapBlockEditorFields: React.FC<{
           dir="auto"
           value={blk.titleAr || ''}
           onValueChange={(val) => onUpdate({ titleAr: val })}
-          placeholder="عنوان الخريطة بالعربية..."
+          placeholder="Secondary / Arabic Title (optional)..."
           className="w-full min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
         />
       </div>
@@ -235,12 +235,12 @@ const MindMapBlockEditorFields: React.FC<{
             }}
             className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold max-w-[230px]"
           >
-            <option value={currentDoc.id}>الخريطة الحالية ({currentDoc.nodes.length} عقدة)</option>
+            <option value={currentDoc.id}>Current Map ({currentDoc.nodes.length} nodes)</option>
             {savedMaps
               .filter((m) => m.id !== currentDoc.id)
               .map((m) => (
                 <option key={m.id} value={m.id}>
-                  استخدام: {m.title} ({m.nodes.length})
+                  Use: {m.title} ({m.nodes.length})
                 </option>
               ))}
           </select>
@@ -250,10 +250,10 @@ const MindMapBlockEditorFields: React.FC<{
           type="button"
           onClick={handleCreateNewIndependentMap}
           className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1 shadow-xs"
-          title="إنشاء خريطة تفاعلية جديدة مستقلة دون حذف الخريطة الأولى من النظام"
+          title="Create a new standalone interactive mind map without deleting the previous one"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>+ إنشاء خريطة تفاعلية جديدة</span>
+          <span>New Interactive Mind Map</span>
         </button>
 
         <button
@@ -262,7 +262,7 @@ const MindMapBlockEditorFields: React.FC<{
           className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1"
         >
           <Upload className="w-3.5 h-3.5" />
-          <span>{showImportBox ? 'إخفاء الاستيراد' : 'استيراد خريطة جديدة (JSON / Markdown)'}</span>
+          <span>{showImportBox ? 'Hide Import' : 'Import Mind Map (JSON / Markdown)'}</span>
         </button>
       </div>
 
@@ -273,7 +273,7 @@ const MindMapBlockEditorFields: React.FC<{
             dir="auto"
             value={rawPaste}
             onValueChange={setRawPaste}
-            placeholder="الصق نص Markdown (# / ## / -) أو مسار أسهم (A -> B -> C) أو JSON لإنشاء خريطة جديدة مستقلة..."
+            placeholder="Paste Markdown (# / ## / -), arrow paths (A -> B -> C), or JSON to create a new standalone mind map..."
             className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono"
           />
           <div className="flex justify-end">
@@ -283,7 +283,7 @@ const MindMapBlockEditorFields: React.FC<{
               className="min-h-[34px] px-3.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>إنشاء واعتماد الخريطة الجديدة</span>
+              <span>Create &amp; Apply Mind Map</span>
             </button>
           </div>
         </div>
@@ -354,77 +354,77 @@ const CONTENT_BLOCK_TYPE_META: Record<
 > = {
   heading: {
     labelEn: 'Heading',
-    labelAr: 'عنوان فرعي',
+    labelAr: 'Subheading',
     icon: Type
   },
   paragraph: {
     labelEn: 'Paragraph',
-    labelAr: 'فقرة شرح علمي',
+    labelAr: 'Scientific Paragraph',
     icon: AlignLeft
   },
   clinical_note: {
     labelEn: 'Clinical Note',
-    labelAr: 'ملاحظة سريرية',
+    labelAr: 'Clinical Note',
     icon: AlertCircle
   },
   table: {
     labelEn: 'Comparison Table',
-    labelAr: 'جدول مقارنة',
+    labelAr: 'Comparison Table',
     icon: TableIcon
   },
   image: {
     labelEn: 'Image',
-    labelAr: 'صورة توضيحية',
+    labelAr: 'Illustration',
     icon: ImageIcon
   },
   diagram: {
     labelEn: 'SVG Diagram',
-    labelAr: 'مخطط تفاعلي',
+    labelAr: 'Interactive Diagram',
     icon: GitBranch
   },
   mind_map: {
     labelEn: 'Interactive Mind Map',
-    labelAr: 'خريطة ذهنية تفاعلية',
+    labelAr: 'Mind Map',
     icon: Network
   },
   audio: {
     labelEn: 'Audio / Voice',
-    labelAr: 'صوت أو تسجيل',
+    labelAr: 'Voice Note',
     icon: Mic
   },
   video: {
     labelEn: 'Video / Link',
-    labelAr: 'فيديو أو رابط مرئي',
+    labelAr: 'Video or Link',
     icon: Video
   },
   video_link: {
     labelEn: 'Video Link',
-    labelAr: 'رابط فيديو مرجعي',
+    labelAr: 'Reference Video',
     icon: Video
   },
   attachment: {
     labelEn: 'PDF / File',
-    labelAr: 'ملف PDF أو مستند',
+    labelAr: 'PDF or Document',
     icon: Paperclip
   },
   pdf_viewer: {
     labelEn: 'PDF Reader',
-    labelAr: 'عارض PDF',
+    labelAr: 'PDF Viewer',
     icon: FileText
   },
   question: {
     labelEn: 'Quiz Question',
-    labelAr: 'سؤال تفاعلي',
+    labelAr: 'Self-Check Question',
     icon: HelpCircle
   },
   book_reference: {
     labelEn: 'Book Reference',
-    labelAr: 'مرجع كتاب أكاديمي',
+    labelAr: 'Textbook Reference',
     icon: BookOpen
   },
   exam_link: {
     labelEn: 'Exam Link',
-    labelAr: 'رابط اختبار',
+    labelAr: 'Assessment Link',
     icon: GraduationCap
   }
 };
@@ -544,7 +544,7 @@ export const SectionContentBlocksRenderer: React.FC<
     externalUrl: string
   ) => {
     if (!externalUrl || !/^https?:\/\//i.test(externalUrl)) {
-      showToast('الرابط غير صالح للتنزيل المباشر', 'info');
+      showToast('Invalid URL for direct download.', 'info');
       return;
     }
     setDownloadingBlockId(blk.id);
@@ -633,7 +633,7 @@ export const SectionContentBlocksRenderer: React.FC<
     }
 
     if (!contentOrUrl) {
-      showToast('الملف المرفق فارغ أو تعذر العثور عليه في التخزين المحلي', 'info');
+      showToast('Attached file is empty or could not be found in local storage.', 'info');
       return;
     }
 
@@ -662,7 +662,7 @@ export const SectionContentBlocksRenderer: React.FC<
       if (res.initiated) {
         showToast(res.messageAr);
       } else {
-        showToast(res.error || 'تعذر حفظ الملف المرفق', 'info');
+        showToast(res.error || 'Could not save the attached file.', 'info');
       }
       return;
     }
@@ -687,7 +687,7 @@ export const SectionContentBlocksRenderer: React.FC<
     if (res.initiated) {
       showToast(res.messageAr, 'success');
     } else {
-      showToast(res.error || 'تعذر تنزيل الملف المرفق', 'info');
+      showToast(res.error || 'Could not download the attached file.', 'info');
     }
   };
 
@@ -798,8 +798,8 @@ export const SectionContentBlocksRenderer: React.FC<
               className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-amber-800 dark:text-amber-300">
-                <span dir="ltr" className="break-words">{blk.titleEn || 'Clinical Correlation & High-Yield Note'}</span>
-                <span>{blk.titleAr || 'ملاحظة سريرية هامة'}</span>
+                <span dir="auto" className="break-words">{blk.titleEn || 'Clinical Correlation & High-Yield Note'}</span>
+                {blk.titleAr && blk.titleAr !== blk.titleEn && <span dir="auto">{blk.titleAr}</span>}
               </div>
               <p
                 dir="auto"
@@ -924,7 +924,7 @@ export const SectionContentBlocksRenderer: React.FC<
                 <div className="min-h-[140px] flex flex-col items-center justify-center p-5 text-center space-y-2.5 bg-slate-100 dark:bg-slate-900">
                   <ImageIcon className="w-7 h-7 text-slate-400" />
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    تعذر عرض الصورة من الرابط — يمكنك محاولة الجلب أوفلاين أو الفتح خارجياً
+                    Unable to load image from URL — try caching offline or opening externally.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
@@ -939,7 +939,7 @@ export const SectionContentBlocksRenderer: React.FC<
                       className="min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center gap-1"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>إعادة المحاولة</span>
+                      <span>Retry</span>
                     </button>
                     {remoteUrl && isDownloadableMediaUrl(remoteUrl, blk.mediaMimeType, blk.mediaFileName) && (
                       <button
@@ -949,15 +949,15 @@ export const SectionContentBlocksRenderer: React.FC<
                         className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>{downloadingBlockId === blk.id ? 'جاري الجلب...' : 'جلب أوفلاين'}</span>
+                        <span>{downloadingBlockId === blk.id ? 'Fetching...' : 'Fetch Offline'}</span>
                       </button>
                     )}
                   </div>
                 </div>
               )}
               <figcaption className="p-3 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
-                <span className="leading-relaxed break-words">
-                  {blk.captionEn || blk.captionAr || blk.mediaFileName || 'صورة توضيحية'}
+                <span dir="auto" className="leading-relaxed break-words">
+                  {blk.captionEn || blk.captionAr || blk.mediaFileName || 'Illustration'}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {remoteUrl &&
@@ -971,7 +971,7 @@ export const SectionContentBlocksRenderer: React.FC<
                       >
                         <Download className="w-3 h-3" />
                         <span>
-                          {downloadingBlockId === blk.id ? 'جاري الحفظ...' : 'تنزيل أوفلاين'}
+                          {downloadingBlockId === blk.id ? 'Saving...' : 'Download Offline'}
                         </span>
                       </button>
                     )}
@@ -981,7 +981,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1"
                   >
                     <ExternalLink className="w-3 h-3" />
-                    <span>فتح خارجياً</span>
+                    <span>Open Externally</span>
                   </button>
                 </div>
               </figcaption>
@@ -1078,7 +1078,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>
-                        {downloadingBlockId === blk.id ? 'جاري التنزيل...' : 'حفظ أوفلاين'}
+                        {downloadingBlockId === blk.id ? 'Downloading...' : 'Save Offline'}
                       </span>
                     </button>
                   )}
@@ -1094,10 +1094,10 @@ export const SectionContentBlocksRenderer: React.FC<
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>
                       {detected.kind === 'link'
-                        ? 'فتح الرابط في المتصفح'
+                        ? 'Open Link in Browser'
                         : detected.kind === 'video_embed'
-                          ? 'فتح في YouTube / المتصفح'
-                          : 'فتح في تطبيق خارجي'}
+                          ? 'Open in YouTube / Browser'
+                          : 'Open in External App'}
                     </span>
                   </button>
                 </div>
@@ -1121,7 +1121,7 @@ export const SectionContentBlocksRenderer: React.FC<
               ) : detected.kind === 'video_embed' && detected.embedUrl ? (
                 typeof navigator !== 'undefined' && navigator.onLine === false ? (
                   <div className="p-4 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 text-center space-y-1">
-                    <p className="font-bold">فيديو YouTube مدمج يتطلب اتصالاً بالإنترنت للتشغيل</p>
+                    <p className="font-bold">Embedded YouTube video requires an internet connection to play.</p>
                     <p dir="ltr" className="text-[11px] font-mono text-slate-400 break-all">
                       {remoteUrl}
                     </p>
@@ -1184,8 +1184,8 @@ export const SectionContentBlocksRenderer: React.FC<
                       <Download className="w-3 h-3" />
                       <span>
                         {downloadingBlockId === blk.id
-                          ? 'جاري التنزيل...'
-                          : 'تنزيل الصوت أوفلاين'}
+                          ? 'Downloading...'
+                          : 'Download Audio Offline'}
                       </span>
                     </button>
                   )}
@@ -1195,7 +1195,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     className="min-h-[32px] px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1"
                   >
                     <ExternalLink className="w-3 h-3" />
-                    <span>فتح في مشغل خارجي</span>
+                    <span>Open in External Player</span>
                   </button>
                 </div>
               )}
@@ -1250,16 +1250,16 @@ export const SectionContentBlocksRenderer: React.FC<
                 <Paperclip className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p
-                    dir="ltr"
+                    dir="auto"
                     className="text-xs font-extrabold text-slate-900 dark:text-white truncate text-left"
                   >
                     {blk.mediaFileName || blk.titleEn || 'Attached Medical Document'}
                   </p>
-                  <p className="text-[11px] text-slate-500 break-words">
+                  <p dir="auto" className="text-[11px] text-slate-500 break-words">
                     {blk.titleAr || normalizedMime} ·{' '}
                     {blk.mediaSizeBytes
                       ? formatBytesLabel(blk.mediaSizeBytes)
-                      : blk.text || (isCachedLocally ? 'محفوظ أوفلاين' : 'رابط خارجي')}
+                      : blk.text || (isCachedLocally ? 'Saved Offline' : 'External Link')}
                   </p>
                 </div>
               </div>
@@ -1276,7 +1276,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     }
                     className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 text-xs font-bold flex items-center gap-1.5"
                   >
-                    <span>معاينة PDF</span>
+                    <span>Preview PDF</span>
                   </button>
                 )}
                 {isTextDoc && resolvedSrc && (
@@ -1286,7 +1286,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>معاينة النص</span>
+                    <span>Preview Text</span>
                   </button>
                 )}
                 {canCacheOffline && !isCachedLocally && (
@@ -1298,7 +1298,7 @@ export const SectionContentBlocksRenderer: React.FC<
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>
-                      {downloadingBlockId === blk.id ? 'جاري التنزيل...' : 'حفظ أوفلاين'}
+                      {downloadingBlockId === blk.id ? 'Downloading...' : 'Save Offline'}
                     </span>
                   </button>
                 )}
@@ -1308,7 +1308,7 @@ export const SectionContentBlocksRenderer: React.FC<
                   className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>تنزيل</span>
+                  <span>Download</span>
                 </button>
                 <button
                   type="button"
@@ -1316,7 +1316,7 @@ export const SectionContentBlocksRenderer: React.FC<
                   className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center gap-1"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>تطبيق خارجي</span>
+                  <span>External App</span>
                 </button>
               </div>
             </div>
@@ -1336,7 +1336,6 @@ export const SectionContentBlocksRenderer: React.FC<
             >
               <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
                 <span dir="ltr">Inline Self-Check Question</span>
-                <span>سؤال تحقق ذاتي مدمج بالشرح</span>
               </div>
               <p
                 dir="ltr"
@@ -1463,7 +1462,7 @@ export const SectionContentBlocksRenderer: React.FC<
                 />
               ) : (
                 <div className="p-4 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line text-center space-y-2">
-                  <p>{blk.text || blk.captionAr || blk.captionEn || 'تعذر عرض المخطط من الرابط'}</p>
+                  <p dir="auto">{blk.text || blk.captionEn || blk.captionAr || 'Unable to load diagram from URL'}</p>
                   {failedBlockImages[blk.id] && (
                     <button
                       type="button"
@@ -1477,15 +1476,15 @@ export const SectionContentBlocksRenderer: React.FC<
                       className="min-h-[34px] px-3 py-1 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold inline-flex items-center gap-1"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>إعادة المحاولة</span>
+                      <span>Retry</span>
                     </button>
                   )}
                 </div>
               )}
 
               <figcaption className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
-                <span className="text-slate-700 dark:text-slate-300 break-words">
-                  {blk.captionAr || blk.captionEn || blk.text || 'مخطط علمي'}
+                <span dir="auto" className="text-slate-700 dark:text-slate-300 break-words">
+                  {blk.captionEn || blk.captionAr || blk.text || 'Scientific Diagram'}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   {remoteUrl && !isCachedLocally && (
@@ -1496,7 +1495,7 @@ export const SectionContentBlocksRenderer: React.FC<
                       className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>{downloadingBlockId === blk.id ? 'تنزيل...' : 'حفظ أوفلاين'}</span>
+                      <span>{downloadingBlockId === blk.id ? 'Downloading...' : 'Save Offline'}</span>
                     </button>
                   )}
                   {(svgDataUri || imgSrc) && (
@@ -1505,12 +1504,12 @@ export const SectionContentBlocksRenderer: React.FC<
                       onClick={() =>
                         setZoomedImage({
                           src: svgDataUri || imgSrc,
-                          caption: blk.captionAr || blk.captionEn || blk.titleEn || ''
+                          caption: blk.captionEn || blk.captionAr || blk.titleEn || ''
                         })
                       }
                       className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-[11px] font-bold whitespace-nowrap shrink-0"
                     >
-                      تكبير
+                      Zoom
                     </button>
                   )}
                 </div>
@@ -1546,7 +1545,7 @@ export const SectionContentBlocksRenderer: React.FC<
                   </div>
                 </div>
                 <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                  {resolvedMindMap.nodes.length} عقدة · خريطة ذهنية تفاعلية
+                  {resolvedMindMap.nodes.length} nodes · Interactive Mind Map
                 </span>
               </div>
 
@@ -1585,14 +1584,14 @@ export const SectionContentBlocksRenderer: React.FC<
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <FileText className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                    {blk.titleAr || blk.titleEn || blk.mediaFileName || 'ملف PDF'}
+                  <p dir="auto" className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                    {blk.titleEn || blk.titleAr || blk.mediaFileName || 'PDF Document'}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums break-words">
                     {blk.mediaFileName || 'PDF'} ·{' '}
                     {blk.mediaSizeBytes
                       ? formatBytesLabel(blk.mediaSizeBytes)
-                      : blk.text || (isCachedLocally ? 'متاح أوفلاين' : 'رابط سحابي')}
+                      : blk.text || (isCachedLocally ? 'Available offline' : 'Cloud link')}
                   </p>
                 </div>
               </div>
@@ -1603,13 +1602,13 @@ export const SectionContentBlocksRenderer: React.FC<
                     onClick={() =>
                       setInlinePdfModal({
                         url: resolvedSrc,
-                        title: blk.titleAr || blk.titleEn || blk.mediaFileName || 'PDF',
+                        title: blk.titleEn || blk.titleAr || blk.mediaFileName || 'PDF',
                         mimeType: blk.mediaMimeType || 'application/pdf'
                       })
                     }
                     className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-extrabold whitespace-nowrap shrink-0"
                   >
-                    معاينة PDF
+                    Preview PDF
                   </button>
                 )}
                 {remoteUrl && !isCachedLocally && (
@@ -1620,7 +1619,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>{downloadingBlockId === blk.id ? 'تنزيل...' : 'حفظ أوفلاين'}</span>
+                    <span>{downloadingBlockId === blk.id ? 'Downloading...' : 'Save Offline'}</span>
                   </button>
                 )}
                 {resolvedSrc && (
@@ -1630,7 +1629,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>فتح</span>
+                    <span>Open</span>
                   </button>
                 )}
               </div>
@@ -1643,11 +1642,11 @@ export const SectionContentBlocksRenderer: React.FC<
             ? loadAcademicBooks().find((b) => b.id === blk.bookId)
             : undefined;
           const bookTitle =
-            blk.titleAr ||
-            matchedBook?.titleAr ||
             blk.titleEn ||
             matchedBook?.titleEn ||
-            'مرجع كتاب طبي';
+            blk.titleAr ||
+            matchedBook?.titleAr ||
+            'Medical Book Reference';
           const bookPdfUrl =
             resolvedMediaUrls[blk.id] ||
             (blk.mediaUrl && !blk.mediaUrl.startsWith('idb://') ? blk.mediaUrl : '') ||
@@ -1677,7 +1676,7 @@ export const SectionContentBlocksRenderer: React.FC<
               });
               return;
             }
-            showToast('المرجع غير مرتبط بملف PDF قابل للعرض محلياً بعد', 'info');
+            showToast('This reference is not linked to a locally viewable PDF file yet', 'info');
           };
 
           return (
@@ -1688,11 +1687,11 @@ export const SectionContentBlocksRenderer: React.FC<
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <BookOpen className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white break-words">
+                  <p dir="auto" className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white break-words">
                     {bookTitle}
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
-                    {blk.text || blk.captionAr || blk.captionEn || (matchedBook ? `${matchedBook.authors?.join('، ') || 'مرجع أكاديمي'} · ${(matchedBook.fileFormat || 'pdf').toUpperCase()}` : blk.bookId || 'مرجع علمي')}
+                  <p dir="auto" className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
+                    {blk.text || blk.captionEn || blk.captionAr || (matchedBook ? `${matchedBook.authors?.join(', ') || 'Academic Reference'} · ${(matchedBook.fileFormat || 'pdf').toUpperCase()}` : blk.bookId || 'Scientific Reference')}
                   </p>
                 </div>
               </div>
@@ -1702,7 +1701,7 @@ export const SectionContentBlocksRenderer: React.FC<
                   onClick={() => void handleOpenBook()}
                   className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0"
                 >
-                  فتح الكتاب
+                  Open Book
                 </button>
                 {bookPdfUrl && /^https?:\/\//i.test(bookPdfUrl) && !resolvedMediaUrls[blk.id] && (
                   <button
@@ -1712,7 +1711,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>{downloadingBlockId === blk.id ? 'تنزيل...' : 'أوفلاين'}</span>
+                    <span>{downloadingBlockId === blk.id ? 'Downloading...' : 'Offline'}</span>
                   </button>
                 )}
               </div>
@@ -1725,11 +1724,11 @@ export const SectionContentBlocksRenderer: React.FC<
             ? loadAcademicExams().find((ex) => ex.id === blk.examId)
             : undefined;
           const examTitle =
-            blk.titleAr ||
-            matchedExam?.titleAr ||
             blk.titleEn ||
             matchedExam?.titleEn ||
-            'اختبار التقييم الذاتي';
+            blk.titleAr ||
+            matchedExam?.titleAr ||
+            'Self-Assessment Exam';
           const qCount = matchedExam?.questionIds?.length || matchedExam?.questions?.length;
 
           return (
@@ -1740,14 +1739,14 @@ export const SectionContentBlocksRenderer: React.FC<
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <GraduationCap className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white break-words">
+                  <p dir="auto" className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white break-words">
                     {examTitle}
                   </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
+                  <p dir="auto" className="text-[11px] text-slate-500 dark:text-slate-400 break-words">
                     {blk.text ||
                       (matchedExam
-                        ? `${qCount || 0} سؤال · ${matchedExam.durationMinutes || 15} دقيقة`
-                        : 'اختبار تدريبي مرتبط بالموضوع')}
+                        ? `${qCount || 0} questions · ${matchedExam.durationMinutes || 15} min`
+                        : 'Practice exam linked to this topic')}
                   </p>
                 </div>
               </div>
@@ -1757,12 +1756,12 @@ export const SectionContentBlocksRenderer: React.FC<
                   if (onOpenExamOrQuiz) {
                     onOpenExamOrQuiz(blk.examId, topicId);
                   } else {
-                    showToast('يمكنك فتح الاختبار من شريط الاختبارات بالأعلى', 'info');
+                    showToast('You can open this exam from the quizzes bar above', 'info');
                   }
                 }}
                 className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold whitespace-nowrap shrink-0"
               >
-                بدء الاختبار
+                Start Exam
               </button>
             </div>
           );
@@ -1813,7 +1812,7 @@ export const SectionContentBlocksRenderer: React.FC<
                 onClick={() => setZoomedImage(null)}
                 className="px-4 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-extrabold"
               >
-                إغلاق
+                Close
               </button>
             </div>
           </div>
@@ -1832,7 +1831,7 @@ export const SectionContentBlocksRenderer: React.FC<
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <span
-                dir="ltr"
+                dir="auto"
                 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate"
               >
                 {inlinePdfModal.title}
@@ -1851,14 +1850,14 @@ export const SectionContentBlocksRenderer: React.FC<
                   className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>فتح في تطبيق خارجي</span>
+                  <span>Open in External App</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setInlinePdfModal(null)}
                   className="min-h-[34px] px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
                 >
-                  إغلاق
+                  Close
                 </button>
               </div>
             </div>
@@ -1884,7 +1883,7 @@ export const SectionContentBlocksRenderer: React.FC<
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <span
-                dir="ltr"
+                dir="auto"
                 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate"
               >
                 {inlineTextModal.title}
@@ -1907,14 +1906,14 @@ export const SectionContentBlocksRenderer: React.FC<
                   className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>تنزيل</span>
+                  <span>Download</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setInlineTextModal(null)}
                   className="min-h-[36px] px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold"
                 >
-                  إغلاق
+                  Close
                 </button>
               </div>
             </div>
@@ -2000,7 +1999,7 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: 'New Academic Subheading',
-        titleAr: 'عنوان فرعي جديد'
+        titleAr: ''
       };
     } else if (type === 'paragraph') {
       newBlock = {
@@ -2011,7 +2010,7 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: 'Clinical Correlation & High-Yield Note',
-        titleAr: 'ملاحظة سريرية وامتحانية هامة',
+        titleAr: '',
         text: '',
         noteSeverity: 'high-yield'
       };
@@ -2019,7 +2018,7 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: 'Diagnostic Comparison Table',
-        titleAr: 'جدول مقارنة تشخيصي',
+        titleAr: '',
         tableHeaders: ['Feature / Parameter', 'Condition A', 'Condition B'],
         tableRows: [
           ['Key Morphology', '', ''],
@@ -2045,7 +2044,7 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: 'Clinical Audio / Voice Recording',
-        titleAr: 'تسجيل صوتي للشرح الطبي',
+        titleAr: '',
         mediaUrl: '',
         externalUrl: ''
       };
@@ -2081,14 +2080,14 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: 'Medical Concept Diagram',
-        titleAr: 'مخطط توضيحي للمفاهيم',
+        titleAr: '',
         diagramSvg: '',
         captionAr: '',
         externalUrl: ''
       };
     } else if (type === 'mind_map') {
       const starterMap = createBlankMindMap({
-        title: 'خريطة ذهنية للقسم',
+        title: 'Section Mind Map',
         style: 'radial'
       });
       if (topicId && topicId !== 'draft-topic') {
@@ -2097,7 +2096,7 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: starterMap.title,
-        titleAr: 'خريطة ذهنية تفاعلية',
+        titleAr: '',
         mindMapId: starterMap.id,
         mindMapData: starterMap
       };
@@ -2105,7 +2104,7 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: 'Reference PDF Viewer',
-        titleAr: 'عرض ملف PDF مرجعي',
+        titleAr: '',
         externalUrl: '',
         mediaFileName: 'reference.pdf'
       };
@@ -2113,18 +2112,18 @@ export const SectionContentBlocksEditor: React.FC<
       newBlock = {
         ...newBlock,
         titleEn: 'Academic Textbook Chapter',
-        titleAr: 'مرجع من كتاب أكاديمي',
+        titleAr: '',
         bookId: '',
         externalUrl: '',
-        text: 'الفصل الأول · الصفحات 1-18'
+        text: 'Chapter 1 · Pages 1-18'
       };
     } else if (type === 'exam_link') {
       newBlock = {
         ...newBlock,
         titleEn: 'Topic Assessment Exam',
-        titleAr: 'اختبار تقييم الموضوع',
+        titleAr: '',
         examId: '',
-        text: 'اختبار شامل لأسئلة هذا الموضوع'
+        text: 'Comprehensive assessment exam for this topic'
       };
     }
 
@@ -2155,7 +2154,7 @@ export const SectionContentBlocksEditor: React.FC<
         createdAt: new Date().toISOString()
       });
       if (!saved.success || !saved.verifiedInIdb) {
-        showToast(saved.errorAr || 'حجم الصورة كبير جداً أو تعذر الحفظ في IndexedDB', 'info');
+        showToast(saved.errorAr || 'Image is too large or could not be saved in IndexedDB', 'info');
         return;
       }
       if (prevKey && prevKey !== idbKey) {
@@ -2169,7 +2168,7 @@ export const SectionContentBlocksEditor: React.FC<
         mediaSizeBytes: file.size,
         captionEn: file.name.replace(/\.[^/.]+$/, '')
       });
-      showToast(`تم حفظ الصورة "${file.name}" في IndexedDB وإدراجها داخل الشرح`);
+      showToast(`Image "${file.name}" saved in IndexedDB and inserted into the section`);
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -2198,7 +2197,7 @@ export const SectionContentBlocksEditor: React.FC<
         createdAt: new Date().toISOString()
       });
       if (!saved.success || !saved.verifiedInIdb) {
-        showToast(saved.errorAr || 'حجم الفيديو يتجاوز الحد المسموح أو تعذر الحفظ محلياً', 'info');
+        showToast(saved.errorAr || 'Video exceeds the allowed size limit or could not be saved locally', 'info');
         return;
       }
       if (prevKey && prevKey !== idbKey) {
@@ -2213,7 +2212,7 @@ export const SectionContentBlocksEditor: React.FC<
         titleEn: prevBlock?.titleEn || file.name,
         text: formatBytesLabel(file.size)
       });
-      showToast(`تم رفع الفيديو "${file.name}" (${formatBytesLabel(file.size)}) وحفظه محلياً`);
+      showToast(`Video "${file.name}" (${formatBytesLabel(file.size)}) uploaded and saved locally`);
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -2244,7 +2243,7 @@ export const SectionContentBlocksEditor: React.FC<
         createdAt: new Date().toISOString()
       });
       if (!saved.success || !saved.verifiedInIdb) {
-        showToast(saved.errorAr || 'حجم الملف يتجاوز الحد الآمن أو تعذر الحفظ في IndexedDB', 'info');
+        showToast(saved.errorAr || 'File exceeds the safe limit or could not be saved in IndexedDB', 'info');
         return;
       }
       if (prevKey && prevKey !== idbKey) {
@@ -2259,7 +2258,7 @@ export const SectionContentBlocksEditor: React.FC<
         titleEn: file.name,
         text: formatBytesLabel(file.size)
       });
-      showToast(`تم حفظ وإرفاق الملف "${file.name}" (${formatBytesLabel(file.size)}) في هذا القسم`);
+      showToast(`File "${file.name}" (${formatBytesLabel(file.size)}) saved and attached to this section`);
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -2303,7 +2302,7 @@ export const SectionContentBlocksEditor: React.FC<
               <div className="flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 min-w-0">
                 <IconComp className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span className="break-words">
-                  #{idx + 1} · {meta.labelEn} ({meta.labelAr})
+                  #{idx + 1} · {meta.labelEn}
                 </span>
               </div>
 
@@ -2313,7 +2312,7 @@ export const SectionContentBlocksEditor: React.FC<
                   disabled={idx === 0}
                   onClick={() => moveBlock(idx, 'up')}
                   className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
-                  title="نقل للأعلى"
+                  title="Move Up"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
                 </button>
@@ -2322,7 +2321,7 @@ export const SectionContentBlocksEditor: React.FC<
                   disabled={idx === sortedBlocks.length - 1}
                   onClick={() => moveBlock(idx, 'down')}
                   className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
-                  title="نقل للأسفل"
+                  title="Move Down"
                 >
                   <ArrowDown className="w-3.5 h-3.5" />
                 </button>
@@ -2330,7 +2329,7 @@ export const SectionContentBlocksEditor: React.FC<
                   type="button"
                   onClick={() => deleteBlock(blk.id)}
                   className="min-h-[40px] min-w-[40px] rounded-xl text-rose-500 hover:bg-rose-500/10 flex items-center justify-center"
-                  title="حذف هذه الكتلة"
+                  title="Delete this block"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -2357,7 +2356,7 @@ export const SectionContentBlocksEditor: React.FC<
                   onValueChange={(val) =>
                     updateBlockById(blk.id, { titleAr: val })
                   }
-                  placeholder="الترجمة العربية للعنوان الفرعي..."
+                  placeholder="Secondary / Arabic Subheading (Optional)..."
                   className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2384,7 +2383,7 @@ export const SectionContentBlocksEditor: React.FC<
                       onValueChange={(val) =>
                         updateBlockById(blk.id, { titleAr: val })
                       }
-                      placeholder="عنوان الملاحظة السريرية (عربي)..."
+                      placeholder="Secondary / Arabic Clinical Note Title..."
                       className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                     />
                   </div>
@@ -2396,7 +2395,7 @@ export const SectionContentBlocksEditor: React.FC<
                   onValueChange={(val) =>
                     updateBlockById(blk.id, { text: val })
                   }
-                  placeholder="اكتب الشرح العلمي هنا (المصطلحات الإنجليزية ستُربط تلقائياً بالقاموس)..."
+                  placeholder="Write scientific explanation here (English medical terms are auto-linked to the dictionary)..."
                   className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs leading-relaxed"
                 />
               </div>
@@ -2421,7 +2420,7 @@ export const SectionContentBlocksEditor: React.FC<
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>رفع صورة من الهاتف</span>
+                    <span>Upload Image from Device</span>
                   </button>
                   <MobileSafeInput
                     type="text"
@@ -2438,7 +2437,7 @@ export const SectionContentBlocksEditor: React.FC<
                         mediaUrl: val
                       })
                     }
-                    placeholder="أو الصق رابط الصورة المباشر (https://...)"
+                    placeholder="Or paste direct image URL (https://...)"
                     className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2452,7 +2451,7 @@ export const SectionContentBlocksEditor: React.FC<
                       captionAr: val
                     })
                   }
-                  placeholder="وصف الشكل أو الصورة التوضيحية..."
+                  placeholder="Figure or image caption..."
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
                 {blk.mediaUrl && !blk.mediaUrl.startsWith('idb://') && (
@@ -2478,7 +2477,7 @@ export const SectionContentBlocksEditor: React.FC<
                     className="min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>رفع فيديو من الهاتف</span>
+                    <span>Upload Video from Device</span>
                   </button>
                   <MobileSafeInput
                     type="url"
@@ -2487,7 +2486,7 @@ export const SectionContentBlocksEditor: React.FC<
                     onValueChange={(val) =>
                       updateBlockById(blk.id, { externalUrl: val })
                     }
-                    placeholder="أو الصق رابط فيديو (YouTube / Drive / MP4 https://...)"
+                    placeholder="Or paste video URL (YouTube / Drive / MP4 https://...)"
                     className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2512,13 +2511,13 @@ export const SectionContentBlocksEditor: React.FC<
                         text: val
                       })
                     }
-                    placeholder="وصف مختصر بالعربية..."
+                    placeholder="Short Description (Optional)..."
                     className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
                 {blk.mediaFileName && (
                   <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                    تم إرفاق ملف الفيديو: {blk.mediaFileName} ({blk.text})
+                    Attached video file: {blk.mediaFileName} ({blk.text})
                   </p>
                 )}
               </div>
@@ -2549,7 +2548,7 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaUrl: val || blk.mediaUrl
                     })
                   }
-                  placeholder="أو الصق رابط ملف صوتي خارجي (MP3 / WAV / M4A https://...)"
+                  placeholder="Or paste external audio URL (MP3 / WAV / M4A https://...)"
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2567,7 +2566,7 @@ export const SectionContentBlocksEditor: React.FC<
                     className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>رفع ملف PDF أو مستند من الهاتف</span>
+                    <span>Upload PDF or Document</span>
                   </button>
                   <MobileSafeInput
                     type="url"
@@ -2579,7 +2578,7 @@ export const SectionContentBlocksEditor: React.FC<
                         mediaUrl: val || blk.mediaUrl
                       })
                     }
-                    placeholder="أو الصق رابط ملف PDF خارجي (https://...)"
+                    placeholder="Or paste external PDF URL (https://...)"
                     className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2593,12 +2592,12 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaFileName: val
                     })
                   }
-                  placeholder="اسم الملف أو عنوان المرجع (PDF Title)..."
+                  placeholder="File name or reference title (PDF Title)..."
                   className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
                 {blk.mediaFileName && (
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                    تم إرفاق: {blk.mediaFileName} {blk.text ? `(${blk.text})` : ''}
+                    Attached: {blk.mediaFileName} {blk.text ? `(${blk.text})` : ''}
                   </span>
                 )}
               </div>
@@ -2703,7 +2702,7 @@ export const SectionContentBlocksEditor: React.FC<
                     dir="auto"
                     value={blk.titleAr || ''}
                     onValueChange={(val) => updateBlockById(blk.id, { titleAr: val })}
-                    placeholder="عنوان المخطط بالعربية..."
+                    placeholder="Secondary / Arabic Diagram Title..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2712,7 +2711,7 @@ export const SectionContentBlocksEditor: React.FC<
                   dir="ltr"
                   value={blk.diagramSvg || ''}
                   onValueChange={(val) => updateBlockById(blk.id, { diagramSvg: val })}
-                  placeholder="<svg viewBox='0 0 400 200'>...</svg> أو اتركه فارغاً لاستخدام رابط الصورة"
+                  placeholder="<svg viewBox='0 0 400 200'>...</svg> or leave empty to use image URL"
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
                 />
                 <MobileSafeInput
@@ -2725,7 +2724,7 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaUrl: val
                     })
                   }
-                  placeholder="أو رابط صورة المخطط (https://...)"
+                  placeholder="Or diagram image URL (https://...)"
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2746,9 +2745,9 @@ export const SectionContentBlocksEditor: React.FC<
                   <MobileSafeInput
                     type="text"
                     dir="auto"
-                    value={blk.titleAr || ''}
-                    onValueChange={(val) => updateBlockById(blk.id, { titleAr: val })}
-                    placeholder="عنوان ملف PDF بالعربية..."
+                    value={blk.titleEn || blk.titleAr || ''}
+                    onValueChange={(val) => updateBlockById(blk.id, { titleEn: val, titleAr: val })}
+                    placeholder="PDF Document Title..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   />
                   <MobileSafeInput
@@ -2770,7 +2769,7 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaUrl: val
                     })
                   }
-                  placeholder="رابط ملف PDF المباشر (https://...pdf)"
+                  placeholder="Direct PDF file URL (https://...pdf)"
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2782,9 +2781,9 @@ export const SectionContentBlocksEditor: React.FC<
                   <MobileSafeInput
                     type="text"
                     dir="auto"
-                    value={blk.titleAr || ''}
-                    onValueChange={(val) => updateBlockById(blk.id, { titleAr: val })}
-                    placeholder="اسم الكتاب أو الفصل..."
+                    value={blk.titleEn || blk.titleAr || ''}
+                    onValueChange={(val) => updateBlockById(blk.id, { titleEn: val, titleAr: val })}
+                    placeholder="Book or chapter title..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   />
                   <MobileSafeInput
@@ -2801,7 +2800,7 @@ export const SectionContentBlocksEditor: React.FC<
                   dir="ltr"
                   value={blk.externalUrl || ''}
                   onValueChange={(val) => updateBlockById(blk.id, { externalUrl: val })}
-                  placeholder="رابط PDF الكتاب (اختياري https://...)"
+                  placeholder="Book PDF URL (optional https://...)"
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2813,9 +2812,9 @@ export const SectionContentBlocksEditor: React.FC<
                   <MobileSafeInput
                     type="text"
                     dir="auto"
-                    value={blk.titleAr || ''}
-                    onValueChange={(val) => updateBlockById(blk.id, { titleAr: val })}
-                    placeholder="عنوان الاختبار المرتبط..."
+                    value={blk.titleEn || blk.titleAr || ''}
+                    onValueChange={(val) => updateBlockById(blk.id, { titleEn: val, titleAr: val })}
+                    placeholder="Linked exam title..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   />
                   <MobileSafeInput
@@ -2832,7 +2831,7 @@ export const SectionContentBlocksEditor: React.FC<
                   dir="auto"
                   value={blk.text || ''}
                   onValueChange={(val) => updateBlockById(blk.id, { text: val })}
-                  placeholder="وصف مختصر للاختبار..."
+                  placeholder="Short exam description..."
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2850,20 +2849,20 @@ export const SectionContentBlocksEditor: React.FC<
             className="min-h-[42px] px-4 py-2 rounded-xl border border-dashed border-emerald-500/50 bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
-            <span>إضافة عنصر محتوى جديد في هذا القسم (صورة، جدول، صوت، PDF، سؤال...)</span>
+            <span>Add New Content Block (Image, Table, Audio, PDF, Question...)</span>
           </button>
         ) : (
           <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold">
-                اختر نوع العنصر لإدراجه في هذا الموضع:
+                Choose a content block type to insert:
               </span>
               <button
                 type="button"
                 onClick={() => setShowAddBlockPicker(false)}
                 className="text-xs text-slate-500 font-bold"
               >
-                إغلاق
+                Close
               </button>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -2875,14 +2874,11 @@ export const SectionContentBlocksEditor: React.FC<
                     key={bType}
                     type="button"
                     onClick={() => addNewContentBlock(bType)}
-                    className="min-h-[52px] p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-right flex items-center gap-2 transition-colors"
+                    className="min-h-[52px] p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-left flex items-center gap-2 transition-colors"
                   >
                     <IconComp className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-extrabold leading-snug whitespace-normal break-words">
-                        {meta.labelAr}
-                      </p>
-                      <p dir="ltr" className="text-[10px] text-slate-500 leading-tight truncate">
                         {meta.labelEn}
                       </p>
                     </div>

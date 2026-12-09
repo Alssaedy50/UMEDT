@@ -255,7 +255,7 @@ export function createBlankMindMap(options?: {
     options?.title?.trim() ||
     topic?.titleEn?.trim() ||
     topic?.title?.trim() ||
-    'المفهوم الطبي الرئيسي';
+    'Core Medical Concept';
   const rootSublabel = topic?.titleAr?.trim() || topic?.subtitle?.trim() || undefined;
   const id = `mm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -271,7 +271,7 @@ export function createBlankMindMap(options?: {
     {
       id: 'n-mech',
       label: 'Pathophysiology',
-      sublabel: 'الآلية المرضية',
+      sublabel: 'Mechanisms & Etiology',
       parentId: 'n-root',
       role: 'mechanism',
       order: 1
@@ -279,7 +279,7 @@ export function createBlankMindMap(options?: {
     {
       id: 'n-diag',
       label: 'Diagnosis & Workup',
-      sublabel: 'التشخيص والفحوصات',
+      sublabel: 'Clinical Findings & Labs',
       parentId: 'n-root',
       role: 'diagnosis',
       order: 2
@@ -287,7 +287,7 @@ export function createBlankMindMap(options?: {
     {
       id: 'n-tx',
       label: 'Management & Therapy',
-      sublabel: 'العلاج والتدبير',
+      sublabel: 'Treatment Plan',
       parentId: 'n-root',
       role: 'treatment',
       order: 3
@@ -302,7 +302,7 @@ export function createBlankMindMap(options?: {
             id: 'e-1',
             sourceId: 'n-mech',
             targetId: 'n-diag',
-            label: 'تقييم',
+            label: 'Evaluation',
             directed: true,
             lineStyle: 'dashed'
           },
@@ -310,7 +310,7 @@ export function createBlankMindMap(options?: {
             id: 'e-2',
             sourceId: 'n-diag',
             targetId: 'n-tx',
-            label: 'خطة العلاج',
+            label: 'Treatment Plan',
             directed: true,
             lineStyle: 'dashed'
           }
@@ -727,7 +727,7 @@ export function buildStandaloneMindMapSvg(
           ? '&gt;'
           : '&lt;';
       const rightToggleMarkup = pn.hasChildren
-        ? `<g class="mm-node-action mm-branch-toggle" data-node-id="${escapeXml(pn.node.id)}" data-toggle-node-id="${escapeXml(pn.node.id)}" role="button" tabindex="0" style="cursor:pointer" aria-label="${pn.isCollapsed ? 'توسيع الفرع' : 'طي الفرع'}">
+        ? `<g class="mm-node-action mm-branch-toggle" data-node-id="${escapeXml(pn.node.id)}" data-toggle-node-id="${escapeXml(pn.node.id)}" role="button" tabindex="0" style="cursor:pointer" aria-label="${pn.isCollapsed ? 'Expand branch' : 'Collapse branch'}">
             <circle cx="${badgeCx}" cy="${badgeCy}" r="9.5" fill="${badgeFill}" stroke="${badgeStroke}" stroke-width="1.35" />
             <text x="${badgeCx}" y="${badgeCy + 3.5}" text-anchor="middle" font-family="Inter, monospace, sans-serif" font-size="11" font-weight="800" fill="${badgeText}">${toggleSymbol}</text>
           </g>`

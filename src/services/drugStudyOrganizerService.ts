@@ -78,106 +78,106 @@ const BODY_SYSTEMS: Record<string, BodySystemDescriptor> = {
   cardiovascular: {
     id: 'cardiovascular',
     code: 'C',
-    nameAr: 'الجهاز القلبي الوعائي',
+    nameAr: 'Cardiovascular System',
     nameEn: 'Cardiovascular System',
-    shortAr: 'القلب والضغط',
-    studyTipAr: 'اربط كل دواء بمستقبله: ضغط الدم (ACE/ARB/CCB) أم معدل القلب والحمل القبلي (Beta/Diuretics).'
+    shortAr: 'Cardiovascular',
+    studyTipAr: 'Link each drug to its target: blood pressure (ACE/ARB/CCB) vs heart rate & preload (Beta-blockers/Diuretics).'
   },
   nervous: {
     id: 'nervous',
     code: 'N',
-    nameAr: 'الجهاز العصبي المركزي والمحيطي',
+    nameAr: 'Nervous System & CNS',
     nameEn: 'Nervous System & CNS',
-    shortAr: 'الأعصاب والألم',
-    studyTipAr: 'تذكّر الناقل العصبي المستهدف (GABA، الدوبامين، السيروتونين، أو قنوات الصوديوم).'
+    shortAr: 'Neuro & Pain',
+    studyTipAr: 'Anchor each agent to its target neurotransmitter or channel (GABA, dopamine, serotonin, or sodium channels).'
   },
   antiinfective: {
     id: 'antiinfective',
     code: 'J',
-    nameAr: 'مضادات العدوى والميكروبات',
+    nameAr: 'Anti-infectives & Antimicrobials',
     nameEn: 'Anti-infectives & Antimicrobials',
-    shortAr: 'المضادات والعدوى',
-    studyTipAr: 'احفظ 3 ركائز: نوع الميكروب المغطّى، موقع العمل (جدار/رايبوسوم/DNA)، وهل يحتاج تعديل كُلوي؟'
+    shortAr: 'Antimicrobials',
+    studyTipAr: 'Focus on 3 pillars: spectrum covered, site of action (cell wall/ribosome/DNA), and renal dose adjustment.'
   },
   respiratory: {
     id: 'respiratory',
     code: 'R',
-    nameAr: 'الجهاز التنفسي',
+    nameAr: 'Respiratory System',
     nameEn: 'Respiratory System',
-    shortAr: 'التنفس والربو',
-    studyTipAr: 'فرّق بين موسّع القصبات الإسعافي (SABA) والمضاد الالتهابي الوقائي (ICS/LTRA).'
+    shortAr: 'Respiratory',
+    studyTipAr: 'Distinguish quick-relief bronchodilators (SABA) from maintenance anti-inflammatory controllers (ICS/LTRA).'
   },
   gi_metabolic: {
     id: 'gi_metabolic',
     code: 'A',
-    nameAr: 'الجهاز الهضمي والتمثيل الغذائي والسكري',
+    nameAr: 'GI & Metabolism / Diabetes',
     nameEn: 'GI & Metabolism / Diabetes',
-    shortAr: 'الهضم والسكري',
-    studyTipAr: 'في الهضم فرّق بين مثبطات الحمض والحركة؛ وفي السكري انتبه لخطر هبوط السكر والحماض.'
+    shortAr: 'GI & Diabetes',
+    studyTipAr: 'Separate acid suppression from motility agents in GI; in diabetes watch closely for hypoglycemia and acidosis risks.'
   },
   endocrine: {
     id: 'endocrine',
     code: 'H',
-    nameAr: 'الغدد الصماء والهرمونات',
+    nameAr: 'Endocrine & Hormonal',
     nameEn: 'Endocrine & Hormonal',
-    shortAr: 'الغدد والهرمونات',
-    studyTipAr: 'انتبه للتغذية الراجعة الهرمونية وموعد أخذ الجرعة (صباحاً قبل الأكل للثيروكسين والكورتيزون).'
+    shortAr: 'Endocrine',
+    studyTipAr: 'Pay attention to feedback loops and dosing timing (morning pre-meal for levothyroxine and corticosteroids).'
   },
   blood: {
     id: 'blood',
     code: 'B',
-    nameAr: 'الدم والتخثر',
+    nameAr: 'Blood & Hemopoietic System',
     nameEn: 'Blood & Hemopoietic System',
-    shortAr: 'الدم والتجلط',
-    studyTipAr: 'احفظ فحص المتابعة الخاص بكل دواء (INR للوارفارين، aPTT للهيبارين) والترياق المباشر.'
+    shortAr: 'Hematology',
+    studyTipAr: 'Memorize the monitoring lab for each anticoagulant (INR for warfarin, aPTT for heparin) and its specific reversal agent.'
   },
   musculoskeletal: {
     id: 'musculoskeletal',
     code: 'M',
-    nameAr: 'الجهاز العضلي الهيكلي والالتهاب',
+    nameAr: 'Musculoskeletal & Anti-inflammatory',
     nameEn: 'Musculoskeletal & Anti-inflammatory',
-    shortAr: 'العظام والالتهاب',
-    studyTipAr: 'في NSAIDs تذكّر ثلاثي الحذر: المعدة، الكلية، والقلب.'
+    shortAr: 'MSK & Pain',
+    studyTipAr: 'With NSAIDs, remember the triple caution: gastric mucosa, renal perfusion, and cardiovascular risk.'
   },
   genitourinary: {
     id: 'genitourinary',
     code: 'G',
-    nameAr: 'الجهاز البولي والتناسلي',
+    nameAr: 'Genitourinary System',
     nameEn: 'Genitourinary System',
-    shortAr: 'الكلى والمسالك',
-    studyTipAr: 'ركّز على تأثير الدواء على ضغط المريض ووظيفة الكلية والأملاح.'
+    shortAr: 'Renal & GU',
+    studyTipAr: 'Track effects on blood pressure, renal function, and serum electrolytes.'
   },
   oncology_immune: {
     id: 'oncology_immune',
     code: 'L',
-    nameAr: 'المناعة والأورام',
+    nameAr: 'Immunomodulators & Antineoplastics',
     nameEn: 'Immunomodulators & Antineoplastics',
-    shortAr: 'المناعة والأورام',
-    studyTipAr: 'راقب تثبيط نخاع العظم (CBC) ومخاطر العدوى الانتهازية.'
+    shortAr: 'Oncology & Immune',
+    studyTipAr: 'Monitor bone marrow suppression (CBC) and opportunistic infection risk.'
   },
   dermatology: {
     id: 'dermatology',
     code: 'D',
-    nameAr: 'الجلدية والموضعية',
+    nameAr: 'Dermatologicals',
     nameEn: 'Dermatologicals',
-    shortAr: 'الجلدية',
-    studyTipAr: 'انتبه لقوة التركيز الموضعي ومدة الاستخدام لتجنّب ترقّق الجلد أو الامتصاص الجهازي.'
+    shortAr: 'Dermatology',
+    studyTipAr: 'Check topical potency and duration to avoid skin atrophy or systemic absorption.'
   },
   sensory: {
     id: 'sensory',
     code: 'S',
-    nameAr: 'العين والأذن والحواس',
+    nameAr: 'Sensory Organs',
     nameEn: 'Sensory Organs',
-    shortAr: 'العين والأذن',
-    studyTipAr: 'تأكّد من طريقة التقطير الصحيحة وعدم تلامس القطرة للعين.'
+    shortAr: 'Eye & Ear',
+    studyTipAr: 'Confirm proper drop instillation technique and avoid dropper tip contamination.'
   },
   general: {
     id: 'general',
     code: 'Z',
-    nameAr: 'تصنيفات سريرية عامة',
+    nameAr: 'General Pharmacology',
     nameEn: 'General Pharmacology',
-    shortAr: 'عام / متعدد',
-    studyTipAr: 'ابدأ دائماً بفهم آلية العمل الرئيسية ثم اربطها بالاستطباب والمانع.'
+    shortAr: 'General',
+    studyTipAr: 'Always start with the primary mechanism of action, then connect it to indications and contraindications.'
   }
 };
 
@@ -191,8 +191,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'pril',
       stem: '-pril',
       familyEn: 'ACE Inhibitors',
-      familyAr: 'مثبطات الإنزيم المحول للأنجيوتنسين',
-      coreConceptAr: 'تخفض الضغط وتحمي الكلى والقلب؛ تذكّر السعال الجاف وارتفاع البوتاسيوم ومنعها في الحمل.'
+      familyAr: 'ACE Inhibitors',
+      coreConceptAr: 'Lower blood pressure and protect kidneys/heart; watch for dry cough, hyperkalemia, and pregnancy contraindication.'
     }
   },
   {
@@ -201,8 +201,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'sartan',
       stem: '-sartan',
       familyEn: 'Angiotensin II Receptor Blockers (ARBs)',
-      familyAr: 'حاصرات مستقبلات الأنجيوتنسين',
-      coreConceptAr: 'نفس فائدة -pril دون السعال الجاف؛ ترفع البوتاسيوم وتُمنع تماماً في الحمل.'
+      familyAr: 'Angiotensin II Receptor Blockers (ARBs)',
+      coreConceptAr: 'Same benefits as -pril without bradykinin dry cough; raises potassium and strictly contraindicated in pregnancy.'
     }
   },
   {
@@ -211,8 +211,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'olol',
       stem: '-olol',
       familyEn: 'Beta-Adrenergic Blockers',
-      familyAr: 'حاصرات بيتا',
-      coreConceptAr: 'تبطّئ نبض القلب وتقلل استهلاك الأكسجين؛ حذر في الربو (خصوصاً غير الانتقائية) وإخفاء أعراض هبوط السكر.'
+      familyAr: 'Beta-Adrenergic Blockers',
+      coreConceptAr: 'Slow heart rate and reduce myocardial oxygen demand; caution in asthma (non-selective) and masking hypoglycemia symptoms.'
     }
   },
   {
@@ -221,8 +221,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'dipine',
       stem: '-dipine',
       familyEn: 'Dihydropyridine Calcium Channel Blockers',
-      familyAr: 'حاصرات قنوات الكالسيوم الوعائية',
-      coreConceptAr: 'توسّع الشرايين المحيطية لعلاج الضغط والذبحة؛ العرض الكلاسيكي هو تورم الكاحلين.'
+      familyAr: 'Dihydropyridine Calcium Channel Blockers',
+      coreConceptAr: 'Dilate peripheral arteries for hypertension and angina; classic adverse effect is ankle edema.'
     }
   },
   {
@@ -231,8 +231,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'statin',
       stem: '-statin',
       familyEn: 'HMG-CoA Reductase Inhibitors',
-      familyAr: 'أدوية الستاتين للدهون',
-      coreConceptAr: 'تخفض LDL وتثبّت اللويحة الشريانية؛ راقب ألم العضلات (CK) وإنزيمات الكبد.'
+      familyAr: 'HMG-CoA Reductase Inhibitors',
+      coreConceptAr: 'Lower LDL and stabilize atherosclerotic plaques; monitor for myopathy (CK) and liver enzymes.'
     }
   },
   {
@@ -241,8 +241,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'prazole',
       stem: '-prazole',
       familyEn: 'Proton Pump Inhibitors (PPIs)',
-      familyAr: 'مثبطات مضخة البروتون',
-      coreConceptAr: 'تُعطى قبل الإفطار بـ 30 دقيقة لتثبيط H+/K+ ATPase بفعالية عالية.'
+      familyAr: 'Proton Pump Inhibitors (PPIs)',
+      coreConceptAr: 'Take 30 minutes before breakfast to irreversibly inhibit parietal H+/K+ ATPase.'
     }
   },
   {
@@ -251,8 +251,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'cillin',
       stem: '-cillin',
       familyEn: 'Penicillin Beta-Lactams',
-      familyAr: 'البنسلينات',
-      coreConceptAr: 'تثبّط بناء جدار الخلية البكتيرية (قاتلة للبكتيريا)؛ تحقق دائماً من حساسية البنسلين.'
+      familyAr: 'Penicillin Beta-Lactams',
+      coreConceptAr: 'Bactericidal inhibitors of bacterial cell wall synthesis; always verify penicillin allergy history.'
     }
   },
   {
@@ -261,8 +261,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'cef',
       stem: 'Cef- / Ceph-',
       familyEn: 'Cephalosporins',
-      familyAr: 'السيفالوسبورينات',
-      coreConceptAr: 'تغطي موجبة وسالبة الجرام تدريجياً من الجيل الأول للرابع/الخامس عبر إيقاف تصنيع الجدار الخلوي.'
+      familyAr: 'Cephalosporins',
+      coreConceptAr: 'Cell-wall inhibitors shifting from Gram-positive toward broader Gram-negative coverage across generations.'
     }
   },
   {
@@ -271,8 +271,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'macrolide',
       stem: '-thromycin / -mycin',
       familyEn: 'Macrolides / Aminoglycosides / Glycopeptides',
-      familyAr: 'مثبطات تصنيع البروتين البكتيري',
-      coreConceptAr: 'انتبه لـ QT وتداخلات CYP450 مع الماكروليدات، أو السمية الكلوية والسمعية مع الأمينوغليكوزيد.'
+      familyAr: 'Bacterial Protein Synthesis Inhibitors',
+      coreConceptAr: 'Watch for QT prolongation & CYP450 interactions with macrolides, or nephrotoxicity/ototoxicity with aminoglycosides.'
     }
   },
   {
@@ -281,8 +281,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'floxacin',
       stem: '-floxacin',
       familyEn: 'Fluoroquinolones',
-      familyAr: 'الفلوروكينولونات',
-      coreConceptAr: 'تثبّط إنزيم DNA gyrase؛ تذكّر خطر تمزق الأوتار ومنعها روتينياً في الأطفال والحمل.'
+      familyAr: 'Fluoroquinolones',
+      coreConceptAr: 'Inhibit DNA gyrase; watch for tendon rupture risk and avoid routinely in children and pregnancy.'
     }
   },
   {
@@ -291,8 +291,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'gliptin',
       stem: '-gliptin',
       familyEn: 'DPP-4 Inhibitors',
-      familyAr: 'مثبطات DPP-4 للسكري',
-      coreConceptAr: 'تحافظ على هرمون GLP-1؛ لا تسبب هبوط سكر منفردة وتتميز بثبات الوزن.'
+      familyAr: 'DPP-4 Inhibitors',
+      coreConceptAr: 'Prolong endogenous GLP-1 activity; weight-neutral with low hypoglycemia risk as monotherapy.'
     }
   },
   {
@@ -301,8 +301,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'gliflozin',
       stem: '-gliflozin',
       familyEn: 'SGLT2 Inhibitors',
-      familyAr: 'مثبطات SGLT2 للسكري والقلب',
-      coreConceptAr: 'تطرح الجلوكوز بالبول وتحمي القلب والكلى؛ تزيد خطر التهابات المسالك الفطرية.'
+      familyAr: 'SGLT2 Inhibitors',
+      coreConceptAr: 'Promote urinary glucose excretion with cardiac and renal protection; increase risk of genital mycotic infections.'
     }
   },
   {
@@ -311,8 +311,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'glutide',
       stem: '-glutide',
       familyEn: 'GLP-1 Receptor Agonists',
-      familyAr: 'ناهضات مستقبل GLP-1',
-      coreConceptAr: 'تحفز الإنسولين وتبطئ إفراغ المعدة وتنقص الوزن؛ أثرها الأشهر الغثيان.'
+      familyAr: 'GLP-1 Receptor Agonists',
+      coreConceptAr: 'Enhance glucose-dependent insulin release, slow gastric emptying, and promote weight loss; nausea is common.'
     }
   },
   {
@@ -321,8 +321,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'benzo',
       stem: '-azepam / -azolam',
       familyEn: 'Benzodiazepines',
-      familyAr: 'البنزوديازيبينات',
-      coreConceptAr: 'تزيد تردد فتح مستقبلات GABA-A؛ خطر التهدئة والاعتماد، والترياق هو Flumazenil.'
+      familyAr: 'Benzodiazepines',
+      coreConceptAr: 'Increase GABA-A chloride channel opening frequency; risk of sedation/dependence; reversal agent is flumazenil.'
     }
   },
   {
@@ -331,8 +331,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'triptan',
       stem: '-triptan',
       familyEn: '5-HT1B/1D Agonists',
-      familyAr: 'أدوية الشقيقة الحادة (التريبتان)',
-      coreConceptAr: 'تقبّض الأوعية السحائية المتوسعة وتُمنع في أمراض الشرايين التاجية والضغط غير المنضبط.'
+      familyAr: '5-HT1B/1D Agonists (Triptans)',
+      coreConceptAr: 'Constrict dilated meningeal vessels for acute migraine; contraindicated in coronary artery disease and uncontrolled HTN.'
     }
   },
   {
@@ -341,8 +341,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'azole',
       stem: '-azole',
       familyEn: 'Azole Antifungals / Nitroimidazoles',
-      familyAr: 'مضادات الفطريات / الأوليات',
-      coreConceptAr: 'راقب تداخلات إنزيمات الكبد CYP450 واستطالة فترة QT.'
+      familyAr: 'Azole Antifungals / Nitroimidazoles',
+      coreConceptAr: 'Monitor hepatic CYP450 drug interactions and QT interval prolongation.'
     }
   },
   {
@@ -351,8 +351,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'caine',
       stem: '-caine',
       familyEn: 'Local Anesthetics',
-      familyAr: 'المخدرات الموضعية',
-      coreConceptAr: 'تغلق قنوات الصوديوم العصبية فتوقف الإحساس بالألم؛ راقب السمية العصبية والقلبية (LAST).'
+      familyAr: 'Local Anesthetics',
+      coreConceptAr: 'Block neuronal voltage-gated sodium channels; monitor for local anesthetic systemic toxicity (LAST).'
     }
   },
   {
@@ -361,8 +361,8 @@ const INN_STEM_CATALOG: Array<{
       id: 'mab',
       stem: '-mab',
       familyEn: 'Monoclonal Antibodies',
-      familyAr: 'الأجسام المضادة وحيدة النسيلة',
-      coreConceptAr: 'علاجات مستهدفة عالية الخصوصية؛ انتبه لتفاعلات التسريب والعدوى الكامنة.'
+      familyAr: 'Monoclonal Antibodies',
+      coreConceptAr: 'High-specificity targeted biologics; monitor for infusion reactions and latent infections.'
     }
   }
 ];
@@ -375,73 +375,73 @@ const DISEASE_CLUSTERS: Array<{
 }> = [
   {
     id: 'hypertension',
-    titleAr: 'ارتفاع ضغط الدم',
+    titleAr: 'Hypertension',
     titleEn: 'Hypertension',
     keywords: /\b(hypertension|blood pressure|htn)\b|ضغط الدم|ارتفاع الضغط/i
   },
   {
     id: 'heart_failure_cad',
-    titleAr: 'قصور القلب والشرايين التاجية',
+    titleAr: 'Heart Failure & Ischemic Heart Disease',
     titleEn: 'Heart Failure & Ischemic Heart Disease',
     keywords: /\b(heart failure|angina|myocardial|coronary|acs|cad|hfref)\b|قصور القلب|الذبحة|الاحتشاء/i
   },
   {
     id: 'arrhythmia',
-    titleAr: 'اضطرابات نظم القلب',
+    titleAr: 'Cardiac Arrhythmias',
     titleEn: 'Cardiac Arrhythmias',
     keywords: /\b(arrhythmia|atrial fibrillation|tachycardia|svt|afib)\b|عدم انتظام|الرجفان/i
   },
   {
     id: 'diabetes',
-    titleAr: 'داء السكري',
+    titleAr: 'Diabetes Mellitus',
     titleEn: 'Diabetes Mellitus',
     keywords: /\b(diabetes|diabetic|glycemic|hyperglycemia|t2dm|t1dm)\b|السكري/i
   },
   {
     id: 'infections',
-    titleAr: 'الالتهابات والعدوى البكتيرية/الميكروبية',
+    titleAr: 'Bacterial & Microbial Infections',
     titleEn: 'Bacterial & Microbial Infections',
     keywords: /\b(infection|pneumonia|sepsis|uti|otitis|sinusitis|meningitis|bacter|endocarditis|cellulitis|h\. pylori)\b|عدوى|التهاب بكتيري|ذات الرئة/i
   },
   {
     id: 'pain_inflammation',
-    titleAr: 'الألم والحمى والالتهابات المفصلية',
+    titleAr: 'Pain, Fever & Inflammation',
     titleEn: 'Pain, Fever & Inflammation',
     keywords: /\b(pain|analges|fever|pyrexia|arthritis|gout|migraine|osteoarthritis|rheumatoid)\b|الألم|الحمى|الالتهاب|المفاصل/i
   },
   {
     id: 'respiratory_asthma',
-    titleAr: 'الربو وانسداد الشعب الهوائية',
+    titleAr: 'Asthma & COPD',
     titleEn: 'Asthma & COPD',
     keywords: /\b(asthma|copd|bronchospasm|wheez|rhinitis|allergy|anaphylaxis)\b|الربو|القصبات|الحساسية/i
   },
   {
     id: 'gi_acid',
-    titleAr: 'قرحة المعدة والارتجاع والهضم',
+    titleAr: 'GERD, Peptic Ulcer & GI',
     titleEn: 'GERD, Peptic Ulcer & GI',
     keywords: /\b(gerd|ulcer|gastritis|reflux|nausea|vomit|diarrhea|constipation|ibs)\b|المعدة|القرحة|الارتجاع|الغثيان/i
   },
   {
     id: 'thrombosis',
-    titleAr: 'الجلطات وميوعة الدم',
+    titleAr: 'Thromboembolism & Anticoagulation',
     titleEn: 'Thromboembolism & Anticoagulation',
     keywords: /\b(thromb|embol|dvt|stroke|coagul|antiplatelet|stent)\b|الجلطات|تخثر|السكتة/i
   },
   {
     id: 'dyslipidemia',
-    titleAr: 'ارتفاع الكوليسترول والدهون',
+    titleAr: 'Dyslipidemia',
     titleEn: 'Dyslipidemia',
     keywords: /\b(lipid|cholesterol|ldl|triglyceride|atheroscleros)\b|الكوليسترول|الدهون/i
   },
   {
     id: 'cns_psych',
-    titleAr: 'الصرع والاضطرابات العصبية والنفسية',
+    titleAr: 'Seizures, Anxiety & Depression',
     titleEn: 'Seizures, Anxiety & Depression',
     keywords: /\b(seizure|epilepsy|depression|anxiety|panic|psychos|bipolar|insomnia|neuropath)\b|الصرع|الاكتئاب|القلق/i
   },
   {
     id: 'endocrine_thyroid',
-    titleAr: 'الغدة الدرقية والغدد الصماء',
+    titleAr: 'Thyroid & Endocrine Disorders',
     titleEn: 'Thyroid & Endocrine Disorders',
     keywords: /\b(hypothyroid|hyperthyroid|adrenal|cushing|osteoporosis)\b|الدرقية|الغدد/i
   }
@@ -450,44 +450,44 @@ const DISEASE_CLUSTERS: Array<{
 export const BEGINNER_STUDY_STEPS_GUIDE = [
   {
     step: 1,
-    titleAr: 'ابدأ بالجهاز العضوي والمرض',
-    descAr: 'حدّد أولاً أين يعمل الدواء في الجسم وما المرض الذي يعالجه؛ هذا يمنح عقلك خريطة مكانية بدل حفظ أسماء عشوائية.'
+    titleAr: 'Start with the Body System & Disease',
+    descAr: 'Identify where the drug acts in the body and which condition it treats first to build a clear mental map.'
   },
   {
     step: 2,
-    titleAr: 'تعلّم اسم العائلة واللاحقة (-pril / -olol / -cillin)',
-    descAr: 'حفظ القاعدة العامة للعائلة الواحدة يجعلك تفهم 6–10 أدوية دفعة واحدة بدلاً من دراسة كل دواء من الصفر.'
+    titleAr: 'Learn the Drug Class & INN Stem (-pril / -olol / -cillin)',
+    descAr: 'Mastering one class rule lets you understand 6-10 drugs at once instead of memorizing each drug separately.'
   },
   {
     step: 3,
-    titleAr: 'اربط آلية العمل بالنتيجة والأعراض الجانبية',
-    descAr: 'مثلاً: مثبط ACE يوسّع الشرايين (ينزل الضغط) لكنه يراكم البراديكينين (سعال جاف) — الفهم يغني عن الحفظ الأعمى.'
+    titleAr: 'Connect Mechanism to Effects & Side Effects',
+    descAr: 'Example: ACE inhibitors dilate vessels (lowering BP) while accumulating bradykinin (dry cough)—reasoning beats rote memorization.'
   },
   {
     step: 4,
-    titleAr: 'احفظ الخطوط الحمراء: الجرعة + الممنوعات + الترياق',
-    descAr: 'في الامتحانات والسريريات التركيز يكون على متى يُمنع الدواء (حمل/ربو/كلية)، أخطر تداخل، وأهم تحليل مراقبة.'
+    titleAr: 'Lock In Red Flags: Dosing, Contraindications & Antidotes',
+    descAr: 'Clinical practice and exams focus on contraindications (pregnancy/asthma/renal), high-risk interactions, and key monitoring labs.'
   }
 ] as const;
 
 export const PACKAGING_IMAGES_GUIDANCE_AR =
-  'نصيحة علمية للصور: صور العبوات التجارية تختلف حسب الدولة والشركة المصنّعة وتتغير باستمرار، لذا لا يُنصح بالاعتماد عليها في الدراسة الدوائية. ركّز على المخططات العلمية لآلية العمل والرسوم الفسيولوجية، واستخدم صور العبوات فقط إذا كنت تدير مخزون صيدلية محلية.';
+  'Study Tip on Images: Commercial packaging varies by country and manufacturer and changes frequently. Focus on scientific mechanism diagrams and physiological charts, using packaging photos only when managing local pharmacy stock.';
 
 const ATC_LEVEL1_ANATOMICAL_NAMES: Record<string, { en: string; ar: string }> = {
-  A: { en: 'Alimentary tract and metabolism', ar: 'الجهاز الهضمي والتمثيل الغذائي' },
-  B: { en: 'Blood and blood forming organs', ar: 'الدم والأعضاء المكونة للدم' },
-  C: { en: 'Cardiovascular system', ar: 'الجهاز القلبي الوعائي' },
-  D: { en: 'Dermatologicals', ar: 'الأدوية الجلدية' },
-  G: { en: 'Genito-urinary system and sex hormones', ar: 'الجهاز البولي التناسلي والهرمونات الجنسية' },
-  H: { en: 'Systemic hormonal preparations, excl. sex hormones and insulins', ar: 'الهرمونات الجهازية' },
-  J: { en: 'Antiinfectives for systemic use', ar: 'مضادات العدوى للاستخدام الجهازي' },
-  L: { en: 'Antineoplastic and immunomodulating agents', ar: 'مضادات الأورام ومعدلات المناعة' },
-  M: { en: 'Musculo-skeletal system', ar: 'الجهاز العضلي الهيكلي' },
-  N: { en: 'Nervous system', ar: 'الجهاز العصبي' },
-  P: { en: 'Antiparasitic products, insecticides and repellents', ar: 'مضادات الطفيليات' },
-  R: { en: 'Respiratory system', ar: 'الجهاز التنفسي' },
-  S: { en: 'Sensory organs', ar: 'الأعضاء الحسية' },
-  V: { en: 'Various', ar: 'متفرقات' }
+  A: { en: 'Alimentary tract and metabolism', ar: 'Alimentary tract and metabolism' },
+  B: { en: 'Blood and blood forming organs', ar: 'Blood and blood forming organs' },
+  C: { en: 'Cardiovascular system', ar: 'Cardiovascular system' },
+  D: { en: 'Dermatologicals', ar: 'Dermatologicals' },
+  G: { en: 'Genito-urinary system and sex hormones', ar: 'Genito-urinary system and sex hormones' },
+  H: { en: 'Systemic hormonal preparations, excl. sex hormones and insulins', ar: 'Systemic hormonal preparations' },
+  J: { en: 'Antiinfectives for systemic use', ar: 'Antiinfectives for systemic use' },
+  L: { en: 'Antineoplastic and immunomodulating agents', ar: 'Antineoplastic and immunomodulating agents' },
+  M: { en: 'Musculo-skeletal system', ar: 'Musculo-skeletal system' },
+  N: { en: 'Nervous system', ar: 'Nervous system' },
+  P: { en: 'Antiparasitic products, insecticides and repellents', ar: 'Antiparasitic products' },
+  R: { en: 'Respiratory system', ar: 'Respiratory system' },
+  S: { en: 'Sensory organs', ar: 'Sensory organs' },
+  V: { en: 'Various', ar: 'Various' }
 };
 
 const NON_CLASS_PROPERTY_PATTERNS: RegExp[] = [
@@ -899,7 +899,7 @@ export function groupDrugsByStudyMode(
     return [
       {
         key: 'all',
-        titleAr: 'جميع الأدوية المتاحة',
+        titleAr: 'All Available Drugs',
         titleEn: 'All Drugs',
         drugs
       }
@@ -944,21 +944,18 @@ export function groupDrugsByStudyMode(
       const subtitleParts: string[] = [];
       if (parentClass) subtitleParts.push(parentClass);
       if (dimension === 'pharmacological' && stem) {
-        subtitleParts.push(`علامة التمييز (${stem.stem}): ${stem.coreConceptAr}`);
+        subtitleParts.push(`Stem clue (${stem.stem}): ${stem.coreConceptAr}`);
       } else if (dimension === 'therapeutic') {
-        subtitleParts.push('تصنيف علاجي سريري (Therapeutic Class)');
+        subtitleParts.push('Therapeutic Class');
       } else if (dimension === 'chemical') {
-        subtitleParts.push('تصنيف بنيوي كيميائي (Chemical Class)');
+        subtitleParts.push('Chemical Class');
       } else if (drug.therapeuticCategory) {
         subtitleParts.push(drug.therapeuticCategory);
       }
 
       groupMap.set(normKey, {
         key: normKey,
-        titleAr:
-          dimension === 'pharmacological' && drug.drugClassAr && normalizeClassComparisonKey(className) === normalizeClassComparisonKey(drug.drugClass)
-            ? drug.drugClassAr
-            : className,
+        titleAr: className,
         titleEn: className,
         subtitleAr: subtitleParts.join(' · ') || undefined,
         clueBadge: dimensionBadge,
@@ -1112,20 +1109,22 @@ export function buildDrugLearningChain(drug: DrugRecord): DrugLearningChainStep[
   const axes = resolveDrugClassificationAxes(drug);
   const atcRef = extractOfficialAtcReference(drug);
   const topIndications =
-    drug.indicationsAr && drug.indicationsAr.length > 0
-      ? drug.indicationsAr.slice(0, 2).join('، ')
-      : drug.indications.slice(0, 2).join(' · ') || 'انظر الاستطبابات السريرية';
+    drug.indications.length > 0
+      ? drug.indications.slice(0, 2).join(' · ')
+      : drug.indicationsAr && drug.indicationsAr.length > 0
+        ? drug.indicationsAr.slice(0, 2).join(' · ')
+        : 'See clinical indications';
 
   const redFlags: string[] = [];
-  if (drug.boxedWarning) redFlags.push('تحذير مهم (Boxed Warning)');
+  if (drug.boxedWarning) redFlags.push('Boxed Warning');
   if (drug.contraindications.length > 0) {
-    redFlags.push(`موانع: ${drug.contraindicationsAr?.[0] || drug.contraindications[0]}`);
+    redFlags.push(`Contraindications: ${drug.contraindications[0]}`);
   }
-  if (drug.antidote) redFlags.push(`الترياق: ${drug.antidote}`);
-  if (drug.dosageAndAdministration?.renalAdjustment) redFlags.push('يتطلب انتباهاً كلوياً');
+  if (drug.antidote) redFlags.push(`Antidote: ${drug.antidote}`);
+  if (drug.dosageAndAdministration?.renalAdjustment) redFlags.push('Requires renal adjustment');
 
   const classLabel =
-    axes.pharmacologicalClasses[0] || drug.drugClassAr || drug.drugClass;
+    axes.pharmacologicalClasses[0] || drug.drugClass || drug.drugClassAr;
   const therapeuticLabel =
     axes.therapeuticClasses.length > 0
       ? axes.therapeuticClasses.slice(0, 2).join(' · ')
@@ -1134,57 +1133,56 @@ export function buildDrugLearningChain(drug: DrugRecord): DrugLearningChainStep[
   return [
     {
       stepNumber: 1,
-      titleAr: 'الجهاز والهدف السريري',
+      titleAr: 'Body System & Clinical Target',
       subtitleEn: atcRef ? `${system.nameEn} · ATC ${atcRef.code}` : system.nameEn,
-      summaryAr: `${system.nameAr} — يُستخدم أساساً في: ${topIndications}`,
+      summaryAr: `${system.nameEn} — Primary uses: ${topIndications}`,
       targetSectionId: 'sec-indications'
     },
     {
       stepNumber: 2,
-      titleAr: 'العائلة وعلامة التعرّف',
+      titleAr: 'Drug Class & Recognition Clue',
       subtitleEn: axes.pharmacologicalClasses.join(' / ') || drug.drugClass,
       summaryAr: stem
-        ? `${drug.drugClassAr || classLabel} (لاحقة ${stem.stem}): ${stem.coreConceptAr}`
-        : `${drug.drugClassAr || classLabel}${therapeuticLabel ? ` · ${therapeuticLabel}` : ''}`,
+        ? `${classLabel} (stem ${stem.stem}): ${stem.coreConceptAr}`
+        : `${classLabel}${therapeuticLabel ? ` · ${therapeuticLabel}` : ''}`,
       targetSectionId: 'sec-pd'
     },
     {
       stepNumber: 3,
-      titleAr: 'لماذا يعمل هكذا؟ (MOA)',
+      titleAr: 'How It Works (MOA)',
       subtitleEn: 'Mechanism of Action',
       summaryAr:
-        drug.mechanismOfActionAr ||
-        (drug.mechanismOfAction.length > 140
+        drug.mechanismOfAction.length > 140
           ? `${drug.mechanismOfAction.slice(0, 140)}...`
-          : drug.mechanismOfAction),
-      detailEn: drug.mechanismOfActionAr ? drug.mechanismOfAction : undefined,
+          : drug.mechanismOfAction || drug.mechanismOfActionAr || 'See mechanism of action.',
+      detailEn: drug.mechanismOfActionAr || undefined,
       targetSectionId: 'sec-pd'
     },
     {
       stepNumber: 4,
-      titleAr: 'الجرعة والخطوط الحمراء',
+      titleAr: 'Dosing & Safety Alerts',
       subtitleEn: 'Dosing & Safety Alerts',
       summaryAr: [
-        drug.dosageAndAdministration?.adult ? `جرعة البالغين: ${drug.dosageAndAdministration.adult}` : '',
+        drug.dosageAndAdministration?.adult ? `Adult dose: ${drug.dosageAndAdministration.adult}` : '',
         ...redFlags
       ]
         .filter(Boolean)
-        .join(' | ') || 'راجع قسم الجرعة والموانع والتداخلات.',
+        .join(' | ') || 'Review dosing, contraindications, and interactions.',
       targetSectionId: drug.boxedWarning || drug.contraindications.length > 0 ? 'sec-safety' : 'sec-indications'
     },
     {
       stepNumber: 5,
-      titleAr: 'مرساة الحفظ والمراقبة',
+      titleAr: 'Monitoring & Brand Anchor',
       subtitleEn: 'Monitoring & Brands',
       summaryAr:
         [
           drug.monitoringParameters.length > 0
-            ? `راقب: ${drug.monitoringParameters.slice(0, 3).join(', ')}`
+            ? `Monitor: ${drug.monitoringParameters.slice(0, 3).join(', ')}`
             : '',
-          drug.brandNames.length > 0 ? `أشهر الأسماء التجارية: ${drug.brandNames.slice(0, 2).join(', ')}` : ''
+          drug.brandNames.length > 0 ? `Common brands: ${drug.brandNames.slice(0, 2).join(', ')}` : ''
         ]
           .filter(Boolean)
-          .join(' · ') || 'راجع الفئات الخاصة والمراقبة السريرية في الأسفل.',
+          .join(' · ') || 'Review special populations and clinical monitoring below.',
       targetSectionId: 'sec-special'
     }
   ];

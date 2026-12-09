@@ -116,7 +116,7 @@ export async function executeAtomicMedicalImport(params: {
   try {
     const backupSnapshot = await createDataBackupSnapshot({
       trigger: 'auto-pre-import',
-      label: `قبل استيراد: ${params.sourceName}`
+      label: `Before importing: ${params.sourceName}`
     });
     rollbackSnapshotId = backupSnapshot.backupId;
   } catch (err) {
@@ -177,7 +177,7 @@ export async function executeAtomicMedicalImport(params: {
       } else {
         if (params.conflictPolicy === 'overwrite') {
           requiresReview = true;
-          reviewReasons.push('توجد مصطلحات سابقة تم استبدالها مع الحفاظ على المعرفات وتقدم المراجعة.');
+          reviewReasons.push('Existing terms were overwritten while preserving IDs and review progress.');
           nextTerms[resolution.matchIndex] = mergeMatchedTermRecord(
             existing,
             incoming,
@@ -187,7 +187,7 @@ export async function executeAtomicMedicalImport(params: {
           summary.termsUpdated++;
         } else if (params.conflictPolicy === 'merge') {
           requiresReview = true;
-          reviewReasons.push('دُمجت بيانات جديدة داخل مصطلحات موجودة مسبقاً.');
+          reviewReasons.push('New data was merged into existing terms.');
           nextTerms[resolution.matchIndex] = mergeMatchedTermRecord(
             existing,
             incoming,
@@ -215,7 +215,7 @@ export async function executeAtomicMedicalImport(params: {
         addGroupId('questions', q.id, q);
       } else if (params.conflictPolicy === 'overwrite') {
         requiresReview = true;
-        reviewReasons.push('تم استبدال سؤال موجود مسبقاً.');
+        reviewReasons.push('An existing question was overwritten.');
         nextQuestions[existingIdx] = { ...q, id: nextQuestions[existingIdx].id };
       } else {
         summary.ignoredDuplicates++;
@@ -235,7 +235,7 @@ export async function executeAtomicMedicalImport(params: {
         addGroupId('sentences', s.id, s);
       } else if (params.conflictPolicy === 'overwrite') {
         requiresReview = true;
-        reviewReasons.push('تم استبدال جملة موجودة مسبقاً.');
+        reviewReasons.push('An existing sentence was overwritten.');
         nextSentences[existingIdx] = { ...s, id: nextSentences[existingIdx].id };
       }
     }
@@ -344,7 +344,7 @@ export async function executeAtomicMedicalImport(params: {
 
     registerImportGroup({
       id: historyEntry.id,
-      name: params.packageManifest?.subject?.trim() || params.packageManifest?.package_name?.trim() || params.sourceName.replace(/\.[^.]+$/, '') || 'مجموعة مستوردة',
+      name: params.packageManifest?.subject?.trim() || params.packageManifest?.package_name?.trim() || params.sourceName.replace(/\.[^.]+$/, '') || 'Imported Group',
       sourceName: params.sourceName,
       sourceType: params.sourceType,
       packageId: params.packageManifest?.package_id,
@@ -354,7 +354,7 @@ export async function executeAtomicMedicalImport(params: {
       counts: Object.fromEntries(Object.entries(groupIds).map(([key, ids]) => [key, ids?.length || 0])),
       ignoredDuplicates: summary.ignoredDuplicates,
       requiresReview,
-      reviewReason: requiresReview ? [...new Set(reviewReasons)].join(' ') + ' الحذف الانتقائي معطّل لتجنب فقدان بيانات سابقة.' : undefined,
+      reviewReason: requiresReview ? [...new Set(reviewReasons)].join(' ') + ' Selective delete is disabled to prevent losing prior data.' : undefined,
       rollbackSnapshotId
     });
 
@@ -416,14 +416,14 @@ export async function rollbackImportByHistoryId(historyId: string): Promise<{
   const history = loadImportHistory();
   const entryIdx = history.findIndex((h) => h.id === historyId);
   if (entryIdx === -1) {
-    return { success: false, message: 'لم يتم العثور على سجل الاستيراد المحدد.' };
+    return { success: false, message: 'Selected import history record not found.' };
   }
 
   const entry = history[entryIdx];
   if (!entry.rollbackSnapshotId) {
     return {
       success: false,
-      message: 'لا تتوفر نقطة استعادة سابقة لهذا الاستيراد.'
+      message: 'No previous restore point is available for this import.'
     };
   }
 
@@ -431,22 +431,22 @@ export async function rollbackImportByHistoryId(historyId: string): Promise<{
     const { result } = await restoreDataBackupById(entry.rollbackSnapshotId);
     if (result.success) {
       history[entryIdx].status = 'rolled_back';
-      history[entryIdx].notes = `تم التراجع عن هذه العملية في ${new Date().toLocaleString('ar-EG')}`;
+      history[entryIdx].notes = `Rolled back on ${new Date().toLocaleString('en-US')}`;
       saveImportHistory(history);
       return {
         success: true,
-        message: `تم التراجع بنجاح واستعادة قاعدة البيانات إلى الإصدار ${result.restoredDataVersion}.`
+        message: `Rollback succeeded and database was restored to version ${result.restoredDataVersion}.`
       };
     } else {
       return {
         success: false,
-        message: result.errors.join(' | ') || 'فشلت استعادة نقطة الاستعادة.'
+        message: result.errors.join(' | ') || 'Failed to restore the rollback snapshot.'
       };
     }
   } catch (err) {
     return {
       success: false,
-      message: `خطأ أثناء التراجع: ${err instanceof Error ? err.message : String(err)}`
+      message: `Rollback error: ${err instanceof Error ? err.message : String(err)}`
     };
   }
 }
@@ -486,11 +486,11 @@ export async function executeAtomicDrugImport(params: {
           {
             severity: 'error',
             code: 'DRUG_PARSE_FAILED',
-            message: 'تعذر تحليل ملف بيانات الأدوية.'
+            message: 'Failed to parse drug data file.'
           }
         ],
         warnings: [],
-        summaryMessage: 'تعذر تحليل ملف بيانات الأدوية.'
+        summaryMessage: 'Failed to parse drug data file.'
       }
     );
   }
@@ -512,7 +512,7 @@ export async function executeAtomicDrugImport(params: {
       id: groupId,
       name:
         batch.manifest?.packageName?.trim() ||
-        `أدوية: ${params.fileName.replace(/\.[^.]+$/, '')}`,
+        `Drugs: ${params.fileName.replace(/\.[^.]+$/, '')}`,
       sourceName: params.fileName,
       sourceType: `drugs_${batch.format}`,
       packageId: batch.manifest?.packageId,
@@ -524,7 +524,7 @@ export async function executeAtomicDrugImport(params: {
       requiresReview: updatedRecords.length > 0,
       reviewReason:
         updatedRecords.length > 0
-          ? 'تضمنت العملية تحديث إصدارات أحدث لأدوية موجودة مسبقاً.'
+          ? 'This import updated newer versions of previously existing drugs.'
           : undefined
     });
 
