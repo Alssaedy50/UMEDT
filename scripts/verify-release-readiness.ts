@@ -2759,8 +2759,16 @@ async function main() {
         {
           "id": "sec-ai-1",
           "title": "Pathway",
+          "headingEn": "Pathway",
+          "headingAr": "المسار",
           "body": "Acute stroke evaluation.",
           "contentBlocks": [
+            {
+              "id": "cb-ai-overview",
+              "type": "paragraph",
+              "text": "Acute stroke evaluation begins with rapid assessment and urgent brain imaging.",
+              "textAr": "يبدأ تقييم السكتة الدماغية الحادة بالفحص السريع والتصوير العاجل للدماغ."
+            },
             {
               "id": "cb-ai-diag",
               "type": "diagram",
