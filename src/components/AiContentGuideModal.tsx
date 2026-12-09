@@ -310,7 +310,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     if (includeTables) list.push('Tables');
     if (includeClinicalNotes) list.push('Clinical Notes');
     if (includeQuestions) list.push(`Questions (${effectiveQuestionCount || 10})`);
-    if (includeArabicTranslation) list.push('Concise Arabic Notes');
+    list.push('Bilingual Core Content');
+    if (includeArabicTranslation) list.push('Arabic Question Explanations');
     return list;
   }, [
     includeImages,
@@ -1675,7 +1676,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         checked={includeArabicTranslation}
                         onChange={(event) => setIncludeArabicTranslation(event.target.checked)}
                       />
-                      Include brief Arabic clarification where essential (terms & questions stay English)
+                      Include brief Arabic explanations for assessment questions
                     </label>
                   </>
                 ) : activeOptionsPopup === 'terms' ? (
