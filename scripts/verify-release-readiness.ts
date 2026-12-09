@@ -389,16 +389,18 @@ async function main() {
     'AI generator must expose only topic/global-terms modes, use selected local hierarchy IDs, and keep global terms unlinked'
   );
   assertCondition(
-    aiGeneratorContent.includes('English only. Omit ALL Arabic fields') &&
-      aiGeneratorContent.includes('Arabic is strictly for ESSENTIAL concise explanation only') &&
-      aiGeneratorContent.includes('Every record belongs to exactly one vocabulary category: Medical, General, Academic, or Scientific.') &&
+    aiGeneratorContent.includes('BILINGUAL REQUIREMENT — NON-NEGOTIABLE:') &&
+      aiGeneratorContent.includes('Every record MUST contain an English term, a concise Arabic translation, a concise Arabic definition, and a precise English definition.') &&
+      aiGeneratorContent.includes('Each term must be a concise lexical item or established clinical/academic term of up to 12 English words.') &&
+      aiGeneratorContent.includes('Bilingual core content is mandatory:') &&
       aiGeneratorContent.includes('TERM || term || translation || phonetic || pos || category || definitionAr || definitionEn || exampleEn') &&
-      aiGeneratorContent.includes('TERM || term || phonetic || pos || category || definitionEn || exampleEn') &&
-      aiImporterContent.includes('const unifiedBilingual = cols.length >= 9;') &&
-      aiImporterContent.includes('const unifiedEnglishOnly = cols.length === 7;') &&
-      aiImporterContent.includes('const legacyEnglishOnly = cols.length <= 6;') &&
-      aiImporterContent.includes('vocabCategory: categoryRaw'),
-    'AI topic and unified vocabulary prompts must be English-first with optional Arabic fields, and the importer must accept current and legacy text formats'
+      aiImporterContent.includes('export function normalizeImportDictionaryTerm(') &&
+      aiImporterContent.includes('bilingualSectionsAreValid') &&
+      aiImporterContent.includes('Canonical text: TOPIC || titleEn || titleAr') &&
+      aiImporterContent.includes('Skipped ${buckets.invalidTermCount} term record(s)') &&
+      aiImporterContent.includes('Skipped ${buckets.invalidTopicCount} topic record(s)') &&
+      libraryImportContent.includes('normalizeImportDictionaryTerm({'),
+    'AI prompts and every text/JSON import path must enforce the canonical bilingual vocabulary and topic schemas'
   );
   assertCondition(
     aiImporterContent.includes('let nextBlocks = currentBlocks;') &&
@@ -2757,8 +2759,16 @@ async function main() {
         {
           "id": "sec-ai-1",
           "title": "Pathway",
+          "headingEn": "Pathway",
+          "headingAr": "المسار",
           "body": "Acute stroke evaluation.",
           "contentBlocks": [
+            {
+              "id": "cb-ai-overview",
+              "type": "paragraph",
+              "text": "Acute stroke evaluation begins with rapid assessment and urgent brain imaging.",
+              "textAr": "يبدأ تقييم السكتة الدماغية الحادة بالفحص السريع والتصوير العاجل للدماغ."
+            },
             {
               "id": "cb-ai-diag",
               "type": "diagram",
@@ -4314,8 +4324,8 @@ async function main() {
     const hdStreamText = [
       'BLOCK || BLK-NEURO || Nervous System Block || بلوك الجهاز العصبي || دراسة التشريح والفسيولوجيا العصبية',
       'SUBJECT || BLK-NEURO || NEURO-101 || Clinical Neurology || طب الأعصاب السريري || الأمراض العصبية والوعائية الدماغية',
-      'TOPIC || block-blk-neuro || subj-neuro-101 || Ischemic Stroke || السكتة الدماغية الإقفارية || Acute ischemic stroke requires rapid neuroimaging ;; IV thrombolysis with alteplase or tenecteplase within 4.5 hours',
-      'TERM || Hemiparesis || خزل نصفي || noun || Medical || ضعف عضلي يصيب أحد نصفي الجسم نتيجة إصابة دماغية. || Unilateral motor weakness affecting one side of the body. || Right-sided hemiparesis is a classic sign of left MCA stroke. || يُعد الخزل النصفي الأيمن علامة كلاسيكية لاحتشاء الشريان الدماغي الأوسط الأيسر.',
+      'TOPIC || block-blk-neuro || subj-neuro-101 || Ischemic Stroke || السكتة الدماغية الإقفارية || Overview || نظرة عامة || Acute ischemic stroke requires rapid neuroimaging and immediate assessment. || تتطلب السكتة الدماغية الإقفارية الحادة تصويراً عصبياً سريعاً وتقييماً فورياً.',
+      'TERM || Hemiparesis || خزل نصفي || /ˌhɛm.i.pəˈriː.sɪs/ || noun || Medical || ضعف عضلي يصيب أحد نصفي الجسم نتيجة إصابة دماغية. || Unilateral motor weakness affecting one side of the body. || Right-sided hemiparesis is a classic sign of left MCA stroke.',
       'SENTENCE || Non-contrast head CT is the initial imaging modality in suspected acute stroke. || التصوير المقطعي دون تباين هو الفحص الأولي عند الاشتباه بالسكتة الدماغية الحادة. || Medical',
       'QUESTION || single_choice || Which artery is most commonly occluded in classic embolic ischemic stroke? || ما هو الشريان الأكثر انسداداً في السكتة الإقفارية الصمية؟ || A) Middle Cerebral Artery (MCA); B) Basilar Artery; C) Anterior Spinal Artery || A || الشريان الدماغي الأوسط هو الأكثر إصابة. || The MCA is the largest branch of the internal carotid artery.',
       'AFFIX || neur || root || عصب || nerve || neuropathy; neuritis',
@@ -4345,10 +4355,11 @@ async function main() {
       '# Block: Respiratory Block | بلوك الجهاز التنفسي',
       '## Subject: Pulmonology | أمراض الرئة',
       '### Topic: Bronchial Asthma | الربو القصبي',
-      'Bronchial asthma is characterized by reversible airway obstruction, bronchial hyperresponsiveness, and chronic eosinophilic inflammation.',
-      '| Term | Translation | Definition Ar | Definition En | Example En | Example Ar |',
-      '|---|---|---|---|---|---|',
-      '| Bronchospasm | تشنج قصبي | انقباض حاد في العضلات الملساء للقصبات الهوائية. | Acute constriction of bronchial smooth muscle. | Inhaled salbutamol rapidly relieves acute bronchospasm. | يخفف السالبوتامول المستنشق التشنج القصبي الحاد بسرعة. |'
+      'EN: Bronchial asthma is characterized by reversible airway obstruction, bronchial hyperresponsiveness, and chronic eosinophilic inflammation.',
+      'AR: يتميز الربو القصبي بانسداد قابل للعكس في مجرى الهواء وفرط استجابة القصبات والتهاب يوزيني مزمن.',
+      '| Term | Translation | IPA | POS | Category | Definition Ar | Definition En | Example En |',
+      '|---|---|---|---|---|---|---|---|',
+      '| Bronchospasm | تشنج قصبي | /ˈbrɒŋ.koʊˌspæz.əm/ | noun | Medical | انقباض حاد في العضلات الملساء للقصبات الهوائية. | Acute constriction of bronchial smooth muscle. | Inhaled salbutamol rapidly relieves acute bronchospasm. |'
     ].join('\n');
 
     const mdReport = importUniversalAiOrLocalContent({
@@ -4385,12 +4396,33 @@ async function main() {
               "id": "tp-aki-nested",
               "titleEn": "Acute Kidney Injury",
               "titleAr": "القصور الكلوي الحاد",
-              "content": "Prerenal, intrinsic, and postrenal causes of acute kidney injury.",
+              "sections": [
+                {
+                  "id": "sec-aki-overview",
+                  "headingEn": "Overview",
+                  "headingAr": "نظرة عامة",
+                  "contentBlocks": [
+                    {
+                      "id": "cb-aki-overview",
+                      "type": "paragraph",
+                      "text": "Prerenal, intrinsic, and postrenal causes can lead to acute kidney injury.",
+                      "textAr": "قد تؤدي الأسباب قبل الكلوية والكلوية والبعد كلوية إلى إصابة الكلى الحادة."
+                    }
+                  ]
+                }
+              ],
               "terms": [
                 {
                   "id": "term-oliguria-nested",
                   "term": "Oliguria",
                   "translation": "قلة البول",
+                  "phonetic": "/ˌɒl.ɪˈɡjʊə.ri.ə/",
+                  "pos": "noun",
+                  "category": "Medical",
+                  "vocabCategory": "Medical",
+                  "definitionAr": "انخفاض حجم البول المطروح خلال فترة زمنية محددة.",
+                  "definitionEn": "Reduced urine output over a defined period of time.",
+                  "exampleEn": "Oliguria may indicate reduced renal perfusion."
                 },
               ],
             },
@@ -4423,7 +4455,13 @@ async function main() {
           id: 'term-azotemia-zip',
           term: 'Azotemia',
           translation: 'ارتفاع نيتروجين الدم',
-          definitionAr: 'ارتفاع مركبات النيتروجين مثل اليوريا والكرياتينين في الدم.'
+          phonetic: '/ˌæz.oʊˈtiː.mi.ə/',
+          pos: 'noun',
+          category: 'Medical',
+          vocabCategory: 'Medical',
+          definitionAr: 'ارتفاع مركبات النيتروجين مثل اليوريا والكرياتينين في الدم.',
+          definitionEn: 'An increase in nitrogen-containing waste products in the blood.',
+          exampleEn: 'Azotemia can occur when renal filtration is impaired.'
         }
       ]),
       'notes.txt':
@@ -4853,12 +4891,13 @@ async function main() {
 
 ### Topic: Circle of Willis | دائرة ويليس الشريانية
 
-#### Clinical Overview
-The Circle of Willis provides collateral arterial circulation at the base of the brain.
+#### Clinical Overview | نظرة سريرية
+EN: The Circle of Willis provides collateral arterial circulation at the base of the brain.
+AR: توفر دائرة ويليس الشريانية دوراناً دموياً جانبياً عند قاعدة الدماغ.
 
-| Term | Translation | DefinitionAr | DefinitionEn | ExampleEn | ExampleAr |
-| --- | --- | --- | --- | --- | --- |
-| Basilar Artery | الشريان القاعدي | الشريان الناتج عن اتحاد الشريانين الفقريين. | Artery formed by union of the two vertebral arteries. | Basilar artery occlusion causes locked-in syndrome. | يؤدي انسداد الشريان القاعدي إلى متلازمة المنحبس. |
+| Term | Translation | IPA | POS | Category | DefinitionAr | DefinitionEn | ExampleEn |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Basilar Artery | الشريان القاعدي | /ˈbæs.ɪ.lər ˈɑːr.tər.i/ | noun | Medical | الشريان الناتج عن اتحاد الشريانين الفقريين. | Artery formed by union of the two vertebral arteries. | Basilar artery occlusion causes locked-in syndrome. |
 
 QUESTION || single_choice || Which vessels unite to form the basilar artery? || ما الوعاءان اللذان يتحدان لتكوين الشريان القاعدي؟ || A) Vertebral arteries; B) Internal carotid arteries; C) Middle cerebral arteries; D) Anterior spinal arteries || A || يتحد الشريانان الفقريان لتكوين الشريان القاعدي || The paired vertebral arteries join at the pontomedullary junction.`;
 

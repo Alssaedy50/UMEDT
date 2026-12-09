@@ -639,9 +639,32 @@ function normalizeTopicArticle(
   raw: Record<string, unknown>,
   idx: number
 ): TopicArticle | null {
-  const titleEn = String(raw.titleEn || raw.title || '').trim();
-  const titleAr = String(raw.titleAr || raw.subtitle || raw.title || '').trim();
-  if (!titleEn && !titleAr) return null;
+  const titleEn = String(raw.titleEn || '').trim();
+  const titleAr = String(raw.titleAr || '').trim();
+  const hasArabic = (value: string) =>
+    Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
+  const rawSections = Array.isArray(raw.sections) ? raw.sections : [];
+  if (!titleEn || !hasArabic(titleAr) || rawSections.length === 0) return null;
+  const bilingualSectionsAreValid = rawSections.every((section) => {
+    if (!section || typeof section !== 'object') return false;
+    const item = section as Record<string, unknown>;
+    const headingEn = String(item.headingEn || '').trim();
+    const headingAr = String(item.headingAr || '').trim();
+    const blocks = Array.isArray(item.contentBlocks) ? item.contentBlocks : [];
+    return Boolean(
+      headingEn &&
+      hasArabic(headingAr) &&
+      blocks.some((block) => {
+        if (!block || typeof block !== 'object') return false;
+        const content = block as Record<string, unknown>;
+        const type = String(content.type || 'paragraph');
+        const textEn = String(content.text || content.content || '').trim();
+        const textAr = String(content.textAr || '').trim();
+        return (type === 'paragraph' || type === 'clinical_note') && textEn && hasArabic(textAr);
+      })
+    );
+  });
+  if (!bilingualSectionsAreValid) return null;
 
   const topicId = String(raw.id || `topic-ai-${Date.now()}-${idx}`);
 
@@ -726,10 +749,10 @@ function normalizeTopicArticle(
 
   return deduplicateTopicMediaAndAttachments({
     id: topicId,
-    title: String(raw.title || titleAr || titleEn),
-    titleEn: titleEn || titleAr,
-    titleAr: titleAr || titleEn,
-    subtitle: String(raw.subtitle || titleAr || titleEn),
+    title: titleAr,
+    titleEn,
+    titleAr,
+    subtitle: titleAr,
     category: asTopicCategory(raw.category),
     blockId: typeof raw.blockId === 'string' ? raw.blockId : undefined,
     subjectId: typeof raw.subjectId === 'string' ? raw.subjectId : undefined,
@@ -856,6 +879,47 @@ export function normalizeDictionaryTerm(
   };
 }
 
+/**
+ * Strict contract for new AI/imported vocabulary records.
+ * Keep normalizeDictionaryTerm permissive for existing internal callers and legacy category migration.
+ */
+export function normalizeImportDictionaryTerm(
+  raw: Record<string, unknown>,
+  idx: number
+): DictionaryTerm | null {
+  const normalized = normalizeDictionaryTerm(raw, idx);
+  if (!normalized) return null;
+  const termWords = normalized.term.trim().split(/\s+/).filter(Boolean);
+  const categoryRaw = String(raw.category || raw.vocabCategory || '').trim();
+  const canonicalCategory = ['Medical', 'General', 'Academic', 'Scientific'].find(
+    (item) => item.toLowerCase() === categoryRaw.toLowerCase()
+  );
+  const pos = String(raw.pos || '').trim().toLowerCase();
+  const hasArabic = (value: string) =>
+    Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
+  const defAr = normalized.definitionAr.trim();
+  const defArIsPlaceholder = /^(?:غير معروف|غير متوفر|ترجمة عربية|شرح عربي)$/i.test(defAr);
+  if (
+    termWords.length < 1 ||
+    termWords.length > 12 ||
+    !hasArabic(normalized.translation) ||
+    !hasArabic(defAr) ||
+    defArIsPlaceholder ||
+    !normalized.definitionEn.trim() ||
+    !normalized.phonetic.startsWith('/') ||
+    !normalized.phonetic.endsWith('/') ||
+    normalized.phonetic.length < 3 ||
+    !['noun', 'verb', 'adjective', 'phrase'].includes(pos) ||
+    !canonicalCategory ||
+    normalized.examples.length === 0 ||
+    normalized.examples.some((example) => !example.en.trim())
+  ) return null;
+  normalized.pos = pos;
+  normalized.category = asLexiconCategory(canonicalCategory);
+  normalized.vocabCategory = asVocabularyCategory(canonicalCategory);
+  return normalized;
+}
+
 interface ParsedBuckets {
   blocks: MedicalBlock[];
   subjects: MedicalSubject[];
@@ -873,6 +937,8 @@ interface ParsedBuckets {
   studyStats: Partial<StudyStats> | null;
   dynamicCollections: DynamicCatalogCollection[];
   sourceFormat: string;
+  invalidTermCount?: number;
+  invalidTopicCount?: number;
 }
 
 function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
@@ -911,6 +977,8 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
               buckets
             );
           }
+        } else {
+          buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
         }
       } else if (obj.questionEn || obj.options || obj.correctOptionKeys) {
         const q = normalizeQuestionItem(obj, idx);
@@ -972,8 +1040,9 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
           createdAt: String(obj.createdAt || new Date().toISOString())
         });
       } else if (obj.term || obj.en || obj.word) {
-        const tm = normalizeDictionaryTerm(obj, idx);
+        const tm = normalizeImportDictionaryTerm(obj, idx);
         if (tm) buckets.terms.push(tm);
+        else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
       }
     });
     return;
@@ -1143,6 +1212,8 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
             buckets
           );
         }
+      } else {
+        buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
       }
     }
   });
@@ -1158,8 +1229,9 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
     : [];
   pushTerms.forEach((tm, idx) => {
     if (tm && typeof tm === 'object') {
-      const norm = normalizeDictionaryTerm(tm as Record<string, unknown>, idx);
+      const norm = normalizeImportDictionaryTerm(tm as Record<string, unknown>, idx);
       if (norm) buckets.terms.push(norm);
+      else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
     }
   });
 
@@ -1496,6 +1568,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
   let activeSubjectId: string | undefined = undefined;
   let activeTopic: TopicArticle | null = null;
   let activeSection: TopicSection | null = null;
+  let pendingTopicParagraphEn = '';
 
   const flushActiveTopic = () => {
     if (activeTopic) {
@@ -1503,26 +1576,14 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
         activeTopic.sections.push(activeSection);
         activeSection = null;
       }
-      if (activeTopic.sections.length === 0) {
-        const secId = `${activeTopic.id}-sec-1`;
-        activeTopic.sections.push({
-          id: secId,
-          heading: 'Core Overview',
-          headingEn: 'Core Overview',
-          headingAr: 'Core Overview',
-          paragraphs: [activeTopic.subtitle || activeTopic.titleAr || activeTopic.titleEn],
-          contentBlocks: [
-            {
-              id: `cblk-${secId}-1`,
-              type: 'paragraph',
-              order: 1,
-              text: activeTopic.subtitle || activeTopic.titleAr || activeTopic.titleEn
-            }
-          ]
-        });
-      }
-      buckets.topics.push(deduplicateTopicMediaAndAttachments(activeTopic));
+      const normalized = normalizeTopicArticle(
+        activeTopic as unknown as Record<string, unknown>,
+        buckets.topics.length
+      );
+      if (normalized) buckets.topics.push(normalized);
+      else buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
       activeTopic = null;
+      pendingTopicParagraphEn = '';
     }
   };
 
@@ -1584,52 +1645,43 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
         return;
       }
 
-      if (tag === 'TOPIC' && cols.length >= 3) {
+      if (tag === 'TOPIC' && (cols.length === 7 || cols.length >= 9)) {
         flushActiveTopic();
-        const hasHierarchyCols = cols.length >= 5;
-        const blockId = hasHierarchyCols ? cols[1] || activeBlockId : activeBlockId;
-        const subjectId = hasHierarchyCols ? cols[2] || activeSubjectId : activeSubjectId;
-        const titleEn = (hasHierarchyCols ? cols[3] : cols[1]) || `Topic ${buckets.topics.length + 1}`;
-        const titleAr = (hasHierarchyCols ? cols[4] : cols[2]) || titleEn;
-        const bodyText = (hasHierarchyCols ? cols[5] : cols[3]) || `${titleEn} — ${titleAr}`;
+        // Canonical text: TOPIC || titleEn || titleAr || headingEn || headingAr || textEn || textAr
+        // Hierarchical text: TOPIC || blockId || subjectId || titleEn || titleAr || headingEn || headingAr || textEn || textAr
+        const hasHierarchyCols = cols.length >= 9;
+        const offset = hasHierarchyCols ? 3 : 1;
+        const blockId = hasHierarchyCols ? (cols[1] || activeBlockId) : activeBlockId;
+        const subjectId = hasHierarchyCols ? (cols[2] || activeSubjectId) : activeSubjectId;
+        const titleEn = (cols[offset] || '').trim();
+        const titleAr = (cols[offset + 1] || '').trim();
+        const headingEn = (cols[offset + 2] || '').trim();
+        const headingAr = (cols[offset + 3] || '').trim();
+        const textEn = (cols[offset + 4] || '').trim();
+        const textAr = (cols[offset + 5] || '').trim();
         const topicId = `topic-hd-${Date.now()}-${idx}`;
-        const secId = `${topicId}-sec-1`;
-        const paragraphs = bodyText
-          .split(/\\n|;;/)
-          .map((p) => p.trim())
-          .filter(Boolean);
-        buckets.topics.push({
+        const normalized = normalizeTopicArticle({
           id: topicId,
-          title: titleAr || titleEn,
           titleEn,
           titleAr,
-          subtitle: titleAr,
           category: 'Medical',
           blockId,
           subjectId,
-          author: 'UMEDT Import',
-          publishedAt: new Date().toISOString().slice(0, 10),
-          readingTimeMinutes: 6,
-          favorite: false,
-          sections: [
-            {
-              id: secId,
-              heading: titleEn,
-              headingEn: titleEn,
-              headingAr: titleAr,
-              paragraphs,
-              contentBlocks: paragraphs.map((p, pIdx) => ({
-                id: `cblk-${secId}-${pIdx + 1}`,
-                type: 'paragraph' as const,
-                order: pIdx + 1,
-                text: p
-              }))
-            }
-          ],
-          images: [],
-          links: [],
-          attachments: []
-        });
+          sections: [{
+            id: `${topicId}-sec-1`,
+            headingEn,
+            headingAr,
+            contentBlocks: [{
+              id: `cblk-${topicId}-1`,
+              type: 'paragraph',
+              order: 1,
+              text: textEn,
+              textAr
+            }]
+          }]
+        }, idx);
+        if (normalized) buckets.topics.push(normalized);
+        else buckets.invalidTopicCount = (buckets.invalidTopicCount || 0) + 1;
         return;
       }
 
@@ -1671,7 +1723,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             : legacyEnglishOnly
               ? (cols[5] || '')
               : (cols[7] || '');
-        const tm = normalizeDictionaryTerm(
+        const tm = normalizeImportDictionaryTerm(
           {
             id: `u-hd-term-${Date.now()}-${idx}`,
             term: termEn,
@@ -1687,6 +1739,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
           idx
         );
         if (tm) buckets.terms.push(tm);
+        else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
         return;
       }
 
@@ -1858,14 +1911,14 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
           const cleanTitle = headingBody.replace(/^topic\s*:\s*/i, '').trim();
           const parts = cleanTitle.split(/\s*(?:\||—)\s*/);
           const titleEn = parts[0] || cleanTitle;
-          const titleAr = parts[1] || titleEn;
+          const titleAr = parts[1] || '';
           const topicId = `topic-md-${Date.now()}-${idx}`;
           activeTopic = {
             id: topicId,
-            title: titleAr || titleEn,
+            title: titleEn,
             titleEn,
             titleAr,
-            subtitle: titleAr || titleEn,
+            subtitle: titleAr,
             category: 'Medical',
             blockId: activeBlockId,
             subjectId: activeSubjectId,
@@ -1898,7 +1951,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             id: secId,
             heading: bilingualParts[0] || headingBody,
             headingEn: bilingualParts[0] || headingBody,
-            headingAr: bilingualParts[1] || bilingualParts[0] || headingBody,
+            headingAr: bilingualParts[1] || '',
             paragraphs: [],
             contentBlocks: []
           };
@@ -1923,19 +1976,17 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       const tEn = cells[0].replace(/^\*\*|\*\*$/g, '').trim();
       const tAr = (cells[1] || '').replace(/^\*\*|\*\*$/g, '').trim();
       if (!tEn) return;
-      const defAr = cells[2] || '';
-      const defEn = cells[3] || `Clinical medical term: ${tEn}.`;
-      const exEn = cells[4] || '';
-      const exAr = cells[5] || '';
-      const tm = normalizeDictionaryTerm(
+      const tm = normalizeImportDictionaryTerm(
         {
           id: `u-tbl-${Date.now()}-${idx}`,
           term: tEn,
           translation: tAr,
-          definitionAr: defAr,
-          definitionEn: defEn,
-          exampleEn: exEn,
-          exampleAr: exAr,
+          phonetic: cells[2] || '',
+          pos: cells[3] || '',
+          category: cells[4] || '',
+          definitionAr: cells[5] || '',
+          definitionEn: cells[6] || '',
+          exampleEn: cells[7] || '',
           blockId: activeBlockId,
           subjectId: activeSubjectId,
           topicId: activeTopic?.id
@@ -1943,6 +1994,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
         idx
       );
       if (tm) buckets.terms.push(tm);
+      else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
       return;
     }
 
@@ -1961,26 +2013,26 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       cleaned.includes(' : ') ||
       (!activeTopic && isShortCsvTermRow);
 
-    if (activeTopic && !hasExplicitTermDelimiter && cleaned.length > 25) {
-      if (!activeSection) {
-        const secId = `${activeTopic.id}-sec-1`;
-        activeSection = {
-          id: secId,
-          heading: activeTopic.titleEn,
-          headingEn: activeTopic.titleEn,
-          headingAr: activeTopic.titleAr,
-          paragraphs: [],
-          contentBlocks: []
-        };
+    if (activeTopic && /^EN\s*:/i.test(cleaned)) {
+      pendingTopicParagraphEn = cleaned.replace(/^EN\s*:\s*/i, '').trim();
+      return;
+    }
+
+    if (activeTopic && /^AR\s*:/i.test(cleaned)) {
+      const textAr = cleaned.replace(/^AR\s*:\s*/i, '').trim();
+      if (pendingTopicParagraphEn && textAr && activeSection) {
+        const order = activeSection.contentBlocks?.length || 0;
+        activeSection.paragraphs.push(pendingTopicParagraphEn);
+        activeSection.contentBlocks = activeSection.contentBlocks || [];
+        activeSection.contentBlocks.push({
+          id: `cblk-${activeSection.id}-${order + 1}`,
+          type: 'paragraph',
+          order: order + 1,
+          text: pendingTopicParagraphEn,
+          textAr
+        });
       }
-      activeSection.paragraphs.push(cleaned);
-      activeSection.contentBlocks = activeSection.contentBlocks || [];
-      activeSection.contentBlocks.push({
-        id: `cblk-${activeSection.id}-${activeSection.paragraphs.length}`,
-        type: 'paragraph',
-        order: activeSection.paragraphs.length,
-        text: cleaned
-      });
+      pendingTopicParagraphEn = '';
       return;
     }
 
@@ -1995,22 +2047,17 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
             : cleaned.split(',');
     const tEn = (parts[0] || '').trim().replace(/^["']|["']$/g, '');
     if (!tEn || /^(term|term_en|english|word|المصطلح)$/i.test(tEn)) return;
-    const tAr = (parts[1] || '').trim().replace(/^["']|["']$/g, '');
-    const defAr = (parts[2] || '').trim().replace(/^["']|["']$/g, '');
-    const defEn =
-      (parts[3] || '').trim().replace(/^["']|["']$/g, '') ||
-      `Clinical medical term: ${tEn}.`;
-    const exEn = (parts[4] || '').trim().replace(/^["']|["']$/g, '');
-    const exAr = (parts[5] || '').trim().replace(/^["']|["']$/g, '');
-    const tm = normalizeDictionaryTerm(
+    const tm = normalizeImportDictionaryTerm(
       {
         id: `u-txt-${Date.now()}-${idx}`,
         term: tEn,
-        translation: tAr,
-        definitionAr: defAr,
-        definitionEn: defEn,
-        exampleEn: exEn || undefined,
-        exampleAr: exAr || undefined,
+        translation: (parts[1] || '').trim().replace(/^["']|["']$/g, ''),
+        phonetic: (parts[2] || '').trim().replace(/^["']|["']$/g, ''),
+        pos: (parts[3] || '').trim(),
+        category: (parts[4] || '').trim(),
+        definitionAr: (parts[5] || '').trim(),
+        definitionEn: (parts[6] || '').trim(),
+        exampleEn: (parts[7] || '').trim(),
         blockId: activeBlockId,
         subjectId: activeSubjectId,
         topicId: activeTopic?.id
@@ -2018,6 +2065,7 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
       idx
     );
     if (tm) buckets.terms.push(tm);
+    else buckets.invalidTermCount = (buckets.invalidTermCount || 0) + 1;
   });
 
   flushActiveTopic();
@@ -2083,7 +2131,9 @@ export function importUniversalAiOrLocalContent(params: {
     quizAttempts: [],
     studyStats: null,
     dynamicCollections: [],
-    sourceFormat: 'unknown'
+    sourceFormat: 'unknown',
+    invalidTermCount: 0,
+    invalidTopicCount: 0
   };
 
   const warnings: string[] = [];
@@ -2143,6 +2193,15 @@ export function importUniversalAiOrLocalContent(params: {
     if (ignoredTermsCount > 0 && buckets.topics.length > 0) {
       warnings.push(`Ignored ${ignoredTermsCount} term(s) because the selected import type is "Topics".`);
     }
+  }
+
+  if (targetType === 'terms') buckets.invalidTopicCount = 0;
+  if (targetType === 'topics') buckets.invalidTermCount = 0;
+  if (buckets.invalidTermCount) {
+    warnings.push(`Skipped ${buckets.invalidTermCount} term record(s) that did not meet the required bilingual vocabulary schema.`);
+  }
+  if (buckets.invalidTopicCount) {
+    warnings.push(`Skipped ${buckets.invalidTopicCount} topic record(s) that did not meet the required bilingual topic schema.`);
   }
 
   const totalParsed =
@@ -2227,9 +2286,9 @@ export function importUniversalAiOrLocalContent(params: {
     }
     const emptyMsg =
       targetType === 'terms'
-        ? 'No valid terms were found in the content. Make sure the selected import type ("Terms" or "Topics") matches your data.'
+        ? 'No valid terms were found. Each term needs an English term (max 2 words), Arabic translation, slash-delimited IPA, POS, category, Arabic definition, English definition, and English example.'
         : targetType === 'topics'
-        ? 'No valid topics were found in the content. Make sure the selected import type ("Topics" or "Terms") matches your data.'
+        ? 'No valid topics were found. Each topic needs titleEn/titleAr, section headingEn/headingAr, and at least one paragraph or clinical_note with text and textAr per section.'
         : 'No valid UMEDT-compatible records were found in the provided text or file.';
     return {
       success: false,
@@ -3115,11 +3174,31 @@ export function importUniversalZipArchiveBytes(
     quizAttempts: tempBuckets.quizAttempts
   };
 
-  return importUniversalAiOrLocalContent({
+  const report = importUniversalAiOrLocalContent({
     rawText: JSON.stringify(mergedWrapper),
     conflictPolicy: options?.conflictPolicy || 'merge',
     sourceLabel: options?.sourceLabel || 'Universal ZIP Archive Import',
     syncToCloud: options?.syncToCloud,
     importTargetType: options?.importTargetType
   });
+
+  const invalidTerms =
+    options?.importTargetType === 'topics' ? 0 : (tempBuckets.invalidTermCount || 0);
+  const invalidTopics =
+    options?.importTargetType === 'terms' ? 0 : (tempBuckets.invalidTopicCount || 0);
+  if (invalidTerms > 0) {
+    report.warnings.push(`Skipped ${invalidTerms} term record(s) in the ZIP that did not meet the required bilingual vocabulary schema.`);
+  }
+  if (invalidTopics > 0) {
+    report.warnings.push(`Skipped ${invalidTopics} topic record(s) in the ZIP that did not meet the required bilingual topic schema.`);
+  }
+  if (!report.success && invalidTerms > 0 && options?.importTargetType !== 'topics') {
+    report.messageAr = 'لم يتم العثور على مصطلحات صالحة. يجب أن يحتوي كل مصطلح على الاسم الإنجليزي والترجمة والتعريف العربي وIPA وPOS والتصنيف والتعريف والمثال الإنجليزي.';
+    report.errors = [report.messageAr];
+  }
+  if (!report.success && invalidTopics > 0 && options?.importTargetType !== 'terms') {
+    report.messageAr = 'لم يتم العثور على موضوعات صالحة. يجب توفير العنوان والعناوين والفقرات الأساسية بالإنجليزية والعربية وفق بنية UMEDT.';
+    report.errors = [report.messageAr];
+  }
+  return report;
 }
