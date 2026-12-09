@@ -330,7 +330,7 @@ async function main() {
   assert(!jsonReport.success, 'JSON import with rejected rows must be reported as partial, not full success');
   assert(jsonReport.addedCount === 1, `Expected 1 added drug from JSON, got ${jsonReport.addedCount}`);
   assert(jsonReport.rejectedCount === 2, `Expected 2 rejected invalid records, got ${jsonReport.rejectedCount}`);
-  assert(jsonReport.summaryMessage.includes('رُفض 2'), 'Partial import summary must disclose rejected records');
+  assert(jsonReport.summaryMessage.includes('Rejected 2'), 'Partial import summary must disclose rejected records');
   console.log('[PASS] 2. JSON drug import reports partial status (1 valid added, 2 invalid/term records rejected)');
 
   // 3. Test Real Deflate-Compressed XLSX Bulk Drug Import (with sparse columns)

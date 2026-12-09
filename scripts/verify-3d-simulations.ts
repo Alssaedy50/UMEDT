@@ -232,7 +232,7 @@ async function run(): Promise<void> {
   );
   assert.ok(
     mindMapStudioSrc.includes('MindMapSimulationsSection') &&
-      mindMapStudioSrc.includes('المحاكاة التفاعلية 3D'),
+      mindMapStudioSrc.includes('3D Simulations'),
     'Simulations live directly inside the existing Mind Maps page (MindMapStudioModal)'
   );
 

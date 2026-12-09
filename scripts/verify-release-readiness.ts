@@ -1309,11 +1309,11 @@ async function main() {
   assertCondition(
     Boolean(
       bldBlock &&
-        bldBlock.titleAr === 'بلوك أمراض الدم والجهاز اللمفاوي' &&
+        bldBlock.titleAr === 'Hematology & Lymphatic System Block' &&
         neuroBlock &&
         neuroBlock.titleAr === 'بلوك طب وجراحة الأعصاب والعمود الفقري المتقدم'
     ),
-    `Expected full Arabic titles to be restored and preserved without truncation, got '${bldBlock?.titleAr}' and '${neuroBlock?.titleAr}'`
+    `Expected full titles to be restored and Arabic user data preserved without truncation, got '${bldBlock?.titleAr}' and '${neuroBlock?.titleAr}'`
   );
   saveMedicalBlocks(initialBlocksSnapshot);
   void getLastLocalDownloadRecord();
@@ -1615,6 +1615,10 @@ async function main() {
     path.join(ROOT_DIR, 'src', 'components', 'SettingsView.tsx'),
     'utf8'
   );
+  const typographyConfigContent = fs.readFileSync(
+    path.join(ROOT_DIR, 'src', 'utils', 'typographyConfig.ts'),
+    'utf8'
+  );
   const indexCssContent = fs.readFileSync(path.join(ROOT_DIR, 'src', 'index.css'), 'utf8');
   assertCondition(
     !appTsxContent.includes('تنزيل وتثبيت التحديث الآن') &&
@@ -1622,14 +1626,16 @@ async function main() {
       appTsxContent.includes('--app-font-scale') &&
       !settingsTsxContent.includes("setActiveModal('updates')") &&
       !settingsTsxContent.includes("activeModal === 'updates'") &&
-      settingsTsxContent.includes('min={75}') &&
-      settingsTsxContent.includes('max={100}') &&
-      settingsTsxContent.includes("id: 'auto'") &&
-      settingsTsxContent.includes("id: 'almarai'") &&
-      settingsTsxContent.includes("id: 'readex'") &&
-      settingsTsxContent.includes("id: 'kufi'") &&
+      settingsTsxContent.includes('min={APP_FONT_MIN_PERCENT}') &&
+      settingsTsxContent.includes('max={APP_FONT_MAX_PERCENT}') &&
+      typographyConfigContent.includes('APP_FONT_MIN_PERCENT = 75') &&
+      typographyConfigContent.includes('APP_FONT_MAX_PERCENT = 125') &&
+      typographyConfigContent.includes("id: 'system'") &&
+      typographyConfigContent.includes("id: 'almarai'") &&
+      typographyConfigContent.includes("id: 'readex'") &&
+      typographyConfigContent.includes("id: 'kufi'") &&
       indexCssContent.includes('--color-slate-950'),
-    'App.tsx, SettingsView.tsx, and index.css must enforce no Updates modal in Settings, 75-100 font scale + auto system font, multiple fonts, and full-system themes'
+    'App.tsx, SettingsView.tsx, typographyConfig.ts, and index.css must enforce no Updates modal in Settings, 75-125 font scale + system font, multiple fonts, and full-system themes'
   );
 
   const testCloudTopic = {
@@ -4145,9 +4151,9 @@ async function main() {
         noteFlush.ok &&
           noteFlush.sentCount === 3 &&
           sentMsgs.length === 1 &&
-          Boolean(sentMsgs[0].text?.includes('إضافة')) &&
-          Boolean(sentMsgs[0].text?.includes('تحديث')) &&
-          Boolean(sentMsgs[0].text?.includes('حذف')) &&
+          Boolean(sentMsgs[0].text?.includes('Added')) &&
+          Boolean(sentMsgs[0].text?.includes('Updated')) &&
+          Boolean(sentMsgs[0].text?.includes('Deleted')) &&
           JSON.stringify(backupIdsBeforeNotes) === JSON.stringify(backupIdsAfterNotes),
         'Instant change notes must batch add/update/delete into one sendMessage and leave appBackupMessageIds untouched'
       );
@@ -4906,8 +4912,8 @@ QUESTION || single_choice || Which vessels unite to form the basilar artery? || 
 
     assertCondition(
       topicsHubSrc25.includes('enrichAllTopicsWithHierarchy(rawTopics, blocks, subjects)') &&
-        topicsHubSrc25.includes('عرض كل مواضيع البلوك') &&
-        topicsHubSrc25.includes('كل البلوكات') &&
+        topicsHubSrc25.includes('Show All Block Topics') &&
+        topicsHubSrc25.includes('All Blocks') &&
         topicsHubSrc25.includes('showAllTopicsFlat'),
       'TopicsHub.tsx must self-heal topic hierarchy with blocks/subjects and provide Block -> Subject -> Topic drilldown navigation'
     );
