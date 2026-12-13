@@ -93,7 +93,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         includeQuestions: true,
         questionCountText: '10',
         extraInstructions: '',
-        termDomain: 'General medical and academic English',
+        termDomain: 'Clinical Medicine & Pathophysiology',
         termCount: '',
         termsOutputFormat: 'text' as TermsOutputFormat,
         includeTermPhonetics: true,
@@ -561,21 +561,21 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const termsPrompt = useMemo(() => {
     if (parsedTermCount <= 0 || !deferredTermDomain.trim()) return '';
     const sharedHeader = [
-      'You are a medical and English lexicographer preparing lean, import-ready UMEDT vocabulary records.',
+      'You are a medical lexicographer preparing lean, import-ready UMEDT medical terminology records.',
       '',
-      'Generate exactly ' + parsedTermCount + ' unique English terms for this domain: ' + deferredTermDomain.trim(),
+      'Generate exactly ' + parsedTermCount + ' unique English MEDICAL terms for this domain: ' + deferredTermDomain.trim(),
       '',
-      'TWO-CATEGORY MODEL — STRICT:',
-      '- Every record MUST belong to one of ONLY TWO categories: Medical or General.',
-      '- General terms: provide ONLY the English term, concise Arabic translation (1–3 common meanings), and category "General". Do NOT include definitions, examples, or phonetics.',
-      '- Medical terms: provide the English term, accurate Arabic translation, category "Medical", and a concise English explanation (definitionEn).',
+      'MEDICAL-ONLY MODEL — STRICT:',
+      '- Every record MUST be a Medical term with category "Medical".',
+      '- Do NOT generate general everyday English words (UMEDT already includes 56,813 general English words offline).',
+      '- Every medical term MUST include: the English term, accurate Arabic translation, category "Medical", and a concise English clinical explanation (definitionEn).',
       '- NEVER include phonetic/IPA transcription, Arabic definitions (definitionAr), morphology breakdowns, or example sentences (UMEDT provides audio TTS, automatic compound-term morphology, and automatic topic examples).'
     ];
     const sharedRules = [
       'QUALITY & DEDUPLICATION:',
       '- Do not repeat a term within the output. Normalize case, whitespace, and hyphens when checking duplicates.',
-      '- Each term must be a concise English word or established clinical/general phrase (up to 12 words). Never use a full sentence as a term.',
-      '- Keep Arabic translations natural, concise, and free of dictionary symbols or numbering.',
+      '- Each term must be a concise established clinical/medical word or compound phrase (up to 12 words). Never use a full sentence as a term.',
+      '- Keep Arabic translations natural, medically accurate, concise, and free of dictionary symbols or numbering.',
       '- Do not include blockId, subjectId, topicId, linkedBlockIds, linkedSubjectIds, linkedTopicIds, phonetic, definitionAr, exampleEn, specialty, or topic linkage fields.',
       '- Do not generate blocks, subjects, topics, sentences, questions, or any other record type.',
       includeTermSynonyms
@@ -586,22 +586,15 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       return [
         ...sharedHeader,
         '',
-        'OUTPUT FORMAT — UMEDT SLIM HIGH-DENSITY TEXT:',
+        'OUTPUT FORMAT — UMEDT SLIM MEDICAL HIGH-DENSITY TEXT:',
         '- Return only plain text, one record per line. No Markdown fences, headings, numbering, or commentary.',
-        '- General term (4 columns): TERM || term || translation || General',
         '- Medical term (5 columns): TERM || term || translation || Medical || definitionEn',
-        'TERM || Trigger || يُحفّز، مُسبّب || General',
         'TERM || Myocardial infarction || احتشاء عضلة القلب || Medical || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia.',
+        'TERM || Pulmonary embolism || الانصمام الرئوي || Medical || Obstruction of a pulmonary artery or its branches by a thrombus, most commonly originating from deep veins of the lower extremities.',
         '',
         ...sharedRules
       ].join('\n');
     }
-    const sampleGeneral = {
-      term: 'Trigger',
-      translation: 'يُحفّز، مُسبّب',
-      category: 'General',
-      vocabCategory: 'General'
-    };
     const sampleMedical = {
       term: 'Myocardial infarction',
       translation: 'احتشاء عضلة القلب',
@@ -625,7 +618,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       ...sharedRules,
       '',
       'EXPECTED terms.json STRUCTURE:',
-      JSON.stringify({ terms: [sampleMedical, sampleGeneral] }, null, 2)
+      JSON.stringify({ terms: [sampleMedical] }, null, 2)
     ].join('\n');
   }, [
     parsedTermCount,
