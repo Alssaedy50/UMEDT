@@ -1,0 +1,226 @@
+import type { DictionaryTerm, VocabularyCategory } from '../types/lexicon';
+
+export interface OfflineDictionaryEntry {
+  term: string;
+  translation: string;
+  source: 'who_umd' | 'general_pack';
+  vocabCategory: VocabularyCategory;
+}
+
+export interface OfflineDictionaryMeta {
+  id: string;
+  nameEn: string;
+  nameAr: string;
+  source: string;
+  license: string;
+  totalEntries: number;
+  shards: Record<string, { count: number; bytes: number }>;
+}
+
+type RawShardTuple = [string, string];
+
+const umdShardCache = new Map<string, RawShardTuple[]>();
+const generalShardCache = new Map<string, RawShardTuple[]>();
+let umdMetaCache: OfflineDictionaryMeta | null = null;
+let generalMetaCache: OfflineDictionaryMeta | null = null;
+
+function shardKeyForWord(word: string): string {
+  const clean = word.trim().toLowerCase();
+  if (!clean) return 'other';
+  const first = clean[0];
+  return first >= 'a' && first <= 'z' ? first : 'other';
+}
+
+function getBasePath(): string {
+  if (typeof window === 'undefined') return '';
+  const base = (import.meta as unknown as { env?: { BASE_URL?: string } })?.env?.BASE_URL || '/';
+  return base.endsWith('/') ? base.slice(0, -1) : base;
+}
+
+async function fetchJsonSafe<T>(url: string): Promise<T | null> {
+  if (typeof fetch !== 'function') return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadOfflineDictionaryMeta(): Promise<{
+  umd: OfflineDictionaryMeta | null;
+  general: OfflineDictionaryMeta | null;
+}> {
+  const base = getBasePath();
+  if (!umdMetaCache) {
+    umdMetaCache = await fetchJsonSafe<OfflineDictionaryMeta>(`${base}/umd/meta.json`);
+  }
+  if (!generalMetaCache) {
+    generalMetaCache = await fetchJsonSafe<OfflineDictionaryMeta>(`${base}/general-dict/meta.json`);
+  }
+  return { umd: umdMetaCache, general: generalMetaCache };
+}
+
+async function loadUmdShard(key: string): Promise<RawShardTuple[]> {
+  if (umdShardCache.has(key)) return umdShardCache.get(key)!;
+  const base = getBasePath();
+  const data = await fetchJsonSafe<RawShardTuple[]>(`${base}/umd/${key}.json`);
+  const list = Array.isArray(data) ? data : [];
+  umdShardCache.set(key, list);
+  return list;
+}
+
+async function loadGeneralShard(key: string): Promise<RawShardTuple[]> {
+  if (generalShardCache.has(key)) return generalShardCache.get(key)!;
+  if (key === 'other') return [];
+  const base = getBasePath();
+  const data = await fetchJsonSafe<RawShardTuple[]>(`${base}/general-dict/${key}.json`);
+  const list = Array.isArray(data) ? data : [];
+  generalShardCache.set(key, list);
+  return list;
+}
+
+function scoreMatch(termLower: string, queryLower: string): number {
+  if (termLower === queryLower) return 1000;
+  if (termLower.startsWith(`${queryLower} `) || termLower.startsWith(`${queryLower}(`)) return 800;
+  if (termLower.startsWith(queryLower)) return 600 - Math.min(200, termLower.length);
+  if (termLower.includes(` ${queryLower}`)) return 300 - Math.min(150, termLower.length);
+  if (termLower.includes(queryLower)) return 150 - Math.min(100, termLower.length);
+  return 0;
+}
+
+/**
+ * Searches the offline WHO Unified Medical Dictionary (132,975 terms) and/or
+ * the offline General English pack (56,813 refined words) lazily by shard.
+ */
+export async function searchOfflineDictionaries(
+  rawQuery: string,
+  scope: 'all' | 'Medical' | 'General' = 'all',
+  limit = 25
+): Promise<OfflineDictionaryEntry[]> {
+  const q = rawQuery.trim();
+  if (q.length < 2) return [];
+  const qLower = q.toLowerCase();
+  const isLatin = /^[a-z]/i.test(qLower);
+
+  const scored: Array<{ score: number; entry: OfflineDictionaryEntry }> = [];
+
+  if (isLatin) {
+    const shardKey = shardKeyForWord(qLower);
+    const [umdRows, genRows] = await Promise.all([
+      scope === 'General' ? Promise.resolve([]) : loadUmdShard(shardKey),
+      scope === 'Medical' ? Promise.resolve([]) : loadGeneralShard(shardKey)
+    ]);
+
+    for (const [en, ar] of umdRows) {
+      const s = scoreMatch(en.toLowerCase(), qLower);
+      if (s > 0) {
+        scored.push({
+          score: s + 5,
+          entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' }
+        });
+      }
+    }
+    for (const [en, ar] of genRows) {
+      const s = scoreMatch(en.toLowerCase(), qLower);
+      if (s > 0) {
+        scored.push({
+          score: s,
+          entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
+        });
+      }
+    }
+  } else {
+    // Arabic query: search already-cached shards first, or scan top letters lazily (bounded)
+    const keys = 'abcdefghijklmnopqrstuvwxyz'.split('');
+    const maxFound = limit * 2;
+    for (const k of keys) {
+      if (scored.length >= maxFound) break;
+      if (scope !== 'General') {
+        const umdRows = await loadUmdShard(k);
+        for (const [en, ar] of umdRows) {
+          if (ar.includes(q)) {
+            scored.push({
+              score: ar.startsWith(q) ? 500 : 200,
+              entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' }
+            });
+            if (scored.length >= maxFound) break;
+          }
+        }
+      }
+      if (scope !== 'Medical' && scored.length < maxFound) {
+        const genRows = await loadGeneralShard(k);
+        for (const [en, ar] of genRows) {
+          if (ar.includes(q)) {
+            scored.push({
+              score: ar.startsWith(q) ? 490 : 190,
+              entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
+            });
+            if (scored.length >= maxFound) break;
+          }
+        }
+      }
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.entry.term.length - b.entry.term.length);
+  const seen = new Set<string>();
+  const results: OfflineDictionaryEntry[] = [];
+  for (const item of scored) {
+    const dedup = `${item.entry.vocabCategory}:${item.entry.term.toLowerCase()}`;
+    if (seen.has(dedup)) continue;
+    seen.add(dedup);
+    results.push(item.entry);
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
+/**
+ * Instant exact lookup for a single English word or phrase across WHO UMD first, then General English.
+ */
+export async function lookupOfflineExactTerm(rawWord: string): Promise<OfflineDictionaryEntry | null> {
+  const clean = rawWord.trim().toLowerCase();
+  if (clean.length < 2 || !/^[a-z]/.test(clean)) return null;
+  const key = shardKeyForWord(clean);
+
+  const umdRows = await loadUmdShard(key);
+  for (const [en, ar] of umdRows) {
+    const enLower = en.toLowerCase();
+    if (enLower === clean || enLower.startsWith(`${clean} (`)) {
+      return { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' };
+    }
+  }
+
+  const genRows = await loadGeneralShard(key);
+  for (const [en, ar] of genRows) {
+    if (en.toLowerCase() === clean) {
+      return { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' };
+    }
+  }
+  return null;
+}
+
+export function offlineEntryToDictionaryTerm(entry: OfflineDictionaryEntry): DictionaryTerm {
+  const cleanTerm = entry.term.trim();
+  const isMedical = entry.vocabCategory === 'Medical';
+  return {
+    id: `offline-${entry.source}-${cleanTerm.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48)}-${Date.now().toString(36)}`,
+    term: cleanTerm,
+    termNormalized: cleanTerm.toLowerCase(),
+    translation: entry.translation.trim(),
+    phonetic: '',
+    pos: cleanTerm.includes(' ') ? 'phrase' : 'noun',
+    category: isMedical ? 'Medical' : 'General',
+    vocabCategory: isMedical ? 'Medical' : 'General',
+    keepEnglish: true,
+    favorite: false,
+    collections: [isMedical ? 'WHO UMD' : 'General English'],
+    ingestedAt: new Date().toISOString().slice(0, 10),
+    definitionAr: '',
+    definitionEn: '',
+    examples: [],
+    relations: { synonyms: [], broader: [], related: [] }
+  };
+}

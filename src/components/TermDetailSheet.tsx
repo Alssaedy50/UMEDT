@@ -21,9 +21,11 @@ import {
   DictionaryTerm,
   LinkedSentence,
   LexiconCategory,
+  TopicArticle,
   TermExample
 } from '../types/lexicon';
-import { resolveTermVocabCategory } from '../utils/studyStudioEngine';
+import { extractTopicExampleSentencesForTerm, resolveTermVocabCategory } from '../utils/studyStudioEngine';
+import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
 import { runHybridGcNmtPipeline } from '../engine/hybridTranslator';
 import { MobileSafeInput, MobileSafeTextarea } from './MobileSafeInput';
 
@@ -46,6 +48,7 @@ interface TermDetailSheetProps {
   activeDetailTerm: DictionaryTerm;
   terms: DictionaryTerm[];
   sentences: LinkedSentence[];
+  topics?: TopicArticle[];
   detailHistory: string[];
   categoryMeta: Record<
     string,
@@ -60,7 +63,7 @@ interface TermDetailSheetProps {
   onOpenTermDetail: (termId: string) => void;
   onToggleFavorite: (termId: string, e?: React.MouseEvent) => void;
   onToggleAlreadyKnownTerm?: (termId: string, explicitValue?: boolean) => void;
-  onTriggerTTS: (text: string, key: string, lang?: string) => void;
+  onTriggerTTS: (text: string, key: string, lang?: string, rate?: number) => void;
   onCopyToClipboard: (text: string, key: string, label?: string) => void;
   renderAutoLinkedText: (text: string, currentTermId?: string) => React.ReactNode;
   onGraphChipClick: (label: string) => void;
@@ -74,6 +77,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
   activeDetailTerm,
   terms,
   sentences,
+  topics = [],
   detailHistory,
   speakingKey,
   copiedId,
@@ -132,6 +136,18 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
     );
   }, [sentences, activeDetailTerm]);
 
+  const isMedicalTerm = resolveTermVocabCategory(activeDetailTerm) === 'Medical';
+  const effectiveMorphology = useMemo(() => {
+    if (!isMedicalTerm) return null;
+    if (activeDetailTerm.morphology) return activeDetailTerm.morphology;
+    return deriveCompoundTermMorphology(activeDetailTerm.term);
+  }, [isMedicalTerm, activeDetailTerm.morphology, activeDetailTerm.term]);
+
+  const topicExampleSentences = useMemo(
+    () => extractTopicExampleSentencesForTerm(activeDetailTerm, topics, 2),
+    [activeDetailTerm, topics]
+  );
+
   const openFullEditModal = () => {
     setEditDraft({
       term: activeDetailTerm.term,
@@ -178,7 +194,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
       term: editDraft.term.trim(),
       termNormalized: editDraft.term.trim().toLowerCase(),
       translation: editDraft.translation.trim(),
-      phonetic: editDraft.phonetic.trim() || `/${editDraft.term.trim().toLowerCase()}/`,
+      phonetic: '',
       pos: 'term',
       category: 'General',
       specialty: undefined,
@@ -341,11 +357,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                   <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">
                     {activeDetailTerm.term}
                   </h1>
-                  {activeDetailTerm.phonetic && (
-                    <span className="text-xs font-mono text-slate-400 dark:text-slate-500">
-                      {activeDetailTerm.phonetic}
-                    </span>
-                  )}
+
                   {activeDetailTerm.pos && (
                     <span className="text-[11px] text-slate-400 dark:text-slate-500">
                       ({activeDetailTerm.pos})
@@ -357,16 +369,30 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                   <button
                     type="button"
                     onClick={() =>
-                      onTriggerTTS(activeDetailTerm.term, `main-tts-${activeDetailTerm.id}`)
+                      onTriggerTTS(activeDetailTerm.term, `main-tts-${activeDetailTerm.id}`, 'en-US', 0.94)
                     }
                     className={`p-1.5 rounded-lg transition-colors ${
                       speakingKey === `main-tts-${activeDetailTerm.id}`
                         ? 'bg-emerald-500 text-slate-950'
                         : 'text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
-                    title="Pronounce term"
+                    title="نطق عادي"
                   >
                     <Volume2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onTriggerTTS(activeDetailTerm.term, `main-tts-slow-${activeDetailTerm.id}`, 'en-US', 0.68)
+                    }
+                    className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors ${
+                      speakingKey === `main-tts-slow-${activeDetailTerm.id}`
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600'
+                    }`}
+                    title="نطق بطيء"
+                  >
+                    0.7x
                   </button>
                   <button
                     type="button"
@@ -413,62 +439,96 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
               </div>
             </div>
 
-            {/* 2. Explanation & Definition */}
-            <div className="py-3.5 space-y-2">
-              <p dir="auto" className="text-[13px] sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                {renderAutoLinkedText(
-                  activeDetailTerm.definitionAr,
-                  activeDetailTerm.id
+            {/* 2. Medical Explanation (English) & Automatic Compound Morphology */}
+            {isMedicalTerm && (activeDetailTerm.definitionEn || activeDetailTerm.clinicalNote || effectiveMorphology) && (
+              <div className="py-3.5 space-y-2.5">
+                {activeDetailTerm.definitionEn && (
+                  <p
+                    dir="ltr"
+                    className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 leading-relaxed text-left"
+                  >
+                    {renderAutoLinkedText(
+                      activeDetailTerm.definitionEn,
+                      activeDetailTerm.id
+                    )}
+                  </p>
                 )}
-              </p>
 
-              {activeDetailTerm.definitionEn && (
-                <p
-                  dir="ltr"
-                  className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed text-left"
-                >
-                  {renderAutoLinkedText(
-                    activeDetailTerm.definitionEn,
-                    activeDetailTerm.id
-                  )}
-                </p>
-              )}
-
-              {activeDetailTerm.clinicalNote && (
-                <p dir="auto" className="text-xs text-amber-700 dark:text-amber-300/90 border-l-2 border-amber-500 pl-2.5 leading-relaxed">
-                  <strong className="font-semibold">Clinical Note: </strong>
-                  {activeDetailTerm.clinicalNote}
-                </p>
-              )}
-
-              {activeDetailTerm.morphology && (
-                <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Term Morphology Breakdown
+                {activeDetailTerm.clinicalNote && (
+                  <p dir="auto" className="text-xs text-amber-700 dark:text-amber-300/90 border-l-2 border-amber-500 pl-2.5 leading-relaxed">
+                    <strong className="font-semibold">Clinical Note: </strong>
+                    {activeDetailTerm.clinicalNote}
                   </p>
-                  <div className="flex items-start gap-2 flex-wrap text-xs leading-relaxed">
-                    {(activeDetailTerm.morphology.parts?.length
-                      ? activeDetailTerm.morphology.parts
-                      : [
-                          ...(activeDetailTerm.morphology.prefix ? [{ ...activeDetailTerm.morphology.prefix, role: 'prefix' as const }] : []),
-                          ...(activeDetailTerm.morphology.root ? [{ ...activeDetailTerm.morphology.root, role: 'root' as const }] : []),
-                          ...(activeDetailTerm.morphology.suffix ? [{ ...activeDetailTerm.morphology.suffix, role: 'suffix' as const }] : [])
-                        ]
-                    ).map((part, index) => (
-                      <span key={`${part.role}-${part.affix}-${index}`} className="inline-flex items-center gap-1">
-                        {index > 0 && <span>+</span>}
-                        <b dir="ltr" className="font-mono text-emerald-600 dark:text-emerald-400">{part.affix}</b>
-                        <span dir="auto">({part.meaningEn}{part.meaningAr ? ` · ${part.meaningAr}` : ''})</span>
-                      </span>
-                    ))}
+                )}
+
+                {effectiveMorphology && (
+                  <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      تحليل أجزاء المصطلح المركّب (Morphology)
+                    </p>
+                    <div className="flex items-start gap-2 flex-wrap text-xs leading-relaxed">
+                      {(effectiveMorphology.parts?.length
+                        ? effectiveMorphology.parts
+                        : [
+                            ...(effectiveMorphology.prefix ? [{ ...effectiveMorphology.prefix, role: 'prefix' as const }] : []),
+                            ...(effectiveMorphology.root ? [{ ...effectiveMorphology.root, role: 'root' as const }] : []),
+                            ...(effectiveMorphology.suffix ? [{ ...effectiveMorphology.suffix, role: 'suffix' as const }] : [])
+                          ]
+                      ).map((part, index) => (
+                        <span key={`${part.role}-${part.affix}-${index}`} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/10">
+                          {index > 0 && <span className="text-slate-400">+</span>}
+                          <b dir="ltr" className="font-mono text-emerald-700 dark:text-emerald-400">{part.affix}</b>
+                          <span dir="auto" className="text-slate-600 dark:text-slate-300">({part.meaningAr || part.meaningEn})</span>
+                        </span>
+                      ))}
+                    </div>
+                    {effectiveMorphology.literalSynthesisAr && (
+                      <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <b>المعنى التركيبي: </b>
+                        {effectiveMorphology.literalSynthesisAr}
+                      </p>
+                    )}
                   </div>
-                  <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    <b>Combined Meaning: </b>
-                    {activeDetailTerm.morphology.literalSynthesisAr}
-                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 2b. Automatic Topic Example Sentences (max 2 from study topics) */}
+            {topicExampleSentences.length > 0 && (
+              <div className="py-3.5 space-y-2.5">
+                <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>أمثلة من المواضيع ({topicExampleSentences.length})</span>
+                </h2>
+                <div className="space-y-2">
+                  {topicExampleSentences.map((ex, idx) => (
+                    <div key={`${ex.topicId}-${idx}`} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p dir="ltr" className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed text-left flex-1">
+                          {renderAutoLinkedText(ex.en, activeDetailTerm.id)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onTriggerTTS(ex.en, `topic-ex-${activeDetailTerm.id}-${idx}`, 'en-US')}
+                          className="p-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 shrink-0"
+                          title="استمع للجملة"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {ex.ar && (
+                        <p dir="auto" className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                          {ex.ar}
+                        </p>
+                      )}
+                      <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                        الموضوع: {ex.topicTitleAr || ex.topicTitleEn}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* 3. Contextual Sentences (Clean Divided Rows — No Boxes) */}
             <div className="py-3.5 space-y-2.5">

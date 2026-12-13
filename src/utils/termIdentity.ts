@@ -2,9 +2,7 @@ import { DictionaryTerm, TermExample, VocabularyCategory } from '../types/lexico
 
 const VALID_VOCAB_CATEGORIES: ReadonlySet<VocabularyCategory> = new Set([
   'Medical',
-  'General',
-  'Academic',
-  'Scientific'
+  'General'
 ]);
 
 export function normalizeVocabularyCategory(value: unknown): VocabularyCategory | undefined {
@@ -18,22 +16,28 @@ export function normalizeVocabularyCategory(value: unknown): VocabularyCategory 
   if (lower === 'medical' || lower === 'clinical' || lower === 'medicine' || lower === 'طبي' || lower === 'طبية' || lower === 'طب') {
     return 'Medical';
   }
-  if (lower === 'general' || lower === 'everyday' || lower === 'common' || lower === 'عام' || lower === 'عامة') {
-    return 'General';
-  }
-  if (lower === 'academic' || lower === 'research' || lower === 'أكاديمي' || lower === 'أكاديمية' || lower === 'اكاديمي') {
-    return 'Academic';
-  }
   if (
+    lower === 'general' ||
+    lower === 'everyday' ||
+    lower === 'common' ||
+    lower === 'عام' ||
+    lower === 'عامة' ||
+    lower === 'academic' ||
+    lower === 'research' ||
+    lower === 'أكاديمي' ||
+    lower === 'أكاديمية' ||
+    lower === 'اكاديمي' ||
     lower === 'scientific' ||
     lower === 'science' ||
     lower === 'ai' ||
     lower === 'programming' ||
+    lower === 'technology' ||
+    lower === 'tech' ||
     lower === 'علمي' ||
     lower === 'علمية' ||
     lower === 'علوم'
   ) {
-    return 'Scientific';
+    return 'General';
   }
   return undefined;
 }

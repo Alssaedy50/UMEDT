@@ -561,60 +561,53 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const termsPrompt = useMemo(() => {
     if (parsedTermCount <= 0 || !deferredTermDomain.trim()) return '';
     const sharedHeader = [
-      'You are a medical and academic lexicographer preparing complete, import-ready UMEDT vocabulary records.',
+      'You are a medical and English lexicographer preparing lean, import-ready UMEDT vocabulary records.',
       '',
       'Generate exactly ' + parsedTermCount + ' unique English terms for this domain: ' + deferredTermDomain.trim(),
       '',
-      'BILINGUAL REQUIREMENT — NON-NEGOTIABLE:',
-      '- Every record MUST contain an English term, a concise Arabic translation, a concise Arabic definition, and a precise English definition.',
-      '- English is the canonical study language. Arabic fields support comprehension; never replace or transliterate the English term.',
-      '- Never leave translation or definitionAr empty. Both must contain meaningful Arabic text, not placeholders.',
-      '',
-      'UNIFIED VOCABULARY MODEL:',
-      '- Every record belongs to exactly one vocabulary category: Medical, General, Academic, or Scientific.',
-      '- Set both category and vocabCategory to the same exact category value.',
-      '- pos must be exactly noun, verb, adjective, or phrase. A clinical or academic phrase may contain up to 12 English words (maximum 120 characters).'
+      'TWO-CATEGORY MODEL — STRICT:',
+      '- Every record MUST belong to one of ONLY TWO categories: Medical or General.',
+      '- General terms: provide ONLY the English term, concise Arabic translation (1–3 common meanings), and category "General". Do NOT include definitions, examples, or phonetics.',
+      '- Medical terms: provide the English term, accurate Arabic translation, category "Medical", and a concise English explanation (definitionEn).',
+      '- NEVER include phonetic/IPA transcription, Arabic definitions (definitionAr), morphology breakdowns, or example sentences (UMEDT provides audio TTS, automatic compound-term morphology, and automatic topic examples).'
     ];
     const sharedRules = [
-      'QUALITY, COMPLETENESS AND DEDUPLICATION:',
-      '- Do not repeat a term within the output. Normalize case, whitespace, hyphens, and apostrophes when checking duplicates.',
-      '- Each term must be a concise lexical item or established clinical/academic term of up to 12 English words. Never use a sentence as a term.',
-      '- Include accurate slash-delimited IPA in phonetic for EVERY term (example: /ˈkɑːr.di.æk/). Never use English respelling or guess uncertain pronunciation.',
-      '- Include a concise, accurate Arabic translation (usually 1–5 words) in translation.',
-      '- Include a concise, accurate Arabic explanation in definitionAr. It must explain the concept, not merely repeat the translation.',
-      '- Include a concise, accurate English definition in definitionEn.',
-      '- Include one natural English clinical or academic sentence in exampleEn. Keep the example in English; exampleAr is not required.',
-      '- Do not include blockId, subjectId, topicId, linkedBlockIds, linkedSubjectIds, linkedTopicIds, specialty, collection-specific hierarchy fields, or generated IDs.',
+      'QUALITY & DEDUPLICATION:',
+      '- Do not repeat a term within the output. Normalize case, whitespace, and hyphens when checking duplicates.',
+      '- Each term must be a concise English word or established clinical/general phrase (up to 12 words). Never use a full sentence as a term.',
+      '- Keep Arabic translations natural, concise, and free of dictionary symbols or numbering.',
+      '- Do not include IDs, phonetic, definitionAr, exampleEn, specialty, or topic linkage fields.',
       '- Do not generate blocks, subjects, topics, sentences, questions, or any other record type.',
       includeTermSynonyms
-        ? '- Include verified synonyms in relations.synonyms only when genuinely established; otherwise use an empty array.'
-        : '- Omit relations and do not fabricate synonyms.',
-      '- Use established terminology and precise context-specific definitions. Avoid circular definitions, placeholders, fabricated IPA, and invented synonyms.'
+        ? '- Include verified synonyms in relations.synonyms only when genuinely established.'
+        : '- Omit relations and do not fabricate synonyms.'
     ];
     if (termsOutputFormat === 'text') {
       return [
         ...sharedHeader,
         '',
-        'OUTPUT FORMAT — UMEDT HIGH-DENSITY TEXT:',
+        'OUTPUT FORMAT — UMEDT SLIM HIGH-DENSITY TEXT:',
         '- Return only plain text, one record per line. No Markdown fences, headings, numbering, or commentary.',
-        '- Every record MUST start with TERM || and contain exactly 9 columns including the TERM tag (8 data fields).',
-        '- Exact order: TERM || term || translation || phonetic || pos || category || definitionAr || definitionEn || exampleEn.',
-        '- Never omit an empty column, change column order, or insert the delimiter || inside a field.',
-        'TERM || Myocardial infarction || احتشاء عضلة القلب || /ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/ || phrase || Medical || تلف وموت خلايا عضلة القلب بسبب نقص التروية المطوّل. || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia. || Early reperfusion reduces myocardial damage after an acute myocardial infarction.',
+        '- General term (4 columns): TERM || term || translation || General',
+        '- Medical term (5 columns): TERM || term || translation || Medical || definitionEn',
+        'TERM || Trigger || يُحفّز، مُسبّب || General',
+        'TERM || Myocardial infarction || احتشاء عضلة القلب || Medical || Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia.',
         '',
         ...sharedRules
       ].join('\n');
     }
-    const record = {
+    const sampleGeneral = {
+      term: 'Trigger',
+      translation: 'يُحفّز، مُسبّب',
+      category: 'General',
+      vocabCategory: 'General'
+    };
+    const sampleMedical = {
       term: 'Myocardial infarction',
       translation: 'احتشاء عضلة القلب',
-      phonetic: '/ˌmaɪ.oʊˈkɑːr.di.əl ɪnˈfɑːrk.ʃən/',
-      pos: 'phrase',
       category: 'Medical',
       vocabCategory: 'Medical',
-      definitionAr: 'تلف وموت خلايا عضلة القلب بسبب نقص التروية المطوّل.',
       definitionEn: 'Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia.',
-      exampleEn: 'Early reperfusion reduces myocardial damage after an acute myocardial infarction.',
       ...(includeTermSynonyms ? { relations: { synonyms: ['Heart attack'], broader: [], related: [] } } : {})
     };
     return [
@@ -627,13 +620,12 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         ? '- Create a UTF-8 ZIP archive named umedt-terms.zip containing terms.json at the archive root. If ZIP creation is unavailable, return the exact valid JSON object instead.'
         : '- Return exactly one valid UTF-8 JSON object with a single terms array, ready to save as umedt-terms.json.',
       '- Do not include Markdown fences, preface, commentary, or trailing text.',
-      '- Every term object MUST include term, translation, phonetic, pos, category, vocabCategory, definitionAr, definitionEn, and exampleEn. All listed fields are required and non-empty.',
-      '- Do not include IDs or hierarchy/linkage fields; UMEDT creates identity and manages topic links during import.',
+      '- Omit phonetic, definitionAr, examples, IDs, and hierarchy fields.',
       '',
       ...sharedRules,
       '',
       'EXPECTED terms.json STRUCTURE:',
-      JSON.stringify({ terms: [record] }, null, 2)
+      JSON.stringify({ terms: [sampleMedical, sampleGeneral] }, null, 2)
     ].join('\n');
   }, [
     parsedTermCount,

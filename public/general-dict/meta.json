@@ -1,0 +1,114 @@
+{
+  "id": "al-mawrid-general-en-ar",
+  "nameEn": "General English-Arabic Dictionary (Al-Mawrid Refined)",
+  "nameAr": "حزمة الكلمات الإنجليزية العامة (المورد الحديث — منقّحة)",
+  "source": "ArabTerm / Al-Mawrid Al-Hadeeth (Refined)",
+  "license": "CC BY 4.0",
+  "totalEntries": 56813,
+  "shards": {
+    "a": {
+      "count": 3694,
+      "bytes": 216289
+    },
+    "b": {
+      "count": 3256,
+      "bytes": 191618
+    },
+    "c": {
+      "count": 5488,
+      "bytes": 325076
+    },
+    "d": {
+      "count": 3021,
+      "bytes": 175047
+    },
+    "e": {
+      "count": 2017,
+      "bytes": 115800
+    },
+    "f": {
+      "count": 2205,
+      "bytes": 127744
+    },
+    "g": {
+      "count": 1778,
+      "bytes": 100659
+    },
+    "h": {
+      "count": 2024,
+      "bytes": 117151
+    },
+    "i": {
+      "count": 2244,
+      "bytes": 136068
+    },
+    "j": {
+      "count": 451,
+      "bytes": 26379
+    },
+    "k": {
+      "count": 460,
+      "bytes": 25587
+    },
+    "l": {
+      "count": 1934,
+      "bytes": 112732
+    },
+    "m": {
+      "count": 2930,
+      "bytes": 169705
+    },
+    "n": {
+      "count": 1152,
+      "bytes": 65623
+    },
+    "o": {
+      "count": 1600,
+      "bytes": 95714
+    },
+    "p": {
+      "count": 5105,
+      "bytes": 303778
+    },
+    "q": {
+      "count": 275,
+      "bytes": 16728
+    },
+    "r": {
+      "count": 2540,
+      "bytes": 153911
+    },
+    "s": {
+      "count": 6891,
+      "bytes": 411722
+    },
+    "t": {
+      "count": 3366,
+      "bytes": 202392
+    },
+    "u": {
+      "count": 1091,
+      "bytes": 70353
+    },
+    "v": {
+      "count": 1026,
+      "bytes": 60409
+    },
+    "w": {
+      "count": 1796,
+      "bytes": 110231
+    },
+    "x": {
+      "count": 68,
+      "bytes": 3825
+    },
+    "y": {
+      "count": 203,
+      "bytes": 11479
+    },
+    "z": {
+      "count": 198,
+      "bytes": 11298
+    }
+  }
+}

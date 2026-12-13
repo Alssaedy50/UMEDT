@@ -2,8 +2,11 @@ import {
   DictionaryTerm,
   MorphologicalAffix,
   ClinicalAbbreviation,
-  LinkedSentence
+  LinkedSentence,
+  TermMorphology,
+  TermMorphologyPart
 } from '../types/lexicon';
+import { BUILTIN_MEDICAL_AFFIXES } from './medicalMorphologyAffixes';
 import {
   CLINICAL_ABBREVIATIONS,
   MORPHOLOGICAL_AFFIXES,
@@ -378,7 +381,12 @@ export function decomposeMedicalWord(
 
   // 2. Sort all prefixes, roots, and suffixes strictly descending by `cleanKey.length`
   // so longer compound stems (e.g., `cholecyst`, `choledoch`, `thrombocyt`) match before shorter stems (`chol`, `thromb`).
-  const allAffixes = [...MORPHOLOGICAL_AFFIXES, ...customAffixes];
+  const mergedAffixMap = new Map<string, MorphologicalAffix>();
+  for (const a of [...BUILTIN_MEDICAL_AFFIXES, ...MORPHOLOGICAL_AFFIXES, ...customAffixes]) {
+    const k = `${a.type}:${a.cleanKey.toLowerCase()}`;
+    if (!mergedAffixMap.has(k)) mergedAffixMap.set(k, a);
+  }
+  const allAffixes = Array.from(mergedAffixMap.values());
 
   const sortedPrefixes = allAffixes
     .filter((a) => a.type === 'prefix' && a.cleanKey.length >= 1)
@@ -2197,3 +2205,51 @@ export function lookupQuickWordOrPhraseAr(
   return null;
 }
 
+/**
+ * Automatically derives a structured TermMorphology object for compound medical terms
+ * (returns null if fewer than 2 morphological parts are recognized).
+ */
+export function deriveCompoundTermMorphology(
+  termText: string,
+  customAffixes: MorphologicalAffix[] = []
+): TermMorphology | null {
+  const raw = (termText || '').trim();
+  if (!raw) return null;
+  // Analyze single word or the longest Latin/medical token in a multi-word phrase
+  const tokens = raw
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/[\s\-/]+/)
+    .map((t) => t.replace(/[^a-zA-Z]/g, ''))
+    .filter((t) => t.length >= 6);
+  if (tokens.length === 0) return null;
+
+  const sortedTokens = [...tokens].sort((a, b) => b.length - a.length);
+  for (const tok of sortedTokens) {
+    const analysis = decomposeMedicalWord(tok, [], customAffixes);
+    const parts: TermMorphologyPart[] = [];
+    if (analysis.prefix) {
+      parts.push({ ...analysis.prefix, role: 'prefix' });
+    }
+    const rootsList = analysis.roots && analysis.roots.length > 0
+      ? analysis.roots
+      : analysis.root
+        ? [analysis.root]
+        : [];
+    for (const r of rootsList) {
+      parts.push({ ...r, role: 'root' });
+    }
+    if (analysis.suffix) {
+      parts.push({ ...analysis.suffix, role: 'suffix' });
+    }
+    if (parts.length >= 2) {
+      return {
+        parts,
+        prefix: analysis.prefix,
+        root: rootsList[0],
+        suffix: analysis.suffix,
+        literalSynthesisAr: analysis.synthesizedAr
+      };
+    }
+  }
+  return null;
+}

@@ -310,9 +310,9 @@ function extractAllOuterJsonSubstrings(text: string): string[] {
 
 export function asVocabularyCategory(raw: unknown): VocabularyCategory {
   const category = String(raw ?? '').trim().toLowerCase();
-  if (category === 'medical') return 'Medical';
-  if (category === 'academic') return 'Academic';
-  if (category === 'scientific' || category === 'ai' || category === 'programming' || category === 'technology') return 'Scientific';
+  if (category === 'medical' || category === 'clinical' || category === 'medicine' || category === 'طبي' || category === 'طبية') {
+    return 'Medical';
+  }
   return 'General';
 }
 
@@ -890,33 +890,40 @@ export function normalizeImportDictionaryTerm(
   const normalized = normalizeDictionaryTerm(raw, idx);
   if (!normalized) return null;
   const termWords = normalized.term.trim().split(/\s+/).filter(Boolean);
-  const categoryRaw = String(raw.category || raw.vocabCategory || '').trim();
-  const canonicalCategory = ['Medical', 'General', 'Academic', 'Scientific'].find(
-    (item) => item.toLowerCase() === categoryRaw.toLowerCase()
-  );
-  const pos = String(raw.pos || '').trim().toLowerCase();
+  const categoryRaw = String(raw.vocabCategory || raw.category || '').trim();
+  const hasCategory = categoryRaw.length > 0;
+  const resolvedCategory: VocabularyCategory = hasCategory
+    ? asVocabularyCategory(categoryRaw)
+    : 'General';
+  const posRaw = String(raw.pos || '').trim().toLowerCase();
+  const pos = ['noun', 'verb', 'adjective', 'phrase'].includes(posRaw)
+    ? posRaw
+    : (termWords.length > 1 ? 'phrase' : 'noun');
   const hasArabic = (value: string) =>
     Array.from(value).some((char) => char.charCodeAt(0) >= 0x0600 && char.charCodeAt(0) <= 0x06FF);
-  const defAr = normalized.definitionAr.trim();
-  const defArIsPlaceholder = /^(?:غير معروف|غير متوفر|ترجمة عربية|شرح عربي)$/i.test(defAr);
+  const translationPlaceholder = /^(?:غير معروف|غير متوفر|ترجمة عربية)$/i.test(normalized.translation.trim());
+
   if (
     termWords.length < 1 ||
     termWords.length > 12 ||
     !hasArabic(normalized.translation) ||
-    !hasArabic(defAr) ||
-    defArIsPlaceholder ||
-    !normalized.definitionEn.trim() ||
-    !normalized.phonetic.startsWith('/') ||
-    !normalized.phonetic.endsWith('/') ||
-    normalized.phonetic.length < 3 ||
-    !['noun', 'verb', 'adjective', 'phrase'].includes(pos) ||
-    !canonicalCategory ||
-    normalized.examples.length === 0 ||
-    normalized.examples.some((example) => !example.en.trim())
-  ) return null;
+    translationPlaceholder
+  ) {
+    return null;
+  }
+
+  if (resolvedCategory === 'Medical' && !normalized.definitionEn.trim()) {
+    return null;
+  }
+
   normalized.pos = pos;
-  normalized.category = asLexiconCategory(canonicalCategory);
-  normalized.vocabCategory = asVocabularyCategory(canonicalCategory);
+  normalized.phonetic = '';
+  normalized.category = resolvedCategory;
+  normalized.vocabCategory = resolvedCategory;
+  if (resolvedCategory === 'General') {
+    normalized.definitionEn = '';
+    normalized.definitionAr = '';
+  }
   return normalized;
 }
 
@@ -1687,54 +1694,40 @@ function collectFromStructuredTextFallback(rawText: string, buckets: ParsedBucke
 
       if (tag === 'TERM' && cols.length >= 3) {
         const termEn = cols[1] || '';
-        // New unified format: bilingual = 9 columns; English-only = 7 columns.
-        // Legacy formats (bilingual = 8; English-only = 6) remain import-compatible.
+        const translation = cols[2] || '';
+        const isSlimGeneral = cols.length === 3 || cols.length === 4;
+        const isSlimMedical = cols.length === 5;
         const unifiedBilingual = cols.length >= 9;
-        const unifiedEnglishOnly = cols.length === 7;
-        const legacyEnglishOnly = cols.length <= 6;
-        const translation = unifiedBilingual ? (cols[2] || '') : legacyEnglishOnly ? '' : (cols[2] || '');
-        const phonetic = unifiedBilingual ? (cols[3] || '') : unifiedEnglishOnly ? (cols[2] || '') : '';
-        const pos = unifiedBilingual
-          ? (cols[4] || 'phrase')
-          : unifiedEnglishOnly
-            ? (cols[3] || 'phrase')
-            : legacyEnglishOnly
-              ? (cols[2] || (termEn.includes(' ') ? 'phrase' : 'noun'))
-              : (cols[3] || (termEn.includes(' ') ? 'phrase' : 'noun'));
-        const categoryRaw = unifiedBilingual
-          ? (cols[5] || 'Medical')
-          : unifiedEnglishOnly
-            ? (cols[4] || 'Medical')
-            : legacyEnglishOnly
-              ? (cols[3] || 'Medical')
+
+        const categoryRaw = isSlimGeneral
+          ? (cols[3] || 'General')
+          : isSlimMedical
+            ? (cols[3] || 'Medical')
+            : unifiedBilingual
+              ? (cols[5] || 'Medical')
               : (cols[4] || 'Medical');
-        const defAr = unifiedBilingual ? (cols[6] || '') : legacyEnglishOnly ? '' : (cols[5] || '');
-        const defEn = unifiedBilingual
-          ? (cols[7] || '')
-          : unifiedEnglishOnly
-            ? (cols[5] || '')
-            : legacyEnglishOnly
-              ? (cols[4] || `Clinical medical term: ${termEn}.`)
-              : (cols[6] || `Clinical medical term: ${termEn}.`);
-        const exEn = unifiedBilingual
-          ? (cols[8] || '')
-          : unifiedEnglishOnly
-            ? (cols[6] || '')
-            : legacyEnglishOnly
-              ? (cols[5] || '')
-              : (cols[7] || '');
+        const pos = unifiedBilingual
+          ? (cols[4] || (termEn.includes(' ') ? 'phrase' : 'noun'))
+          : (termEn.includes(' ') ? 'phrase' : 'noun');
+        const defEn = isSlimGeneral
+          ? ''
+          : isSlimMedical
+            ? (cols[4] || '')
+            : unifiedBilingual
+              ? (cols[7] || '')
+              : (cols[6] || '');
         const tm = normalizeImportDictionaryTerm(
           {
             id: `u-hd-term-${Date.now()}-${idx}`,
             term: termEn,
             translation,
-            phonetic,
+            phonetic: '',
             pos,
             category: categoryRaw,
             vocabCategory: categoryRaw,
-            definitionAr: defAr,
+            definitionAr: '',
             definitionEn: defEn,
-            exampleEn: exEn
+            exampleEn: ''
           },
           idx
         );

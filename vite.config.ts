@@ -46,7 +46,7 @@ export default defineConfig(() => {
         manifest: false,
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,json,webmanifest,woff,woff2,ttf}'],
-          globIgnores: ['**/assets/aistudio/**'],
+          globIgnores: ['**/assets/aistudio/**', '**/umd/**', '**/general-dict/**'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: false,
@@ -54,6 +54,20 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/(umd|general-dict)\/.*\.json$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'umedt-offline-dictionaries',
+                expiration: {
+                  maxEntries: 64,
+                  maxAgeSeconds: 60 * 60 * 24 * 365
+                },
+                cacheableResponse: {
+                  statuses: [0, 200]
+                }
+              }
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

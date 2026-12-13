@@ -1,0 +1,118 @@
+{
+  "id": "who-umd-2009",
+  "nameEn": "The Unified Medical Dictionary (WHO)",
+  "nameAr": "المعجم الطبي الموحّد (منظمة الصحة العالمية)",
+  "source": "ArabTerm (forzagreen/arabterm)",
+  "license": "CC BY 4.0",
+  "totalEntries": 132975,
+  "shards": {
+    "a": {
+      "count": 12257,
+      "bytes": 993517
+    },
+    "b": {
+      "count": 5173,
+      "bytes": 429051
+    },
+    "c": {
+      "count": 12677,
+      "bytes": 1017917
+    },
+    "d": {
+      "count": 5798,
+      "bytes": 457986
+    },
+    "e": {
+      "count": 5891,
+      "bytes": 468148
+    },
+    "f": {
+      "count": 4649,
+      "bytes": 394644
+    },
+    "g": {
+      "count": 3970,
+      "bytes": 321870
+    },
+    "h": {
+      "count": 6685,
+      "bytes": 524140
+    },
+    "i": {
+      "count": 5586,
+      "bytes": 464692
+    },
+    "j": {
+      "count": 487,
+      "bytes": 43860
+    },
+    "k": {
+      "count": 1065,
+      "bytes": 90248
+    },
+    "l": {
+      "count": 5531,
+      "bytes": 481899
+    },
+    "m": {
+      "count": 9015,
+      "bytes": 753853
+    },
+    "n": {
+      "count": 4097,
+      "bytes": 349475
+    },
+    "o": {
+      "count": 4209,
+      "bytes": 323900
+    },
+    "other": {
+      "count": 188,
+      "bytes": 12655
+    },
+    "p": {
+      "count": 15365,
+      "bytes": 1260828
+    },
+    "q": {
+      "count": 297,
+      "bytes": 23017
+    },
+    "r": {
+      "count": 5162,
+      "bytes": 477267
+    },
+    "s": {
+      "count": 11858,
+      "bytes": 971435
+    },
+    "t": {
+      "count": 6578,
+      "bytes": 534351
+    },
+    "u": {
+      "count": 1486,
+      "bytes": 111745
+    },
+    "v": {
+      "count": 3081,
+      "bytes": 257931
+    },
+    "w": {
+      "count": 1049,
+      "bytes": 87361
+    },
+    "x": {
+      "count": 285,
+      "bytes": 22583
+    },
+    "y": {
+      "count": 114,
+      "bytes": 8745
+    },
+    "z": {
+      "count": 422,
+      "bytes": 35461
+    }
+  }
+}

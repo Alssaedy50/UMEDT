@@ -75,8 +75,6 @@ export const STUDY_SHEET_THEMES: Record<StudySheetThemeId, StudySheetThemePalett
     categoryColors: {
       Medical: '#047857',
       General: '#1D4ED8',
-      Academic: '#7C3AED',
-      Scientific: '#0E7490'
     }
   },
   'clinical-slate': {
@@ -102,8 +100,6 @@ export const STUDY_SHEET_THEMES: Record<StudySheetThemeId, StudySheetThemePalett
     categoryColors: {
       Medical: '#0F766E',
       General: '#2563EB',
-      Academic: '#6D28D9',
-      Scientific: '#0284C7'
     }
   },
   'midnight-ink': {
@@ -129,8 +125,6 @@ export const STUDY_SHEET_THEMES: Record<StudySheetThemeId, StudySheetThemePalett
     categoryColors: {
       Medical: '#34D399',
       General: '#60A5FA',
-      Academic: '#A78BFA',
-      Scientific: '#38BDF8'
     }
   },
   'royal-blueprint': {
@@ -156,8 +150,6 @@ export const STUDY_SHEET_THEMES: Record<StudySheetThemeId, StudySheetThemePalett
     categoryColors: {
       Medical: '#34D399',
       General: '#FBBF24',
-      Academic: '#C084FC',
-      Scientific: '#38BDF8'
     }
   }
 };
@@ -633,7 +625,7 @@ export async function renderTargetedTermsStudySheet(
       acc[c] = (acc[c] || 0) + 1;
       return acc;
     },
-    { Medical: 0, General: 0, Academic: 0, Scientific: 0 }
+    { Medical: 0, General: 0 }
   );
   const activeCatSummary = (['Medical', 'General', 'Academic', 'Scientific'] as VocabularyCategory[])
     .filter((c) => catCounts[c] > 0)

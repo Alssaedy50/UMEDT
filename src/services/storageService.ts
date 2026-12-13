@@ -340,10 +340,8 @@ export const DEFAULT_STUDY_STATS: StudyStats = {
 };
 
 export const DEFAULT_VOCABULARY_CATEGORY_WEIGHTS: VocabularyCategoryWeights = {
-  Medical: 40,
-  General: 25,
-  Academic: 20,
-  Scientific: 15
+  Medical: 60,
+  General: 40
 };
 
 export function getLocalCalendarDateKey(date: Date = new Date()): string {
@@ -377,15 +375,21 @@ export function createDefaultVocabularyPlan(dateKey: string = getLocalCalendarDa
 
 export const DEFAULT_VOCABULARY_PLAN: VocabularyStudyPlanState = createDefaultVocabularyPlan('1970-01-01');
 
-function normalizeCategoryWeights(raw?: Partial<VocabularyCategoryWeights> | null): VocabularyCategoryWeights {
-  const categories: VocabularyCategory[] = ['Medical', 'General', 'Academic', 'Scientific'];
+function normalizeCategoryWeights(raw?: Partial<VocabularyCategoryWeights> | Record<string, unknown> | null): VocabularyCategoryWeights {
+  const categories: VocabularyCategory[] = ['Medical', 'General'];
   const next: VocabularyCategoryWeights = { ...DEFAULT_VOCABULARY_CATEGORY_WEIGHTS };
   if (raw && typeof raw === 'object') {
-    for (const cat of categories) {
-      const val = Number(raw[cat]);
-      if (Number.isFinite(val) && val >= 0) {
-        next[cat] = Math.round(val);
-      }
+    const rec = raw as Record<string, unknown>;
+    const med = Number(rec.Medical);
+    if (Number.isFinite(med) && med >= 0) {
+      next.Medical = Math.round(med);
+    }
+    const genBase = Number(rec.General);
+    const legacyAcad = Number(rec.Academic);
+    const legacySci = Number(rec.Scientific);
+    const genParts = [genBase, legacyAcad, legacySci].filter((v) => Number.isFinite(v) && v >= 0);
+    if (genParts.length > 0) {
+      next.General = Math.round(genParts.reduce((a, b) => a + b, 0));
     }
   }
   const sum = categories.reduce((acc, cat) => acc + next[cat], 0);

@@ -288,8 +288,6 @@ function computeTopicTermRelevanceScore(
 
   const vocabCat = resolveTermVocabCategory(term);
   if (vocabCat === 'Medical') score += 240;
-  else if (vocabCat === 'Scientific') score += 120;
-  else if (vocabCat === 'Academic') score += 90;
 
   const cleanLower = (term.term || '').trim().toLowerCase();
   if (cleanLower.includes(' ') || cleanLower.includes('-')) score += 140;
@@ -439,9 +437,7 @@ export function sortTermsByTopicRelevance(
 
 export const VOCABULARY_CATEGORIES: VocabularyCategory[] = [
   'Medical',
-  'General',
-  'Academic',
-  'Scientific'
+  'General'
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -507,17 +503,13 @@ export function resolveTermVocabCategory(term: DictionaryTerm): VocabularyCatego
   if (normalizedCat && normalizedCat !== 'General') return normalizedCat;
 
   const spec = (term.specialty || '').trim();
-  if (spec) {
-    if (MEDICAL_SPECIALTY_RE.test(spec)) return 'Medical';
-    if (ACADEMIC_SPECIALTY_RE.test(spec)) return 'Academic';
-    if (SCIENTIFIC_SPECIALTY_RE.test(spec)) return 'Scientific';
+  if (spec && MEDICAL_SPECIALTY_RE.test(spec)) {
+    return 'Medical';
   }
 
-  // Fallback clinical/academic/scientific content classification for uncategorized legacy imports
+  // Fallback clinical content classification for uncategorized legacy imports
   const inspectText = `${term.term || ''} ${term.translation || ''} ${term.definitionEn || ''} ${term.definitionAr || ''}`;
   if (MEDICAL_TERM_CONTENT_RE.test(inspectText)) return 'Medical';
-  if (ACADEMIC_TERM_CONTENT_RE.test(inspectText)) return 'Academic';
-  if (SCIENTIFIC_TERM_CONTENT_RE.test(inspectText)) return 'Scientific';
 
   return 'General';
 }
@@ -1645,8 +1637,6 @@ function allocateProportionalTargets(
   const result: Record<VocabularyCategory, number> = {
     Medical: 0,
     General: 0,
-    Academic: 0,
-    Scientific: 0
   };
   if (totalQuota <= 0) return result;
 
@@ -1762,8 +1752,6 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   const newBuckets: Record<VocabularyCategory, DictionaryTerm[]> = {
     Medical: [],
     General: [],
-    Academic: [],
-    Scientific: []
   };
   const learnedCandidates: DictionaryTerm[] = [];
 
@@ -1865,8 +1853,6 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     ? {
         Medical: filterCategory === 'Medical' ? 100 : 0,
         General: filterCategory === 'General' ? 100 : 0,
-        Academic: filterCategory === 'Academic' ? 100 : 0,
-        Scientific: filterCategory === 'Scientific' ? 100 : 0
       }
     : syncedPlan.categoryWeights;
 
@@ -1875,8 +1861,6 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
   const allocatedByCat: Record<VocabularyCategory, DictionaryTerm[]> = {
     Medical: [],
     General: [],
-    Academic: [],
-    Scientific: []
   };
 
   // Legacy boost Pass 0 (only when NOT in strict balanced Master Pool mode)
@@ -1915,8 +1899,6 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     const rawDeficits: Record<VocabularyCategory, number> = {
       Medical: Math.max(0, targetShares.Medical - allocatedByCat.Medical.length),
       General: Math.max(0, targetShares.General - allocatedByCat.General.length),
-      Academic: Math.max(0, targetShares.Academic - allocatedByCat.Academic.length),
-      Scientific: Math.max(0, targetShares.Scientific - allocatedByCat.Scientific.length)
     };
     const totalDeficit = VOCABULARY_CATEGORIES.reduce((sum, cat) => sum + rawDeficits[cat], 0);
     const pass1Targets =
@@ -1949,8 +1931,6 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     const cursors: Record<VocabularyCategory, number> = {
       Medical: 0,
       General: 0,
-      Academic: 0,
-      Scientific: 0
     };
     let progressed = true;
     while (unfilled > 0 && progressed) {
@@ -2083,4 +2063,101 @@ export function buildUnifiedVocabularyDailyPlanQueue(params: {
     categoryBreakdown,
     workloadControl
   };
+}
+
+export interface TopicSentenceExample {
+  en: string;
+  ar: string;
+  topicId: string;
+  topicTitleEn: string;
+  topicTitleAr: string;
+}
+
+function splitEnglishIntoSentences(text: string): string[] {
+  return (text || '')
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9])|\n+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 16 && part.length <= 280);
+}
+
+/**
+ * Automatically extracts up to `maxCount` (default 2) contextual sentences from study topics
+ * where the given term appears, preferring distinct topics when the term occurs in multiple places.
+ */
+export function extractTopicExampleSentencesForTerm(
+  term: DictionaryTerm | null | undefined,
+  topics: TopicArticle[] = [],
+  maxCount = 2
+): TopicSentenceExample[] {
+  if (!term || !term.term?.trim() || !Array.isArray(topics) || topics.length === 0 || maxCount <= 0) {
+    return [];
+  }
+  const cleanTerm = term.term.trim();
+  const escaped = escapeRegexLiteral(cleanTerm);
+  const isSingleWord = !/\s/.test(cleanTerm);
+  const matcher = isSingleWord
+    ? new RegExp(`\\b${escaped}(?:s|es|ed|ing)?\\b`, 'i')
+    : new RegExp(`\\b${escaped}\\b`, 'i');
+
+  const candidates: TopicSentenceExample[] = [];
+  const seenEn = new Set<string>();
+
+  for (const topic of topics) {
+    const titleEn = (topic.titleEn || topic.titleAr || '').trim();
+    const titleAr = (topic.titleAr || topic.titleEn || '').trim();
+    const sections = Array.isArray(topic.sections) ? topic.sections : [];
+
+    for (const sec of sections) {
+      const blocks = Array.isArray(sec.contentBlocks) ? sec.contentBlocks : [];
+      for (const blk of blocks) {
+        const textEn = (blk.text || '').trim();
+        if (!textEn || !matcher.test(textEn)) continue;
+        const textAr = (blk.textAr || '').trim();
+        const enSents = splitEnglishIntoSentences(textEn);
+        const arSents = textAr
+          ? textAr.split(/(?<=[.!?؟])\s+|\n+/).map((x) => x.trim()).filter(Boolean)
+          : [];
+
+        for (let i = 0; i < enSents.length; i++) {
+          const sentEn = enSents[i];
+          if (!matcher.test(sentEn)) continue;
+          const norm = sentEn.toLowerCase();
+          if (seenEn.has(norm)) continue;
+          seenEn.add(norm);
+          const matchedAr = arSents.length === enSents.length ? arSents[i] : (arSents.length === 1 ? arSents[0] : '');
+          candidates.push({
+            en: sentEn,
+            ar: matchedAr,
+            topicId: topic.id,
+            topicTitleEn: titleEn,
+            topicTitleAr: titleAr
+          });
+          if (candidates.length >= 12) break;
+        }
+        if (candidates.length >= 12) break;
+      }
+      if (candidates.length >= 12) break;
+    }
+    if (candidates.length >= 12) break;
+  }
+
+  if (candidates.length <= maxCount) return candidates;
+
+  const picked: TopicSentenceExample[] = [];
+  const usedTopics = new Set<string>();
+  const sorted = [...candidates].sort((a, b) => Math.abs(a.en.length - 110) - Math.abs(b.en.length - 110));
+
+  for (const cand of sorted) {
+    if (usedTopics.has(cand.topicId)) continue;
+    usedTopics.add(cand.topicId);
+    picked.push(cand);
+    if (picked.length >= maxCount) return picked;
+  }
+  for (const cand of sorted) {
+    if (picked.includes(cand)) continue;
+    picked.push(cand);
+    if (picked.length >= maxCount) return picked;
+  }
+  return picked;
 }

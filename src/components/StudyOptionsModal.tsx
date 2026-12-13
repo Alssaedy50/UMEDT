@@ -512,7 +512,7 @@ export const StudyOptionsModal: React.FC<StudyOptionsModalProps> = ({
                           );
                           if (total <= 0) {
                             onUpdatePlan({
-                              categoryWeights: { Medical: 50, General: 20, Academic: 15, Scientific: 15 }
+                              categoryWeights: { Medical: 60, General: 40 }
                             });
                             return;
                           }
@@ -521,7 +521,7 @@ export const StudyOptionsModal: React.FC<StudyOptionsModalProps> = ({
                             return { c, floor: Math.floor(exact), rem: exact - Math.floor(exact) };
                           });
                           let remLeft = 100 - rawShares.reduce((s, r) => s + r.floor, 0);
-                          const normalized = { Medical: 0, General: 0, Academic: 0, Scientific: 0 };
+                          const normalized = { Medical: 0, General: 0 };
                           rawShares.forEach((r) => {
                             normalized[r.c] = r.floor;
                           });

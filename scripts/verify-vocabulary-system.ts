@@ -21,15 +21,17 @@ import {
   resolveTopicMatchedTermScores,
   sortTermsByAdaptivePriority,
   syncWeeklyCycleForDate,
-  VOCABULARY_CATEGORIES
+  VOCABULARY_CATEGORIES,
+  extractTopicExampleSentencesForTerm
 } from '../src/utils/studyStudioEngine';
+import { deriveCompoundTermMorphology } from '../src/engine/hybridTranslator';
 import { extractAllTopicMatchesFromText } from '../src/engine/knowledgeLinker';
 import {
   computeStudySheetScale,
   MAX_STUDY_SHEET_CANVAS_PX
 } from '../src/utils/studySheetImageExporter';
 import { mergeMatchedTermRecord, normalizeMedicalTermKey } from '../src/utils/termIdentity';
-import { asVocabularyCategory, normalizeDictionaryTerm } from '../src/services/aiUniversalImportService';
+import { asVocabularyCategory, normalizeDictionaryTerm, normalizeImportDictionaryTerm } from '../src/services/aiUniversalImportService';
 import {
   createDefaultVocabularyPlan,
   mergeVocabularyPlanState,
@@ -72,9 +74,9 @@ function makeTerm(
 
 // Import normalization: legacy categories migrate consistently and long clinical terms survive.
 {
-  assert(asVocabularyCategory('AI') === 'Scientific', 'legacy AI category must migrate to Scientific');
-  assert(asVocabularyCategory('Programming') === 'Scientific', 'legacy Programming category must migrate to Scientific');
-  assert(asVocabularyCategory('Academic') === 'Academic', 'Academic category must remain Academic');
+  assert(asVocabularyCategory('AI') === 'General', 'legacy AI category must migrate to General');
+  assert(asVocabularyCategory('Programming') === 'General', 'legacy Programming category must migrate to General');
+  assert(asVocabularyCategory('Academic') === 'General', 'legacy Academic category must migrate to General');
   const clinicalPhrase = normalizeDictionaryTerm({
     id: 'clinical-phrase',
     term: 'Acute respiratory distress syndrome',
@@ -88,7 +90,7 @@ function makeTerm(
     translation: 'شبكة عصبية',
     category: 'AI'
   }, 1);
-  assert(legacyAiTerm?.vocabCategory === 'Scientific', 'legacy AI term imports must use canonical Scientific category');
+  assert(legacyAiTerm?.vocabCategory === 'General', 'legacy AI term imports must use canonical General category');
 }
 
 // Proportional allocation, uniqueness and shortage reporting.
@@ -96,20 +98,17 @@ function makeTerm(
   const terms: DictionaryTerm[] = [
     ...Array.from({ length: 12 }, (_, i) => makeTerm(`med-${i}`, `CardioTerm${i}`, 'Medical')),
     ...Array.from({ length: 8 }, (_, i) => makeTerm(`gen-${i}`, `GeneralTerm${i}`, 'General')),
-    ...Array.from({ length: 6 }, (_, i) => makeTerm(`aca-${i}`, `AcademicTerm${i}`, 'Academic')),
-    ...Array.from({ length: 6 }, (_, i) => makeTerm(`sci-${i}`, `ScienceTerm${i}`, 'Scientific'))
+    ...Array.from({ length: 12 }, (_, i) => makeTerm(`gen2-${i}`, `GeneralExtra${i}`, 'General'))
   ];
   const plan: VocabularyStudyPlanState = {
     ...createDefaultVocabularyPlan('2026-12-04'),
     dailyNewTarget: 20,
-    categoryWeights: { Medical: 50, General: 20, Academic: 15, Scientific: 15 }
+    categoryWeights: { Medical: 50, General: 50 }
   };
   const result = buildUnifiedVocabularyDailyPlanQueue({ terms, plan, dateKey: '2026-12-04' });
   assert(result.allocatedNewCount === 20, 'daily target should allocate 20 terms');
   assert(result.categoryBreakdown.Medical.allocatedCount === 10, 'Medical share should be 50%');
-  assert(result.categoryBreakdown.General.allocatedCount === 4, 'General share should be 20%');
-  assert(result.categoryBreakdown.Academic.allocatedCount === 3, 'Academic share should be 15%');
-  assert(result.categoryBreakdown.Scientific.allocatedCount === 3, 'Scientific share should be 15%');
+  assert(result.categoryBreakdown.General.allocatedCount === 10, 'General share should be 50%');
   assert(new Set(result.newTerms.map((t) => t.id)).size === result.newTerms.length, 'new queue must be unique');
 
   const scarce = buildUnifiedVocabularyDailyPlanQueue({
@@ -347,13 +346,12 @@ function makeTerm(
   const mixedPool: DictionaryTerm[] = [
     ...Array.from({ length: 15 }, (_, i) => makeTerm(`m-${i}`, `ClinicalTerm${i}`, 'Medical')),
     ...Array.from({ length: 10 }, (_, i) => makeTerm(`g-${i}`, `CommonWord${i}`, 'General')),
-    ...Array.from({ length: 8 }, (_, i) => makeTerm(`a-${i}`, `AcademicWord${i}`, 'Academic')),
-    ...Array.from({ length: 8 }, (_, i) => makeTerm(`s-${i}`, `ScientificWord${i}`, 'Scientific'))
+    ...Array.from({ length: 16 }, (_, i) => makeTerm(`g2-${i}`, `GeneralWordExtra${i}`, 'General'))
   ];
   const weightedPlan: VocabularyStudyPlanState = {
     ...createDefaultVocabularyPlan('2026-12-04'),
     dailyNewTarget: 20,
-    categoryWeights: { Medical: 60, General: 20, Academic: 10, Scientific: 10 }
+    categoryWeights: { Medical: 60, General: 40 }
   };
   const balanced = buildUnifiedVocabularyDailyPlanQueue({
     terms: mixedPool,
@@ -361,9 +359,7 @@ function makeTerm(
     dateKey: '2026-12-04'
   });
   assert(balanced.categoryBreakdown.Medical.allocatedCount === 12, 'Medical 60% of 20 must allocate 12');
-  assert(balanced.categoryBreakdown.General.allocatedCount === 4, 'General 20% of 20 must allocate 4');
-  assert(balanced.categoryBreakdown.Academic.allocatedCount === 2, 'Academic 10% of 20 must allocate 2');
-  assert(balanced.categoryBreakdown.Scientific.allocatedCount === 2, 'Scientific 10% of 20 must allocate 2');
+  assert(balanced.categoryBreakdown.General.allocatedCount === 8, 'General 40% of 20 must allocate 8');
 
   // SM-2 exact timers: first miss = 10m, repeated miss = 5m, due-now vs scheduled-later tracking
   const fixedNow = new Date('2026-12-04T15:00:00').getTime();
@@ -426,12 +422,12 @@ function makeTerm(
     makeTerm('fill-across', 'across', 'General', { examples: sampleExamples }),
     makeTerm('fill-action', 'action', 'General', { examples: sampleExamples }),
     makeTerm('fill-instead', 'instead', 'Medical', { examples: sampleExamples }),
-    makeTerm('fill-academic', 'academic', 'Academic', { examples: sampleExamples }),
-    makeTerm('fill-scientific', 'scientific', 'Scientific', { examples: sampleExamples }),
+    makeTerm('fill-academic', 'academic', 'General', { examples: sampleExamples }),
+    makeTerm('fill-scientific', 'scientific', 'General', { examples: sampleExamples }),
     makeTerm('fill-hospital', 'hospital', 'Medical', { examples: sampleExamples }),
     makeTerm('fill-doctor', 'doctor', 'Medical', { examples: sampleExamples }),
     makeTerm('fill-condition', 'condition', 'Medical', { examples: sampleExamples }),
-    makeTerm('fill-reduction', 'reduction', 'Scientific', { examples: sampleExamples })
+    makeTerm('fill-reduction', 'reduction', 'General', { examples: sampleExamples })
   ];
 
   const clinicalTopicTerms: DictionaryTerm[] = [
@@ -490,10 +486,10 @@ function makeTerm(
     makeTerm(`mp-gen-${i}`, `MasterGen${i}`, 'General')
   );
   const masterAca = Array.from({ length: 6 }, (_, i) =>
-    makeTerm(`mp-aca-${i}`, `MasterAca${i}`, 'Academic')
+    makeTerm(`mp-aca-${i}`, `MasterAca${i}`, 'General')
   );
   const masterSci = Array.from({ length: 6 }, (_, i) =>
-    makeTerm(`mp-sci-${i}`, `MasterSci${i}`, 'Scientific')
+    makeTerm(`mp-sci-${i}`, `MasterSci${i}`, 'General')
   );
   const unpickedLibrary = Array.from({ length: 15 }, (_, i) =>
     makeTerm(`unpicked-${i}`, `UnpickedWord${i}`, 'Medical')
@@ -510,7 +506,7 @@ function makeTerm(
   const strictPlan: VocabularyStudyPlanState = {
     ...createDefaultVocabularyPlan('2026-12-09'),
     dailyNewTarget: 20,
-    categoryWeights: { Medical: 50, General: 20, Academic: 15, Scientific: 15 }
+    categoryWeights: { Medical: 50, General: 50 }
   };
 
   const strictRes = buildUnifiedVocabularyDailyPlanQueue({
@@ -531,9 +527,7 @@ function makeTerm(
   );
   assert(
     strictRes.categoryBreakdown.Medical.allocatedCount === 10 &&
-      strictRes.categoryBreakdown.General.allocatedCount === 4 &&
-      strictRes.categoryBreakdown.Academic.allocatedCount === 3 &&
-      strictRes.categoryBreakdown.Scientific.allocatedCount === 3,
+      strictRes.categoryBreakdown.General.allocatedCount === 10,
     'strict Master Pool must proportionally distribute daily target across Category Balance percentages'
   );
 
@@ -674,6 +668,102 @@ function makeTerm(
       topicQuizOnly.queue[0]?.id === 'q-t1',
     'Topic Quizzes scope must remain standalone and strictly filtered by selected Topic IDs'
   );
+}
+
+
+// Two-category slim contract: General (translation only), Medical (translation + English definition), no phonetic required.
+{
+  assert(VOCABULARY_CATEGORIES.length === 2, 'VOCABULARY_CATEGORIES must contain only Medical and General');
+  const slimGen = normalizeImportDictionaryTerm({
+    term: 'Trigger',
+    translation: 'يُحفّز، مُسبّب',
+    category: 'General'
+  }, 0);
+  assert(Boolean(slimGen), 'Slim General term without phonetic/definition/examples must be accepted');
+  assert(slimGen?.phonetic === '', 'phonetic must remain empty');
+  assert(slimGen?.vocabCategory === 'General', 'vocabCategory must be General');
+
+  const slimMed = normalizeImportDictionaryTerm({
+    term: 'Pericarditis',
+    translation: 'التهاب التامور',
+    category: 'Medical',
+    definitionEn: 'Inflammation of the pericardial sac surrounding the heart.'
+  }, 1);
+  assert(Boolean(slimMed), 'Slim Medical term with translation + definitionEn must be accepted');
+  assert(slimMed?.vocabCategory === 'Medical', 'vocabCategory must be Medical');
+
+  const badMed = normalizeImportDictionaryTerm({
+    term: 'Pericarditis',
+    translation: 'التهاب التامور',
+    category: 'Medical'
+  }, 2);
+  assert(badMed === null, 'Medical term missing English definition must be rejected on strict AI import');
+
+  const morph = deriveCompoundTermMorphology('Pericarditis');
+  assert(Boolean(morph && morph.parts && morph.parts.length >= 2), 'Compound medical term must auto-decompose into morphological parts');
+
+  const sampleTopics = [
+    {
+      id: 't1',
+      titleEn: 'Pericardial Diseases',
+      titleAr: 'أمراض التامور',
+      category: 'Medical',
+      sections: [{
+        id: 's1',
+        headingEn: 'Overview',
+        headingAr: 'نظرة عامة',
+        paragraphs: [],
+        contentBlocks: [{
+          id: 'b1',
+          type: 'paragraph',
+          order: 0,
+          text: 'Acute pericarditis presents with sharp pleuritic chest pain. Recurrent pericarditis may follow viral infection.',
+          textAr: 'يظهر التهاب التامور الحاد بألم صدري حاد. قد يتكرر التهاب التامور بعد العدوى الفيروسية.'
+        }]
+      }]
+    },
+    {
+      id: 't2',
+      titleEn: 'Chest Pain Differential',
+      titleAr: 'التشخيص التفريقي لألم الصدر',
+      category: 'Medical',
+      sections: [{
+        id: 's2',
+        headingEn: 'Causes',
+        headingAr: 'الأسباب',
+        paragraphs: [],
+        contentBlocks: [{
+          id: 'b2',
+          type: 'paragraph',
+          order: 0,
+          text: 'Unlike angina, pericarditis pain improves when leaning forward.',
+          textAr: 'على عكس الذبحة، يتحسن ألم التهاب التامور عند الانحناء للأمام.'
+        }]
+      }]
+    },
+    {
+      id: 't3',
+      titleEn: 'ECG Findings',
+      titleAr: 'تخطيط القلب',
+      category: 'Medical',
+      sections: [{
+        id: 's3',
+        headingEn: 'ST Elevation',
+        headingAr: 'ارتفاع ST',
+        paragraphs: [],
+        contentBlocks: [{
+          id: 'b3',
+          type: 'paragraph',
+          order: 0,
+          text: 'Diffuse concave ST elevation is classic in acute pericarditis.',
+          textAr: 'ارتفاع ST المقعر المنتشر كلاسيكي في التهاب التامور الحاد.'
+        }]
+      }]
+    }
+  ];
+  const topicExamples = extractTopicExampleSentencesForTerm(slimMed, sampleTopics as unknown as TopicArticle[], 2);
+  assert(topicExamples.length === 2, 'Topic examples must be capped at max 2 sentences');
+  assert(topicExamples[0].topicId !== topicExamples[1].topicId, 'Topic examples should prefer distinct topics when available');
 }
 
 console.log('[PASS] Unified Vocabulary Learning System tests passed');

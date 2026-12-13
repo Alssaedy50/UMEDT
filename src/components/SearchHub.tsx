@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { DictionaryTerm, LinkedSentence, TopicArticle, VocabularyCategory } from '../types/lexicon';
 import { resolveTermVocabCategory, VOCABULARY_CATEGORIES } from '../utils/studyStudioEngine';
+import { OfflineDictionaryEntry, searchOfflineDictionaries } from '../services/offlineDictionaryService';
+import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
 import { DrugsDictionaryView } from './DrugsDictionaryView';
 import { DRUGS_UPDATED_EVENT, hydrateDrugsFromIndexedDb, loadDrugs } from '../services/drugStorageService';
 
@@ -75,7 +77,7 @@ interface SearchHubProps {
   onOpenTermDetail: (termId: string) => void;
   onToggleFavoriteTerm: (termId: string, e?: React.MouseEvent) => void;
   onToggleFavoriteSentence: (sentenceId: string, e?: React.MouseEvent) => void;
-  onTriggerTTS: (text: string, key: string, lang?: string) => void;
+  onTriggerTTS: (text: string, key: string, lang?: string, rate?: number) => void;
   speakingKey?: string | null;
   onCopyToClipboard: (text: string, key: string, label?: string) => void;
   copiedId: string | null;
@@ -83,6 +85,7 @@ interface SearchHubProps {
   onGraphChipClick: (label: string) => void;
   onInspectMorphologyForQuery: (word: string) => void;
   onAddNewTermFromQuery: (queryText: string) => void;
+  onQuickAddOfflineTerm?: (entry: OfflineDictionaryEntry) => void;
   dictionaryCategory?: 'terms' | 'drugs';
   onDictionaryCategoryChange?: (cat: 'terms' | 'drugs') => void;
   topics?: TopicArticle[];
@@ -117,6 +120,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   copiedId = null,
   onInspectMorphologyForQuery,
   onAddNewTermFromQuery,
+  onQuickAddOfflineTerm,
   dictionaryCategory,
   onDictionaryCategoryChange,
   topics = [],
@@ -153,6 +157,45 @@ export const SearchHub: React.FC<SearchHubProps> = ({
 
   const [visibleLimit, setVisibleLimit] = React.useState<number>(60);
   const [selectedVocabCategory, setSelectedVocabCategory] = React.useState<VocabularyCategory | 'All'>('All');
+  const [offlineResults, setOfflineResults] = React.useState<OfflineDictionaryEntry[]>([]);
+  const [offlineLoading, setOfflineLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setOfflineResults([]);
+      setOfflineLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setOfflineLoading(true);
+    const timer = window.setTimeout(() => {
+      const scope =
+        selectedVocabCategory === 'Medical'
+          ? 'Medical'
+          : selectedVocabCategory === 'General'
+            ? 'General'
+            : 'all';
+      searchOfflineDictionaries(q, scope, 25)
+        .then((res) => {
+          if (!cancelled) {
+            setOfflineResults(res);
+            setOfflineLoading(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setOfflineResults([]);
+            setOfflineLoading(false);
+          }
+        });
+    }, 140);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, selectedVocabCategory]);
+
   const [draftQuery, setDraftQuery] = React.useState(searchQuery);
   const deferredDraftQuery = React.useDeferredValue(draftQuery);
   const [isSearchFocused, setIsSearchFocused] = React.useState(false);
@@ -1214,6 +1257,89 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                 </div>
               )}
             </>
+          )}
+
+          {/* Offline WHO Unified Medical Dictionary (132,975) & General English Pack (56,813) */}
+          {searchQuery.trim().length >= 2 && (offlineLoading || offlineResults.length > 0) && (
+            <div className="pt-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h3 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
+                  القاموس الأوفلاين المدمج (المعجم الطبي الموحّد WHO + الإنجليزية العامة)
+                </h3>
+                <span className="text-[11px] font-bold text-slate-400">
+                  {offlineLoading ? 'جارٍ البحث...' : `${offlineResults.length} نتيجة`}
+                </span>
+              </div>
+              {offlineResults.length > 0 && (
+                <div className="divide-y divide-slate-200/75 dark:divide-slate-800/80 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/25 overflow-hidden shadow-xs">
+                  {offlineResults.map((entry, idx) => {
+                    const isMed = entry.vocabCategory === 'Medical';
+                    const morph = isMed ? deriveCompoundTermMorphology(entry.term) : null;
+                    return (
+                      <div
+                        key={`${entry.source}-${entry.term}-${idx}`}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                      >
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onTriggerTTS(entry.term, `off-tts-${idx}`, 'en-US', 0.94)}
+                            className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl transition-colors ${
+                              speakingKey === `off-tts-${idx}`
+                                ? 'bg-emerald-600 text-white'
+                                : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-600'
+                            }`}
+                            title="نطق عادي"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                          {onQuickAddOfflineTerm && (
+                            <button
+                              type="button"
+                              onClick={() => onQuickAddOfflineTerm(entry)}
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-600/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-300 hover:text-white text-[11px] font-extrabold transition-colors"
+                              title="إضافة إلى مفرداتي"
+                            >
+                              + أضف
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-0.5 text-left">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span dir="ltr" className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
+                                {entry.term}
+                              </span>
+                              <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
+                                isMed
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                              }`}>
+                                {isMed ? 'طبي • WHO' : 'عام'}
+                              </span>
+                            </div>
+                            <span dir="auto" className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 break-words">
+                              {entry.translation}
+                            </span>
+                          </div>
+                          {morph && morph.parts && morph.parts.length >= 2 && (
+                            <div className="flex items-center gap-1 flex-wrap text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
+                              {morph.parts.map((part, pIdx) => (
+                                <span key={`${part.affix}-${pIdx}`} className="inline-flex items-center gap-0.5">
+                                  {pIdx > 0 && <span>+</span>}
+                                  <b dir="ltr" className="font-mono text-emerald-600 dark:text-emerald-400">{part.affix}</b>
+                                  <span>({part.meaningAr})</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

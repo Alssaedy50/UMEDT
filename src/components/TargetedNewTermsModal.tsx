@@ -60,9 +60,7 @@ interface TargetedNewTermsModalProps {
 
 const CATEGORY_TEXT_COLORS: Record<VocabularyCategory, string> = {
   Medical: 'text-emerald-700 dark:text-emerald-400',
-  General: 'text-blue-700 dark:text-blue-400',
-  Academic: 'text-violet-700 dark:text-violet-400',
-  Scientific: 'text-cyan-700 dark:text-cyan-400'
+  General: 'text-blue-700 dark:text-blue-400'
 };
 
 export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
@@ -141,9 +139,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
   const categoryCounts = useMemo(() => {
     const counts: Record<VocabularyCategory, number> = {
       Medical: 0,
-      General: 0,
-      Academic: 0,
-      Scientific: 0
+      General: 0
     };
     for (const term of activeSourceTerms) {
       const cat = resolveTermVocabCategory(term);

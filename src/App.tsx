@@ -99,6 +99,7 @@ import {
   resolveTermVocabCategory
 } from './utils/studyStudioEngine';
 import { SearchHub } from './components/SearchHub';
+import { OfflineDictionaryEntry, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
 import { TopicsHub } from './components/TopicsHub';
 import { MindMapStudioModal } from './components/MindMapStudioModal';
 import { TermDetailSheet } from './components/TermDetailSheet';
@@ -247,8 +248,7 @@ const CATEGORY_META: Record<
   All: { label: 'All', icon: Layers },
   Medical: { label: 'Medical', icon: Stethoscope },
   General: { label: 'General', icon: Globe },
-  Academic: { label: 'Academic', icon: BookOpen },
-  Scientific: { label: 'Scientific', icon: Cpu }
+
 };
 
 const SCOPE_LABELS: Record<'all' | 'terms' | 'definitions' | 'examples', string> = {
@@ -1464,7 +1464,21 @@ export default function App() {
     setSpeakingKey(null);
   };
 
-  const triggerTTS = (text: string, key: string, lang?: string) => {
+  const handleQuickAddOfflineTerm = (entry: OfflineDictionaryEntry) => {
+    const cleanLower = entry.term.trim().toLowerCase();
+    const existing = terms.find((t) => t.termNormalized === cleanLower || t.term.trim().toLowerCase() === cleanLower);
+    if (existing) {
+      openTermDetail(existing.id);
+      showToast(`"${existing.term}" موجود بالفعل في مفرداتك`);
+      return;
+    }
+    const created = offlineEntryToDictionaryTerm(entry);
+    setTerms((prev) => [created, ...prev]);
+    openTermDetail(created.id);
+    showToast(`تمت إضافة "${created.term}" إلى مفرداتك`);
+  };
+
+  const triggerTTS = (text: string, key: string, lang?: string, rate?: number) => {
     const cleanText = (text || '').replace(/\s+/g, ' ').trim();
     if (!cleanText || typeof window === 'undefined') {
       setSpeakingKey(null);
@@ -1548,7 +1562,7 @@ export default function App() {
 
       const utterance = new SpeechSynthesisUtterance(cleanText);
       utterance.lang = resolvedLang;
-      utterance.rate = 0.94;
+      utterance.rate = typeof rate === 'number' && Number.isFinite(rate) ? Math.min(1.5, Math.max(0.5, rate)) : 0.94;
       utterance.pitch = 1;
       utterance.volume = 1;
 
@@ -2122,8 +2136,7 @@ export default function App() {
       All: terms.length,
       Medical: 0,
       General: 0,
-      Academic: 0,
-      Scientific: 0
+
     };
     terms.forEach((term) => {
       const category = resolveTermVocabCategory(term);
@@ -3848,6 +3861,7 @@ export default function App() {
               setLibraryInitialMode('add_offline');
               setActiveTab('library');
             }}
+            onQuickAddOfflineTerm={handleQuickAddOfflineTerm}
             onAddNewTermFromQuery={() => {
               setLibraryDraftTerm(searchQuery);
               setLibraryInitialMode('add_offline');

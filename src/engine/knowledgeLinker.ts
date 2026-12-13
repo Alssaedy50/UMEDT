@@ -632,8 +632,6 @@ function buildTopicCandidateIndex(terms: DictionaryTerm[]): {
     const isShortGeneric =
       t.category === 'General' &&
       t.vocabCategory !== 'Medical' &&
-      t.vocabCategory !== 'Scientific' &&
-      t.vocabCategory !== 'Academic' &&
       !lowerEn.includes(' ') &&
       lowerEn.length < 7;
     if (

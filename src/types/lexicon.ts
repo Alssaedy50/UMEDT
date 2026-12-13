@@ -46,7 +46,7 @@ export interface SpacedRepetitionData {
 
 export type LexiconCategory = 'Medical' | 'AI' | 'Programming' | 'General';
 
-export type VocabularyCategory = 'Medical' | 'General' | 'Academic' | 'Scientific';
+export type VocabularyCategory = 'Medical' | 'General';
 
 export interface DictionaryTerm {
   id: string;

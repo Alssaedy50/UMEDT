@@ -2246,9 +2246,9 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       >
                         {currentTerm.term}
                       </h3>
-                      {currentTerm.phonetic && (
+                      {true && (
                         <p dir="ltr" className="text-sm font-mono text-slate-400">
-                          {currentTerm.phonetic}
+                          
                         </p>
                       )}
                       <div className="flex items-center justify-center gap-2 pt-1">
@@ -2348,9 +2348,9 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       >
                         {currentTerm.term}
                       </div>
-                      {currentTerm.phonetic && (
+                      {true && (
                         <p dir="ltr" className="text-xs font-mono text-slate-400">
-                          {currentTerm.phonetic}
+                          
                         </p>
                       )}
                     </div>
@@ -2509,9 +2509,9 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 >
                   {currentTerm.term}
                 </h3>
-                {currentTerm.phonetic && (
+                {true && (
                   <p dir="ltr" className="text-xs font-mono text-slate-400">
-                    {currentTerm.phonetic}
+                    
                   </p>
                 )}
                 <div className="flex items-center justify-center gap-2">
