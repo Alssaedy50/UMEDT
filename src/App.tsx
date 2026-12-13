@@ -1468,14 +1468,32 @@ export default function App() {
     const cleanLower = entry.term.trim().toLowerCase();
     const existing = terms.find((t) => t.termNormalized === cleanLower || t.term.trim().toLowerCase() === cleanLower);
     if (existing) {
+      if (!existing.alreadyKnown && !existing.srsData) {
+        handleUpdateVocabularyPlan((prev) => {
+          const currentIds = Array.isArray(prev.selectedTermIds) ? prev.selectedTermIds : [];
+          if (currentIds.includes(existing.id)) return prev;
+          return {
+            ...prev,
+            selectedTermIds: [existing.id, ...currentIds],
+            updatedAt: new Date().toISOString()
+          };
+        });
+      }
       openTermDetail(existing.id);
-      showToast(`"${existing.term}" موجود بالفعل في مفرداتك`);
       return;
     }
     const created = offlineEntryToDictionaryTerm(entry);
     setTerms((prev) => [created, ...prev]);
+    handleUpdateVocabularyPlan((prev) => {
+      const currentIds = Array.isArray(prev.selectedTermIds) ? prev.selectedTermIds : [];
+      return {
+        ...prev,
+        selectedTermIds: [created.id, ...currentIds.filter((id) => id !== created.id)],
+        updatedAt: new Date().toISOString()
+      };
+    });
     openTermDetail(created.id);
-    showToast(`تمت إضافة "${created.term}" إلى مفرداتك`);
+    showToast(`Added "${created.term}" to Dictionary & Study Pool`);
   };
 
   const triggerTTS = (text: string, key: string, lang?: string, rate?: number) => {
@@ -3995,6 +4013,10 @@ export default function App() {
               setLibraryInitialMode(undefined);
               setLibraryDraftTerm('');
               setLibraryOpenDrugImport(false);
+            }}
+            onOpenDictionary={() => {
+              setDictionaryCategory('terms');
+              setActiveTab('home');
             }}
             onOpenDrugsDictionary={() => {
               setDictionaryCategory('drugs');

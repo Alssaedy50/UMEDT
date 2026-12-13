@@ -21,7 +21,8 @@ import {
   Play,
   ClipboardCheck,
   Image as ImageIcon,
-  Clock
+  Clock,
+  Search
 } from 'lucide-react';
 import {
   DictionaryTerm,
@@ -105,6 +106,7 @@ interface FlashcardsStudyStudioProps {
   onToggleFavoriteSentence?: (sentenceId: string, e?: React.MouseEvent) => void;
   onOpenTermDetail: (termId: string) => void;
   onOpenTopicFromLibrary?: (topicId: string) => void;
+  onOpenDictionary?: () => void;
   onToggleAlreadyKnownTerm?: (termId: string, explicitValue?: boolean) => void;
   showToast?: (message: string, type?: string) => void;
 }
@@ -130,6 +132,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
     onToggleFavoriteTerm,
     onOpenTermDetail,
     onOpenTopicFromLibrary,
+    onOpenDictionary,
     onToggleAlreadyKnownTerm,
     showToast
   }) => {
@@ -1313,7 +1316,9 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               setStudioView('practice');
             }}
             className={`w-full p-4 sm:p-5 rounded-3xl text-white text-left flex items-center gap-3.5 shadow-sm transition-colors ${
-              studyScope === 'topic_quizzes'
+              sessionQueue.length === 0
+                ? 'bg-slate-600/70 dark:bg-slate-800/90 opacity-75'
+                : studyScope === 'topic_quizzes'
                 ? 'bg-indigo-600 hover:bg-indigo-500'
                 : 'bg-emerald-600 hover:bg-emerald-500'
             }`}
@@ -1339,7 +1344,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                 {sessionQueue.length > 0
                   ? `${sessionQueue.length} cards ready · ${modeLabel}`
                   : studyScope === 'due'
-                  ? 'Add terms via Topics or Screen Cards first'
+                  ? 'Add terms from Dictionary, Topics, or Screen Cards first'
                   : 'Tap Options to choose another topic or pool'}
               </p>
             </div>
@@ -1363,6 +1368,26 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               </p>
             </div>
           </button>
+
+          {onOpenDictionary && masterTargetTerms.length === 0 && (
+            <button
+              type="button"
+              onClick={onOpenDictionary}
+              className="w-full p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 hover:border-emerald-500/50 border border-slate-200/80 dark:border-slate-800 text-left flex items-center gap-3.5 transition-colors"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Search className="w-6 h-6" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                  Browse Dictionary
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
+                  Search 189,788 offline medical &amp; general terms and add them to your Study Pool
+                </p>
+              </div>
+            </button>
+          )}
 
           {/* Clean Secondary Actions Row */}
           <div className="grid grid-cols-2 gap-2.5">

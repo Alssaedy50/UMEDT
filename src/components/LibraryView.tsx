@@ -154,6 +154,7 @@ interface LibraryViewProps {
   onToggleFavoriteSentence: (sentenceId: string, e?: React.MouseEvent) => void;
   onToggleFavoriteTopic?: (topicId: string, e?: React.MouseEvent) => void;
   onOpenTopicFromLibrary?: (topicId: string) => void;
+  onOpenDictionary?: () => void;
   onTriggerTTS: (text: string, key: string, lang?: string) => void;
   onSaveManualTerm: (
     newTerm: DictionaryTerm,
@@ -208,6 +209,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onToggleFavoriteSentence,
   onToggleFavoriteTopic,
   onOpenTopicFromLibrary,
+  onOpenDictionary,
   onTriggerTTS,
   onSaveManualTerm,
   onCommitBatch,
@@ -1325,30 +1327,23 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       });
   }, [cloudSummary.blocks, cloudFilterTab, cloudSearchQuery]);
 
-  // Unified accurate counts across Topics, Standalone Blocks, Books, Exams & Cloud Dictionary
+  // Unified accurate counts across Topics, Standalone Blocks, Books & Exams
   const cloudCatalogCounts = useMemo(() => {
     const standaloneBlocks = cloudSummary.blocks.filter(
       (b) => b.totalTopicsCount === 0
     );
-    const hasDictPack = (cloudSummary.cloudDictionaryTotalCount || 0) > 0 ? 1 : 0;
-    const isDictDownloaded =
-      hasDictPack === 1 &&
-      (cloudSummary.cloudTermsDownloadedCount ?? cloudSummary.cloudDictionaryDownloadedCount ?? 0) >=
-        (cloudSummary.cloudTermsTotalCount ?? cloudSummary.cloudDictionaryTotalCount ?? 0);
 
     const allTotal =
       cloudSummary.totalCloudTopicsCount +
       standaloneBlocks.length +
       (cloudSummary.totalCloudBooksCount || 0) +
-      (cloudSummary.totalCloudExamsCount || 0) +
-      hasDictPack;
+      (cloudSummary.totalCloudExamsCount || 0);
 
     const localTotal =
       cloudSummary.downloadedTopicsCount +
       standaloneBlocks.filter((b) => b.isDownloaded).length +
       (cloudSummary.downloadedBooksCount || 0) +
-      (cloudSummary.downloadedExamsCount || 0) +
-      (isDictDownloaded ? 1 : 0);
+      (cloudSummary.downloadedExamsCount || 0);
 
     const cloudOnlyTotal = Math.max(0, allTotal - localTotal);
     return { allTotal, localTotal, cloudOnlyTotal };
@@ -1587,37 +1582,40 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="truncate">All</span>
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                  <span>All</span>
                   <span className="font-mono text-[10px] opacity-80">
-                    ({cloudCatalogCounts.allTotal})
+                    {cloudCatalogCounts.allTotal}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setCloudFilterTab('local')}
-                  className={`min-h-[34px] px-1.5 sm:px-3 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-colors flex items-center justify-center gap-1 leading-tight text-center ${
+                  className={`min-h-[34px] px-2 sm:px-3 py-1 rounded-lg text-[11px] font-extrabold transition-colors flex items-center justify-center gap-1.5 leading-tight text-center ${
                     cloudFilterTab === 'local'
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="truncate">Local Library</span>
+                  <HardDrive className="w-3.5 h-3.5 shrink-0" />
+                  <span>Local</span>
                   <span className="font-mono text-[10px] opacity-85">
-                    ({cloudCatalogCounts.localTotal})
+                    {cloudCatalogCounts.localTotal}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setCloudFilterTab('cloud')}
-                  className={`min-h-[34px] px-1.5 sm:px-3 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-colors flex items-center justify-center gap-1 leading-tight text-center ${
+                  className={`min-h-[34px] px-2 sm:px-3 py-1 rounded-lg text-[11px] font-extrabold transition-colors flex items-center justify-center gap-1.5 leading-tight text-center ${
                     cloudFilterTab === 'cloud'
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="truncate">Cloud Library</span>
+                  <Cloud className="w-3.5 h-3.5 shrink-0" />
+                  <span>Cloud</span>
                   <span className="font-mono text-[10px] opacity-85">
-                    ({cloudCatalogCounts.cloudOnlyTotal})
+                    {cloudCatalogCounts.cloudOnlyTotal}
                   </span>
                 </button>
               </div>
@@ -2017,83 +2015,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
             )}
 
-            {/* Cloud Dictionary & Lexicon Pack (Manual Download Only) */}
-            {(cloudSummary.cloudDictionaryTotalCount || 0) > 0 && (() => {
-              const totalDict = cloudSummary.cloudDictionaryTotalCount || 0;
-              const downloadedDict = cloudSummary.cloudDictionaryDownloadedCount || 0;
-              const pendingUpdates =
-                cloudSummary.cloudDictionaryUpdateCount ?? Math.max(0, totalDict - downloadedDict);
-              const isFullyUpToDate = downloadedDict >= totalDict && pendingUpdates === 0;
-              const isUpdateOnly = downloadedDict >= totalDict && pendingUpdates > 0;
-              const cloudTermsTotal = cloudSummary.cloudTermsTotalCount ?? 0;
-              const cloudTermsDownloaded = cloudSummary.cloudTermsDownloadedCount ?? 0;
-              const cloudSentencesTotal = cloudSummary.cloudSentencesTotalCount ?? 0;
-              const localOnlyExtraTerms = Math.max(0, terms.length - cloudTermsDownloaded);
 
-              if (cloudFilterTab === 'local' && downloadedDict === 0) return null;
-              if (cloudFilterTab === 'cloud' && isFullyUpToDate) return null;
-
-              return (
-                <div className="pt-2 space-y-2 border-t border-slate-100 dark:border-slate-800">
-                  <div className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 flex items-center justify-between gap-2.5 text-xs">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="font-extrabold text-slate-900 dark:text-white leading-snug">
-                        Cloud Medical Dictionary
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                        Total local dictionary:{' '}
-                        <strong className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-                          {terms.length.toLocaleString()}
-                        </strong>{' '}
-                        terms
-                        {localOnlyExtraTerms > 0 && (
-                          <span className="text-slate-500 dark:text-slate-400">
-                            {' '}
-                            ({localOnlyExtraTerms.toLocaleString()} imported locally)
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                        <span>
-                          Cloud: {cloudTermsDownloaded.toLocaleString()}/{cloudTermsTotal.toLocaleString()} terms
-                        </span>
-                        {cloudSentencesTotal > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{cloudSentencesTotal.toLocaleString()} sentences</span>
-                          </>
-                        )}
-                        <span aria-hidden="true">·</span>
-                        <span
-                          className={
-                            isFullyUpToDate
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }
-                        >
-                          {isFullyUpToDate
-                            ? 'Local & Up to date'
-                            : isUpdateOnly
-                              ? `Update available (${pendingUpdates})`
-                              : 'Cloud'}
-                        </span>
-                      </div>
-                    </div>
-                    {!isFullyUpToDate && (
-                      <button
-                        type="button"
-                        disabled={busyTargetKey === 'dictionary:all'}
-                        onClick={() => void handleDownloadTarget('dictionary', 'all')}
-                        className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center gap-1 disabled:opacity-50 whitespace-nowrap shrink-0"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{isUpdateOnly ? 'Update' : 'Download'}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
 
             {/* Academic Exam Packages Section */}
             {filteredCloudExams.length > 0 && (
@@ -2219,7 +2141,18 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                               className="p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5 text-xs"
                             >
                               <div dir="auto" className="font-extrabold text-slate-900 dark:text-white break-words">
-                                {item.titleEn || item.titleAr || item.id}
+                                {(() => {
+                                  const raw = item as unknown as Record<string, unknown>;
+                                  const candidate =
+                                    item.titleEn ||
+                                    item.titleAr ||
+                                    (typeof raw.genericName === 'string' && raw.genericName) ||
+                                    (typeof raw.nameEn === 'string' && raw.nameEn) ||
+                                    (typeof raw.name === 'string' && raw.name) ||
+                                    (typeof raw.title === 'string' && raw.title) ||
+                                    item.id;
+                                  return String(candidate);
+                                })()}
                               </div>
                               {(item.summaryEn || item.summaryAr || item.descriptionEn || item.descriptionAr) && (
                                 <p dir="auto" className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
@@ -2811,6 +2744,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           onOpenTermDetail={onOpenTermDetail}
           onToggleAlreadyKnownTerm={onToggleAlreadyKnownTerm}
           onOpenTopicFromLibrary={onOpenTopicFromLibrary}
+          onOpenDictionary={onOpenDictionary}
           showToast={showToast}
         />
       )}

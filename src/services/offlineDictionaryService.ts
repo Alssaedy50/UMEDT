@@ -81,6 +81,32 @@ async function loadGeneralShard(key: string): Promise<RawShardTuple[]> {
   return list;
 }
 
+function normalizeArabicForSearch(text: string): string {
+  return text
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function scoreArabicMatch(arNormalized: string, qNormalized: string): number {
+  if (!arNormalized || !qNormalized) return 0;
+  if (arNormalized === qNormalized) return 1000;
+  const segments = arNormalized.split(/[،,;؛/()\[\]]+/).map((s) => s.trim()).filter(Boolean);
+  for (const seg of segments) {
+    if (seg === qNormalized) return 950;
+    if (seg.startsWith(`${qNormalized} `)) return 750;
+    if (seg.startsWith(qNormalized)) return 620 - Math.min(180, seg.length);
+  }
+  if (arNormalized.includes(` ${qNormalized}`)) return 360 - Math.min(120, arNormalized.length);
+  if (arNormalized.includes(qNormalized)) return 200 - Math.min(100, arNormalized.length);
+  return 0;
+}
+
 function scoreMatch(termLower: string, queryLower: string): number {
   if (termLower === queryLower) return 1000;
   if (termLower.startsWith(`${queryLower} `) || termLower.startsWith(`${queryLower}(`)) return 800;
@@ -132,34 +158,52 @@ export async function searchOfflineDictionaries(
       }
     }
   } else {
-    // Arabic query: search already-cached shards first, or scan top letters lazily (bounded)
+    // Arabic query: normalize diacritics/hamzas and scan shards in parallel batches
+    const qNorm = normalizeArabicForSearch(q);
+    if (qNorm.length < 2) return [];
     const keys = 'abcdefghijklmnopqrstuvwxyz'.split('');
-    const maxFound = limit * 2;
-    for (const k of keys) {
-      if (scored.length >= maxFound) break;
-      if (scope !== 'General') {
-        const umdRows = await loadUmdShard(k);
+    const batchSize = 6;
+    const maxCandidates = Math.max(limit * 4, 80);
+
+    for (let i = 0; i < keys.length; i += batchSize) {
+      const batch = keys.slice(i, i + batchSize);
+      const batchResults = await Promise.all(
+        batch.map(async (k) => {
+          const [umdRows, genRows] = await Promise.all([
+            scope === 'General' ? Promise.resolve([]) : loadUmdShard(k),
+            scope === 'Medical' ? Promise.resolve([]) : loadGeneralShard(k)
+          ]);
+          return { umdRows, genRows };
+        })
+      );
+
+      for (const { umdRows, genRows } of batchResults) {
         for (const [en, ar] of umdRows) {
-          if (ar.includes(q)) {
+          const arNorm = normalizeArabicForSearch(ar);
+          if (!arNorm.includes(qNorm)) continue;
+          const s = scoreArabicMatch(arNorm, qNorm);
+          if (s > 0) {
             scored.push({
-              score: ar.startsWith(q) ? 500 : 200,
+              score: s + 5,
               entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' }
             });
-            if (scored.length >= maxFound) break;
+          }
+        }
+        for (const [en, ar] of genRows) {
+          const arNorm = normalizeArabicForSearch(ar);
+          if (!arNorm.includes(qNorm)) continue;
+          const s = scoreArabicMatch(arNorm, qNorm);
+          if (s > 0) {
+            scored.push({
+              score: s,
+              entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
+            });
           }
         }
       }
-      if (scope !== 'Medical' && scored.length < maxFound) {
-        const genRows = await loadGeneralShard(k);
-        for (const [en, ar] of genRows) {
-          if (ar.includes(q)) {
-            scored.push({
-              score: ar.startsWith(q) ? 490 : 190,
-              entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
-            });
-            if (scored.length >= maxFound) break;
-          }
-        }
+
+      if (scored.length >= maxCandidates && scored.some((item) => item.score >= 900)) {
+        break;
       }
     }
   }
