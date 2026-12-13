@@ -4555,8 +4555,8 @@ async function main() {
     );
     assertCondition(
       libraryViewSource.includes("handleDownloadTarget('exam'") &&
-        libraryViewSource.includes("handleDownloadTarget('dictionary'"),
-      'LibraryView.tsx must provide explicit Download buttons for Cloud Exams and Cloud Dictionary Packs'
+        !libraryViewSource.includes('Cloud Medical Dictionary'),
+      'LibraryView.tsx must provide explicit Download buttons for Cloud Exams while relying on the unified built-in offline dictionary'
     );
 
     // Clear exams & verify catalog refresh leaves local topics/terms/exams untouched while selective exam download pulls on click
