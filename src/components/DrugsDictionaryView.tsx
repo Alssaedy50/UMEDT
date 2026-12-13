@@ -64,7 +64,6 @@ import {
 } from '../utils/downloadHelper';
 import { sendInteractiveFileToTelegram } from '../services/telegramBackupService';
 import { DrugProfileView } from './DrugProfileView';
-import { DrugBarcodeScannerModal } from './DrugBarcodeScannerModal';
 import type { TopicArticle } from '../types/lexicon';
 
 interface DrugsDictionaryViewProps {
@@ -140,7 +139,6 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
       onInitialDrugConsumed?.();
     }
   }, [initialSelectedDrugId, onInitialDrugConsumed]);
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -233,7 +231,6 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
   useEffect(() => {
     onSubPageOpenChange?.(
       Boolean(activeDrug) ||
-        isScannerOpen ||
         isDrawerOpen ||
         showBeginnerGuide ||
         Boolean(exportTargetGroup)
@@ -241,7 +238,6 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
     return () => onSubPageOpenChange?.(false);
   }, [
     activeDrug,
-    isScannerOpen,
     isDrawerOpen,
     showBeginnerGuide,
     exportTargetGroup,
@@ -596,16 +592,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setIsScannerOpen(true)}
-            className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap shadow-xs transition-colors"
-            title="Barcode"
-            aria-label="Barcode"
-          >
-            <ScanBarcode className="w-3.5 h-3.5 shrink-0" />
-            <span>Barcode</span>
-          </button>
+
         </div>
 
         {/* Row 2: Clean Equal 4-Column Study Organization Switcher */}
@@ -820,7 +807,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
                 No drugs matched "{query}"
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Try searching by generic name, brand name, or use the barcode scanner.
+                Try searching by generic name, brand name, or therapeutic class.
               </p>
             </div>
           ) : groupingMode === 'all' ? (
@@ -1380,19 +1367,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
         </div>
       )}
 
-      {/* Barcode Scanner & Manual Lookup Modal */}
-      <DrugBarcodeScannerModal
-        isOpen={isScannerOpen}
-        onClose={() => setIsScannerOpen(false)}
-        drugs={drugs}
-        onSelectDrug={handleOpenDrug}
-        onSwitchToManualSearch={(q) => {
-          if (q) setQuery(q);
-          window.setTimeout(() => searchInputRef.current?.focus(), 60);
-        }}
-        onOpenDrugImport={onOpenDrugImport}
-        showToast={showToast}
-      />
+
     </div>
   );
 };

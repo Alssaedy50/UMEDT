@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx scripts/verify-master-data.ts && tsx scripts/verify-mind-map-export.ts && tsx scripts/verify-mind-map-library-portal.ts && tsx scripts/verify-3d-simulations.ts && tsx scripts/verify-drug-database.ts && tsx scripts/verify-vocabulary-system.ts && tsx scripts/verify-release-readiness.ts",
+    "test": "tsx scripts/verify-master-data.ts && tsx scripts/verify-mind-map-export.ts && tsx scripts/verify-mind-map-library-portal.ts && tsx scripts/verify-drug-database.ts && tsx scripts/verify-vocabulary-system.ts && tsx scripts/verify-release-readiness.ts",
     "cap:sync": "npm run build && npx cap sync android",
     "release:data": "tsx scripts/publish-data-release.ts"
   },
@@ -22,7 +22,6 @@
     "@google/genai": "^2.32.0",
     "@pdf-lib/fontkit": "^1.1.1",
     "@tailwindcss/vite": "^4.1.4",
-    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.3.4",
     "bidi-js": "^1.1.0",
     "dotenv": "^17.2.3",
@@ -32,7 +31,6 @@
     "pdf-lib": "^1.17.1",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "three": "^0.187.0",
     "vite": "^6.2.0"
   },
   "devDependencies": {

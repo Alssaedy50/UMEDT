@@ -14,7 +14,6 @@ import {
   Edit3,
   ExternalLink,
   Save,
-  Box,
   PenTool
 } from 'lucide-react';
 import { DictionaryTerm, TopicArticle } from '../types/lexicon';
@@ -33,7 +32,6 @@ import {
 import { MIND_MAP_COLOR_MODES } from '../services/mindMapColorEngine';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
 import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
-import { MindMapSimulationsSection } from './MindMapSimulationsSection';
 import { MedicalDrawingSection } from './MedicalDrawingSection';
 import { AiContentGuideModal } from './AiContentGuideModal';
 import { parseUploadedFile } from '../services/fileParserService';
@@ -100,7 +98,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [scopeTopicId, setScopeTopicId] = useState<string>(initialTopic?.id || 'ALL');
   const [activeMapId, setActiveMapId] = useState<string | null>(initialMindMapId || null);
   const [studioMode, setStudioMode] = useState<'list' | 'create' | 'import' | 'canvas' | 'viewer'>('list');
-  const [contentTypeTab, setContentTypeTab] = useState<'mindmaps' | 'simulations' | 'drawing'>('mindmaps');
+  const [contentTypeTab, setContentTypeTab] = useState<'mindmaps' | 'drawing'>('mindmaps');
   const [confirmDeleteMapId, setConfirmDeleteMapId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<'updated' | 'created' | 'name'>('updated');
   const [creationTitle, setCreationTitle] = useState(
@@ -127,7 +125,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     initialImportDraft.importColorMode
   );
   const [isAiGuideOpen, setIsAiGuideOpen] = useState(false);
-  const [isSimSubPageOpen, setIsSimSubPageOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const onCloseRef = useRef(onClose);
   const historyEntryRef = useRef(false);
@@ -140,7 +137,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     const isOpenedPage =
       studioMode !== 'list' ||
       contentTypeTab === 'drawing' ||
-      isSimSubPageOpen ||
       isAiGuideOpen;
     onSubPageOpenChange?.(isOpenedPage);
     return () => onSubPageOpenChange?.(false);
@@ -148,7 +144,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
     isStandalonePage,
     studioMode,
     contentTypeTab,
-    isSimSubPageOpen,
     isAiGuideOpen,
     onSubPageOpenChange
   ]);
@@ -588,7 +583,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       <div className={isStandalonePage ? 'p-3.5 sm:p-5 space-y-4' : 'flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4'}>
         {/* Unified Content Type Switcher inside the Mind Maps Page */}
         {studioMode === 'list' && (
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setContentTypeTab('mindmaps')}
@@ -600,18 +595,6 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             >
               <Network className="w-4 h-4 shrink-0" />
               <span className="truncate">Mind Maps</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setContentTypeTab('simulations')}
-              className={`min-h-10 rounded-xl px-2.5 py-2 text-xs font-black flex items-center justify-center gap-1.5 transition-colors ${
-                contentTypeTab === 'simulations'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/70'
-              }`}
-            >
-              <Box className="w-4 h-4 shrink-0" />
-              <span className="truncate">3D Simulations</span>
             </button>
             <button
               type="button"
@@ -628,17 +611,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
           </div>
         )}
 
-        {studioMode === 'list' && contentTypeTab === 'simulations' ? (
-          <MindMapSimulationsSection
-            topics={topics}
-            terms={terms}
-            initialTopic={initialTopic}
-            onOpenTermDetail={onOpenTermDetail}
-            onOpenLinkedTopic={onOpenLinkedTopic}
-            onSubPageOpenChange={setIsSimSubPageOpen}
-            showToast={(msg) => showToast(msg)}
-          />
-        ) : studioMode === 'list' && contentTypeTab === 'drawing' ? (
+        {studioMode === 'list' && contentTypeTab === 'drawing' ? (
           <MedicalDrawingSection
             topics={topics}
             initialTopic={initialTopic}

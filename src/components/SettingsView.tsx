@@ -649,30 +649,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </button>
 
-        {/* 2. Connection Mode */}
-        <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
-            {effectiveOnline ? (
-              <Wifi className="w-4 h-4 text-emerald-500 shrink-0" />
-            ) : (
-              <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
-            )}
-            <span>Network</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleSimulatedOffline}
-            className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-bold transition-colors ${
-              effectiveOnline
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-            }`}
-          >
-            {effectiveOnline ? 'Online' : 'Offline'}
-          </button>
-        </div>
-
         {/* 3. Telegram Backup */}
         <button
           type="button"
@@ -725,23 +701,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
             <span>{backupHistory.length}</span>
-            <ChevronRight className="w-4 h-4" />
-          </div>
-        </button>
-
-        {/* 5. Duplicate Policy */}
-        <button
-          type="button"
-          onClick={() => setActiveModal('conflict')}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
-        >
-          <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
-            <Layers className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>Duplicates</span>
-          </div>
-
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <span>{conflictLabel}</span>
             <ChevronRight className="w-4 h-4" />
           </div>
         </button>
