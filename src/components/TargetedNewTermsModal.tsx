@@ -54,6 +54,7 @@ interface TargetedNewTermsModalProps {
   onMarkTermKnown?: (termId: string) => void;
   onRemoveFromMasterList?: (termId: string) => void;
   onClearMasterList?: () => void;
+  onOpenDictionary?: () => void;
   onPracticeTerms: (terms: DictionaryTerm[]) => void;
   showToast?: (message: string, type?: string) => void;
 }
@@ -80,6 +81,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
   onMarkTermKnown,
   onRemoveFromMasterList,
   onClearMasterList,
+  onOpenDictionary,
   onPracticeTerms,
   showToast
 }) => {
@@ -478,9 +480,24 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                       {activeSourceTerms.length === 0
-                        ? 'Add unfamiliar terms while reading Topics or use Screen Cards to build your Master Target List.'
+                        ? 'Add terms from the built-in Dictionary, Topics, or Screen Cards to build your Master Target List.'
                         : 'Try clearing the search query or selecting another category.'}
                     </p>
+                    {activeSourceTerms.length === 0 && onOpenDictionary && (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenDictionary();
+                          }}
+                          className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                        >
+                          <Search className="w-3.5 h-3.5 shrink-0" />
+                          <span>Browse Dictionary</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   filteredTerms.map((term, idx) => {
@@ -623,7 +640,7 @@ export const TargetedNewTermsModal: React.FC<TargetedNewTermsModalProps> = ({
                 type="button"
                 disabled={activeSourceTerms.length === 0}
                 onClick={() => setActiveTab('export')}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
               >
                 <ImageIcon className="w-4 h-4 shrink-0" />
                 <span>HD Image</span>

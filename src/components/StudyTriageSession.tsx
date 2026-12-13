@@ -10,7 +10,8 @@ import {
   BookOpen,
   Image as ImageIcon,
   Play,
-  HelpCircle
+  HelpCircle,
+  Search
 } from 'lucide-react';
 import { DictionaryTerm, TopicArticle } from '../types/lexicon';
 import {
@@ -34,9 +35,10 @@ interface StudyTriageSessionProps {
   onMarkKnown: (termId: string, known: boolean) => void;
   onAddToMasterTarget: (termId: string) => void;
   onRemoveFromMasterTarget: (termId: string) => void;
-  onTriggerTTS: (text: string, key: string, lang?: string) => void;
+  onTriggerTTS: (text: string, key: string, lang?: string, rate?: number) => void;
   onStartDailyPlan: () => void;
   onOpenExportSheet: () => void;
+  onOpenDictionary?: () => void;
 }
 
 interface TriageHistoryEntry {
@@ -59,7 +61,8 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
   onRemoveFromMasterTarget,
   onTriggerTTS,
   onStartDailyPlan,
-  onOpenExportSheet
+  onOpenExportSheet,
+  onOpenDictionary
 }) => {
   const [history, setHistory] = useState<TriageHistoryEntry[]>([]);
   const [skippedKnownCount, setSkippedKnownCount] = useState(0);
@@ -287,13 +290,29 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
               )}
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={onBackToHub}
-              className="min-h-[46px] px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold transition-colors"
-            >
-              Back to Study Hub
-            </button>
+            <div className="space-y-2.5 max-w-sm mx-auto">
+              {onOpenDictionary && (
+                <button
+                  type="button"
+                  onClick={onOpenDictionary}
+                  className="w-full min-h-[48px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-xs transition-colors"
+                >
+                  <Search className="w-4 h-4 shrink-0" />
+                  <span>Browse Dictionary</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onBackToHub}
+                className={`w-full min-h-[44px] px-5 py-2.5 rounded-2xl text-sm font-extrabold transition-colors ${
+                  onOpenDictionary
+                    ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
+              >
+                Back to Study Hub
+              </button>
+            </div>
           )}
         </div>
       ) : currentTerm ? (
@@ -318,22 +337,27 @@ export const StudyTriageSession: React.FC<StudyTriageSessionProps> = ({
                 {currentTerm.term}
               </h3>
 
-              {currentTerm.phonetic && (
-                <p dir="ltr" className="text-sm font-mono text-slate-400">
-                  {currentTerm.phonetic}
-                </p>
-              )}
-
-              <div className="flex items-center justify-center gap-2 pt-1">
+              <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
                 <button
                   type="button"
                   onClick={() =>
                     onTriggerTTS(currentTerm.term, `triage-tts-${currentTerm.id}`, 'en-US')
                   }
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold transition-colors"
                 >
                   <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>Pronounce</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTriggerTTS(currentTerm.term, `triage-tts-slow-${currentTerm.id}`, 'en-US', 0.7)
+                  }
+                  className="inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-extrabold transition-colors"
+                  title="Slow pronunciation (0.7x)"
+                >
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>0.7x</span>
                 </button>
 
                 {!peekedMeaning && !learningExposureTerm && (

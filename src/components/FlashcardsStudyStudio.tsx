@@ -95,7 +95,7 @@ interface FlashcardsStudyStudioProps {
   sentences?: LinkedSentence[];
   topics?: TopicArticle[];
   onBack: () => void;
-  onTriggerTTS: (text: string, key: string, lang?: string) => void;
+  onTriggerTTS: (text: string, key: string, lang?: string, rate?: number) => void;
   onRecordSm2Review: (
     kind: 'term' | 'sentence',
     id: string,
@@ -1066,6 +1066,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           }
           onRemoveFromMasterList={handleRemoveFromMasterList}
           onClearMasterList={handleClearMasterList}
+          onOpenDictionary={onOpenDictionary}
           onPracticeTerms={(pickedTerms) => {
             setStudioView('practice');
             buildFreshQueue({
@@ -1114,6 +1115,46 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
             >
               <SlidersHorizontal className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>Options</span>
+            </button>
+          </div>
+
+          {/* Compact Icon Mode Switcher */}
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setStudyScope('due')}
+              className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors ${
+                studyScope === 'due'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Play className="w-3.5 h-3.5 shrink-0" />
+              <span>Daily</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudyScope('all')}
+              className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors ${
+                studyScope === 'all'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Shuffle className="w-3.5 h-3.5 shrink-0" />
+              <span>Random</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudyScope('topic_quizzes')}
+              className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors ${
+                studyScope === 'topic_quizzes'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+              <span>Quizzes</span>
             </button>
           </div>
 
@@ -1214,7 +1255,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
 
                 {dailyPlanResult.masterTargetUnstudiedCount === 0 && !dailyPlanResult.isReviewOnlyDay && (
                   <div className="p-3 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300/60 dark:border-amber-800/60 text-xs font-semibold text-amber-800 dark:text-amber-200">
-                    Your Master Pool is empty. Pick unfamiliar terms while reading Topics or use Screen Cards below.
+                    Your Master Pool is empty. Add terms from Dictionary, Topics, or Screen Cards below.
                   </div>
                 )}
 
@@ -1312,6 +1353,20 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
           <button
             type="button"
             onClick={() => {
+              if (sessionQueue.length === 0) {
+                if (studyScope === 'due') {
+                  if (screeningCandidateTerms.length > 0) {
+                    setStudioView('triage');
+                  } else if (onOpenDictionary) {
+                    onOpenDictionary();
+                  } else {
+                    setIsOptionsOpen(true);
+                  }
+                } else {
+                  setIsOptionsOpen(true);
+                }
+                return;
+              }
               buildFreshQueue();
               setStudioView('practice');
             }}
@@ -1441,6 +1496,7 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
               buildFreshQueue({ scopeOverride: 'due' });
             }}
             onOpenExportSheet={() => openTargetTermsModal('export')}
+            onOpenDictionary={onOpenDictionary}
           />
           {activeModals}
         </>
@@ -2271,22 +2327,29 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
                       >
                         {currentTerm.term}
                       </h3>
-                      {true && (
-                        <p dir="ltr" className="text-sm font-mono text-slate-400">
-                          
-                        </p>
-                      )}
-                      <div className="flex items-center justify-center gap-2 pt-1">
+                      <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onTriggerTTS(currentTerm.term, `fc-tts-${currentTerm.id}`, 'en-US');
                           }}
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:text-emerald-600"
+                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:text-emerald-600"
                         >
                           <Volume2 className="w-4 h-4" />
                           <span>Pronounce</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onTriggerTTS(currentTerm.term, `fc-tts-slow-${currentTerm.id}`, 'en-US', 0.7);
+                          }}
+                          className="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-extrabold hover:text-emerald-600"
+                          title="Slow pronunciation (0.7x)"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>0.7x</span>
                         </button>
                         {currentTermContext && (
                           <button
