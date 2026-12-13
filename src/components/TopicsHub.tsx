@@ -83,6 +83,7 @@ import {
   extractInlineBilingualPairsFromText,
   buildEnglishInflectionCandidates
 } from '../engine/hybridTranslator';
+import { lookupOfflineExactTerm } from '../services/offlineDictionaryService';
 import {
   loadMedicalBlocks,
   saveMedicalBlocks,
@@ -1566,6 +1567,23 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       suggestedPos: cleaned.includes(' ') ? 'phrase' : 'noun',
       morphologySummary: morphPartsSummary || undefined
     });
+
+    // Seamless fallback to the built-in 189,788 offline dictionary (WHO Medical + General English)
+    if (!quickLookup?.translationAr) {
+      void lookupOfflineExactTerm(cleaned).then((offlineHit) => {
+        if (!offlineHit?.translation) return;
+        setSelectionState((prev) => {
+          if (!prev || prev.selectedText !== cleaned || prev.matchedTerm) return prev;
+          return {
+            ...prev,
+            suggestedTranslationAr: offlineHit.translation
+          };
+        });
+        setEditableTranslationAr((prevVal) =>
+          !prevVal.trim() || prevVal === morphAr ? offlineHit.translation : prevVal
+        );
+      });
+    }
   };
 
   const handleRefineUnknownWordWithGemini = async () => {

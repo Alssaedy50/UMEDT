@@ -81,7 +81,7 @@ async function loadGeneralShard(key: string): Promise<RawShardTuple[]> {
   return list;
 }
 
-function normalizeArabicForSearch(text: string): string {
+export function normalizeArabicForSearch(text: string): string {
   return text
     .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا')
@@ -225,22 +225,38 @@ export async function searchOfflineDictionaries(
  * Instant exact lookup for a single English word or phrase across WHO UMD first, then General English.
  */
 export async function lookupOfflineExactTerm(rawWord: string): Promise<OfflineDictionaryEntry | null> {
-  const clean = rawWord.trim().toLowerCase();
+  const clean = rawWord.trim().toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
   if (clean.length < 2 || !/^[a-z]/.test(clean)) return null;
-  const key = shardKeyForWord(clean);
 
-  const umdRows = await loadUmdShard(key);
-  for (const [en, ar] of umdRows) {
-    const enLower = en.toLowerCase();
-    if (enLower === clean || enLower.startsWith(`${clean} (`)) {
-      return { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' };
-    }
+  const candidates: string[] = [clean];
+  if (clean.length > 4 && clean.endsWith('ies')) candidates.push(`${clean.slice(0, -3)}y`);
+  if (clean.length > 4 && clean.endsWith('es')) candidates.push(clean.slice(0, -2));
+  if (clean.length > 3 && clean.endsWith('s') && !clean.endsWith('ss') && !clean.endsWith('is') && !clean.endsWith('us')) {
+    candidates.push(clean.slice(0, -1));
+  }
+  if (clean.length > 5 && clean.endsWith('ing')) {
+    candidates.push(clean.slice(0, -3));
+    candidates.push(`${clean.slice(0, -3)}e`);
+  }
+  if (clean.length > 4 && clean.endsWith('ed')) {
+    candidates.push(clean.slice(0, -2));
+    candidates.push(clean.slice(0, -1));
   }
 
-  const genRows = await loadGeneralShard(key);
-  for (const [en, ar] of genRows) {
-    if (en.toLowerCase() === clean) {
-      return { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' };
+  const key = shardKeyForWord(clean);
+  const [umdRows, genRows] = await Promise.all([loadUmdShard(key), loadGeneralShard(key)]);
+
+  for (const cand of candidates) {
+    for (const [en, ar] of umdRows) {
+      const enLower = en.toLowerCase();
+      if (enLower === cand || enLower.startsWith(`${cand} (`)) {
+        return { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' };
+      }
+    }
+    for (const [en, ar] of genRows) {
+      if (en.toLowerCase() === cand) {
+        return { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' };
+      }
     }
   }
   return null;

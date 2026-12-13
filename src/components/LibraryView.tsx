@@ -1649,13 +1649,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               {filteredCloudBlocks.length === 0 &&
               filteredCloudBooks.length === 0 &&
               filteredCloudExams.length === 0 &&
-              filteredDynamicCollections.length === 0 &&
-              (cloudSummary.cloudDictionaryTotalCount || 0) === 0 ? (
+              filteredDynamicCollections.length === 0 ? (
                 <div className="px-3 py-4 text-center rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-[11px] font-bold text-slate-500">
                   {!isCloudSyncOnline()
                     ? 'Internet connection is required to load the Cloud Library.'
                     : cloudFilterTab === 'local'
-                    ? 'Local Library is empty — download items from Cloud Library.'
+                    ? 'No downloaded items yet — switch to Cloud to download.'
                     : 'No items match the current search or filter.'}
                 </div>
               ) : (

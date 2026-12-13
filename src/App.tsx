@@ -101,7 +101,7 @@ import {
   saveStudyStudioPrefs
 } from './utils/studyStudioEngine';
 import { SearchHub } from './components/SearchHub';
-import { OfflineDictionaryEntry, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
+import { OfflineDictionaryEntry, lookupOfflineExactTerm, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
 import { TopicsHub } from './components/TopicsHub';
 import { MindMapStudioModal } from './components/MindMapStudioModal';
 import { TermDetailSheet } from './components/TermDetailSheet';
@@ -1906,6 +1906,16 @@ export default function App() {
           const match = findCopiedDictionaryMatch(selected);
           if (match) {
             showFloatingCopiedTranslationCard(match);
+          } else {
+            void lookupOfflineExactTerm(selected).then((offHit) => {
+              if (!offHit) return;
+              showFloatingCopiedTranslationCard({
+                term: offHit.term,
+                translation: offHit.translation,
+                category: offHit.vocabCategory,
+                matchedInput: selected
+              });
+            });
           }
         } catch {
           // ignore
@@ -4301,7 +4311,17 @@ export default function App() {
                     if (match) {
                       showFloatingCopiedTranslationCard(match);
                     } else {
-                      showToast(`"${clipText.slice(0, 28)}" not found in local dictionary`, 'info');
+                      const offHit = await lookupOfflineExactTerm(clipText);
+                      if (offHit) {
+                        showFloatingCopiedTranslationCard({
+                          term: offHit.term,
+                          translation: offHit.translation,
+                          category: offHit.vocabCategory,
+                          matchedInput: clipText
+                        });
+                      } else {
+                        showToast(`"${clipText.slice(0, 28)}" not found in dictionary`, 'info');
+                      }
                     }
                     return;
                   } catch {

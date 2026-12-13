@@ -627,7 +627,7 @@ export async function renderTargetedTermsStudySheet(
     },
     { Medical: 0, General: 0 }
   );
-  const activeCatSummary = (['Medical', 'General', 'Academic', 'Scientific'] as VocabularyCategory[])
+  const activeCatSummary = (['Medical', 'General'] as VocabularyCategory[])
     .filter((c) => catCounts[c] > 0)
     .map((c) => `${c}: ${catCounts[c]}`)
     .join('  ·  ');

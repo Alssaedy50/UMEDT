@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { DictionaryTerm, LinkedSentence, TopicArticle, VocabularyCategory } from '../types/lexicon';
 import { resolveTermVocabCategory, VOCABULARY_CATEGORIES } from '../utils/studyStudioEngine';
-import { OfflineDictionaryEntry, searchOfflineDictionaries } from '../services/offlineDictionaryService';
+import { OfflineDictionaryEntry, normalizeArabicForSearch, searchOfflineDictionaries } from '../services/offlineDictionaryService';
 import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
 import { DrugsDictionaryView } from './DrugsDictionaryView';
 import { DRUGS_UPDATED_EVENT, hydrateDrugsFromIndexedDb, loadDrugs } from '../services/drugStorageService';
@@ -483,20 +483,27 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       terms.map((item) => {
         const termLower = (item.term || '').toLowerCase();
         const transLower = (item.translation || '').toLowerCase();
+        const transArNorm = normalizeArabicForSearch(item.translation || '');
         const metaLower = `${item.umdCode || ''} ${item.specialty || ''}`.toLowerCase();
-        const defLower = `${item.definitionAr || ''} ${item.definitionEn || ''} ${item.clinicalNote || ''}`.toLowerCase();
-        const exLower = (Array.isArray(item.examples) ? item.examples : [])
+        const defRaw = `${item.definitionAr || ''} ${item.definitionEn || ''} ${item.clinicalNote || ''}`;
+        const defLower = defRaw.toLowerCase();
+        const defArNorm = normalizeArabicForSearch(defRaw);
+        const exRaw = (Array.isArray(item.examples) ? item.examples : [])
           .map((ex) => `${ex.en || ''} ${ex.ar || ''}`)
-          .join(' ')
-          .toLowerCase();
+          .join(' ');
+        const exLower = exRaw.toLowerCase();
+        const exArNorm = normalizeArabicForSearch(exRaw);
         const synLowers = (item.relations?.synonyms || []).map((v) => v.toLowerCase());
         return {
           item,
           termLower,
           transLower,
+          transArNorm,
           metaLower,
           defLower,
+          defArNorm,
           exLower,
+          exArNorm,
           synLowers
         };
       }),
@@ -505,6 +512,8 @@ export const SearchHub: React.FC<SearchHubProps> = ({
 
   const filteredTerms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const qAr = normalizeArabicForSearch(searchQuery);
+    const hasAr = /[\u0600-\u06FF]/.test(qAr);
     const results: DictionaryTerm[] = [];
     for (let i = 0; i < indexedTerms.length; i += 1) {
       const entry = indexedTerms[i];
@@ -520,17 +529,22 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       const inTerm =
         entry.termLower.includes(q) ||
         entry.transLower.includes(q) ||
+        (hasAr && qAr.length > 0 && entry.transArNorm.includes(qAr)) ||
         entry.metaLower.includes(q);
       if (searchScope === 'terms') {
         if (inTerm) results.push(entry.item);
         continue;
       }
-      const inDef = entry.defLower.includes(q);
+      const inDef =
+        entry.defLower.includes(q) ||
+        (hasAr && qAr.length > 0 && entry.defArNorm.includes(qAr));
       if (searchScope === 'definitions') {
         if (inDef) results.push(entry.item);
         continue;
       }
-      const inExamples = entry.exLower.includes(q);
+      const inExamples =
+        entry.exLower.includes(q) ||
+        (hasAr && qAr.length > 0 && entry.exArNorm.includes(qAr));
       if (searchScope === 'examples') {
         if (inExamples) results.push(entry.item);
         continue;

@@ -546,10 +546,10 @@ export const StudyOptionsModal: React.FC<StudyOptionsModalProps> = ({
                 <div className="flex flex-wrap gap-1.5">
                   {(
                     [
-                      { label: 'Balanced', weights: { Medical: 50, General: 20, Academic: 15, Scientific: 15 } },
-                      { label: 'Medical Focus', weights: { Medical: 70, General: 10, Academic: 10, Scientific: 10 } },
-                      { label: 'Equal 25%', weights: { Medical: 25, General: 25, Academic: 25, Scientific: 25 } },
-                      { label: 'General Focus', weights: { Medical: 20, General: 50, Academic: 15, Scientific: 15 } }
+                      { label: 'Medical Focus', weights: { Medical: 70, General: 30, Academic: 0, Scientific: 0 } },
+                      { label: 'Balanced 50/50', weights: { Medical: 50, General: 50, Academic: 0, Scientific: 0 } },
+                      { label: 'Medical Only', weights: { Medical: 100, General: 0, Academic: 0, Scientific: 0 } },
+                      { label: 'General Focus', weights: { Medical: 30, General: 70, Academic: 0, Scientific: 0 } }
                     ] as const
                   ).map((preset) => {
                     const isActive = VOCABULARY_CATEGORIES.every(
