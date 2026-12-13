@@ -576,7 +576,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Do not repeat a term within the output. Normalize case, whitespace, and hyphens when checking duplicates.',
       '- Each term must be a concise English word or established clinical/general phrase (up to 12 words). Never use a full sentence as a term.',
       '- Keep Arabic translations natural, concise, and free of dictionary symbols or numbering.',
-      '- Do not include IDs, phonetic, definitionAr, exampleEn, specialty, or topic linkage fields.',
+      '- Do not include blockId, subjectId, topicId, linkedBlockIds, linkedSubjectIds, linkedTopicIds, phonetic, definitionAr, exampleEn, specialty, or topic linkage fields.',
       '- Do not generate blocks, subjects, topics, sentences, questions, or any other record type.',
       includeTermSynonyms
         ? '- Include verified synonyms in relations.synonyms only when genuinely established.'

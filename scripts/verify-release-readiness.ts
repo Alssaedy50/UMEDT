@@ -389,11 +389,11 @@ async function main() {
     'AI generator must expose only topic/global-terms modes, use selected local hierarchy IDs, and keep global terms unlinked'
   );
   assertCondition(
-    aiGeneratorContent.includes('BILINGUAL REQUIREMENT — NON-NEGOTIABLE:') &&
-      aiGeneratorContent.includes('Every record MUST contain an English term, a concise Arabic translation, a concise Arabic definition, and a precise English definition.') &&
-      aiGeneratorContent.includes('Each term must be a concise lexical item or established clinical/academic term of up to 12 English words.') &&
+    aiGeneratorContent.includes('Every record MUST belong to one of ONLY TWO categories: Medical or General.') &&
+      aiGeneratorContent.includes('NEVER include phonetic/IPA transcription') &&
       aiGeneratorContent.includes('Bilingual core content is mandatory:') &&
-      aiGeneratorContent.includes('TERM || term || translation || phonetic || pos || category || definitionAr || definitionEn || exampleEn') &&
+      aiGeneratorContent.includes('TERM || term || translation || General') &&
+      aiGeneratorContent.includes('TERM || term || translation || Medical || definitionEn') &&
       aiImporterContent.includes('export function normalizeImportDictionaryTerm(') &&
       aiImporterContent.includes('bilingualSectionsAreValid') &&
       aiImporterContent.includes('Canonical text: TOPIC || titleEn || titleAr') &&
