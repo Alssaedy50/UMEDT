@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { DictionaryTerm, LinkedSentence, TopicArticle, VocabularyCategory } from '../types/lexicon';
 import { resolveTermVocabCategory, VOCABULARY_CATEGORIES } from '../utils/studyStudioEngine';
-import { OfflineDictionaryEntry, normalizeArabicForSearch, searchOfflineDictionaries } from '../services/offlineDictionaryService';
+import { OFFLINE_TOTAL_COUNT, OfflineDictionaryEntry, browseOfflineDictionary, normalizeArabicForSearch, searchOfflineDictionaries } from '../services/offlineDictionaryService';
 import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
 import { DrugsDictionaryView } from './DrugsDictionaryView';
 import { DRUGS_UPDATED_EVENT, hydrateDrugsFromIndexedDb, loadDrugs } from '../services/drugStorageService';
@@ -168,7 +168,14 @@ export const SearchHub: React.FC<SearchHubProps> = ({
 
   React.useEffect(() => {
     const q = searchQuery.trim();
-    if (q.length < 2) {
+    const effectiveScope: 'all' | 'Medical' | 'General' =
+      selectedCategory === 'Medical' || selectedVocabCategory === 'Medical'
+        ? 'Medical'
+        : selectedCategory === 'General' || selectedVocabCategory === 'General'
+          ? 'General'
+          : 'all';
+
+    if (q.length < 2 && effectiveScope === 'all') {
       setOfflineResults([]);
       setOfflineLoading(false);
       return;
@@ -176,13 +183,11 @@ export const SearchHub: React.FC<SearchHubProps> = ({
     let cancelled = false;
     setOfflineLoading(true);
     const timer = window.setTimeout(() => {
-      const scope =
-        selectedVocabCategory === 'Medical'
-          ? 'Medical'
-          : selectedVocabCategory === 'General'
-            ? 'General'
-            : 'all';
-      searchOfflineDictionaries(q, scope, 25)
+      const task =
+        q.length >= 2
+          ? searchOfflineDictionaries(q, effectiveScope, 25)
+          : browseOfflineDictionary(effectiveScope, 60);
+      task
         .then((res) => {
           if (!cancelled) {
             setOfflineResults(res);
@@ -195,12 +200,12 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             setOfflineLoading(false);
           }
         });
-    }, 140);
+    }, q.length >= 2 ? 140 : 40);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [searchQuery, selectedVocabCategory]);
+  }, [searchQuery, selectedCategory, selectedVocabCategory]);
 
   const [draftQuery, setDraftQuery] = React.useState(searchQuery);
   const deferredDraftQuery = React.useDeferredValue(draftQuery);
@@ -712,11 +717,9 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         >
           <BookOpen className="w-3.5 h-3.5 shrink-0" />
           <span>Terms</span>
-          {terms.length > 0 && (
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              {terms.length.toLocaleString()}
-            </span>
-          )}
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            {(terms.length + OFFLINE_TOTAL_COUNT).toLocaleString()}
+          </span>
         </button>
 
         <button
@@ -998,20 +1001,22 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         <div className="space-y-3.5">
           {/* Sleek Single-Line Term of the Day Strip */}
           {termOfDay && (
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                  Featured:
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-xs">
+              <button
+                type="button"
+                onClick={() => onOpenTermDetail(termOfDay.id)}
+                className="min-w-0 flex-1 text-left group"
+              >
+                <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 block leading-none mb-1">
+                  Featured
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onOpenTermDetail(termOfDay.id)}
+                <span
                   dir="ltr"
-                  className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 truncate text-left transition-colors"
+                  className="block text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 break-words leading-snug transition-colors"
                 >
                   {termOfDay.term}
-                </button>
-              </div>
+                </span>
+              </button>
 
               <div className="flex items-center gap-1 shrink-0">
                 <button
@@ -1264,32 +1269,21 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               </div>
 
               {filteredTerms.length > visibleLimit && (
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <div className="flex items-center justify-center pt-2">
                   <button
                     type="button"
                     onClick={() => setVisibleLimit((prev) => prev + 80)}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold transition-colors"
+                    className="min-h-[42px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold transition-colors shadow-xs"
                   >
-                    Show {Math.min(80, filteredTerms.length - visibleLimit).toLocaleString()} more results ({(filteredTerms.length - visibleLimit).toLocaleString()} remaining)
+                    Show {Math.min(80, filteredTerms.length - visibleLimit).toLocaleString()} more ({(filteredTerms.length - visibleLimit).toLocaleString()} left)
                   </button>
-                  {filteredTerms.length - visibleLimit > 80 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleLimit((prev) => Math.min(filteredTerms.length, prev + 250))
-                      }
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold transition-colors"
-                    >
-                      +{Math.min(250, filteredTerms.length - visibleLimit).toLocaleString()} results
-                    </button>
-                  )}
                 </div>
               )}
             </>
           )}
 
           {/* Built-in Offline Dictionary (WHO Medical + General English) */}
-          {searchQuery.trim().length >= 2 && (offlineLoading || offlineResults.length > 0) && (
+          {(searchQuery.trim().length >= 2 || selectedCategory !== 'All' || selectedVocabCategory !== 'All') && (offlineLoading || offlineResults.length > 0) && (
             <div className="pt-1 space-y-2">
               <div className="flex items-center justify-between gap-2 px-1">
                 <h3 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1.5">

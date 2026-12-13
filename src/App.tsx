@@ -17,7 +17,8 @@ import {
   Settings,
   GitFork,
   Copy,
-  Sparkles
+  Sparkles,
+  ChevronRight
 } from 'lucide-react';
 import {
   EXTRA_LINKABLE_ALIASES,
@@ -101,7 +102,7 @@ import {
   saveStudyStudioPrefs
 } from './utils/studyStudioEngine';
 import { SearchHub } from './components/SearchHub';
-import { OfflineDictionaryEntry, lookupOfflineExactTerm, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
+import { OFFLINE_GENERAL_COUNT, OFFLINE_MEDICAL_COUNT, OFFLINE_TOTAL_COUNT, OfflineDictionaryEntry, lookupOfflineExactTerm, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
 import { TopicsHub } from './components/TopicsHub';
 import { MindMapStudioModal } from './components/MindMapStudioModal';
 import { TermDetailSheet } from './components/TermDetailSheet';
@@ -502,6 +503,7 @@ export default function App() {
 
   // Unified Popover & Sub-Page Visibility States
   const [openMenu, setOpenMenu] = useState<null | 'searchFilters' | 'collections'>(null);
+  const [isOverlayModalOpen, setIsOverlayModalOpen] = useState(false);
   const [isSubPageOpen, setIsSubPageOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -2162,14 +2164,13 @@ export default function App() {
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {
-      All: terms.length,
-      Medical: 0,
-      General: 0,
-
+      All: terms.length + OFFLINE_TOTAL_COUNT,
+      Medical: OFFLINE_MEDICAL_COUNT,
+      General: OFFLINE_GENERAL_COUNT
     };
     terms.forEach((term) => {
       const category = resolveTermVocabCategory(term);
-      counts[category] += 1;
+      counts[category] = (counts[category] || 0) + 1;
     });
     return counts;
   }, [terms]);
@@ -4082,18 +4083,65 @@ export default function App() {
         )}
 
         {activeTab === 'settings' && (
-          <div className="mb-4 rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 via-slate-900/5 to-teal-500/5 dark:from-emerald-950/35 dark:via-slate-900/80 dark:to-teal-950/25 p-4 sm:p-5 space-y-3.5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                Overlay
-              </h3>
-              <span className="px-2.5 py-1 rounded-xl bg-white/80 dark:bg-slate-800/90 border border-emerald-500/30 text-xs font-mono font-extrabold text-emerald-700 dark:text-emerald-300">
-                {nativeOverlayStatus.isAndroidBridgeAvailable
-                  ? `${nativeOverlayStatus.syncedCount || terms.length + customAbbreviations.length} synced`
-                  : `${terms.length + customAbbreviations.length} ready`}
-              </span>
-            </div>
+          <div className="max-w-3xl mx-auto w-full mb-3">
+            <button
+              type="button"
+              onClick={() => setIsOverlayModalOpen(true)}
+              className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/40 px-4 py-3.5 flex items-center justify-between gap-3 transition-colors text-left shadow-xs"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Layers className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Overlay
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-[11px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300">
+                  {nativeOverlayStatus.isAndroidBridgeAvailable
+                    ? nativeOverlayStatus.isAccessibilityEnabled && nativeOverlayStatus.canDrawOverlays
+                      ? 'Active'
+                      : 'Setup'
+                    : `${(terms.length + customAbbreviations.length).toLocaleString()} ready`}
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-400" />
+              </div>
+            </button>
+          </div>
+        )}
 
+        {activeTab === 'settings' && isOverlayModalOpen && (
+          <div
+            onClick={() => setIsOverlayModalOpen(false)}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Overlay settings"
+              className="w-full max-w-lg max-h-[86dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3.5 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Layers className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                    Overlay
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 text-[11px] font-mono font-extrabold text-emerald-700 dark:text-emerald-300">
+                    {nativeOverlayStatus.isAndroidBridgeAvailable
+                      ? `${nativeOverlayStatus.syncedCount || terms.length + customAbbreviations.length} synced`
+                      : `${terms.length + customAbbreviations.length} ready`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsOverlayModalOpen(false)}
+                  aria-label="Close"
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             {/* Live Status Indicators */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-emerald-500/30 flex items-center justify-between gap-2">
@@ -4381,6 +4429,7 @@ export default function App() {
                 Preview
               </button>
             </div>
+            </div>
           </div>
         )}
 
@@ -4617,11 +4666,11 @@ export default function App() {
           <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
             {(
               [
-                { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search },
-                { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
-                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings },
                 { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
-                { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings }
+                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
+                { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search }
               ] as const
             ).map((item) => {
               const IconComp = item.icon;
@@ -4687,7 +4736,7 @@ export default function App() {
                       Scope
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
-                      {(['all', 'terms', 'definitions', 'examples'] as const).map((sc) => (
+                      {(['all', 'terms'] as const).map((sc) => (
                         <button
                           key={sc}
                           type="button"
@@ -4731,7 +4780,7 @@ export default function App() {
                               <span>{meta.label}</span>
                             </span>
                             <span className="font-mono text-[11px] tabular-nums">
-                              {categoryCounts[catKey]}
+                              {(categoryCounts[catKey] ?? 0).toLocaleString()}
                             </span>
                           </button>
                         );

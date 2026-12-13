@@ -1,5 +1,9 @@
 import type { DictionaryTerm, VocabularyCategory } from '../types/lexicon';
 
+export const OFFLINE_MEDICAL_COUNT = 132975;
+export const OFFLINE_GENERAL_COUNT = 56813;
+export const OFFLINE_TOTAL_COUNT = OFFLINE_MEDICAL_COUNT + OFFLINE_GENERAL_COUNT;
+
 export interface OfflineDictionaryEntry {
   term: string;
   translation: string;
@@ -283,4 +287,46 @@ export function offlineEntryToDictionaryTerm(entry: OfflineDictionaryEntry): Dic
     examples: [],
     relations: { synonyms: [], broader: [], related: [] }
   };
+}
+
+/**
+ * Lazily browses built-in offline dictionary entries by category (e.g. when filtering
+ * by Medical or General with an empty search query).
+ */
+export async function browseOfflineDictionary(
+  scope: 'all' | 'Medical' | 'General' = 'all',
+  limit = 60
+): Promise<OfflineDictionaryEntry[]> {
+  const results: OfflineDictionaryEntry[] = [];
+  const half = scope === 'all' ? Math.ceil(limit / 2) : limit;
+
+  if (scope === 'all' || scope === 'Medical') {
+    const umdList = await loadUmdShard('a');
+    for (let i = 0; i < umdList.length && results.length < half; i += 1) {
+      const [term, translation] = umdList[i];
+      if (!term || !translation) continue;
+      results.push({
+        term,
+        translation,
+        source: 'who_umd',
+        vocabCategory: 'Medical'
+      });
+    }
+  }
+
+  if (scope === 'all' || scope === 'General') {
+    const genList = await loadGeneralShard('a');
+    for (let i = 0; i < genList.length && results.length < limit; i += 1) {
+      const [term, translation] = genList[i];
+      if (!term || !translation) continue;
+      results.push({
+        term,
+        translation,
+        source: 'general_pack',
+        vocabCategory: 'General'
+      });
+    }
+  }
+
+  return results;
 }

@@ -5,6 +5,7 @@ import {
   Wifi,
   WifiOff,
   FolderSync,
+  FolderOpen,
   Download,
   Upload,
   RotateCcw,
@@ -138,6 +139,7 @@ type SettingsModalType =
   | 'conflict'
   | 'backup'
   | 'telegram'
+  | 'imports'
   | 'reset';
 
 const COLOR_THEME_OPTIONS: Array<{
@@ -578,7 +580,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </span>
       </div>
 
-      <ImportGroupsPanel />
 
       {/* Compact Settings List Card */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
@@ -760,6 +761,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         )}
+
+        {/* 8b. Import Groups (Secondary Popup) */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('imports')}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
+            <FolderOpen className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>Import Groups</span>
+          </div>
+
+          <ChevronRight className="w-4 h-4 text-slate-400" />
+        </button>
 
         {/* 9. Factory Reset */}
         <button
@@ -1738,6 +1753,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   )}
                 </div>
+              </>
+            )}
+
+            {/* Modal 3b: Import Groups */}
+            {activeModal === 'imports' && (
+              <>
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <FolderOpen className="w-4 h-4 text-emerald-500" />
+                    <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      Import Groups
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal(null)}
+                    aria-label="Close"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <ImportGroupsPanel />
               </>
             )}
 
