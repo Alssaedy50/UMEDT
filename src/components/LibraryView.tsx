@@ -87,8 +87,7 @@ import {
   saveQuizAttempt
 } from '../services/quizEngineService';
 import {
-  getLocalMediaRecord,
-  downloadRemoteMediaToOfflineCache
+  getLocalMediaRecord
 } from '../services/mediaStorageService';
 import { base64ToUint8Array } from '../utils/downloadHelper';
 import {
@@ -1200,15 +1199,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       } else if (!syncRes.fetchedFromRemote) {
         showToast?.('Unable to reach the UMEDT-DATA repository right now; check your connection and try again.', 'info');
       } else {
-        const cloudTermsCount = syncRes.mirror.terms?.length || 0;
-        const skippedNote =
-          (syncRes.skippedInvalidRecordsCount || 0) > 0
-            ? ` (skipped ${syncRes.skippedInvalidRecordsCount} incomplete records)`
-            : '';
+        const cloudItemsCount =
+          (syncRes.mirror.topics?.length || 0) +
+          (syncRes.mirror.books?.length || 0) +
+          (syncRes.mirror.exams?.length || 0);
         showToast?.(
-          cloudTermsCount > 0
-            ? `Cloud catalog refreshed (${cloudTermsCount} terms available)${skippedNote}; tap Download to fetch.`
-            : `Cloud catalog refreshed${skippedNote}; tap Download on any item to fetch.`
+          cloudItemsCount > 0
+            ? `Cloud library refreshed (${cloudItemsCount} items available).`
+            : 'Cloud library is up to date.'
         );
       }
     } finally {
@@ -1252,22 +1250,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       );
     });
   }, [cloudSummary.exams, cloudSummary.downloadedExamIds, cloudFilterTab, cloudSearchQuery]);
-
-  const filteredDynamicCollections = useMemo(() => {
-    const q = cloudSearchQuery.trim().toLowerCase();
-    return (cloudSummary.dynamicCollections || []).map((col) => {
-      const matchedItems = (col.items || []).filter((it) => {
-        if (!q) return true;
-        return (
-          (it.titleAr || '').toLowerCase().includes(q) ||
-          (it.titleEn || '').toLowerCase().includes(q) ||
-          (it.summaryAr || '').toLowerCase().includes(q) ||
-          (it.summaryEn || '').toLowerCase().includes(q)
-        );
-      });
-      return { ...col, items: matchedItems };
-    }).filter((col) => col.items.length > 0);
-  }, [cloudSummary.dynamicCollections, cloudSearchQuery]);
 
   const filteredCloudBlocks = useMemo(() => {
     const q = cloudSearchQuery.trim().toLowerCase();
@@ -1648,8 +1630,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <div className="space-y-2.5">
               {filteredCloudBlocks.length === 0 &&
               filteredCloudBooks.length === 0 &&
-              filteredCloudExams.length === 0 &&
-              filteredDynamicCollections.length === 0 ? (
+              filteredCloudExams.length === 0 ? (
                 <div className="px-3 py-4 text-center rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-[11px] font-bold text-slate-500">
                   {!isCloudSyncOnline()
                     ? 'Internet connection is required to load the Cloud Library.'
@@ -2102,118 +2083,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
             )}
 
-            {/* Auto-Discovered Extensible Catalog Collections (generic_card fallback) */}
-            {filteredDynamicCollections.length > 0 && (
-              <div className="pt-2 space-y-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                  <span className="flex items-center gap-1.5">
-                    <Layers className="w-4 h-4 text-emerald-500" />
-                    <span>Auto-Discovered Collections ({filteredDynamicCollections.length})</span>
-                  </span>
-                </div>
 
-                <div className="space-y-2.5">
-                  {filteredDynamicCollections.map((col) => (
-                    <div
-                      key={col.id}
-                      className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span dir="auto" className="font-extrabold text-slate-900 dark:text-white">
-                          {col.displayNameEn || col.displayNameAr || col.name || col.id}
-                        </span>
-                        <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          {col.items.length} items · {col.contentType}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {col.items.map((item) => {
-                          const extHref = item.downloadUrl || item.rawUrl || item.url || '';
-                          const cacheKey = extHref
-                            ? `idb-${computeDeterministicFastHashHex(extHref).slice(0, 16)}`
-                            : '';
-                          const cacheBusy = busyTargetKey === `dyn:${col.id}:${item.id}`;
-                          return (
-                            <div
-                              key={item.id}
-                              className="p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1.5 text-xs"
-                            >
-                              <div dir="auto" className="font-extrabold text-slate-900 dark:text-white break-words">
-                                {(() => {
-                                  const raw = item as unknown as Record<string, unknown>;
-                                  const candidate =
-                                    item.titleEn ||
-                                    item.titleAr ||
-                                    (typeof raw.genericName === 'string' && raw.genericName) ||
-                                    (typeof raw.nameEn === 'string' && raw.nameEn) ||
-                                    (typeof raw.name === 'string' && raw.name) ||
-                                    (typeof raw.title === 'string' && raw.title) ||
-                                    item.id;
-                                  return String(candidate);
-                                })()}
-                              </div>
-                              {(item.summaryEn || item.summaryAr || item.descriptionEn || item.descriptionAr) && (
-                                <p dir="auto" className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                                  {item.summaryEn || item.summaryAr || item.descriptionEn || item.descriptionAr}
-                                </p>
-                              )}
-                              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-400">
-                                <span className="truncate">
-                                  {(item.tags || []).slice(0, 3).join(' · ') || col.id}
-                                </span>
-                                {extHref && (
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <button
-                                      type="button"
-                                      disabled={cacheBusy}
-                                      onClick={async () => {
-                                        if (!cacheKey) return;
-                                        setBusyTargetKey(`dyn:${col.id}:${item.id}`);
-                                        try {
-                                          const cached = await downloadRemoteMediaToOfflineCache({
-                                            url: extHref,
-                                            id: cacheKey,
-                                            fileName: `${item.id}`,
-                                            mimeType: item.mimeType
-                                          });
-                                          showToast?.(
-                                            cached.success
-                                              ? 'Saved item for offline access.'
-                                              : cached.errorAr || cached.messageAr || 'Failed to save item.',
-                                            cached.success ? undefined : 'info'
-                                          );
-                                        } finally {
-                                          setBusyTargetKey(null);
-                                        }
-                                      }}
-                                      className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-bold whitespace-nowrap"
-                                      title="Download offline"
-                                    >
-                                      <Download className="w-3 h-3" />
-                                      <span>Offline</span>
-                                    </button>
-                                    <a
-                                      href={extHref}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold whitespace-nowrap shrink-0"
-                                    >
-                                      <span>Open</span>
-                                      <ExternalLink className="w-3 h-3" />
-                                    </a>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}
