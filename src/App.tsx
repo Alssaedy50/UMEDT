@@ -96,7 +96,9 @@ import {
 import {
   syncWeeklyCycleForDate,
   recordVocabularyPlanActivity,
-  resolveTermVocabCategory
+  resolveTermVocabCategory,
+  loadStudyStudioPrefs,
+  saveStudyStudioPrefs
 } from './utils/studyStudioEngine';
 import { SearchHub } from './components/SearchHub';
 import { OfflineDictionaryEntry, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
@@ -1464,34 +1466,33 @@ export default function App() {
     setSpeakingKey(null);
   };
 
+  const enqueueTermInStudyPool = (termId: string) => {
+    const prefs = loadStudyStudioPrefs();
+    const currentSelected = Array.isArray(prefs.selectedTermIds) ? prefs.selectedTermIds : [];
+    if (!currentSelected.includes(termId)) {
+      saveStudyStudioPrefs({
+        ...prefs,
+        selectedTermIds: [termId, ...currentSelected]
+      });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('umed:study-prefs-updated'));
+      }
+    }
+  };
+
   const handleQuickAddOfflineTerm = (entry: OfflineDictionaryEntry) => {
     const cleanLower = entry.term.trim().toLowerCase();
     const existing = terms.find((t) => t.termNormalized === cleanLower || t.term.trim().toLowerCase() === cleanLower);
     if (existing) {
       if (!existing.alreadyKnown && !existing.srsData) {
-        handleUpdateVocabularyPlan((prev) => {
-          const currentIds = Array.isArray(prev.selectedTermIds) ? prev.selectedTermIds : [];
-          if (currentIds.includes(existing.id)) return prev;
-          return {
-            ...prev,
-            selectedTermIds: [existing.id, ...currentIds],
-            updatedAt: new Date().toISOString()
-          };
-        });
+        enqueueTermInStudyPool(existing.id);
       }
       openTermDetail(existing.id);
       return;
     }
     const created = offlineEntryToDictionaryTerm(entry);
     setTerms((prev) => [created, ...prev]);
-    handleUpdateVocabularyPlan((prev) => {
-      const currentIds = Array.isArray(prev.selectedTermIds) ? prev.selectedTermIds : [];
-      return {
-        ...prev,
-        selectedTermIds: [created.id, ...currentIds.filter((id) => id !== created.id)],
-        updatedAt: new Date().toISOString()
-      };
-    });
+    enqueueTermInStudyPool(created.id);
     openTermDetail(created.id);
     showToast(`Added "${created.term}" to Dictionary & Study Pool`);
   };
