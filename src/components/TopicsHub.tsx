@@ -5887,7 +5887,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         }
         aria-label="Add New Topic"
         title="Add New Topic"
-        className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-40 w-11 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-lg shadow-emerald-600/25 flex items-center justify-center transition-transform active:scale-95"
+        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-20 right-4 z-20 w-11 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-lg shadow-emerald-600/25 flex items-center justify-center transition-transform active:scale-95"
       >
         <Plus className="w-5 h-5 stroke-[2.5]" />
       </button>
@@ -6623,22 +6623,38 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
             <BookOpen className="w-6 h-6 text-slate-400 mx-auto" />
             <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-              No Matching Topics Found
+              {topics.length === 0 ? 'No Topics Yet' : 'No Matching Topics Found'}
             </h3>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveBlockFilter('ALL');
-                setActiveSubjectFilter('ALL');
-                setSelectedCategory('All');
-                setOnlyFavoriteTopics(false);
-                setShowAllTopicsFlat(false);
-                setSearchQuery('');
-              }}
-              className="min-h-[36px] px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold"
-            >
-              Show All
-            </button>
+            {topics.length === 0 ? (
+              <button
+                type="button"
+                onClick={() =>
+                  openCreateTopicEditor({
+                    blockId: activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
+                    subjectId: activeSubjectFilter !== 'ALL' ? activeSubjectFilter : undefined
+                  })
+                }
+                className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Topic</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveBlockFilter('ALL');
+                  setActiveSubjectFilter('ALL');
+                  setSelectedCategory('All');
+                  setOnlyFavoriteTopics(false);
+                  setShowAllTopicsFlat(false);
+                  setSearchQuery('');
+                }}
+                className="min-h-[36px] px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold"
+              >
+                Show All
+              </button>
+            )}
           </div>
         );
       })()}

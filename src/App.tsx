@@ -235,13 +235,7 @@ function resolveInitialTabFromLocation(): MainTab {
   const pathClean = window.location.pathname.replace(/\/+$/, '') || '/';
   const fromRoute = ROUTE_TO_TAB[pathClean.toLowerCase()];
   if (fromRoute && pathClean !== '/') return fromRoute;
-  try {
-    const savedTab = window.localStorage.getItem(LAST_ACTIVE_TAB_KEY);
-    if (isValidMainTab(savedTab)) return savedTab;
-  } catch {
-    // ignore storage read error
-  }
-  return fromRoute || 'home';
+  return 'home';
 }
 
 const CATEGORY_META: Record<

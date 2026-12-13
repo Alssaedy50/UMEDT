@@ -561,6 +561,16 @@ export const SearchHub: React.FC<SearchHubProps> = ({
     return results;
   }, [indexedTerms, searchQuery, searchScope, selectedCategory, selectedVocabCategory]);
 
+  const uniqueOfflineResults = useMemo(() => {
+    if (offlineResults.length === 0) return offlineResults;
+    const shownKeys = new Set(
+      filteredTerms.map((t) => (t.termNormalized || t.term).trim().toLowerCase())
+    );
+    return offlineResults.filter(
+      (entry) => !shownKeys.has(entry.term.trim().toLowerCase())
+    );
+  }, [offlineResults, filteredTerms]);
+
   const recentTerms = useMemo(() => {
     const termMap = new Map(terms.map((t) => [t.id, t]));
     return recentTermIds
@@ -1168,7 +1178,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             <span className="text-xs text-slate-600 dark:text-slate-300 font-medium">
               Matching terms:{' '}
               <strong className="text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
-                {(filteredTerms.length + offlineResults.length).toLocaleString()}
+                {(filteredTerms.length + uniqueOfflineResults.length).toLocaleString()}
               </strong>
             </span>
             <div className="flex items-center gap-2">
@@ -1192,7 +1202,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           </div>
 
           {filteredTerms.length === 0 ? (
-            !offlineLoading && offlineResults.length === 0 ? (
+            !offlineLoading && uniqueOfflineResults.length === 0 ? (
               <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
                 <AlertCircle className="w-8 h-8 text-slate-400 mx-auto" />
                 <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">
@@ -1283,7 +1293,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
           )}
 
           {/* Built-in Offline Dictionary (WHO Medical + General English) */}
-          {(searchQuery.trim().length >= 2 || selectedCategory !== 'All' || selectedVocabCategory !== 'All') && (offlineLoading || offlineResults.length > 0) && (
+          {(searchQuery.trim().length >= 2 || selectedCategory !== 'All' || selectedVocabCategory !== 'All') && (offlineLoading || uniqueOfflineResults.length > 0) && (
             <div className="pt-1 space-y-2">
               <div className="flex items-center justify-between gap-2 px-1">
                 <h3 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1.5">
@@ -1291,12 +1301,12 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   <span>Built-in Offline Dictionary</span>
                 </h3>
                 <span className="text-[11px] font-bold text-slate-400 font-mono tabular-nums">
-                  {offlineLoading ? 'Searching...' : `${offlineResults.length} results`}
+                  {offlineLoading ? 'Searching...' : `${uniqueOfflineResults.length} results`}
                 </span>
               </div>
-              {offlineResults.length > 0 && (
+              {uniqueOfflineResults.length > 0 && (
                 <div className="divide-y divide-slate-200/75 dark:divide-slate-800/80 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/25 overflow-hidden shadow-xs">
-                  {offlineResults.map((entry, idx) => {
+                  {uniqueOfflineResults.map((entry, idx) => {
                     const isMed = entry.vocabCategory === 'Medical';
                     const isSaved = savedTermKeys.has(entry.term.trim().toLowerCase());
                     const morph = isMed ? deriveCompoundTermMorphology(entry.term) : null;

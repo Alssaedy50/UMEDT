@@ -2230,11 +2230,14 @@ export function deriveCompoundTermMorphology(
     if (analysis.prefix) {
       parts.push({ ...analysis.prefix, role: 'prefix' });
     }
-    const rootsList = analysis.roots && analysis.roots.length > 0
+    const rawRootsList = analysis.roots && analysis.roots.length > 0
       ? analysis.roots
       : analysis.root
         ? [analysis.root]
         : [];
+    const rootsList = rawRootsList.filter(
+      (r) => r.meaningAr && r.meaningAr !== 'جذر طبي قيد التحليل'
+    );
     for (const r of rootsList) {
       parts.push({ ...r, role: 'root' });
     }
