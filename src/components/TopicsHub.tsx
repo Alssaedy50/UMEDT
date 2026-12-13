@@ -2986,26 +2986,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
               <button
                 type="button"
-                onClick={() =>
-                  openMindMapStudio({
-                    topic: viewMode === 'reader' ? activeTopic : null
-                  })
-                }
-                className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 flex items-center justify-between transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Network className="w-4 h-4 text-emerald-500" />
-                  <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    Interactive Mind Maps
-                  </span>
-                </div>
-                <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                  {mindMaps.length} maps
-                </span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setActivePopup('recent_activity')}
                 className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 flex items-center justify-between transition-colors"
               >
@@ -4215,63 +4195,41 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       <div className="max-w-4xl mx-auto space-y-4 pb-16">
         {renderSharedModals()}
 
-        {/* Clean Wrapped Reader Toolbar (Zero Horizontal Scrolling, Zero Duplicate Buttons) */}
-        <div className="p-3 sm:p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectionState(null);
-                setViewMode('list');
-              }}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Topics</span>
-            </button>
+        {/* Clean Compact Single-Row Reader Toolbar */}
+        <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectionState(null);
+              setViewMode('list');
+            }}
+            className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center gap-1 shrink-0 transition-colors"
+            title="Back to Topics"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Topics</span>
+          </button>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setIsTocSheetOpen(true)}
-              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
+              title="Sections"
             >
               <ListFilter className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>Sections ({activeTopic.sections.length})</span>
+              <span className="font-mono text-[11px]">{activeTopic.sections.length}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsReaderTermsPopupOpen(true)}
-              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
+              title="Detected Terms"
             >
               <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>Terms ({detectedTerms.length})</span>
+              <span className="font-mono text-[11px]">{detectedTerms.length}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => openMindMapStudio({ topic: activeTopic })}
-              className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
-            >
-              <Network className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>
-                Map
-                {getMindMapsForTopic(activeTopic, mindMaps).length > 0
-                  ? ` (${getMindMapsForTopic(activeTopic, mindMaps).length})`
-                  : ''}
-              </span>
-            </button>
-
-            {onOpenFlashcards && (
-              <button
-                type="button"
-                onClick={onOpenFlashcards}
-                className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
-              >
-                <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>Flashcards</span>
-              </button>
-            )}
 
             <button
               type="button"
@@ -4283,17 +4241,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   tab: 'runner'
                 })
               }
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
+              title="Topic Quiz"
             >
               <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-              <span>Quiz ({topicQuizQuestions.length})</span>
+              <span className="font-mono text-[11px]">{topicQuizQuestions.length}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsReaderOptionsPopupOpen(true)}
-              className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
-              title="Options"
+              className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
+              title="Topic Options"
+              aria-label="Topic Options"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -5417,12 +5377,29 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => openMindMapStudio({ topic: activeTopic })}
+                  onClick={() => {
+                    setIsReaderOptionsPopupOpen(false);
+                    openMindMapStudio({ topic: activeTopic });
+                  }}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
                 >
                   <span>Mind Maps</span>
                   <Network className="w-4 h-4 text-emerald-500" />
                 </button>
+
+                {onOpenFlashcards && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsReaderOptionsPopupOpen(false);
+                      onOpenFlashcards();
+                    }}
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between"
+                  >
+                    <span>Study &amp; Recall</span>
+                    <Layers className="w-4 h-4 text-emerald-500" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -5902,7 +5879,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       {/* Compact Floating Action Button (+) on Right Edge */}
       <button
         type="button"
-        onClick={openNewTopicSetupModal}
+        onClick={() =>
+          openCreateTopicEditor({
+            blockId: activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
+            subjectId: activeSubjectFilter !== 'ALL' ? activeSubjectFilter : undefined
+          })
+        }
         aria-label="Add New Topic"
         title="Add New Topic"
         className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 z-40 w-11 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-lg shadow-emerald-600/25 flex items-center justify-center transition-transform active:scale-95"
@@ -5921,47 +5903,48 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               {filteredTopics.length}
             </span>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-start gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActivePopup('tools_hub')}
-            className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-            title="Structure & Tools"
-          >
-            <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>Structure</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActivePopup('blocks_manager')}
+              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              title="Blocks & Subjects"
+            >
+              <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>Blocks</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => openMindMapStudio()}
-            className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-            title="Interactive Mind Map Studio"
-          >
-            <Network className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>Mind Maps ({mindMaps.length})</span>
-          </button>
+            <button
+              type="button"
+              onClick={() =>
+                openQuizForScope({
+                  blockId:
+                    activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
+                  subjectId:
+                    activeSubjectFilter !== 'ALL'
+                      ? activeSubjectFilter
+                      : undefined,
+                  tab: 'runner'
+                })
+              }
+              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              title="Quizzes"
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>{quizQuestions.length}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              openQuizForScope({
-                blockId:
-                  activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
-                subjectId:
-                  activeSubjectFilter !== 'ALL'
-                    ? activeSubjectFilter
-                    : undefined,
-                tab: 'runner'
-              })
-            }
-            className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-          >
-            <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>Quizzes ({quizQuestions.length})</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActivePopup('tools_hub')}
+              className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center transition-colors"
+              title="More Tools"
+              aria-label="More Tools"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Search Input + Compact Favorites Toggle */}
@@ -6007,7 +5990,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         </div>
 
         {/* Popup Card Filter Triggers */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
           <button
             type="button"
             onClick={() => setActivePopup('block_picker')}
