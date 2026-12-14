@@ -38,12 +38,7 @@ import { MindMapDocument } from '../types/mindMap';
 import { VoiceRecorderBlock } from './VoiceRecorderBlock';
 import { PdfDocumentReader } from './PdfDocumentReader';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
-import {
-  createBlankMindMap,
-  loadMindMaps,
-  upsertMindMap
-} from '../services/mindMapStorageService';
-import { importAndSaveMindMap } from '../services/mindMapImportService';
+import { loadMindMaps } from '../services/mindMapStorageService';
 import {
   saveLocalMediaRecord,
   getLocalMediaRecord,
@@ -66,58 +61,155 @@ const TableBlockEditorFields: React.FC<{
   blk: TopicContentBlock;
   onUpdate: (patch: Partial<TopicContentBlock>) => void;
 }> = ({ blk, onUpdate }) => {
-  const [headersText, setHeadersText] = useState<string>(() =>
-    (blk.tableHeaders || []).join(' | ')
-  );
-  const [rowsText, setRowsText] = useState<string>(() =>
-    (blk.tableRows || []).map((r) => r.join(' | ')).join('\n')
-  );
+  const initialHeaders =
+    blk.tableHeaders && blk.tableHeaders.length > 0
+      ? blk.tableHeaders
+      : ['Column 1', 'Column 2'];
+  const initialRows =
+    blk.tableRows && blk.tableRows.length > 0
+      ? blk.tableRows.map((r) => {
+          const copy = [...r];
+          while (copy.length < initialHeaders.length) copy.push('');
+          return copy.slice(0, initialHeaders.length);
+        })
+      : [initialHeaders.map(() => ''), initialHeaders.map(() => '')];
+
+  const [headers, setHeaders] = useState<string[]>(initialHeaders);
+  const [rows, setRows] = useState<string[][]>(initialRows);
+
+  const commit = (nextHeaders: string[], nextRows: string[][]) => {
+    setHeaders(nextHeaders);
+    setRows(nextRows);
+    onUpdate({ tableHeaders: nextHeaders, tableRows: nextRows });
+  };
+
+  const handleHeaderChange = (colIdx: number, val: string) => {
+    const next = headers.map((h, i) => (i === colIdx ? val : h));
+    commit(next, rows);
+  };
+
+  const handleCellChange = (rowIdx: number, colIdx: number, val: string) => {
+    const next = rows.map((r, ri) =>
+      ri === rowIdx ? r.map((c, ci) => (ci === colIdx ? val : c)) : r
+    );
+    commit(headers, next);
+  };
+
+  const handleAddColumn = () => {
+    const nextHeaders = [...headers, `Column ${headers.length + 1}`];
+    const nextRows = rows.map((r) => [...r, '']);
+    commit(nextHeaders, nextRows);
+  };
+
+  const handleRemoveColumn = (colIdx: number) => {
+    if (headers.length <= 1) return;
+    const nextHeaders = headers.filter((_, i) => i !== colIdx);
+    const nextRows = rows.map((r) => r.filter((_, i) => i !== colIdx));
+    commit(nextHeaders, nextRows);
+  };
+
+  const handleAddRow = () => {
+    const nextRows = [...rows, headers.map(() => '')];
+    commit(headers, nextRows);
+  };
+
+  const handleRemoveRow = (rowIdx: number) => {
+    if (rows.length <= 1) return;
+    const nextRows = rows.filter((_, i) => i !== rowIdx);
+    commit(headers, nextRows);
+  };
 
   return (
     <div className="space-y-2">
-      <MobileSafeInput
-        type="text"
-        dir="auto"
-        value={blk.titleEn || blk.titleAr || ''}
-        onValueChange={(val) => onUpdate({ titleEn: val, titleAr: '' })}
-        placeholder="Table Title..."
-        className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-      />
-      <div className="space-y-1">
-        <label className="text-[11px] font-bold text-slate-500 block">
-          Column headers (separate columns with | ):
-        </label>
+      <div className="flex items-center gap-1.5 flex-wrap">
         <MobileSafeInput
           type="text"
           dir="auto"
-          value={headersText}
-          onValueChange={(val) => {
-            setHeadersText(val);
-            onUpdate({
-              tableHeaders: val.split('|').map((s) => s.trim())
-            });
-          }}
-          className="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
+          value={blk.titleEn || blk.titleAr || ''}
+          onValueChange={(val) => onUpdate({ titleEn: val, titleAr: '' })}
+          placeholder="Title..."
+          className="flex-1 min-w-[140px] min-h-[36px] px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
         />
+        <button
+          type="button"
+          onClick={handleAddRow}
+          className="h-9 px-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Row</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleAddColumn}
+          className="h-9 px-2.5 rounded-xl bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Column</span>
+        </button>
       </div>
-      <div className="space-y-1">
-        <label className="text-[11px] font-bold text-slate-500 block">
-          Table rows (one row per line, separate cells with | ):
-        </label>
-        <MobileSafeTextarea
-          rows={4}
-          dir="auto"
-          value={rowsText}
-          onValueChange={(val) => {
-            setRowsText(val);
-            onUpdate({
-              tableRows: val
-                .split('\n')
-                .map((line) => line.split('|').map((c) => c.trim()))
-            });
-          }}
-          className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
-        />
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr className="bg-emerald-500/10 border-b border-slate-200 dark:border-slate-800">
+              {headers.map((header, colIdx) => (
+                <th key={`h-${colIdx}`} className="p-1 min-w-[110px] border-r last:border-r-0 border-slate-200/70 dark:border-slate-800">
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      dir="auto"
+                      value={header}
+                      onChange={(e) => handleHeaderChange(colIdx, e.target.value)}
+                      placeholder={`Col ${colIdx + 1}`}
+                      className="w-full min-w-0 px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-950/70 text-xs font-extrabold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                    {headers.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveColumn(colIdx)}
+                        aria-label="Remove column"
+                        className="h-6 w-6 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </th>
+              ))}
+              <th className="w-8 p-1" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+            {rows.map((row, rowIdx) => (
+              <tr key={`r-${rowIdx}`}>
+                {headers.map((_, colIdx) => (
+                  <td key={`c-${rowIdx}-${colIdx}`} className="p-1 border-r last:border-r-0 border-slate-200/70 dark:border-slate-800">
+                    <input
+                      type="text"
+                      dir="auto"
+                      value={row[colIdx] ?? ''}
+                      onChange={(e) => handleCellChange(rowIdx, colIdx, e.target.value)}
+                      placeholder="..."
+                      className="w-full min-w-0 px-2 py-1.5 rounded-lg bg-slate-50/70 dark:bg-slate-950/50 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                  </td>
+                ))}
+                <td className="p-1 text-center">
+                  {rows.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRow(rowIdx)}
+                      aria-label="Remove row"
+                      className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 inline-flex items-center justify-center"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -128,168 +220,88 @@ const MindMapBlockEditorFields: React.FC<{
   topicId?: string;
   onUpdate: (patch: Partial<TopicContentBlock>) => void;
   showToast: (msg: string, type?: string) => void;
-}> = ({ blk, topicId, onUpdate, showToast }) => {
-  const [showImportBox, setShowImportBox] = useState<boolean>(false);
-  const [rawPaste, setRawPaste] = useState<string>('');
+}> = ({ blk, topicId, onUpdate }) => {
   const savedMaps = loadMindMaps();
+  const sortedMaps = [...savedMaps].sort((a, b) => {
+    const aLinked = topicId && a.linkedTopicId === topicId ? 1 : 0;
+    const bLinked = topicId && b.linkedTopicId === topicId ? 1 : 0;
+    return bLinked - aLinked;
+  });
 
-  const currentDoc: MindMapDocument =
-    blk.mindMapData ||
+  const selectedMap: MindMapDocument | undefined =
     (blk.mindMapId ? savedMaps.find((m) => m.id === blk.mindMapId) : undefined) ||
-    createBlankMindMap({ title: blk.titleEn || blk.titleAr || 'Mind Map' });
-
-  const handleCreateNewIndependentMap = () => {
-    // Ensure current map is safely persisted in system storage before creating the new one
-    if (currentDoc && currentDoc.nodes.length > 0) {
-      upsertMindMap(currentDoc);
-    }
-    const freshTitle =
-      blk.titleEn?.trim() ||
-      blk.titleAr?.trim() ||
-      `New Mind Map (${savedMaps.length + 1})`;
-    const created = createBlankMindMap({
-      title: freshTitle
-    });
-    const linkedDoc: MindMapDocument = {
-      ...created,
-      linkedTopicId: topicId && topicId !== 'draft-topic' ? topicId : undefined
-    };
-    upsertMindMap(linkedDoc);
-    onUpdate({
-      titleEn: linkedDoc.title,
-      titleAr: blk.titleAr || linkedDoc.title,
-      mindMapId: linkedDoc.id,
-      mindMapData: linkedDoc
-    });
-    showToast('Created a new standalone interactive mind map while keeping the previous one saved.');
-  };
-
-  const handleApplyParsed = () => {
-    if (currentDoc && currentDoc.nodes.length > 0) {
-      upsertMindMap(currentDoc);
-    }
-    const res = importAndSaveMindMap(rawPaste, {
-      linkedTopicId: topicId && topicId !== 'draft-topic' ? topicId : undefined
-    });
-    if (!res.success || !res.document) {
-      showToast(res.error || 'Could not parse the pasted content.', 'info');
-      return;
-    }
-    const saved = res.document;
-    onUpdate({
-      titleEn: saved.title,
-      titleAr: blk.titleAr || saved.subtitle || saved.title,
-      mindMapId: saved.id,
-      mindMapData: saved
-    });
-    setRawPaste('');
-    setShowImportBox(false);
-    showToast(`Imported new mind map (${saved.nodes.length} nodes) while keeping the previous one saved.`);
-  };
+    blk.mindMapData;
 
   return (
-    <div className="space-y-2.5">
-      <MobileSafeInput
-        type="text"
-        dir="auto"
-        value={blk.titleEn || blk.titleAr || ''}
-        onValueChange={(val) => onUpdate({ titleEn: val, titleAr: '' })}
-        placeholder="Mind Map Title..."
-        className="w-full min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
-        {savedMaps.length > 0 && (
+    <div className="space-y-2">
+      {sortedMaps.length === 0 && !selectedMap ? (
+        <div className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+          No saved maps yet. Create a map in Maps first, then select it here.
+        </div>
+      ) : (
+        <>
           <select
             dir="auto"
-            value={currentDoc.id}
+            value={selectedMap?.id || ''}
             onChange={(e) => {
-              const found = savedMaps.find((m) => m.id === e.target.value);
+              const found = sortedMaps.find((m) => m.id === e.target.value);
               if (found) {
                 onUpdate({
                   titleEn: found.title,
-                  titleAr: blk.titleAr || found.subtitle || found.title,
+                  titleAr: '',
                   mindMapId: found.id,
                   mindMapData: found
                 });
+              } else {
+                onUpdate({
+                  titleEn: '',
+                  titleAr: '',
+                  mindMapId: undefined,
+                  mindMapData: undefined
+                });
               }
             }}
-            className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold max-w-[230px]"
+            className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white"
           >
-            <option value={currentDoc.id}>Current Map ({currentDoc.nodes.length} nodes)</option>
-            {savedMaps
-              .filter((m) => m.id !== currentDoc.id)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  Use: {m.title} ({m.nodes.length})
-                </option>
-              ))}
+            <option value="">Select a saved map...</option>
+            {sortedMaps.map((m) => (
+              <option key={m.id} value={m.id}>
+                {topicId && m.linkedTopicId === topicId ? '★ ' : ''}
+                {m.title} ({m.nodes.length})
+              </option>
+            ))}
           </select>
-        )}
 
-        <button
-          type="button"
-          onClick={handleCreateNewIndependentMap}
-          className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1 shadow-xs"
-          title="Create a new standalone interactive mind map without deleting the previous one"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Map</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowImportBox((v) => !v)}
-          className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1"
-        >
-          <Upload className="w-3.5 h-3.5" />
-          <span>{showImportBox ? 'Hide' : 'Import'}</span>
-        </button>
-      </div>
-
-      {showImportBox && (
-        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
-          <MobileSafeTextarea
-            rows={4}
-            dir="auto"
-            value={rawPaste}
-            onValueChange={setRawPaste}
-            placeholder="Paste map outline or text..."
-            className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono"
-          />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={handleApplyParsed}
-              className="min-h-[34px] px-3.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>Apply</span>
-            </button>
-          </div>
-        </div>
+          {selectedMap && (
+            <div className="px-3 py-2 rounded-xl bg-emerald-500/8 border border-emerald-500/25 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Network className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                  {selectedMap.title}
+                </span>
+                <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                  ({selectedMap.nodes.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    titleEn: '',
+                    titleAr: '',
+                    mindMapId: undefined,
+                    mindMapData: undefined
+                  })
+                }
+                aria-label="Unlink map"
+                className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </>
       )}
-
-      <InteractiveMindMapCanvas
-        document={currentDoc}
-        onChangeDocument={(nextDoc) => {
-          const syncedDoc: MindMapDocument = {
-            ...nextDoc,
-            linkedTopicId:
-              nextDoc.linkedTopicId ||
-              (topicId && topicId !== 'draft-topic' ? topicId : undefined)
-          };
-          upsertMindMap(syncedDoc);
-          onUpdate({
-            mindMapId: syncedDoc.id,
-            mindMapData: syncedDoc
-          });
-        }}
-        editable={true}
-        compact={true}
-        heightClassName="h-[320px]"
-        showToast={showToast}
-      />
     </div>
   );
 };
@@ -2067,19 +2079,12 @@ export const SectionContentBlocksEditor: React.FC<
         externalUrl: ''
       };
     } else if (type === 'mind_map') {
-      const starterMap = createBlankMindMap({
-        title: 'Section Mind Map',
-        style: 'radial'
-      });
-      if (topicId && topicId !== 'draft-topic') {
-        starterMap.linkedTopicId = topicId;
-      }
       newBlock = {
         ...newBlock,
-        titleEn: starterMap.title,
+        titleEn: '',
         titleAr: '',
-        mindMapId: starterMap.id,
-        mindMapData: starterMap
+        mindMapId: undefined,
+        mindMapData: undefined
       };
     } else if (type === 'pdf_viewer') {
       newBlock = {
@@ -2276,14 +2281,14 @@ export const SectionContentBlocksEditor: React.FC<
         return (
           <div
             key={blk.id}
-            className="w-full max-w-full min-w-0 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5 box-border"
+            className="w-full max-w-full min-w-0 p-2.5 rounded-xl bg-slate-50/75 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 space-y-2 box-border"
           >
             {/* Block Header & Reorder Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 min-w-0">
-                <IconComp className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="break-words">
-                  #{idx + 1} · {meta.labelEn}
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-300 min-w-0">
+                <IconComp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="truncate">
+                  {idx + 1}. {meta.labelEn}
                 </span>
               </div>
 
@@ -2292,8 +2297,8 @@ export const SectionContentBlocksEditor: React.FC<
                   type="button"
                   disabled={idx === 0}
                   onClick={() => moveBlock(idx, 'up')}
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
-                  title="Move Up"
+                  className="h-8 w-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 disabled:opacity-30 flex items-center justify-center"
+                  title="Up"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
                 </button>
@@ -2301,16 +2306,16 @@ export const SectionContentBlocksEditor: React.FC<
                   type="button"
                   disabled={idx === sortedBlocks.length - 1}
                   onClick={() => moveBlock(idx, 'down')}
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-30 flex items-center justify-center"
-                  title="Move Down"
+                  className="h-8 w-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 disabled:opacity-30 flex items-center justify-center"
+                  title="Down"
                 >
                   <ArrowDown className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => deleteBlock(blk.id)}
-                  className="min-h-[40px] min-w-[40px] rounded-xl text-rose-500 hover:bg-rose-500/10 flex items-center justify-center"
-                  title="Delete this block"
+                  className="h-8 w-8 rounded-lg text-rose-500 hover:bg-rose-500/10 flex items-center justify-center"
+                  title="Delete"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

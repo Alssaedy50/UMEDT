@@ -3876,9 +3876,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </div>
         )}
 
-        <form key={`topic-editor-${editorSession}`} onSubmit={handlePublishTopic} className="space-y-6">
+        <form key={`topic-editor-${editorSession}`} onSubmit={handlePublishTopic} className="space-y-3.5">
           {/* 1. Academic Hierarchy & Bilingual Titles Card */}
-          <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
+          <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
               1. Topic
             </h2>
@@ -4001,7 +4001,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </div>
 
           {/* 2. Interactive Sections & Content Blocks Builder */}
-          <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
+          <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -4037,11 +4037,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               {draftSections.map((sec, idx) => (
                 <div
                   key={sec.id}
-                  className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3"
+                  className="pt-3 border-t border-slate-200/80 dark:border-slate-800 first:pt-0 first:border-t-0 space-y-2.5"
                 >
                   <div className="flex items-center gap-2">
                     <div className="flex-1 min-w-0">
