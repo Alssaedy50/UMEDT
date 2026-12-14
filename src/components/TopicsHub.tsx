@@ -34,7 +34,9 @@ import {
   ChevronDown,
   Check,
   Network,
-  Pill
+  Pill,
+  Copy,
+  ZoomIn
 } from 'lucide-react';
 import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
 import {
@@ -83,7 +85,7 @@ import {
   extractInlineBilingualPairsFromText,
   buildEnglishInflectionCandidates
 } from '../engine/hybridTranslator';
-import { extractOfflineTermsFromText, lookupOfflineExactTerm } from '../services/offlineDictionaryService';
+import { extractOfflineTermsFromText, lookupOfflineExactTerm, offlineEntryToDictionaryTerm } from '../services/offlineDictionaryService';
 import {
   loadMedicalBlocks,
   saveMedicalBlocks,
@@ -786,6 +788,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   };
   const [readerZoom, setReaderZoom] = useState<number>(1);
   const readerPinchStartDistRef = useRef<number>(0);
+  const readerLastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const readerPinchStartZoomRef = useRef<number>(1);
 
   useEffect(() => {
@@ -1480,6 +1483,116 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     ].filter(Boolean);
     const exactPair = adjacentCandidates.find((candidate) => findTermForSelectedString(candidate));
     return exactPair || selectedWord;
+  };
+
+  const extractWordAtPoint = (clientX?: number, clientY?: number): string => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return '';
+    const selText = window.getSelection()?.toString().trim() || '';
+    if (selText && selText.length >= 2 && selText.length <= 48 && !/\n/.test(selText)) {
+      return selText;
+    }
+    if (typeof clientX !== 'number' || typeof clientY !== 'number') return '';
+    try {
+      let node: Node | null = null;
+      let offset = 0;
+      const docAny = document as unknown as {
+        caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      };
+      if (typeof docAny.caretPositionFromPoint === 'function') {
+        const pos = docAny.caretPositionFromPoint(clientX, clientY);
+        if (pos) {
+          node = pos.offsetNode;
+          offset = pos.offset;
+        }
+      } else if (typeof docAny.caretRangeFromPoint === 'function') {
+        const range = docAny.caretRangeFromPoint(clientX, clientY);
+        if (range) {
+          node = range.startContainer;
+          offset = range.startOffset;
+        }
+      }
+      if (!node || node.nodeType !== Node.TEXT_NODE) return '';
+      const text = node.textContent || '';
+      if (!text) return '';
+      const isWordChar = (ch: string) => /[A-Za-z0-9\u0600-\u06FF'-]/.test(ch);
+      let start = Math.min(offset, text.length);
+      let end = start;
+      if (start > 0 && !isWordChar(text[start] || '') && isWordChar(text[start - 1] || '')) {
+        start -= 1;
+        end = start;
+      }
+      while (start > 0 && isWordChar(text[start - 1])) start -= 1;
+      while (end < text.length && isWordChar(text[end])) end += 1;
+      return text.slice(start, end).trim();
+    } catch {
+      return '';
+    }
+  };
+
+  const handleDoubleTapTranslate = async (clientX?: number, clientY?: number) => {
+    if (!activeTopic) return;
+    const rawWord = extractWordAtPoint(clientX, clientY);
+    const cleaned = rawWord
+      .replace(/^[.,;:!?()[\]{}"'«»“”‘’—–-]+|[.,;:!?()[\]{}"'«»“”‘’—–-]+$/g, '')
+      .trim();
+    if (!cleaned || cleaned.length < 2) return;
+
+    const existingTerm = findTermForSelectedString(cleaned);
+    if (existingTerm) {
+      inspectUserSelection(cleaned);
+      return;
+    }
+
+    const offlineHit = await lookupOfflineExactTerm(cleaned);
+    if (offlineHit?.translation) {
+      const offlineTerm = offlineEntryToDictionaryTerm(offlineHit);
+      setSelectionState({
+        selectedText: cleaned,
+        quotedSentenceEn: '',
+        quotedSentenceAr: '',
+        matchedTerm: offlineTerm,
+        suggestedTranslationAr: offlineTerm.translation,
+        suggestedDefinitionAr: offlineTerm.definitionAr,
+        suggestedPhonetic: offlineTerm.phonetic,
+        suggestedPos: offlineTerm.pos
+      });
+      return;
+    }
+
+    showToast(`"${cleaned}" غير موجودة في القاموس`, 'info');
+  };
+
+  const handleCopyActiveTopicText = async () => {
+    if (!activeTopic) return;
+    const parts: string[] = [
+      activeTopic.titleEn || activeTopic.title || '',
+      activeTopic.titleAr && activeTopic.titleAr !== activeTopic.titleEn ? activeTopic.titleAr : ''
+    ].filter(Boolean);
+    for (const sec of activeTopic.sections) {
+      if (sec.headingEn || sec.heading) parts.push(`\n${sec.headingEn || sec.heading}`);
+      if (sec.headingAr) parts.push(sec.headingAr);
+      for (const para of sec.paragraphs || []) {
+        if (para.trim()) parts.push(para.trim());
+      }
+      for (const cb of sec.contentBlocks || []) {
+        if (cb.text?.trim()) parts.push(cb.text.trim());
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(parts.join('\n'));
+      showToast('تم نسخ نص الموضوع', 'success');
+    } catch {
+      showToast('تعذر النسخ', 'error');
+    }
+  };
+
+  const handleCycleReaderZoom = () => {
+    setReaderZoom((prev) => {
+      if (prev < 1.15) return 1.25;
+      if (prev < 1.4) return 1.5;
+      return 1;
+    });
   };
 
   const inspectUserSelection = (rawText?: string) => {
@@ -4279,25 +4392,26 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         {renderSharedModals()}
 
         {/* Clean Compact Single-Row Reader Toolbar */}
-        <div className="px-2 py-1.5 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2">
+        <div className="px-1.5 py-1 sm:p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-1">
           <button
             type="button"
             onClick={() => {
               setSelectionState(null);
               setViewMode('list');
             }}
-            className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center gap-1 shrink-0 transition-colors"
-            title="Back to Topics"
+            className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 shrink-0 transition-colors"
+            title="Back"
+            aria-label="Back"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Topics</span>
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setIsTocSheetOpen(true)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
+              className="h-8 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
               title="Sections"
             >
               <ListFilter className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -4307,8 +4421,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             <button
               type="button"
               onClick={() => setIsReaderTermsPopupOpen(true)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
-              title="Detected Terms"
+              className="h-8 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center gap-1"
+              title="Terms"
             >
               <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span className="font-mono text-[11px]">{detectedTerms.length}</span>
@@ -4324,8 +4438,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   tab: 'runner'
                 })
               }
-              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
-              title="Topic Quiz"
+              className="h-8 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1"
+              title="Quiz"
             >
               <GraduationCap className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono text-[11px]">{topicQuizQuestions.length}</span>
@@ -4333,12 +4447,36 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
             <button
               type="button"
-              onClick={() => setIsReaderOptionsPopupOpen(true)}
-              className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
-              title="Topic Options"
-              aria-label="Topic Options"
+              onClick={() => void handleCopyActiveTopicText()}
+              className="h-8 w-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
+              title="Copy"
+              aria-label="Copy"
             >
-              <MoreHorizontal className="w-4 h-4" />
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCycleReaderZoom}
+              className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                readerZoom !== 1
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+              title="Zoom"
+              aria-label="Zoom"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsReaderOptionsPopupOpen(true)}
+              className="h-8 w-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
+              title="Options"
+              aria-label="Options"
+            >
+              <MoreHorizontal className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -4367,26 +4505,29 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               setReaderZoom(nextZoom);
             }
           }}
+          onDoubleClick={(e) => {
+            void handleDoubleTapTranslate(e.clientX, e.clientY);
+          }}
           onMouseUp={() => {
-            setTimeout(() => inspectUserSelection(), 30);
+            // Double-click / double-tap handles instant word translation cleanly without hijacking drag selection
           }}
           onTouchEnd={(e) => {
             if (e.touches.length < 2) {
               readerPinchStartDistRef.current = 0;
             }
-            setTimeout(() => {
-              const selected = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
-              if (!selected || selected.length < 2) return;
-              if (findTermForSelectedString(selected)) {
-                inspectUserSelection(selected);
+            if (e.touches.length === 0 && e.changedTouches.length === 1) {
+              const touch = e.changedTouches[0];
+              const now = Date.now();
+              const prev = readerLastTapRef.current;
+              const dt = now - prev.time;
+              const dist = Math.hypot(touch.clientX - prev.x, touch.clientY - prev.y);
+              if (dt > 40 && dt < 320 && dist < 28) {
+                readerLastTapRef.current = { time: 0, x: 0, y: 0 };
+                void handleDoubleTapTranslate(touch.clientX, touch.clientY);
               } else {
-                void lookupOfflineExactTerm(selected).then((hit) => {
-                  if (hit?.translation) {
-                    inspectUserSelection(selected);
-                  }
-                });
+                readerLastTapRef.current = { time: now, x: touch.clientX, y: touch.clientY };
               }
-            }, 60);
+            }
           }}
           onCopy={() => {
             setTimeout(() => inspectUserSelection(), 60);
@@ -5639,10 +5780,23 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               `topic-sel-tts-${selectionState.matchedTerm!.id}`
                             )
                           }
-                          className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold inline-flex items-center gap-1"
+                          className="h-7 w-7 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0"
+                          title="Pronounce"
+                          aria-label="Pronounce"
                         >
-                          <Volume2 className="w-4 h-4" />
-                          <span>Pronounce</span>
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const txt = `${selectionState.matchedTerm!.term} — ${selectionState.matchedTerm!.translation}`;
+                            void navigator.clipboard?.writeText(txt).then(() => showToast('تم النسخ', 'success')).catch(() => {});
+                          }}
+                          className="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0"
+                          title="Copy"
+                          aria-label="Copy"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
@@ -5650,9 +5804,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectionState(null)}
-                      className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
+                      className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
+                      title="Close"
+                      aria-label="Close"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
 

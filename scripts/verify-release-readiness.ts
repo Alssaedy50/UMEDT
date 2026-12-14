@@ -427,7 +427,7 @@ async function main() {
     topicReaderContent.includes('findTermForSelectedString') &&
       topicReaderContent.includes('terms.find((item)') &&
       topicReaderContent.includes('onMouseUp={() =>') &&
-      topicReaderContent.includes('onTouchEnd={() =>') &&
+      topicReaderContent.includes('onTouchEnd={') &&
       topicReaderContent.includes('onCopy={() =>'),
     'Topic reader must automatically resolve imported global terms on tap, selection, and copy'
   );

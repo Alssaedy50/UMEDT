@@ -23,6 +23,8 @@ import {
 import { computeDeterministicFastHashHex } from './cloudLibrarySyncService';
 import { resolveTermsForTopics } from './exportDownloadService';
 import { base64ToUint8Array } from '../utils/downloadHelper';
+import type { MindMapDocument } from '../types/mindMap';
+import { loadMindMaps } from './mindMapStorageService';
 
 export interface StandaloneExportParams {
   scope:
@@ -73,6 +75,131 @@ function sanitizeSvgMarkup(rawSvg: string): string {
     .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/javascript\s*:/gi, '');
+}
+
+function buildCompactMindMapSvg(doc: MindMapDocument): string {
+  const nodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
+  if (nodes.length === 0) return '';
+
+  const roleColors: Record<string, { fill: string; stroke: string; text: string }> = {
+    root: { fill: '#059669', stroke: '#047857', text: '#ffffff' },
+    concept: { fill: '#2563eb', stroke: '#1d4ed8', text: '#ffffff' },
+    mechanism: { fill: '#7c3aed', stroke: '#6d28d9', text: '#ffffff' },
+    diagnosis: { fill: '#0891b2', stroke: '#0e7490', text: '#ffffff' },
+    treatment: { fill: '#10b981', stroke: '#059669', text: '#ffffff' },
+    warning: { fill: '#e11d48', stroke: '#be123c', text: '#ffffff' }
+  };
+
+  // Compute positions: use saved positions when available, otherwise clean top-down tree layout
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const childrenMap = new Map<string, string[]>();
+  for (const n of nodes) {
+    if (n.parentId && byId.has(n.parentId)) {
+      const list = childrenMap.get(n.parentId) || [];
+      list.push(n.id);
+      childrenMap.set(n.parentId, list);
+    }
+  }
+
+  const posMap = new Map<string, { x: number; y: number }>();
+  const hasManualPos = nodes.every((n) => n.position && typeof n.position.x === 'number' && typeof n.position.y === 'number');
+
+  if (hasManualPos) {
+    for (const n of nodes) {
+      posMap.set(n.id, { x: n.position!.x, y: n.position!.y });
+    }
+  } else {
+    const rootId = (doc.rootNodeId && byId.has(doc.rootNodeId)) ? doc.rootNodeId : nodes[0].id;
+    const levels: string[][] = [];
+    const visited = new Set<string>();
+    const queue: Array<{ id: string; depth: number }> = [{ id: rootId, depth: 0 }];
+    visited.add(rootId);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (!levels[cur.depth]) levels[cur.depth] = [];
+      levels[cur.depth].push(cur.id);
+      for (const cid of childrenMap.get(cur.id) || []) {
+        if (!visited.has(cid)) {
+          visited.add(cid);
+          queue.push({ id: cid, depth: cur.depth + 1 });
+        }
+      }
+    }
+    for (const n of nodes) {
+      if (!visited.has(n.id)) {
+        const d = levels.length;
+        if (!levels[d]) levels[d] = [];
+        levels[d].push(n.id);
+      }
+    }
+    const gapX = 210;
+    const gapY = 115;
+    levels.forEach((lvl, depth) => {
+      const totalW = (lvl.length - 1) * gapX;
+      lvl.forEach((id, idx) => {
+        posMap.set(id, { x: idx * gapX - totalW / 2, y: depth * gapY });
+      });
+    });
+  }
+
+  const cardW = 176;
+  const cardH = 54;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const pt of posMap.values()) {
+    minX = Math.min(minX, pt.x - cardW / 2);
+    maxX = Math.max(maxX, pt.x + cardW / 2);
+    minY = Math.min(minY, pt.y - cardH / 2);
+    maxY = Math.max(maxY, pt.y + cardH / 2);
+  }
+  const pad = 36;
+  const vbX = Math.floor(minX - pad);
+  const vbY = Math.floor(minY - pad);
+  const vbW = Math.max(320, Math.ceil(maxX - minX + pad * 2));
+  const vbH = Math.max(180, Math.ceil(maxY - minY + pad * 2));
+
+  const edgePaths: string[] = [];
+  for (const n of nodes) {
+    if (n.parentId && posMap.has(n.parentId) && posMap.has(n.id)) {
+      const p1 = posMap.get(n.parentId)!;
+      const p2 = posMap.get(n.id)!;
+      const midY = (p1.y + p2.y) / 2;
+      edgePaths.push(
+        `<path d="M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}" fill="none" stroke="#94a3b8" stroke-width="2" stroke-opacity="0.7" />`
+      );
+    }
+  }
+  for (const e of doc.edges || []) {
+    if (posMap.has(e.sourceId) && posMap.has(e.targetId)) {
+      const p1 = posMap.get(e.sourceId)!;
+      const p2 = posMap.get(e.targetId)!;
+      const midY = (p1.y + p2.y) / 2;
+      const dash = e.lineStyle === 'dashed' ? ' stroke-dasharray="6,4"' : '';
+      edgePaths.push(
+        `<path d="M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}" fill="none" stroke="#10b981" stroke-width="2"${dash} />`
+      );
+    }
+  }
+
+  const nodeEls: string[] = [];
+  for (const n of nodes) {
+    const pt = posMap.get(n.id);
+    if (!pt) continue;
+    const palette = roleColors[n.role] || roleColors.concept;
+    const fill = n.color || palette.fill;
+    const stroke = n.borderColor || palette.stroke;
+    const x = pt.x - cardW / 2;
+    const y = pt.y - cardH / 2;
+    const label = escapeHtml((n.label || '').slice(0, 32));
+    const sub = n.sublabel ? escapeHtml(n.sublabel.slice(0, 34)) : '';
+    nodeEls.push(
+      `<g><rect x="${x}" y="${y}" width="${cardW}" height="${cardH}" rx="12" fill="${escapeHtml(fill)}" stroke="${escapeHtml(stroke)}" stroke-width="1.5" />` +
+      `<text x="${pt.x}" y="${sub ? pt.y - 4 : pt.y + 4}" text-anchor="middle" fill="${palette.text}" font-family="system-ui,sans-serif" font-size="12" font-weight="700">${label}</text>` +
+      (sub ? `<text x="${pt.x}" y="${pt.y + 14}" text-anchor="middle" fill="${palette.text}" fill-opacity="0.88" font-family="system-ui,sans-serif" font-size="10">${sub}</text>` : '') +
+      `</g>`
+    );
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" width="100%" style="max-height:360px;display:block;margin:0 auto;">${edgePaths.join('')}${nodeEls.join('')}</svg>`;
 }
 
 function sanitizeZipEntryName(rawName: string, fallback: string): string {
@@ -445,17 +572,21 @@ export async function generateStandaloneHtmlDocument(
             }
             if (cb.type === 'table') {
               const ths = (cb.tableHeaders || [])
-                .map((h) => `<th>${escapeHtml(h)}</th>`)
+                .map((h) => `<th dir="auto">${escapeHtml(h)}</th>`)
                 .join('');
-              const trs = (cb.tableRows || [])
+              const nonEmptyRows = (cb.tableRows || []).filter((row) =>
+                Array.isArray(row) && row.some((c) => String(c ?? '').trim().length > 0)
+              );
+              const trs = nonEmptyRows
                 .map(
                   (row) =>
                     `<tr>${row.map((c) => `<td dir="auto">${escapeHtml(c)}</td>`).join('')}</tr>`
                 )
                 .join('');
-              return `<div class="table-card"><div class="table-title"><strong dir="ltr">${escapeHtml(
-                cb.titleEn || ''
-              )}</strong><span>${escapeHtml(cb.titleAr || '')}</span></div><div class="table-scroll"><table dir="ltr"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div></div>`;
+              const titleHtml = (cb.titleEn || cb.titleAr)
+                ? `<div class="table-title"><strong dir="auto">${escapeHtml(cb.titleEn || cb.titleAr || '')}</strong>${cb.titleEn && cb.titleAr && cb.titleAr !== cb.titleEn ? `<span dir="auto">${escapeHtml(cb.titleAr)}</span>` : ''}</div>`
+                : '';
+              return `<div class="table-card">${titleHtml}<div class="table-scroll"><table dir="ltr"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div></div>`;
             }
             if (cb.type === 'image') {
               const resolved = resolveMediaUrlForStandalone({
@@ -465,21 +596,26 @@ export async function generateStandaloneHtmlDocument(
                 fileName: cb.mediaFileName,
                 fallbackExt: 'png'
               });
-              return `<figure class="media-card">${
+              const captionText = cb.captionEn || cb.captionAr || cb.titleEn || '';
+              return `<figure class="media-card media-clickable">${
                 resolved.resolvedSrc
                   ? `<img src="${escapeHtml(resolved.resolvedSrc)}" alt="${escapeHtml(
-                      cb.captionEn || cb.captionAr || 'Medical Figure'
-                    )}" loading="lazy" />`
+                      captionText || 'Medical Figure'
+                    )}" loading="lazy" onclick="openMediaLightbox(this)" />`
                   : `<div class="omitted-media">Local image not embedded (${escapeHtml(
                       cb.mediaFileName || 'Image'
                     )})</div>`
-              }<figcaption dir="auto">${escapeHtml(cb.captionEn || cb.captionAr || '')}${
-                resolved.externalHref
-                  ? ` · <a href="${escapeHtml(
+              }${
+                captionText || resolved.externalHref
+                  ? `<figcaption dir="auto">${escapeHtml(captionText)}${
                       resolved.externalHref
-                    )}" target="_blank" rel="noopener noreferrer">Open Original Link ↗</a>`
+                        ? ` · <a href="${escapeHtml(
+                            resolved.externalHref
+                          )}" target="_blank" rel="noopener noreferrer">↗</a>`
+                        : ''
+                    }</figcaption>`
                   : ''
-              }</figcaption></figure>`;
+              }</figure>`;
             }
             if (cb.type === 'video' || cb.type === 'video_link') {
               const resolved = resolveMediaUrlForStandalone({
@@ -590,10 +726,11 @@ export async function generateStandaloneHtmlDocument(
             }
             if (cb.type === 'diagram') {
               const safeSvg = cb.diagramSvg ? sanitizeSvgMarkup(cb.diagramSvg) : '';
+              const diagTitle = cb.titleEn || cb.titleAr || cb.captionEn || '';
               if (safeSvg) {
-                return `<figure class="media-card"><div class="diagram-wrap">${safeSvg}</div><figcaption dir="auto">${escapeHtml(
-                  cb.captionEn || cb.titleEn || cb.titleAr || ''
-                )}</figcaption></figure>`;
+                return `<figure class="media-card media-clickable">${
+                  diagTitle ? `<div class="media-top-title" dir="auto">${escapeHtml(diagTitle)}</div>` : ''
+                }<div class="diagram-wrap" onclick="openMediaLightbox(this)">${safeSvg}</div></figure>`;
               }
               const resolved = resolveMediaUrlForStandalone({
                 rawUrl: cb.mediaUrl,
@@ -602,15 +739,30 @@ export async function generateStandaloneHtmlDocument(
                 fileName: cb.mediaFileName,
                 fallbackExt: 'svg'
               });
-              return `<figure class="media-card">${
+              return `<figure class="media-card media-clickable">${
+                diagTitle ? `<div class="media-top-title" dir="auto">${escapeHtml(diagTitle)}</div>` : ''
+              }${
                 resolved.resolvedSrc
                   ? `<img src="${escapeHtml(resolved.resolvedSrc)}" alt="${escapeHtml(
-                      cb.titleEn || cb.captionEn || 'Medical Diagram'
-                    )}" loading="lazy" />`
+                      diagTitle || 'Medical Diagram'
+                    )}" loading="lazy" onclick="openMediaLightbox(this)" />`
                   : `<div class="omitted-media">Medical Diagram (${escapeHtml(
-                      cb.titleEn || cb.titleAr || 'Diagram'
+                      diagTitle || 'Diagram'
                     )})</div>`
-              }<figcaption dir="auto">${escapeHtml(cb.titleEn || cb.titleAr || cb.captionEn || '')}</figcaption></figure>`;
+              }</figure>`;
+            }
+            if (cb.type === 'mindmap') {
+              const savedMaps = typeof window !== 'undefined' ? loadMindMaps() : [];
+              const mapDoc: MindMapDocument | undefined =
+                cb.mindMapData ||
+                (cb.mindMapId ? savedMaps.find((m) => m.id === cb.mindMapId) : undefined);
+              if (mapDoc && Array.isArray(mapDoc.nodes) && mapDoc.nodes.length > 0) {
+                const mapSvg = buildCompactMindMapSvg(mapDoc);
+                return `<figure class="media-card media-clickable mindmap-card"><div class="mindmap-head"><strong dir="auto">${escapeHtml(
+                  mapDoc.title || cb.titleEn || 'Mind Map'
+                )}</strong><span class="badge">${mapDoc.nodes.length} nodes</span></div><div class="diagram-wrap" onclick="openMediaLightbox(this)">${mapSvg}</div></figure>`;
+              }
+              return '';
             }
             if (cb.type === 'pdf_viewer') {
               const resolved = resolveMediaUrlForStandalone({
@@ -900,14 +1052,35 @@ export async function generateStandaloneHtmlDocument(
     })
     .join('\n');
 
+  const embeddedGlossaryJson = JSON.stringify(
+    linkedTerms.map((t) => ({
+      term: t.term || '',
+      translation: t.translation || '',
+      definitionEn: t.definitionEn || '',
+      definitionAr: t.definitionAr || '',
+      phonetic: t.phonetic || ''
+    }))
+  ).replace(/</g, '\\u003c');
+
   const rawHtml = `<!DOCTYPE html>
-<html lang="en" dir="ltr" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(mainTitleAr)} — ${escapeHtml(mainTitleEn)} | UMEDT Standalone</title>
   <style>
     :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #059669;
+      --accent-soft: rgba(5, 150, 105, 0.11);
+      --zebra: #f8fafc;
+    }
+    html[data-theme="dark"] {
       --bg: #020617;
       --surface: #0f172a;
       --surface-2: #1e293b;
@@ -916,16 +1089,7 @@ export async function generateStandaloneHtmlDocument(
       --muted: #94a3b8;
       --accent: #10b981;
       --accent-soft: rgba(16, 185, 129, 0.14);
-    }
-    html[data-theme="light"] {
-      --bg: #f8fafc;
-      --surface: #ffffff;
-      --surface-2: #f1f5f9;
-      --border: #e2e8f0;
-      --text: #0f172a;
-      --muted: #475569;
-      --accent: #059669;
-      --accent-soft: rgba(5, 150, 105, 0.12);
+      --zebra: rgba(30, 41, 59, 0.55);
     }
     * { box-sizing: border-box; }
     body {
@@ -933,8 +1097,8 @@ export async function generateStandaloneHtmlDocument(
       font-family: 'Cairo', 'Tajawal', system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.75;
-      padding-bottom: 4rem;
+      line-height: 1.72;
+      padding-bottom: 3.5rem;
     }
     .topbar {
       position: sticky;
@@ -942,42 +1106,54 @@ export async function generateStandaloneHtmlDocument(
       z-index: 20;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 0.85rem 1.25rem;
+      padding: 0.45rem 0.6rem;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
+      gap: 0.45rem;
     }
     .brand {
       font-weight: 800;
-      font-size: 1rem;
+      font-size: 0.88rem;
       color: var(--accent);
+      white-space: nowrap;
     }
     .controls {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
-      flex-wrap: wrap;
+      gap: 0.35rem;
+      min-width: 0;
     }
     .search-input {
       background: var(--surface-2);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 0.45rem 0.85rem;
-      border-radius: 0.75rem;
-      font-size: 0.85rem;
-      min-width: 210px;
+      padding: 0.35rem 0.65rem;
+      border-radius: 0.55rem;
+      font-size: 0.8rem;
+      width: 145px;
+      max-width: 42vw;
     }
     .btn {
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 0.45rem 0.85rem;
-      border-radius: 0.75rem;
+      height: 32px;
+      padding: 0 0.6rem;
+      border-radius: 0.55rem;
       font-weight: 700;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      padding: 0;
     }
     .btn.active {
       background: var(--accent);
@@ -985,154 +1161,297 @@ export async function generateStandaloneHtmlDocument(
       border-color: var(--accent);
     }
     .container {
-      max-width: 960px;
-      margin: 1.25rem auto;
-      padding: 0 1rem;
+      max-width: 900px;
+      margin: 0.65rem auto;
+      padding: 0 0.375rem;
+    }
+    @media (min-width: 640px) {
+      .container { padding: 0 1rem; margin: 1rem auto; }
+      .search-input { width: 220px; }
     }
     .hero {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 1.25rem;
-      padding: 1.25rem;
-      margin-bottom: 1.25rem;
+      border-radius: 0.85rem;
+      padding: 0.85rem;
+      margin-bottom: 0.75rem;
     }
-    .hero h1 { margin: 0 0 0.35rem 0; font-size: 1.35rem; }
-    .hero p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .hero h1 { margin: 0 0 0.25rem 0; font-size: 1.18rem; line-height: 1.35; }
+    .hero p { margin: 0; color: var(--muted); font-size: 0.84rem; }
     .toc {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.5rem;
-      margin-top: 0.85rem;
+      gap: 0.35rem;
+      margin-top: 0.65rem;
     }
     .toc a {
       text-decoration: none;
       background: var(--accent-soft);
       color: var(--accent);
-      padding: 0.3rem 0.7rem;
-      border-radius: 0.65rem;
-      font-size: 0.78rem;
+      padding: 0.24rem 0.55rem;
+      border-radius: 0.5rem;
+      font-size: 0.75rem;
       font-weight: 700;
     }
     .topic-article {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 1.25rem;
-      padding: 1.25rem;
-      margin-bottom: 1.25rem;
+      border-radius: 0.85rem;
+      padding: 0.75rem;
+      margin-bottom: 0.75rem;
     }
-    .topic-badges { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem; }
+    @media (min-width: 640px) {
+      .topic-article { padding: 1.35rem; border-radius: 1rem; }
+    }
+    .topic-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.4rem; }
     .badge {
       background: var(--surface-2);
       color: var(--accent);
-      padding: 0.2rem 0.6rem;
-      border-radius: 0.5rem;
-      font-size: 0.75rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 0.45rem;
+      font-size: 0.72rem;
       font-weight: 700;
     }
-    .topic-title-en { margin: 0.2rem 0; font-size: 1.25rem; text-align: left; }
-    .topic-title-ar { margin: 0 0 1rem 0; color: var(--muted); font-weight: 700; }
+    .topic-title-en { margin: 0.15rem 0; font-size: 1.15rem; text-align: left; line-height: 1.35; }
+    .topic-title-ar { margin: 0 0 0.7rem 0; color: var(--accent); font-weight: 700; font-size: 0.92rem; }
     .topic-section {
       border-top: 1px solid var(--border);
-      padding-top: 1rem;
-      margin-top: 1rem;
+      padding-top: 0.8rem;
+      margin-top: 0.8rem;
     }
     .section-header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 0.5rem;
-      margin-bottom: 0.65rem;
+      gap: 0.35rem;
+      margin-bottom: 0.5rem;
     }
-    .section-header h3 { margin: 0; font-size: 1.05rem; color: var(--accent); }
-    .section-ar { font-size: 0.85rem; color: var(--muted); font-weight: 700; }
-    .para { margin: 0.5rem 0; white-space: pre-line; font-size: 0.95rem; }
-    .para-ar { margin: 0.35rem 0; color: var(--muted); font-size: 0.88rem; }
+    .section-header h3 { margin: 0; font-size: 1rem; color: var(--text); }
+    .section-ar { font-size: 0.82rem; color: var(--accent); font-weight: 700; }
+    .para { margin: 0.45rem 0; white-space: pre-line; font-size: 0.93rem; }
+    .para-ar { margin: 0.3rem 0; color: var(--muted); font-size: 0.86rem; }
     .clinical-note {
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      border-radius: 1rem;
-      padding: 0.9rem;
-      margin: 0.75rem 0;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.38);
+      border-radius: 0.75rem;
+      padding: 0.75rem;
+      margin: 0.65rem 0;
     }
-    .note-head { display: flex; justify-content: space-between; font-weight: 800; color: #f59e0b; font-size: 0.82rem; margin-bottom: 0.35rem; }
-    .table-card { border: 1px solid var(--border); border-radius: 0.9rem; overflow: hidden; margin: 0.85rem 0; }
-    .table-title { background: var(--surface-2); padding: 0.6rem 0.9rem; display: flex; justify-content: space-between; font-size: 0.82rem; }
-    .table-scroll { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; text-align: left; }
-    th, td { padding: 0.6rem 0.75rem; border-top: 1px solid var(--border); }
-    th { background: var(--surface-2); font-weight: 800; }
-    .media-card {
-      background: var(--surface-2);
+    .note-head { display: flex; justify-content: space-between; font-weight: 800; color: #d97706; font-size: 0.8rem; margin-bottom: 0.3rem; }
+    .table-card { border: 1px solid var(--border); border-radius: 0.75rem; overflow: hidden; margin: 0.7rem 0; background: var(--surface); }
+    .table-title { background: var(--surface-2); padding: 0.45rem 0.75rem; display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem; border-bottom: 1px solid var(--border); }
+    .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left; }
+    th, td {
+      padding: 0.5rem 0.65rem;
       border: 1px solid var(--border);
-      border-radius: 1rem;
-      padding: 0.85rem;
-      margin: 0.85rem 0;
+      min-width: 120px;
+      vertical-align: top;
+      line-height: 1.5;
+    }
+    th { background: var(--surface-2); font-weight: 800; color: var(--text); }
+    tbody tr:nth-child(even) { background: var(--zebra); }
+    tbody td:first-child { font-weight: 700; color: var(--text); }
+    .media-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 0.4rem;
+      margin: 0.65rem 0;
       text-align: center;
     }
-    .media-card img, .video-player { max-width: 100%; max-height: 440px; border-radius: 0.75rem; }
-    .diagram-wrap { overflow-x: auto; display: flex; justify-content: center; padding: 0.5rem; background: var(--surface); border-radius: 0.75rem; }
+    .media-clickable img, .media-clickable .diagram-wrap { cursor: zoom-in; }
+    .media-top-title {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--text);
+      padding: 0.25rem 0.4rem 0.4rem;
+      text-align: left;
+    }
+    .mindmap-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.25rem 0.45rem 0.45rem;
+      font-size: 0.8rem;
+    }
+    .media-card img, .video-player { max-width: 100%; max-height: 440px; border-radius: 0.55rem; display: block; margin: 0 auto; }
+    .media-card figcaption { font-size: 0.76rem; color: var(--muted); padding: 0.35rem 0.25rem 0.1rem; }
+    .diagram-wrap { overflow-x: auto; display: flex; justify-content: center; padding: 0.25rem; background: var(--surface); border-radius: 0.55rem; }
     .diagram-wrap svg { max-width: 100%; height: auto; }
-    .video-frame { width: 100%; height: 340px; border: 0; border-radius: 0.75rem; }
-    .audio-player { width: 100%; margin-top: 0.5rem; }
-    .media-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.84rem; }
+    .video-frame { width: 100%; height: 320px; border: 0; border-radius: 0.6rem; }
+    .audio-player { width: 100%; margin-top: 0.4rem; }
+    .media-header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; font-size: 0.82rem; padding: 0 0.25rem; }
     .ext-btn {
       display: inline-block;
-      margin-top: 0.45rem;
+      margin-top: 0.35rem;
       background: var(--accent);
       color: #fff;
       text-decoration: none;
-      padding: 0.4rem 0.85rem;
-      border-radius: 0.65rem;
-      font-size: 0.8rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 0.55rem;
+      font-size: 0.78rem;
       font-weight: 700;
     }
     .omitted-media {
-      padding: 0.75rem;
-      border-radius: 0.75rem;
+      padding: 0.65rem;
+      border-radius: 0.6rem;
       border: 1px dashed var(--border);
       color: var(--muted);
-      font-size: 0.82rem;
+      font-size: 0.8rem;
     }
     .quiz-card {
       background: var(--accent-soft);
       border: 1px solid var(--accent);
-      border-radius: 1rem;
-      padding: 0.95rem;
-      margin: 0.85rem 0;
+      border-radius: 0.85rem;
+      padding: 0.8rem;
+      margin: 0.7rem 0;
     }
-    .quiz-badge { font-size: 0.76rem; font-weight: 800; color: var(--accent); margin-bottom: 0.35rem; }
-    .quiz-stem { font-weight: 800; margin: 0.3rem 0 0.65rem 0; text-align: left; }
-    .quiz-opts { display: grid; gap: 0.45rem; }
+    .quiz-badge { font-size: 0.74rem; font-weight: 800; color: var(--accent); margin-bottom: 0.3rem; }
+    .quiz-stem { font-weight: 800; margin: 0.25rem 0 0.55rem 0; text-align: left; font-size: 0.9rem; }
+    .quiz-opts { display: grid; gap: 0.4rem; }
     .quiz-opt {
       text-align: left;
       direction: ltr;
-      padding: 0.55rem 0.8rem;
-      border-radius: 0.65rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.6rem;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
       font-weight: 700;
+      font-size: 0.84rem;
       cursor: pointer;
     }
-    .quiz-opt.correct { background: rgba(16, 185, 129, 0.25); border-color: #10b981; }
-    .quiz-opt.wrong { background: rgba(244, 63, 94, 0.25); border-color: #f43f5e; }
-    .quiz-exp { margin-top: 0.65rem; padding: 0.6rem; border-radius: 0.65rem; background: var(--surface); font-size: 0.83rem; text-align: left; }
-    .grid-terms { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; }
-    .term-card { background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; padding: 0.9rem; }
-    .term-top { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem; }
-    .term-en { color: var(--accent); font-size: 0.95rem; }
-    .term-ar { font-weight: 800; font-size: 0.9rem; }
-    .term-def { margin: 0.25rem 0; font-size: 0.82rem; color: var(--text); }
-    .term-def-en { margin: 0.25rem 0 0 0; font-size: 0.76rem; color: var(--muted); }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: #10b981; }
+    .quiz-opt.wrong { background: rgba(244, 63, 94, 0.22); border-color: #f43f5e; }
+    .quiz-exp { margin-top: 0.55rem; padding: 0.55rem; border-radius: 0.6rem; background: var(--surface); font-size: 0.82rem; text-align: left; }
+    .grid-terms { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.6rem; }
+    .term-card { background: var(--surface); border: 1px solid var(--border); border-radius: 0.8rem; padding: 0.75rem; }
+    .term-top { display: flex; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
+    .term-en { color: var(--accent); font-size: 0.92rem; }
+    .term-ar { font-weight: 800; font-size: 0.88rem; }
+    .term-def { margin: 0.2rem 0; font-size: 0.8rem; color: var(--text); }
+    .term-def-en { margin: 0.2rem 0 0 0; font-size: 0.75rem; color: var(--muted); }
+    .zoom-reset-pill {
+      position: fixed;
+      bottom: 1rem;
+      left: 0.75rem;
+      z-index: 40;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 999px;
+      padding: 0.32rem 0.75rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.28);
+    }
+    .lightbox-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(2, 6, 23, 0.95);
+      display: none;
+      flex-direction: column;
+    }
+    .lightbox-overlay.open { display: flex; }
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.4rem;
+      padding: 0.6rem 0.75rem;
+      background: rgba(15, 23, 42, 0.85);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .lb-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 0.5rem;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lightbox-stage {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      position: relative;
+    }
+    .lightbox-content {
+      transform-origin: center center;
+      transition: transform 0.06s linear;
+      max-width: 94vw;
+      max-height: 84vh;
+      background: #ffffff;
+      border-radius: 0.75rem;
+      padding: 0.5rem;
+    }
+    .lightbox-content img, .lightbox-content svg {
+      max-width: 90vw;
+      max-height: 80vh;
+      display: block;
+    }
+    .dict-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(2, 6, 23, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .dict-modal.open { display: flex; }
+    .dict-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 2px solid var(--accent);
+      border-radius: 1rem;
+      padding: 1rem;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.28);
+    }
+    .dict-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; }
+    .dict-actions { display: flex; align-items: center; gap: 0.3rem; }
+    .standalone-toast {
+      position: fixed;
+      bottom: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      background: #0f172a;
+      color: #fff;
+      padding: 0.5rem 1rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">UMEDT · Standalone Medical Viewer</div>
+    <div class="brand">UMEDT</div>
     <div class="controls">
-      <input type="search" id="searchInput" class="search-input" dir="auto" placeholder="Search content or terms..." oninput="filterStandaloneContent(this.value)" />
-      <button type="button" class="btn" onclick="toggleStandaloneTheme()">Toggle Theme</button>
+      <input type="search" id="searchInput" class="search-input" dir="auto" placeholder="Search..." oninput="filterStandaloneContent(this.value)" />
+      <button type="button" class="btn icon-btn" onclick="copyStandaloneTopic()" title="Copy">📋</button>
+      <button type="button" class="btn icon-btn" id="zoomCycleBtn" onclick="cycleReaderZoom()" title="Zoom">🔍</button>
+      <button type="button" class="btn icon-btn" onclick="toggleStandaloneTheme()" title="Theme">◐</button>
     </div>
   </header>
 
@@ -1140,7 +1459,7 @@ export async function generateStandaloneHtmlDocument(
     <section class="hero">
       <h1 dir="auto">${escapeHtml(mainTitleEn)}</h1>
       ${mainTitleAr && mainTitleAr !== mainTitleEn ? `<p dir="auto">${escapeHtml(mainTitleAr)}</p>` : ''}
-      <p style="margin-top:0.4rem;font-size:0.8rem;">
+      <p style="margin-top:0.35rem;font-size:0.78rem;">
         Topics: ${targetTopics.length} · Linked Terms: ${linkedTerms.length} · Interactive Questions: ${linkedQuestions.length}${
           linkedBooks.length > 0 ? ` · Books: ${linkedBooks.length}` : ''
         } · Local Media: ${
@@ -1209,7 +1528,8 @@ export async function generateStandaloneHtmlDocument(
                   }
                 </div>`;
               })
-              .join('\n')}</div>
+              .join('
+')}</div>
           </section>`
         : ''
     }
@@ -1230,7 +1550,8 @@ export async function generateStandaloneHtmlDocument(
                   } questions</p>
                 </div>`
               )
-              .join('\n')}</div>
+              .join('
+')}</div>
           </section>`
         : ''
     }
@@ -1245,12 +1566,90 @@ export async function generateStandaloneHtmlDocument(
     }
   </main>
 
+  <button type="button" id="zoomResetPill" class="zoom-reset-pill" onclick="setReaderZoom(1)">100% · Reset</button>
+
+  <div id="mediaLightbox" class="lightbox-overlay" onclick="if(event.target===this)closeMediaLightbox()">
+    <div class="lightbox-bar">
+      <button type="button" class="lb-btn" onclick="stepLightboxZoom(-0.35)" title="Zoom Out">−</button>
+      <button type="button" class="lb-btn" onclick="stepLightboxZoom(0.35)" title="Zoom In">+</button>
+      <button type="button" class="lb-btn" onclick="rotateLightbox()" title="Rotate">↻</button>
+      <button type="button" class="lb-btn" onclick="resetLightboxTransform()" title="Reset">1:1</button>
+      <button type="button" class="lb-btn" onclick="closeMediaLightbox()" title="Close">✕</button>
+    </div>
+    <div id="lightboxStage" class="lightbox-stage">
+      <div id="lightboxContent" class="lightbox-content"></div>
+    </div>
+  </div>
+
+  <div id="dictModal" class="dict-modal" onclick="if(event.target===this)closeDictModal()">
+    <div class="dict-card">
+      <div class="dict-head">
+        <strong id="dictTermEn" dir="ltr" style="font-size:1.05rem;color:var(--accent);"></strong>
+        <div class="dict-actions">
+          <button type="button" class="btn icon-btn" onclick="speakDictTerm()" title="Pronounce">🔊</button>
+          <button type="button" class="btn icon-btn" onclick="copyDictTerm()" title="Copy">📋</button>
+          <button type="button" class="btn icon-btn" onclick="closeDictModal()" title="Close">✕</button>
+        </div>
+      </div>
+      <div id="dictTermAr" dir="auto" style="font-size:1rem;font-weight:800;margin-bottom:0.4rem;"></div>
+      <div id="dictDefEn" dir="ltr" style="font-size:0.82rem;color:var(--muted);margin-bottom:0.3rem;"></div>
+      <div id="dictDefAr" dir="auto" style="font-size:0.82rem;color:var(--text);"></div>
+    </div>
+  </div>
+
+  <div id="standaloneToast" class="standalone-toast"></div>
+
   <script>
+    var STANDALONE_GLOSSARY = ${embeddedGlossaryJson};
+    var readerZoom = 1;
+    var pinchStartDist = 0;
+    var pinchStartZoom = 1;
+    var lastTap = { time: 0, x: 0, y: 0 };
+    var activeDictEntry = null;
+    var toastTimer = null;
+
+    function showStandaloneToast(msg) {
+      var el = document.getElementById('standaloneToast');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { el.style.display = 'none'; }, 2400);
+    }
+
     function toggleStandaloneTheme() {
       var html = document.documentElement;
       var next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
       html.setAttribute('data-theme', next);
     }
+
+    function setReaderZoom(z) {
+      readerZoom = Math.min(2.5, Math.max(0.85, Number(z.toFixed(2))));
+      var box = document.getElementById('topicsContainer');
+      if (box) box.style.zoom = readerZoom === 1 ? '' : String(readerZoom);
+      var pill = document.getElementById('zoomResetPill');
+      if (pill) {
+        pill.style.display = readerZoom !== 1 ? 'inline-block' : 'none';
+        pill.textContent = Math.round(readerZoom * 100) + '% · Reset';
+      }
+      var btn = document.getElementById('zoomCycleBtn');
+      if (btn) btn.classList.toggle('active', readerZoom !== 1);
+    }
+
+    function cycleReaderZoom() {
+      if (readerZoom < 1.15) setReaderZoom(1.25);
+      else if (readerZoom < 1.4) setReaderZoom(1.5);
+      else setReaderZoom(1);
+    }
+
+    function copyStandaloneTopic() {
+      var box = document.getElementById('topicsContainer');
+      var txt = box ? box.innerText : document.body.innerText;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function() { showStandaloneToast('تم نسخ نص الموضوع'); });
+      }
+    }
+
     function checkQuizAnswer(btn, chosenKey, correctKey) {
       var parent = btn.parentElement;
       var buttons = parent.querySelectorAll('.quiz-opt');
@@ -1265,6 +1664,7 @@ export async function generateStandaloneHtmlDocument(
       var exp = parent.parentElement.querySelector('.quiz-exp');
       if (exp) exp.hidden = false;
     }
+
     function filterStandaloneContent(query) {
       var q = (query || '').trim().toLowerCase();
       var items = document.querySelectorAll('[data-search]');
@@ -1274,6 +1674,197 @@ export async function generateStandaloneHtmlDocument(
         el.style.display = !q || hay.indexOf(q) !== -1 ? '' : 'none';
       }
     }
+
+    // Double-tap / double-click word translation against embedded glossary
+    function lookupGlossaryWord(raw) {
+      var clean = String(raw || '').replace(/^[.,;:!?()[\\]{}"'«»“”‘’—–-]+|[.,;:!?()[\\]{}"'«»“”‘’—–-]+$/g, '').trim();
+      if (!clean || clean.length < 2) return;
+      var low = clean.toLowerCase();
+      var hit = null;
+      for (var i = 0; i < STANDALONE_GLOSSARY.length; i++) {
+        var item = STANDALONE_GLOSSARY[i];
+        if ((item.term || '').toLowerCase() === low) { hit = item; break; }
+      }
+      if (!hit) {
+        for (var j = 0; j < STANDALONE_GLOSSARY.length; j++) {
+          var item2 = STANDALONE_GLOSSARY[j];
+          var tLow = (item2.term || '').toLowerCase();
+          if (tLow && (tLow === low.replace(/s$/, '') || tLow + 's' === low)) { hit = item2; break; }
+        }
+      }
+      if (hit) {
+        activeDictEntry = hit;
+        document.getElementById('dictTermEn').textContent = hit.term;
+        document.getElementById('dictTermAr').textContent = hit.translation || '';
+        document.getElementById('dictDefEn').textContent = hit.definitionEn || '';
+        document.getElementById('dictDefAr').textContent = hit.definitionAr || '';
+        document.getElementById('dictModal').classList.add('open');
+      } else {
+        showStandaloneToast('"' + clean + '" غير موجودة في القاموس');
+      }
+    }
+
+    function closeDictModal() {
+      document.getElementById('dictModal').classList.remove('open');
+    }
+
+    function speakDictTerm() {
+      if (!activeDictEntry || !window.speechSynthesis) return;
+      try {
+        window.speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance(activeDictEntry.term);
+        u.lang = 'en-US';
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function copyDictTerm() {
+      if (!activeDictEntry || !navigator.clipboard) return;
+      navigator.clipboard.writeText(activeDictEntry.term + ' — ' + (activeDictEntry.translation || ''))
+        .then(function() { showStandaloneToast('تم النسخ'); });
+    }
+
+    function extractWordAtPoint(x, y) {
+      var sel = window.getSelection ? window.getSelection().toString().trim() : '';
+      if (sel && sel.length >= 2 && sel.length <= 48 && sel.indexOf('\\n') === -1) return sel;
+      try {
+        var node = null, offset = 0;
+        if (document.caretPositionFromPoint) {
+          var pos = document.caretPositionFromPoint(x, y);
+          if (pos) { node = pos.offsetNode; offset = pos.offset; }
+        } else if (document.caretRangeFromPoint) {
+          var r = document.caretRangeFromPoint(x, y);
+          if (r) { node = r.startContainer; offset = r.startOffset; }
+        }
+        if (!node || node.nodeType !== 3) return '';
+        var text = node.textContent || '';
+        var isW = function(c) { return /[A-Za-z0-9\\u0600-\\u06FF'-]/.test(c); };
+        var s = Math.min(offset, text.length), e = s;
+        while (s > 0 && isW(text[s - 1])) s--;
+        while (e < text.length && isW(text[e])) e++;
+        return text.slice(s, e).trim();
+      } catch (err) { return ''; }
+    }
+
+    (function initReaderGestures() {
+      var box = document.getElementById('topicsContainer');
+      if (!box) return;
+      box.addEventListener('dblclick', function(e) {
+        lookupGlossaryWord(extractWordAtPoint(e.clientX, e.clientY));
+      });
+      box.addEventListener('touchstart', function(e) {
+        if (e.touches.length === 2) {
+          pinchStartDist = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
+          pinchStartZoom = readerZoom;
+        }
+      }, { passive: true });
+      box.addEventListener('touchmove', function(e) {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          var d = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
+          setReaderZoom(pinchStartZoom * (d / pinchStartDist));
+        }
+      }, { passive: true });
+      box.addEventListener('touchend', function(e) {
+        if (e.touches.length < 2) pinchStartDist = 0;
+        if (e.touches.length === 0 && e.changedTouches.length === 1) {
+          var t = e.changedTouches[0];
+          var now = Date.now();
+          if (now - lastTap.time > 40 && now - lastTap.time < 320 && Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 28) {
+            lastTap = { time: 0, x: 0, y: 0 };
+            lookupGlossaryWord(extractWordAtPoint(t.clientX, t.clientY));
+          } else {
+            lastTap = { time: now, x: t.clientX, y: t.clientY };
+          }
+        }
+      });
+    })();
+
+    // Fullscreen pinch-to-zoom / pan / rotate Lightbox for images, SVGs & mind maps
+    var lbScale = 1, lbX = 0, lbY = 0, lbRot = 0;
+    var lbPinchDist = 0, lbPinchScale = 1, lbDrag = null, lbLastTap = 0;
+
+    function applyLightboxTransform() {
+      var el = document.getElementById('lightboxContent');
+      if (el) el.style.transform = 'translate(' + lbX + 'px,' + lbY + 'px) scale(' + lbScale + ') rotate(' + lbRot + 'deg)';
+    }
+
+    function resetLightboxTransform() {
+      lbScale = 1; lbX = 0; lbY = 0; lbRot = 0;
+      applyLightboxTransform();
+    }
+
+    function stepLightboxZoom(delta) {
+      lbScale = Math.min(6, Math.max(0.5, Number((lbScale + delta).toFixed(2))));
+      applyLightboxTransform();
+    }
+
+    function rotateLightbox() {
+      lbRot = (lbRot + 90) % 360;
+      applyLightboxTransform();
+    }
+
+    function openMediaLightbox(el) {
+      var content = document.getElementById('lightboxContent');
+      var overlay = document.getElementById('mediaLightbox');
+      if (!content || !overlay) return;
+      content.innerHTML = '';
+      if (el.tagName === 'IMG') {
+        var img = document.createElement('img');
+        img.src = el.src;
+        img.alt = el.alt || '';
+        content.appendChild(img);
+      } else {
+        content.innerHTML = el.innerHTML;
+      }
+      resetLightboxTransform();
+      overlay.classList.add('open');
+    }
+
+    function closeMediaLightbox() {
+      document.getElementById('mediaLightbox').classList.remove('open');
+    }
+
+    (function initLightboxGestures() {
+      var stage = document.getElementById('lightboxStage');
+      if (!stage) return;
+      stage.addEventListener('wheel', function(e) {
+        e.preventDefault();
+        stepLightboxZoom(e.deltaY < 0 ? 0.25 : -0.25);
+      }, { passive: false });
+      stage.addEventListener('touchstart', function(e) {
+        if (e.touches.length === 2) {
+          lbPinchDist = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
+          lbPinchScale = lbScale;
+          lbDrag = null;
+        } else if (e.touches.length === 1) {
+          var now = Date.now();
+          if (now - lbLastTap < 300) {
+            lbLastTap = 0;
+            lbScale = lbScale > 1.2 ? 1 : 2.2;
+            lbX = 0; lbY = 0;
+            applyLightboxTransform();
+          } else {
+            lbLastTap = now;
+            lbDrag = { x: e.touches[0].clientX - lbX, y: e.touches[0].clientY - lbY };
+          }
+        }
+      }, { passive: true });
+      stage.addEventListener('touchmove', function(e) {
+        if (e.touches.length === 2 && lbPinchDist > 0) {
+          var d = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
+          lbScale = Math.min(6, Math.max(0.5, Number((lbPinchScale * (d / lbPinchDist)).toFixed(2))));
+          applyLightboxTransform();
+        } else if (e.touches.length === 1 && lbDrag) {
+          lbX = e.touches[0].clientX - lbDrag.x;
+          lbY = e.touches[0].clientY - lbDrag.y;
+          applyLightboxTransform();
+        }
+      }, { passive: true });
+      stage.addEventListener('touchend', function(e) {
+        if (e.touches.length < 2) lbPinchDist = 0;
+        if (e.touches.length === 0) lbDrag = null;
+      });
+    })();
   </script>
 </body>
 </html>`;
@@ -1509,13 +2100,24 @@ export function generateStandaloneExamHtmlDocument(
     .replace(/>/g, '\\u003e');
 
   const rawHtml = `<!DOCTYPE html>
-<html lang="en" dir="ltr" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(titleEn)} — UMEDT Exam</title>
   <style>
     :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #059669;
+      --accent-soft: rgba(5, 150, 105, 0.1);
+      --danger: #e11d48;
+    }
+    html[data-theme="dark"] {
       --bg: #020617;
       --surface: #0f172a;
       --surface-2: #1e293b;
@@ -1525,17 +2127,6 @@ export function generateStandaloneExamHtmlDocument(
       --accent: #10b981;
       --accent-soft: rgba(16, 185, 129, 0.14);
       --danger: #f43f5e;
-    }
-    html[data-theme="light"] {
-      --bg: #f8fafc;
-      --surface: #ffffff;
-      --surface-2: #f1f5f9;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --muted: #475569;
-      --accent: #059669;
-      --accent-soft: rgba(5, 150, 105, 0.1);
-      --danger: #e11d48;
     }
     * { box-sizing: border-box; }
     body {
@@ -1575,7 +2166,7 @@ export function generateStandaloneExamHtmlDocument(
       color: #ffffff;
       border-color: var(--accent);
     }
-    .container { max-width: 920px; margin: 0 auto; padding: 1.15rem; }
+    .container { max-width: 900px; margin: 0 auto; padding: 0.55rem 0.375rem; } @media (min-width: 640px) { .container { padding: 1rem; } }
     .hero {
       background: var(--surface);
       border: 1px solid var(--border);
