@@ -25,6 +25,8 @@ import {
   Download,
   Archive,
   SlidersHorizontal,
+  Camera,
+  Copy,
   Info,
   FolderClosed,
   FolderOpen,
@@ -141,6 +143,39 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
   }, [initialSelectedDrugId, onInitialDrugConsumed]);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleDrugCameraCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const winAny = window as unknown as {
+        BarcodeDetector?: new (opts?: { formats?: string[] }) => { detect: (img: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>> };
+      };
+      if (typeof winAny.BarcodeDetector === 'function' && typeof createImageBitmap === 'function') {
+        const bmp = await createImageBitmap(file);
+        const detector = new winAny.BarcodeDetector();
+        const codes = await detector.detect(bmp);
+        const val = codes?.[0]?.rawValue?.trim();
+        if (val) {
+          setQuery(val);
+          setVisibleLimit(50);
+          showToast(`تمت قراءة الرمز: ${val}`, 'success');
+          return;
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+    const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    if (baseName && !/^\d+$/.test(baseName) && !/^IMG|^PXL|^DSC/i.test(baseName)) {
+      setQuery(baseName);
+      setVisibleLimit(50);
+    } else {
+      showToast('لم يتم التعرف على باركود واضح في الصورة', 'info');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -536,7 +571,7 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
 
   return (
     <div className="space-y-3 w-full">
-      {/* Row 1: Clean Search Bar + Compact Popup & Barcode Triggers */}
+      {/* Row 1: Clean Search Bar with Integrated Small Icon Buttons (Hidden when Typing) */}
       <div className="space-y-2">
         <div className="relative w-full min-w-0">
           <Search className="w-4 h-4 text-emerald-600 dark:text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -549,50 +584,77 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
               setQuery(e.target.value);
               setVisibleLimit(50);
             }}
-            placeholder="Search by generic name, brand, condition, or barcode..."
+            placeholder="Search drugs, brands, or barcode..."
             aria-label="Search drugs database"
-            className="w-full h-11 pl-9 pr-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-xs"
+            className="w-full h-11 pl-9 pr-28 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-xs"
           />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                searchInputRef.current?.focus();
-              }}
-              aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 w-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        {/* Compact Popup Triggers (Filter/Tools & Barcode) */}
-        <div className="flex items-center justify-start gap-1.5 flex-wrap">
-          {drugs.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setIsDrawerOpen(true)}
-              className={`relative h-8 px-2.5 rounded-lg border text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition-colors ${
-                activeFiltersCount > 0 || selectionMode
-                  ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-slate-950'
-                  : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40'
-              }`}
-              title="Filters, tools, and sharing"
-              aria-label="Open drug filters and tools"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span>Filter</span>
-              {activeFiltersCount > 0 && (
-                <span className="px-1 py-0 rounded-md bg-white/20 text-[10px] font-mono font-black tabular-nums">
-                  {activeFiltersCount}
-                </span>
-              )}
-            </button>
-          )}
-
-
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(e) => void handleDrugCameraCapture(e)}
+          />
+          <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            {!query.trim() ? (
+              <>
+                {drugs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDrawerOpen(true)}
+                    className={`h-7 w-7 rounded-lg flex items-center justify-center transition-colors ${
+                      activeFiltersCount > 0 || selectionMode
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                    title="Filter"
+                    aria-label="Filter drugs"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const text = filteredDrugs
+                      .slice(0, 50)
+                      .map((d) => `${d.genericName}${d.brandNames?.[0] ? ` (${d.brandNames[0]})` : ''}`)
+                      .join('\n');
+                    if (text) {
+                      onCopyToClipboard(text, 'drugs-list-copy', 'تم نسخ قائمة الأدوية');
+                    }
+                  }}
+                  className="h-7 w-7 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
+                  title="Copy"
+                  aria-label="Copy drugs"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="h-7 w-7 rounded-lg text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 flex items-center justify-center transition-colors"
+                  title="Camera / Scan"
+                  aria-label="Scan drug barcode or photo"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                className="h-7 w-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Row 2: Clean Equal 4-Column Study Organization Switcher */}

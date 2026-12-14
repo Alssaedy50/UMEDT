@@ -1068,41 +1068,14 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
           <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
             Direct Download Links from Official GitHub Repository (Alssaedy50/UMEDT)
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2">
             <a
               href={GITHUB_DIRECT_RELEASE_LINKS.latestApkReleasePage}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
             >
               <span>Official APK Release (GitHub Releases)</span>
-              <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            </a>
-            <a
-              href={GITHUB_DIRECT_RELEASE_LINKS.masterTopicsJson}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
-            >
-              <span>Complete Topics File (topics.json)</span>
-              <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            </a>
-            <a
-              href={GITHUB_DIRECT_RELEASE_LINKS.masterTermsJson}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
-            >
-              <span>Complete Terms File (terms.json)</span>
-              <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            </a>
-            <a
-              href={GITHUB_DIRECT_RELEASE_LINKS.stableManifestJson}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold flex items-center justify-between hover:border-emerald-500 transition-colors"
-            >
-              <span>Cloud Update Manifest (manifest.json)</span>
               <ExternalLink className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             </a>
           </div>
