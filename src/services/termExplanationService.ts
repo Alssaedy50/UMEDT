@@ -12,12 +12,12 @@ export interface AiExplanationConfig {
 export interface AvailableAiModel {
   id: string;
   label: string;
-  description?: string;
 }
 
 export interface FetchAvailableModelsResult {
   ok: boolean;
   models: AvailableAiModel[];
+  fromCache?: boolean;
   errorMessage?: string;
 }
 
@@ -35,7 +35,6 @@ export interface FetchTermExplanationResult {
   ok: boolean;
   explanation?: CachedTermExplanation;
   fromCache?: boolean;
-  usedFallback?: boolean;
   errorMessage?: string;
 }
 
@@ -53,7 +52,9 @@ export interface AskTermQuestionResult {
 
 const CONFIG_STORAGE_KEY = 'umedt_ai_explanation_config_v1';
 const CACHE_STORAGE_KEY = 'umedt_term_explanations_cache_v1';
+const MODELS_CACHE_STORAGE_KEY = 'umedt_ai_models_cache_v1';
 const MAX_CACHED_EXPLANATIONS = 2000;
+const MODELS_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
@@ -66,6 +67,10 @@ export const DEFAULT_AI_EXPLANATION_CONFIG: AiExplanationConfig = {
   baseUrl: DEFAULT_OPENAI_BASE_URL,
   sourceMode: 'ai_then_web'
 };
+
+// In-memory cache to avoid repeated JSON.parse on UI render (prevents any lag/hang)
+let memoryExplanationCache: Record<string, CachedTermExplanation> | null = null;
+const inFlightExplanationRequests = new Map<string, Promise<FetchTermExplanationResult>>();
 
 export function normalizeExplanationTermKey(term: string): string {
   return term.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -120,18 +125,30 @@ export function saveAiExplanationConfig(config: AiExplanationConfig): AiExplanat
 }
 
 function readExplanationCacheMap(): Record<string, CachedTermExplanation> {
+  if (memoryExplanationCache !== null) {
+    return memoryExplanationCache;
+  }
   try {
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw) {
+      memoryExplanationCache = {};
+      return memoryExplanationCache;
+    }
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return {};
-    return parsed as Record<string, CachedTermExplanation>;
+    if (!parsed || typeof parsed !== 'object') {
+      memoryExplanationCache = {};
+      return memoryExplanationCache;
+    }
+    memoryExplanationCache = parsed as Record<string, CachedTermExplanation>;
+    return memoryExplanationCache;
   } catch {
-    return {};
+    memoryExplanationCache = {};
+    return memoryExplanationCache;
   }
 }
 
 function writeExplanationCacheMap(map: Record<string, CachedTermExplanation>): void {
+  memoryExplanationCache = map;
   try {
     const keys = Object.keys(map);
     if (keys.length > MAX_CACHED_EXPLANATIONS) {
@@ -169,8 +186,61 @@ export function getCachedExplanationsCount(): number {
 }
 
 export function clearCachedTermExplanations(): void {
+  memoryExplanationCache = {};
   try {
     localStorage.removeItem(CACHE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function getModelsCacheKey(
+  config: Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>
+): string {
+  const keyTail = (config.apiKey || '').trim().slice(-6);
+  return `${config.provider}|${(config.baseUrl || '').trim()}|${keyTail}`;
+}
+
+export function getCachedAvailableAiModels(
+  config: Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>
+): AvailableAiModel[] | null {
+  if (!config.apiKey.trim()) return null;
+  try {
+    const raw = localStorage.getItem(MODELS_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      cacheKey?: string;
+      savedAt?: number;
+      models?: AvailableAiModel[];
+    };
+    if (
+      parsed.cacheKey === getModelsCacheKey(config) &&
+      Array.isArray(parsed.models) &&
+      parsed.models.length > 0 &&
+      typeof parsed.savedAt === 'number' &&
+      Date.now() - parsed.savedAt < MODELS_CACHE_TTL_MS
+    ) {
+      return parsed.models;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedAvailableAiModels(
+  config: Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>,
+  models: AvailableAiModel[]
+): void {
+  try {
+    localStorage.setItem(
+      MODELS_CACHE_STORAGE_KEY,
+      JSON.stringify({
+        cacheKey: getModelsCacheKey(config),
+        savedAt: Date.now(),
+        models
+      })
+    );
   } catch {
     // ignore
   }
@@ -240,7 +310,7 @@ function extractJsonObject(rawText: string): Record<string, unknown> | null {
   return null;
 }
 
-function trimExtract(text: string, maxChars = 420): string {
+function trimExtract(text: string, maxChars = 360): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxChars) return clean;
   const cut = clean.slice(0, maxChars);
@@ -265,7 +335,7 @@ function parseProviderErrorMessage(status: number, bodyText: string, providerNam
       return `تم تجاوز حد الاستخدام المؤقت لدى ${providerName} (429). جرّب نموذجاً آخر أو أعد المحاولة لاحقاً.`;
     }
     if (msg) {
-      return `${providerName} (${status}): ${msg.slice(0, 160)}`;
+      return `${providerName} (${status}): ${msg.slice(0, 140)}`;
     }
   } catch {
     // ignore JSON parse errors
@@ -274,7 +344,8 @@ function parseProviderErrorMessage(status: number, bodyText: string, providerNam
 }
 
 export async function fetchAvailableAiModels(
-  config: Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>
+  config: Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>,
+  forceRefresh = false
 ): Promise<FetchAvailableModelsResult> {
   const apiKey = (config.apiKey || '').trim();
   if (!apiKey) {
@@ -283,6 +354,13 @@ export async function fetchAvailableAiModels(
       models: [],
       errorMessage: 'أدخل مفتاح API أولاً لفحص النماذج المتاحة.'
     };
+  }
+
+  if (!forceRefresh) {
+    const cached = getCachedAvailableAiModels(config);
+    if (cached && cached.length > 0) {
+      return { ok: true, models: cached, fromCache: true };
+    }
   }
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -295,10 +373,11 @@ export async function fetchAvailableAiModels(
 
   try {
     if (config.provider === 'gemini') {
+      // Request only essential fields to keep payload tiny (low data usage)
       const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
         apiKey
-      )}&pageSize=100`;
-      const res = await fetchWithTimeout(url, { method: 'GET' }, 14000);
+      )}&pageSize=60`;
+      const res = await fetchWithTimeout(url, { method: 'GET' }, 12000);
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
         return {
@@ -311,7 +390,6 @@ export async function fetchAvailableAiModels(
         models?: Array<{
           name?: string;
           displayName?: string;
-          description?: string;
           supportedGenerationMethods?: string[];
         }>;
       };
@@ -327,18 +405,18 @@ export async function fetchAvailableAiModels(
           const id = (m.name || '').replace(/^models\//, '');
           return {
             id,
-            label: m.displayName?.trim() || id,
-            description: m.description?.trim()
+            label: m.displayName?.trim() || id
           };
         })
         .sort((a, b) => {
           const score = (id: string) => {
-            if (/^gemini-2\.5-flash$/i.test(id)) return 0;
-            if (/^gemini-2\.5-pro$/i.test(id)) return 1;
-            if (/^gemini-2\.5/i.test(id)) return 2;
-            if (/^gemini-3/i.test(id)) return 3;
-            if (/flash/i.test(id)) return 4;
-            if (/pro/i.test(id)) return 5;
+            if (/^gemini-2\.5-flash-lite/i.test(id)) return 0;
+            if (/^gemini-2\.5-flash$/i.test(id)) return 1;
+            if (/^gemini-2\.5-pro$/i.test(id)) return 2;
+            if (/^gemini-2\.5/i.test(id)) return 3;
+            if (/^gemini-3/i.test(id)) return 4;
+            if (/flash/i.test(id)) return 5;
+            if (/pro/i.test(id)) return 6;
             return 10;
           };
           const diff = score(a.id) - score(b.id);
@@ -352,7 +430,8 @@ export async function fetchAvailableAiModels(
           errorMessage: 'لم يتم العثور على نماذج نصية متاحة لهذا المفتاح.'
         };
       }
-      return { ok: true, models };
+      saveCachedAvailableAiModels(config, models);
+      return { ok: true, models, fromCache: false };
     }
 
     // OpenAI-compatible /models
@@ -368,7 +447,7 @@ export async function fetchAvailableAiModels(
           Accept: 'application/json'
         }
       },
-      14000
+      12000
     );
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
@@ -397,31 +476,63 @@ export async function fetchAvailableAiModels(
         errorMessage: 'لم يعرض هذا المشغّل قائمة نماذج متاحة.'
       };
     }
-    return { ok: true, models };
+    saveCachedAvailableAiModels(config, models);
+    return { ok: true, models, fromCache: false };
   } catch (err) {
     return {
       ok: false,
       models: [],
-      errorMessage:
-        formatFriendlyError(err, 'تعذر فحص النماذج المتاحة.')
+      errorMessage: formatFriendlyError(err, 'تعذر فحص النماذج المتاحة.')
     };
   }
 }
 
+// Ultra-compact prompt (~35 words) to minimize upload/download data and maximize speed
 function buildAiMedicalPrompt(term: string, translationAr?: string): string {
-  const arHint = translationAr?.trim() ? ` (Known Arabic translation: ${translationAr.trim()})` : '';
-  return [
-    `You are a concise, authoritative medical dictionary assistant for medical students.`,
-    `Explain the medical term "${term.trim()}"${arHint}.`,
-    `Return ONLY a valid JSON object with these exact keys:`,
-    `{`,
-    `  "definitionEn": "Clear, accurate 2-3 sentence clinical/medical explanation in English.",`,
-    `  "definitionAr": "شرح طبي دقيق وواضح ومختصر باللغة العربية الفصحى في جملتين إلى ثلاث جمل.",`,
-    `  "exampleEn": "One short, realistic clinical example sentence using the term in English.",`,
-    `  "exampleAr": "الترجمة العربية الدقيقة للجملة السريرية."`,
-    `}`,
-    `Do not include markdown fences or any extra commentary outside the JSON.`
-  ].join('\n');
+  const arHint = translationAr?.trim() ? ` (${translationAr.trim()})` : '';
+  return `Medical term: "${term.trim()}"${arHint}. Return compact JSON only: {"definitionEn":"1-2 concise clinical sentences","definitionAr":"شرح طبي عربي مختصر ودقيق في جملتين","exampleEn":"1 short clinical sentence","exampleAr":"ترجمة الجملة"}`;
+}
+
+async function callGeminiGenerateContent(
+  endpoint: string,
+  payload: Record<string, unknown>,
+  timeoutMs: number
+): Promise<Response> {
+  const res = await fetchWithTimeout(
+    endpoint,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    },
+    timeoutMs
+  );
+
+  // If a specific Gemini model rejects thinkingConfig (HTTP 400), retry once without it
+  if (
+    res.status === 400 &&
+    payload.generationConfig &&
+    typeof payload.generationConfig === 'object' &&
+    'thinkingConfig' in (payload.generationConfig as Record<string, unknown>)
+  ) {
+    const nextGenCfg = { ...(payload.generationConfig as Record<string, unknown>) };
+    delete nextGenCfg.thinkingConfig;
+    return fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, generationConfig: nextGenCfg })
+      },
+      timeoutMs
+    );
+  }
+  return res;
+}
+
+function shouldDisableGeminiThinking(model: string): boolean {
+  // Disable hidden thinking tokens on Gemini 2.5 Flash / Lite models for sub-second speed & minimal data
+  return /gemini-2\.5-flash/i.test(model);
 }
 
 async function fetchExplanationViaGemini(
@@ -434,25 +545,27 @@ async function fetchExplanationViaGemini(
     model
   )}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
 
-  const response = await fetchWithTimeout(
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.2,
+    maxOutputTokens: 260,
+    responseMimeType: 'application/json'
+  };
+  if (shouldDisableGeminiThinking(model)) {
+    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  }
+
+  const response = await callGeminiGenerateContent(
     endpoint,
     {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: buildAiMedicalPrompt(term, translationAr) }]
-          }
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json'
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: buildAiMedicalPrompt(term, translationAr) }]
         }
-      })
+      ],
+      generationConfig
     },
-    18000
+    12000
   );
 
   if (!response.ok) {
@@ -514,11 +627,12 @@ async function fetchExplanationViaOpenAiCompatible(
       body: JSON.stringify({
         model,
         temperature: 0.2,
+        max_tokens: 260,
         messages: [
           {
             role: 'system',
             content:
-              'You are a concise medical dictionary assistant. Always reply with a strict JSON object containing definitionEn, definitionAr, exampleEn, and exampleAr.'
+              'Concise medical dictionary. Reply with strict JSON: definitionEn, definitionAr, exampleEn, exampleAr.'
           },
           {
             role: 'user',
@@ -527,7 +641,7 @@ async function fetchExplanationViaOpenAiCompatible(
         ]
       })
     },
-    18000
+    12000
   );
 
   if (!response.ok) {
@@ -566,50 +680,26 @@ async function fetchExplanationViaOpenAiCompatible(
   };
 }
 
-async function fetchWikipediaSummary(lang: 'en' | 'ar', query: string): Promise<string> {
+// Ultra-lightweight plain-text Wikipedia extract (~0.5 KB, no images/HTML/metadata)
+async function fetchLightWikipediaExtract(lang: 'en' | 'ar', query: string): Promise<string> {
   const clean = query.trim();
   if (!clean) return '';
   try {
-    const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(
-      clean.replace(/\s+/g, '_')
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=2&redirects=1&format=json&origin=*&titles=${encodeURIComponent(
+      clean
     )}`;
-    const res = await fetchWithTimeout(
-      url,
-      {
-        method: 'GET',
-        headers: { Accept: 'application/json' }
-      },
-      9000
-    );
+    const res = await fetchWithTimeout(url, { method: 'GET' }, 7000);
     if (!res.ok) return '';
-    const json = (await res.json()) as { type?: string; extract?: string };
-    if (json.type === 'disambiguation' || !json.extract) return '';
-    return trimExtract(json.extract, 420);
-  } catch {
-    return '';
-  }
-}
-
-async function fetchNihConditionFallback(term: string): Promise<string> {
-  try {
-    const url = `https://clinicaltables.nlm.nih.gov/api/conditions/v3/search?terms=${encodeURIComponent(
-      term.trim()
-    )}&maxList=1&ef=primary_name,consumer_name`;
-    const res = await fetchWithTimeout(url, { method: 'GET' }, 8000);
-    if (!res.ok) return '';
-    const json = (await res.json()) as unknown[];
-    const extra = json?.[2] as
-      | { primary_name?: string[]; consumer_name?: string[] }
-      | undefined;
-    const primary = extra?.primary_name?.[0] || '';
-    const consumer = extra?.consumer_name?.[0] || '';
-    if (primary && consumer && primary.toLowerCase() !== consumer.toLowerCase()) {
-      return `${primary} (commonly known as ${consumer}) — indexed in the NIH National Library of Medicine clinical conditions catalog.`;
-    }
-    if (primary) {
-      return `${primary} — indexed in the NIH National Library of Medicine clinical conditions catalog.`;
-    }
-    return '';
+    const json = (await res.json()) as {
+      query?: { pages?: Record<string, { extract?: string; missing?: string }> };
+    };
+    const pages = json?.query?.pages;
+    if (!pages) return '';
+    const firstPage = Object.values(pages)[0];
+    if (!firstPage || 'missing' in firstPage || !firstPage.extract) return '';
+    const text = firstPage.extract.trim();
+    if (/may refer to:|قد تشير|قد يشير/i.test(text.slice(0, 80))) return '';
+    return trimExtract(text, 360);
   } catch {
     return '';
   }
@@ -624,32 +714,19 @@ async function fetchExplanationViaFreeWeb(
     ?.trim();
 
   const [enWiki, arWiki] = await Promise.all([
-    fetchWikipediaSummary('en', term),
-    primaryArQuery ? fetchWikipediaSummary('ar', primaryArQuery) : Promise.resolve('')
+    fetchLightWikipediaExtract('en', term),
+    primaryArQuery ? fetchLightWikipediaExtract('ar', primaryArQuery) : Promise.resolve('')
   ]);
 
-  let definitionEn = enWiki;
-  let sourceLabel = 'Wikipedia Medical';
-
-  if (!definitionEn) {
-    const nih = await fetchNihConditionFallback(term);
-    if (nih) {
-      definitionEn = nih;
-      sourceLabel = 'NIH NLM / Wikipedia';
-    }
-  }
-
-  const definitionAr = arWiki;
-
-  if (!definitionEn && !definitionAr) {
+  if (!enWiki && !arWiki) {
     throw new Error('لم يتم العثور على شرح لهذا المصطلح من المصادر المجانية.');
   }
 
   return {
     term: term.trim(),
-    definitionEn,
-    definitionAr,
-    sourceLabel,
+    definitionEn: enWiki,
+    definitionAr: arWiki,
+    sourceLabel: 'Wikipedia Medical',
     updatedAt: new Date().toISOString()
   };
 }
@@ -666,11 +743,19 @@ export async function fetchTermExplanation(
     return { ok: false, errorMessage: 'المصطلح فارغ.' };
   }
 
+  const termKey = normalizeExplanationTermKey(cleanTerm);
+
   if (!options?.forceRefresh) {
     const cached = getCachedTermExplanation(cleanTerm);
     if (cached && (cached.definitionEn || cached.definitionAr)) {
       return { ok: true, explanation: cached, fromCache: true };
     }
+  }
+
+  // Deduplicate rapid repeated clicks on the same term
+  const existingFlight = inFlightExplanationRequests.get(termKey);
+  if (existingFlight) {
+    return existingFlight;
   }
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -680,55 +765,48 @@ export async function fetchTermExplanation(
     };
   }
 
-  const config = loadAiExplanationConfig();
-  const canUseAi = config.sourceMode === 'ai_then_web' && Boolean(config.apiKey.trim());
+  const run = (async (): Promise<FetchTermExplanationResult> => {
+    const config = loadAiExplanationConfig();
+    const canUseAi = config.sourceMode === 'ai_then_web' && Boolean(config.apiKey.trim());
 
-  if (canUseAi) {
-    try {
-      const aiResult =
-        config.provider === 'gemini'
-          ? await fetchExplanationViaGemini(cleanTerm, config, options?.translationAr)
-          : await fetchExplanationViaOpenAiCompatible(
-              cleanTerm,
-              config,
-              options?.translationAr
-            );
-      saveCachedTermExplanation(aiResult);
-      return { ok: true, explanation: aiResult, fromCache: false };
-    } catch (aiErr) {
+    if (canUseAi) {
       try {
-        const webResult = await fetchExplanationViaFreeWeb(
-          cleanTerm,
-          options?.translationAr
-        );
-        saveCachedTermExplanation(webResult);
-        return {
-          ok: true,
-          explanation: webResult,
-          fromCache: false,
-          usedFallback: true
-        };
-      } catch {
-        const msg =
-          aiErr instanceof Error ? aiErr.message : 'تعذر الاتصال بنموذج الذكاء الاصطناعي.';
+        const aiResult =
+          config.provider === 'gemini'
+            ? await fetchExplanationViaGemini(cleanTerm, config, options?.translationAr)
+            : await fetchExplanationViaOpenAiCompatible(
+                cleanTerm,
+                config,
+                options?.translationAr
+              );
+        saveCachedTermExplanation(aiResult);
+        return { ok: true, explanation: aiResult, fromCache: false };
+      } catch (aiErr) {
+        // Do NOT silently cascade into extra web requests on AI error (saves data & shows exact issue)
         return {
           ok: false,
-          errorMessage: msg
+          errorMessage: formatFriendlyError(aiErr, 'تعذر الاتصال بنموذج الذكاء الاصطناعي.')
         };
       }
     }
-  }
 
+    try {
+      const webResult = await fetchExplanationViaFreeWeb(cleanTerm, options?.translationAr);
+      saveCachedTermExplanation(webResult);
+      return { ok: true, explanation: webResult, fromCache: false };
+    } catch (webErr) {
+      return {
+        ok: false,
+        errorMessage: formatFriendlyError(webErr, 'تعذر جلب الشرح من المصادر المجانية.')
+      };
+    }
+  })();
+
+  inFlightExplanationRequests.set(termKey, run);
   try {
-    const webResult = await fetchExplanationViaFreeWeb(cleanTerm, options?.translationAr);
-    saveCachedTermExplanation(webResult);
-    return { ok: true, explanation: webResult, fromCache: false };
-  } catch (webErr) {
-    const msg =
-      webErr instanceof Error
-        ? webErr.message
-        : 'تعذر جلب الشرح من المصادر المجانية.';
-    return { ok: false, errorMessage: msg };
+    return await run;
+  } finally {
+    inFlightExplanationRequests.delete(termKey);
   }
 }
 
@@ -758,17 +836,11 @@ export async function askTermFollowUpQuestion(
     };
   }
 
-  const arHint = options?.translationAr?.trim()
-    ? ` (الترجمة العربية: ${options.translationAr.trim()})`
-    : '';
-  const systemPrompt = [
-    `أنت مساعد طبي ذكي ومختصر لطلاب الطب داخل تطبيق قاموس طبي.`,
-    `المصطلح الحالي الذي يسأل عنه الطالب هو: "${cleanTerm}"${arHint}.`,
-    `أجب بدقة طبية عالية وباختصار واضح باللغة العربية الفصحى السلسة، مع إبقاء المصطلحات الإنجليزية المهمة بين قوسين عند الحاجة.`,
-    `تجنب المقدمات الطويلة والرموز المعقدة، واجعل الإجابة مرتبة وسهلة القراءة على شاشة الهاتف.`
-  ].join('\n');
+  const arHint = options?.translationAr?.trim() ? ` (${options.translationAr.trim()})` : '';
+  const systemPrompt = `مساعد طبي مختصر لطلاب الطب. المصطلح: "${cleanTerm}"${arHint}. أجب بدقة واختصار بالعربية الواضحة دون مقدمات طويلة.`;
 
-  const recentHistory = (options?.history || []).slice(-6);
+  // Keep only last 4 messages (2 turns) to minimize payload and latency
+  const recentHistory = (options?.history || []).slice(-4);
 
   try {
     if (config.provider === 'gemini') {
@@ -788,20 +860,22 @@ export async function askTermFollowUpQuestion(
         }
       ];
 
-      const response = await fetchWithTimeout(
+      const generationConfig: Record<string, unknown> = {
+        temperature: 0.3,
+        maxOutputTokens: 320
+      };
+      if (shouldDisableGeminiThinking(model)) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
+      const response = await callGeminiGenerateContent(
         endpoint,
         {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            generationConfig: {
-              temperature: 0.35
-            }
-          })
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig
         },
-        20000
+        14000
       );
 
       if (!response.ok) {
@@ -849,11 +923,12 @@ export async function askTermFollowUpQuestion(
         },
         body: JSON.stringify({
           model,
-          temperature: 0.35,
+          temperature: 0.3,
+          max_tokens: 320,
           messages
         })
       },
-      20000
+      14000
     );
 
     if (!response.ok) {
@@ -877,8 +952,7 @@ export async function askTermFollowUpQuestion(
   } catch (err) {
     return {
       ok: false,
-      errorMessage:
-        formatFriendlyError(err, 'تعذر الحصول على إجابة حالياً.')
+      errorMessage: formatFriendlyError(err, 'تعذر الحصول على إجابة حالياً.')
     };
   }
 }

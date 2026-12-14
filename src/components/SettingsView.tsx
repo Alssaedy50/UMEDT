@@ -295,7 +295,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleFetchAvailableModels = async (
     override?: Partial<Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>>,
-    openPopupAfter = false
+    openPopupAfter = false,
+    forceRefresh = false
   ) => {
     const provider = override?.provider ?? draftAiProvider;
     const apiKey = (override?.apiKey ?? draftAiApiKey).trim();
@@ -306,7 +307,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
     setIsLoadingModels(true);
     try {
-      const res = await fetchAvailableAiModels({ provider, apiKey, baseUrl });
+      const res = await fetchAvailableAiModels({ provider, apiKey, baseUrl }, forceRefresh);
       if (res.ok && res.models.length > 0) {
         setAvailableAiModels(res.models);
         setDraftAiModel((prev) => {
@@ -340,7 +341,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         { provider: draftAiProvider, apiKey: cleanKey, baseUrl: draftAiBaseUrl },
         false
       );
-    }, 650);
+    }, 900);
     return () => window.clearTimeout(timer);
   }, [activeModal, draftAiSourceMode, draftAiProvider, draftAiApiKey, draftAiBaseUrl]);
 
@@ -2107,7 +2108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <button
                             type="button"
                             disabled={isLoadingModels || !draftAiApiKey.trim()}
-                            onClick={() => void handleFetchAvailableModels(undefined, true)}
+                            onClick={() => void handleFetchAvailableModels(undefined, true, true)}
                             className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0"
                             title="تحديث وعرض النماذج المتاحة"
                             aria-label="Refresh available models"

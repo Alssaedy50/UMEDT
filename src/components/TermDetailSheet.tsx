@@ -150,8 +150,8 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
           });
         }
         showToast(
-          res.usedFallback
-            ? `تم جلب الشرح من المصادر البديلة (${res.explanation.sourceLabel})`
+          res.fromCache
+            ? 'تم عرض الشرح المحفوظ أوفلاين'
             : `تم جلب وحفظ الشرح (${res.explanation.sourceLabel})`,
           'success'
         );

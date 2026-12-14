@@ -41,7 +41,7 @@ import {
   MessageCircle
 } from 'lucide-react';
 import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
-import { fetchTermExplanation } from '../services/termExplanationService';
+import { fetchTermExplanation, getCachedTermExplanation } from '../services/termExplanationService';
 import { TermMiniChatPopover } from './TermMiniChatPopover';
 import {
   loadStudyStudioPrefs,
@@ -5875,7 +5875,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             try {
                               const res = await fetchTermExplanation(matched.term, {
                                 translationAr: matched.translation,
-                                forceRefresh: Boolean(matched.definitionEn && matched.definitionAr)
+                                forceRefresh: Boolean(getCachedTermExplanation(matched.term))
                               });
                               if (res.ok && res.explanation) {
                                 const nextExamples = [...(matched.examples || [])];
