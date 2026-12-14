@@ -1528,8 +1528,7 @@ export async function generateStandaloneHtmlDocument(
                   }
                 </div>`;
               })
-              .join('
-')}</div>
+              .join('\n')}</div>
           </section>`
         : ''
     }
@@ -1550,8 +1549,7 @@ export async function generateStandaloneHtmlDocument(
                   } questions</p>
                 </div>`
               )
-              .join('
-')}</div>
+              .join('\n')}</div>
           </section>`
         : ''
     }
