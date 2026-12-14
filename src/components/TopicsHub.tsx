@@ -5824,209 +5824,146 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[86dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border-2 border-emerald-500/60 shadow-2xl p-5 sm:p-6 space-y-4"
+              className="w-full max-w-md max-h-[84dvh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 space-y-3"
             >
               {selectionState.matchedTerm ? (
-                <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 block">
-                        Dictionary Card · Registered Term
-                      </span>
-                      <div className="flex items-center gap-2 flex-wrap mt-1">
+                <div className="space-y-3">
+                  {/* Compact Header: Term + Arabic Translation + Close */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-baseline gap-2 flex-wrap">
                         <h4
                           dir="ltr"
-                          className="text-lg sm:text-xl font-mono font-extrabold text-slate-900 dark:text-white break-words"
+                          className="text-base font-extrabold text-slate-900 dark:text-white break-words"
                         >
                           {selectionState.matchedTerm.term}
                         </h4>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onTriggerTTS(
-                              selectionState.matchedTerm!.term,
-                              `topic-sel-tts-${selectionState.matchedTerm!.id}`
-                            )
-                          }
-                          className="h-7 w-7 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0"
-                          title="Pronounce"
-                          aria-label="Pronounce"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const txt = `${selectionState.matchedTerm!.term} — ${selectionState.matchedTerm!.translation}`;
-                            void navigator.clipboard?.writeText(txt).then(() => showToast('تم النسخ', 'success')).catch(() => {});
-                          }}
-                          className="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0"
-                          title="Copy"
-                          aria-label="Copy"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isFetchingSelectionExplanation}
-                          onClick={async () => {
-                            const matched = selectionState.matchedTerm;
-                            if (!matched || isFetchingSelectionExplanation) return;
-                            setIsFetchingSelectionExplanation(true);
-                            try {
-                              const res = await fetchTermExplanation(matched.term, {
-                                translationAr: matched.translation,
-                                forceRefresh: Boolean(getCachedTermExplanation(matched.term))
-                              });
-                              if (res.ok && res.explanation) {
-                                const nextExamples = [...(matched.examples || [])];
-                                if (
-                                  res.explanation.exampleEn &&
-                                  !nextExamples.some(
-                                    (ex) =>
-                                      ex.en.trim().toLowerCase() ===
-                                      res.explanation!.exampleEn!.trim().toLowerCase()
-                                  )
-                                ) {
-                                  nextExamples.unshift({
-                                    en: res.explanation.exampleEn,
-                                    ar: res.explanation.exampleAr || ''
-                                  });
-                                }
-                                const updatedTerm: DictionaryTerm = {
-                                  ...matched,
-                                  definitionEn: res.explanation.definitionEn || matched.definitionEn,
-                                  definitionAr: res.explanation.definitionAr || matched.definitionAr,
-                                  examples: nextExamples
-                                };
-                                setSelectionState((prev) =>
-                                  prev ? { ...prev, matchedTerm: updatedTerm } : null
-                                );
-                                showToast(`تم جلب وحفظ الشرح (${res.explanation.sourceLabel})`, 'success');
-                              } else {
-                                showToast(res.errorMessage || 'تعذر جلب الشرح حالياً', 'warning');
-                              }
-                            } finally {
-                              setIsFetchingSelectionExplanation(false);
-                            }
-                          }}
-                          className="h-7 w-7 rounded-lg bg-violet-500/10 hover:bg-violet-500/20 text-violet-600 dark:text-violet-400 inline-flex items-center justify-center shrink-0 disabled:opacity-50"
-                          title="جلب شرح طبي (عربي وإنجليزي)"
-                          aria-label="Fetch medical explanation"
-                        >
-                          {isFetchingSelectionExplanation ? (
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSelectionMiniChatOpen(true)}
-                          className="h-7 w-7 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0"
-                          title="اسأل عن هذا المصطلح"
-                          aria-label="Ask about this term"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                        </button>
+                        {selectionState.matchedTerm.phonetic && (
+                          <span dir="ltr" className="text-[11px] font-mono text-slate-400">
+                            {selectionState.matchedTerm.phonetic}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        dir="auto"
+                        className="text-sm font-bold text-emerald-600 dark:text-emerald-400 leading-snug"
+                      >
+                        {selectionState.matchedTerm.translation}
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => { setSelectionMiniChatOpen(false); setSelectionState(null); }}
-                      className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
-                      title="Close"
+                      onClick={() => {
+                        setSelectionMiniChatOpen(false);
+                        setSelectionState(null);
+                      }}
+                      className="h-6 w-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center shrink-0"
+                      title="إغلاق"
                       aria-label="Close"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
-                  {(selectionState.matchedTerm.definitionEn || selectionState.matchedTerm.definitionAr) && (
-                    <div className="space-y-2">
-                      {selectionState.matchedTerm.definitionAr && (
-                        <div className="space-y-0.5">
-                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
-                            الشرح الطبي:
-                          </span>
-                          <p dir="auto" className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                            {selectionState.matchedTerm.definitionAr}
-                          </p>
-                        </div>
-                      )}
-                      {selectionState.matchedTerm.definitionEn && (
-                        <div className="space-y-0.5">
-                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
-                            Definition:
-                          </span>
-                          <p dir="ltr" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed text-left">
-                            {selectionState.matchedTerm.definitionEn}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {/* Single Compact Row of Tiny Icon-Only Actions (Zero bulky text buttons) */}
+                  <div className="flex items-center gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onTriggerTTS(
+                          selectionState.matchedTerm!.term,
+                          `topic-sel-tts-${selectionState.matchedTerm!.id}`
+                        )
+                      }
+                      className="h-7 w-7 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0"
+                      title="نطق المصطلح"
+                      aria-label="Pronounce"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
 
-                  <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 block">
-                        Arabic Translation:
-                      </span>
-                      <span dir="auto" className="text-base font-extrabold text-emerald-700 dark:text-emerald-300">
-                        {selectionState.matchedTerm.translation}
-                      </span>
-                    </div>
-                    <span dir="ltr" className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                      {selectionState.matchedTerm.phonetic}
-                    </span>
-                  </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const txt = `${selectionState.matchedTerm!.term} — ${selectionState.matchedTerm!.translation}`;
+                        void navigator.clipboard
+                          ?.writeText(txt)
+                          .then(() => showToast('تم النسخ', 'success'))
+                          .catch(() => {});
+                      }}
+                      className="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-300 inline-flex items-center justify-center shrink-0"
+                      title="نسخ"
+                      aria-label="Copy"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
 
-                  {selectionState.matchedTerm.examples?.[0] && (
-                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                      <span className="text-[11px] font-bold text-slate-500">Example:</span>
-                      <p dir="ltr" className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed">
-                        {selectionState.matchedTerm.examples[0].en}
-                      </p>
-                      <p dir="auto" className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                        {selectionState.matchedTerm.examples[0].ar}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectionState.quotedSentenceEn && (
-                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-slate-500">
-                          Context Sentence in Topic:
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onTriggerTTS(
-                              selectionState.quotedSentenceEn,
-                              `topic-sent-tts-${selectionState.matchedTerm!.id}`
-                            )
+                    <button
+                      type="button"
+                      disabled={isFetchingSelectionExplanation}
+                      onClick={async () => {
+                        const matched = selectionState.matchedTerm;
+                        if (!matched || isFetchingSelectionExplanation) return;
+                        setIsFetchingSelectionExplanation(true);
+                        try {
+                          const res = await fetchTermExplanation(matched.term, {
+                            translationAr: matched.translation,
+                            forceRefresh: Boolean(getCachedTermExplanation(matched.term))
+                          });
+                          if (res.ok && res.explanation) {
+                            const nextExamples = [...(matched.examples || [])];
+                            if (
+                              res.explanation.exampleEn &&
+                              !nextExamples.some(
+                                (ex) =>
+                                  ex.en.trim().toLowerCase() ===
+                                  res.explanation!.exampleEn!.trim().toLowerCase()
+                              )
+                            ) {
+                              nextExamples.unshift({
+                                en: res.explanation.exampleEn,
+                                ar: res.explanation.exampleAr || ''
+                              });
+                            }
+                            const updatedTerm: DictionaryTerm = {
+                              ...matched,
+                              definitionEn: res.explanation.definitionEn || matched.definitionEn,
+                              definitionAr: res.explanation.definitionAr || matched.definitionAr,
+                              examples: nextExamples
+                            };
+                            setSelectionState((prev) =>
+                              prev ? { ...prev, matchedTerm: updatedTerm } : null
+                            );
+                            showToast(`تم جلب وحفظ الشرح (${res.explanation.sourceLabel})`, 'success');
+                          } else {
+                            showToast(res.errorMessage || 'تعذر جلب الشرح حالياً', 'warning');
                           }
-                          className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                          <span>Pronounce Sentence</span>
-                        </button>
-                      </div>
-                      <p
-                        dir="ltr"
-                        className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed"
-                      >
-                        {selectionState.quotedSentenceEn}
-                      </p>
-                      <p dir="auto" className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                        {selectionState.quotedSentenceAr}
-                      </p>
-                    </div>
-                  )}
+                        } finally {
+                          setIsFetchingSelectionExplanation(false);
+                        }
+                      }}
+                      className="h-7 w-7 rounded-lg bg-violet-500/10 hover:bg-violet-500/20 text-violet-600 dark:text-violet-400 inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+                      title="جلب شرح طبي"
+                      aria-label="Fetch explanation"
+                    >
+                      {isFetchingSelectionExplanation ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                    </button>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setSelectionMiniChatOpen(true)}
+                      className="h-7 w-7 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0"
+                      title="محادثة مصغرة حول المصطلح"
+                      aria-label="Ask about term"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                    </button>
+
                     {(() => {
                       const matched = selectionState.matchedTerm!;
                       const inStudyQueue = studyQueueTermIds.includes(matched.id);
@@ -6046,18 +5983,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               );
                             }
                           }}
-                          className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                          className={`h-7 w-7 rounded-lg inline-flex items-center justify-center shrink-0 transition-colors ${
                             inStudyQueue
-                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:text-emerald-600'
                           }`}
+                          title={inStudyQueue ? 'مضاف للهدف اليومي' : 'إضافة للهدف اليومي'}
+                          aria-label="Toggle daily target"
                         >
                           {inStudyQueue ? (
-                            <BookmarkCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                            <BookmarkCheck className="w-3.5 h-3.5" />
                           ) : (
-                            <BookmarkPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                            <BookmarkPlus className="w-3.5 h-3.5" />
                           )}
-                          <span>{inStudyQueue ? 'In Daily Target' : 'Add to Daily Target'}</span>
                         </button>
                       );
                     })()}
@@ -6080,24 +6018,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               : prev
                           );
                         }}
-                        className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                        className={`h-7 w-7 rounded-lg inline-flex items-center justify-center shrink-0 transition-colors ${
                           selectionState.matchedTerm.favorite
-                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
-                            : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                            ? 'bg-amber-500/15 text-amber-500'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-amber-500'
                         }`}
+                        title={selectionState.matchedTerm.favorite ? 'إزالة من المفضلة' : 'حفظ في المفضلة'}
+                        aria-label="Toggle favorite"
                       >
                         <Star
-                          className={`w-4 h-4 ${
-                            selectionState.matchedTerm.favorite
-                              ? 'fill-amber-400 text-amber-400'
-                              : ''
+                          className={`w-3.5 h-3.5 ${
+                            selectionState.matchedTerm.favorite ? 'fill-amber-400 text-amber-400' : ''
                           }`}
                         />
-                        <span>
-                          {selectionState.matchedTerm.favorite
-                            ? 'Saved in Favorites'
-                            : 'Save to Favorites'}
-                        </span>
                       </button>
                     )}
 
@@ -6113,13 +6046,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            onAddSentenceToExistingTerm(
-                              selectionState.matchedTerm!.id,
-                              {
-                                en: selectionState.quotedSentenceEn,
-                                ar: selectionState.quotedSentenceAr
-                              }
-                            );
+                            onAddSentenceToExistingTerm(selectionState.matchedTerm!.id, {
+                              en: selectionState.quotedSentenceEn,
+                              ar: selectionState.quotedSentenceAr
+                            });
                             setSelectionState((prev) =>
                               prev && prev.matchedTerm
                                 ? {
@@ -6138,24 +6068,110 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                                 : prev
                             );
                           }}
-                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-xs font-bold flex items-center gap-1.5"
+                          className="h-7 w-7 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0"
+                          title="ربط الجملة بالمصطلح"
+                          aria-label="Link sentence"
                         >
-                          <Plus className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>Link Sentence</span>
+                          <Plus className="w-3.5 h-3.5" />
                         </button>
                       )}
 
                     <button
                       type="button"
-                      onClick={() =>
-                        handleOpenTermWithStudyLog(selectionState.matchedTerm!)
-                      }
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1.5 ml-auto"
+                      onClick={() => handleOpenTermWithStudyLog(selectionState.matchedTerm!)}
+                      className="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0 ml-auto"
+                      title="عرض صفحة المصطلح الكاملة في القاموس"
+                      aria-label="Open full term details"
                     >
-                      <span>Open Term Card</span>
-                      <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
+                      <BookOpen className="w-3.5 h-3.5" />
                     </button>
                   </div>
+
+                  {/* Clean Explanation Area (Arabic & English) */}
+                  {(selectionState.matchedTerm.definitionAr || selectionState.matchedTerm.definitionEn) && (
+                    <div className="space-y-2">
+                      {selectionState.matchedTerm.definitionAr && (
+                        <div className="flex items-start justify-between gap-2">
+                          <p
+                            dir="auto"
+                            className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed flex-1"
+                          >
+                            {selectionState.matchedTerm.definitionAr}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onTriggerTTS(
+                                selectionState.matchedTerm!.definitionAr || '',
+                                `topic-sel-def-ar-${selectionState.matchedTerm!.id}`,
+                                'ar-SA'
+                              )
+                            }
+                            className="h-6 w-6 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-emerald-600 shrink-0"
+                            title="استمع للشرح"
+                            aria-label="Listen to explanation"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                      {selectionState.matchedTerm.definitionEn && (
+                        <p
+                          dir="ltr"
+                          className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-left"
+                        >
+                          {selectionState.matchedTerm.definitionEn}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Compact Example */}
+                  {selectionState.matchedTerm.examples?.[0] && (
+                    <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1">
+                      <p dir="ltr" className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed">
+                        {selectionState.matchedTerm.examples[0].en}
+                      </p>
+                      {selectionState.matchedTerm.examples[0].ar && (
+                        <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                          {selectionState.matchedTerm.examples[0].ar}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Compact Context Sentence from Topic */}
+                  {selectionState.quotedSentenceEn && (
+                    <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p
+                          dir="ltr"
+                          className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed flex-1"
+                        >
+                          {selectionState.quotedSentenceEn}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onTriggerTTS(
+                              selectionState.quotedSentenceEn,
+                              `topic-sent-tts-${selectionState.matchedTerm!.id}`
+                            )
+                          }
+                          className="h-6 w-6 rounded-md inline-flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 shrink-0"
+                          title="استمع للجملة"
+                          aria-label="Pronounce sentence"
+                        >
+                          <Volume2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {selectionState.quotedSentenceAr && (
+                        <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                          {selectionState.quotedSentenceAr}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleInstantSaveUnknownTerm} className="space-y-3.5">

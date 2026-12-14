@@ -13,8 +13,8 @@ android {
         applicationId "org.umed2.dictengine"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20813
-        versionName "2.8.13"
+        versionCode 20814
+        versionName "2.8.14"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
