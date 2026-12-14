@@ -3410,8 +3410,6 @@ export async function importUniversalZipArchiveBytesAsync(
           if (hit) {
             cb.mediaIdbKey = hit.idbKey;
             cb.mediaUrl = `idb://${hit.idbKey}`;
-            if (!cb.fileName) cb.fileName = hit.fileName;
-            if (!cb.mimeType) cb.mimeType = hit.mimeType;
             if (cb.externalUrl && !/^https?:\/\//i.test(cb.externalUrl)) {
               cb.externalUrl = undefined;
             }
