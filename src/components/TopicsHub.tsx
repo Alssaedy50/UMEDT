@@ -1485,7 +1485,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     return exactPair || selectedWord;
   };
 
-  const extractWordAtPoint = (clientX?: number, clientY?: number): string => {
+  const extractWordAtTapPoint = (clientX?: number, clientY?: number): string => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return '';
     const selText = window.getSelection()?.toString().trim() || '';
     if (selText && selText.length >= 2 && selText.length <= 48 && !/\n/.test(selText)) {
@@ -1532,7 +1532,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
   const handleDoubleTapTranslate = async (clientX?: number, clientY?: number) => {
     if (!activeTopic) return;
-    const rawWord = extractWordAtPoint(clientX, clientY);
+    const rawWord = extractWordAtTapPoint(clientX, clientY);
     const cleaned = rawWord
       .replace(/^[.,;:!?()[\]{}"'«»“”‘’—–-]+|[.,;:!?()[\]{}"'«»“”‘’—–-]+$/g, '')
       .trim();

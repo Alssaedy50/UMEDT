@@ -751,7 +751,7 @@ export async function generateStandaloneHtmlDocument(
                     )})</div>`
               }</figure>`;
             }
-            if (cb.type === 'mindmap') {
+            if (cb.type === 'mind_map') {
               const savedMaps = typeof window !== 'undefined' ? loadMindMaps() : [];
               const mapDoc: MindMapDocument | undefined =
                 cb.mindMapData ||
