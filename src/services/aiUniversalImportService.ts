@@ -1,3 +1,5 @@
+import { extractZipEntriesAsync } from './fileParserService';
+import { saveLocalMediaRecord } from './mediaStorageService';
 import {
   AcademicBookResource,
   AcademicExamPackage,
@@ -3175,6 +3177,288 @@ export function importUniversalZipArchiveBytes(
     importTargetType: options?.importTargetType
   });
 
+  const invalidTerms =
+    options?.importTargetType === 'topics' ? 0 : (tempBuckets.invalidTermCount || 0);
+  const invalidTopics =
+    options?.importTargetType === 'terms' ? 0 : (tempBuckets.invalidTopicCount || 0);
+  if (invalidTerms > 0) {
+    report.warnings.push(`Skipped ${invalidTerms} term record(s) in the ZIP that did not meet the required bilingual vocabulary schema.`);
+  }
+  if (invalidTopics > 0) {
+    report.warnings.push(`Skipped ${invalidTopics} topic record(s) in the ZIP that did not meet the required bilingual topic schema.`);
+  }
+  if (!report.success && invalidTerms > 0 && options?.importTargetType !== 'topics') {
+    report.messageAr = 'لم يتم العثور على مصطلحات صالحة. يجب أن يحتوي كل مصطلح على الاسم الإنجليزي والترجمة والتعريف العربي وIPA وPOS والتصنيف والتعريف والمثال الإنجليزي.';
+    report.errors = [report.messageAr];
+  }
+  if (!report.success && invalidTopics > 0 && options?.importTargetType !== 'terms') {
+    report.messageAr = 'لم يتم العثور على موضوعات صالحة. يجب توفير العنوان والعناوين والفقرات الأساسية بالإنجليزية والعربية وفق بنية UMEDT.';
+    report.errors = [report.messageAr];
+  }
+  return report;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode(...chunk);
+  }
+  if (typeof btoa === 'function') {
+    return btoa(binary);
+  }
+  return Buffer.from(bytes).toString('base64');
+}
+
+function guessMediaMetaFromPath(pathStr: string): {
+  mimeType: string;
+  mediaType: 'image' | 'audio_file' | 'video_file' | 'pdf_document' | 'attachment';
+} | null {
+  const lower = pathStr.toLowerCase();
+  if (lower.endsWith('.png')) return { mimeType: 'image/png', mediaType: 'image' };
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return { mimeType: 'image/jpeg', mediaType: 'image' };
+  if (lower.endsWith('.webp')) return { mimeType: 'image/webp', mediaType: 'image' };
+  if (lower.endsWith('.gif')) return { mimeType: 'image/gif', mediaType: 'image' };
+  if (lower.endsWith('.svg')) return { mimeType: 'image/svg+xml', mediaType: 'image' };
+  if (lower.endsWith('.pdf')) return { mimeType: 'application/pdf', mediaType: 'pdf_document' };
+  if (lower.endsWith('.mp3')) return { mimeType: 'audio/mpeg', mediaType: 'audio_file' };
+  if (lower.endsWith('.wav')) return { mimeType: 'audio/wav', mediaType: 'audio_file' };
+  if (lower.endsWith('.m4a')) return { mimeType: 'audio/mp4', mediaType: 'audio_file' };
+  if (lower.endsWith('.ogg')) return { mimeType: 'audio/ogg', mediaType: 'audio_file' };
+  if (lower.endsWith('.mp4')) return { mimeType: 'video/mp4', mediaType: 'video_file' };
+  if (lower.endsWith('.webm')) return { mimeType: 'video/webm', mediaType: 'video_file' };
+  return null;
+}
+
+function normalizeZipLookupPath(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '')
+    .replace(/^\/+/, '')
+    .toLowerCase();
+}
+
+/**
+ * Full async universal ZIP archive importer supporting BOTH compressed (Deflate)
+ * and uncompressed (Store) ZIP archives, plus automatic extraction and offline
+ * IndexedDB binding of bundled high-res images (.png, .jpg, .webp, .gif, .svg),
+ * PDFs, audio, and video files referenced by topics.json.
+ */
+export async function importUniversalZipArchiveBytesAsync(
+  zipBytes: Uint8Array,
+  options?: {
+    conflictPolicy?: 'ignore' | 'merge' | 'overwrite';
+    sourceLabel?: string;
+    syncToCloud?: boolean;
+    importTargetType?: UniversalImportTargetType;
+  }
+): Promise<UniversalImportReport> {
+  const { files: unzipped, warnings: zipExtractWarnings } = await extractZipEntriesAsync(zipBytes);
+  const decoder = new TextDecoder();
+  const combinedJsonObjects: unknown[] = [];
+  const textFallbacks: string[] = [];
+
+  const savedMediaByPath = new Map<string, { idbKey: string; mimeType: string; fileName: string }>();
+  const batchStamp = Date.now().toString(36);
+  let mediaSeq = 0;
+
+  for (const [entryPath, fileBytes] of Object.entries(unzipped)) {
+    const cleanPath = entryPath.toLowerCase();
+    if (
+      cleanPath.endsWith('/') ||
+      cleanPath.includes('__macosx') ||
+      cleanPath.includes('schemas/') ||
+      cleanPath.endsWith('schema.json') ||
+      cleanPath.endsWith('manifest.json')
+    ) {
+      continue;
+    }
+
+    const mediaMeta = guessMediaMetaFromPath(entryPath);
+    if (mediaMeta && fileBytes.byteLength > 0) {
+      if (cleanPath.endsWith('.svg')) {
+        const svgText = decoder.decode(fileBytes);
+        if (
+          /<script[\s>]/i.test(svgText) ||
+          /<foreignObject[\s>]/i.test(svgText) ||
+          /\son[a-z]+\s*=/i.test(svgText) ||
+          /javascript\s*:/i.test(svgText)
+        ) {
+          throw new Error(`Vector SVG file "${entryPath}" contains blocked active script content.`);
+        }
+      }
+
+      const fileName = entryPath.split('/').pop() || `asset-${mediaSeq + 1}`;
+      const idbKey = `zip-media-${batchStamp}-${++mediaSeq}-${fileName.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 48)}`;
+      const dataUrl = `data:${mediaMeta.mimeType};base64,${uint8ArrayToBase64(fileBytes)}`;
+
+      const saveRes = await saveLocalMediaRecord({
+        id: idbKey,
+        mediaType: mediaMeta.mediaType,
+        fileName,
+        mimeType: mediaMeta.mimeType,
+        sizeBytes: fileBytes.byteLength,
+        dataUrl,
+        createdAt: new Date().toISOString()
+      });
+
+      if (saveRes.success) {
+        const normFull = normalizeZipLookupPath(entryPath);
+        const info = { idbKey, mimeType: mediaMeta.mimeType, fileName };
+        savedMediaByPath.set(normFull, info);
+        const slashIdx = normFull.indexOf('/');
+        if (slashIdx > 0 && slashIdx < normFull.length - 1) {
+          const withoutRoot = normFull.slice(slashIdx + 1);
+          if (!savedMediaByPath.has(withoutRoot)) {
+            savedMediaByPath.set(withoutRoot, info);
+          }
+        }
+        const baseLower = fileName.toLowerCase();
+        if (!savedMediaByPath.has(baseLower)) {
+          savedMediaByPath.set(baseLower, info);
+        }
+      }
+      continue;
+    }
+
+    if (
+      cleanPath.endsWith('.json') ||
+      cleanPath.endsWith('.jsonl') ||
+      cleanPath.endsWith('.md') ||
+      cleanPath.endsWith('.csv') ||
+      cleanPath.endsWith('.tsv') ||
+      cleanPath.endsWith('.txt')
+    ) {
+      const textContent = decoder.decode(fileBytes).trim();
+      if (!textContent) continue;
+
+      const jsonCandidates = extractJsonCandidatesFromText(textContent);
+      if (jsonCandidates.length > 0) {
+        for (const cand of jsonCandidates) {
+          try {
+            combinedJsonObjects.push(JSON.parse(cand));
+          } catch {
+            // Ignore malformed fragment
+          }
+        }
+      } else {
+        textFallbacks.push(textContent);
+      }
+    }
+  }
+
+  if (combinedJsonObjects.length === 0 && textFallbacks.length === 0) {
+    const emptyReport = importUniversalAiOrLocalContent({
+      rawText: '',
+      conflictPolicy: options?.conflictPolicy || 'merge',
+      sourceLabel: options?.sourceLabel || 'Universal ZIP Archive Import',
+      syncToCloud: options?.syncToCloud,
+      importTargetType: options?.importTargetType
+    });
+    if (zipExtractWarnings.length > 0) {
+      emptyReport.warnings.push(...zipExtractWarnings);
+    }
+    return emptyReport;
+  }
+
+  const tempBuckets: ParsedBuckets = {
+    blocks: [],
+    subjects: [],
+    topics: [],
+    terms: [],
+    sentences: [],
+    affixes: [],
+    abbreviations: [],
+    books: [],
+    exams: [],
+    questions: [],
+    mediaAssets: [],
+    userNotes: [],
+    quizAttempts: [],
+    studyStats: null,
+    dynamicCollections: [],
+    sourceFormat: 'umedt-zip-archive'
+  };
+
+  for (const obj of combinedJsonObjects) {
+    collectFromParsedJson(obj, tempBuckets);
+  }
+  for (const txt of textFallbacks) {
+    collectFromStructuredTextFallback(txt, tempBuckets);
+  }
+
+  if (savedMediaByPath.size > 0) {
+    const resolveBundled = (rawUrl?: string) => {
+      if (!rawUrl) return undefined;
+      const trimmed = rawUrl.trim();
+      if (!trimmed || /^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:') || trimmed.startsWith('idb://')) {
+        return undefined;
+      }
+      const norm = normalizeZipLookupPath(trimmed);
+      const exact = savedMediaByPath.get(norm);
+      if (exact) return exact;
+      const base = norm.split('/').pop() || '';
+      return base ? savedMediaByPath.get(base) : undefined;
+    };
+
+    for (const topic of tempBuckets.topics) {
+      for (const sec of topic.sections || []) {
+        for (const cb of sec.contentBlocks || []) {
+          const hit = resolveBundled(cb.mediaUrl) || resolveBundled(cb.externalUrl);
+          if (hit) {
+            cb.mediaIdbKey = hit.idbKey;
+            cb.mediaUrl = `idb://${hit.idbKey}`;
+            if (!cb.fileName) cb.fileName = hit.fileName;
+            if (!cb.mimeType) cb.mimeType = hit.mimeType;
+            if (cb.externalUrl && !/^https?:\/\//i.test(cb.externalUrl)) {
+              cb.externalUrl = undefined;
+            }
+          }
+        }
+      }
+      for (const img of topic.images || []) {
+        const hit = resolveBundled(img.url) || resolveBundled(img.externalUrl);
+        if (hit) {
+          img.mediaIdbKey = hit.idbKey;
+          img.url = `idb://${hit.idbKey}`;
+          if (img.externalUrl && !/^https?:\/\//i.test(img.externalUrl)) {
+            img.externalUrl = undefined;
+          }
+        }
+      }
+    }
+  }
+
+  const mergedWrapper = {
+    format: 'umedt-zip-universal-bundle',
+    blocks: tempBuckets.blocks,
+    subjects: tempBuckets.subjects,
+    topics: tempBuckets.topics,
+    terms: tempBuckets.terms,
+    sentences: tempBuckets.sentences,
+    customAffixes: tempBuckets.affixes,
+    customAbbreviations: tempBuckets.abbreviations,
+    books: tempBuckets.books,
+    exams: tempBuckets.exams,
+    quizQuestions: tempBuckets.questions,
+    mediaAssets: tempBuckets.mediaAssets,
+    userNotes: tempBuckets.userNotes,
+    quizAttempts: tempBuckets.quizAttempts
+  };
+
+  const report = importUniversalAiOrLocalContent({
+    rawText: JSON.stringify(mergedWrapper),
+    conflictPolicy: options?.conflictPolicy || 'merge',
+    sourceLabel: options?.sourceLabel || 'Universal ZIP Archive Import',
+    syncToCloud: options?.syncToCloud,
+    importTargetType: options?.importTargetType
+  });
+
+  if (zipExtractWarnings.length > 0) {
+    report.warnings.push(...zipExtractWarnings);
+  }
   const invalidTerms =
     options?.importTargetType === 'topics' ? 0 : (tempBuckets.invalidTermCount || 0);
   const invalidTopics =

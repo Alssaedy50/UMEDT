@@ -161,7 +161,7 @@ import {
 import { saveQuizQuestions, saveQuizAttempts, loadQuizQuestions } from './services/quizEngineService';
 import {
   importUniversalAiOrLocalContent,
-  importUniversalZipArchiveBytes,
+  importUniversalZipArchiveBytesAsync,
   UniversalImportReport
 } from './services/aiUniversalImportService';
 import { parseUploadedFile } from './services/fileParserService';
@@ -3071,7 +3071,7 @@ export default function App() {
     if (lowerName.endsWith('.zip') && importTargetType !== 'all') {
       try {
         const zipBytes = new Uint8Array(await file.arrayBuffer());
-        const zipReport = importUniversalZipArchiveBytes(zipBytes, {
+        const zipReport = await importUniversalZipArchiveBytesAsync(zipBytes, {
           conflictPolicy,
           sourceLabel: file.name,
           syncToCloud: false,
@@ -3116,7 +3116,7 @@ export default function App() {
       if (!isSecurityOrRollbackFailure && lowerName.endsWith('.zip')) {
         try {
           const zipBytes = new Uint8Array(await file.arrayBuffer());
-          const zipReport = importUniversalZipArchiveBytes(zipBytes, {
+          const zipReport = await importUniversalZipArchiveBytesAsync(zipBytes, {
             conflictPolicy,
             sourceLabel: file.name,
             importTargetType
