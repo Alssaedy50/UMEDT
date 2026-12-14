@@ -83,7 +83,7 @@ import {
   extractInlineBilingualPairsFromText,
   buildEnglishInflectionCandidates
 } from '../engine/hybridTranslator';
-import { lookupOfflineExactTerm } from '../services/offlineDictionaryService';
+import { extractOfflineTermsFromText, lookupOfflineExactTerm } from '../services/offlineDictionaryService';
 import {
   loadMedicalBlocks,
   saveMedicalBlocks,
@@ -752,6 +752,50 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     }
     return map;
   }, [topics, terms]);
+
+  const [offlineDetectedTermsByTopicId, setOfflineDetectedTermsByTopicId] = useState<
+    Record<string, DictionaryTerm[]>
+  >({});
+
+  useEffect(() => {
+    if (viewMode !== 'reader' || !activeTopicId) return;
+    const topic = topics.find((t) => t.id === activeTopicId);
+    if (!topic) return;
+    let cancelled = false;
+
+    const existingTerms = detectedTermsByTopicId[topic.id] || [];
+    const excludeLower = new Set(existingTerms.map((t) => t.term.trim().toLowerCase()));
+    const topicCorpus = [
+      topic.titleEn || topic.title || '',
+      topic.subtitle || '',
+      ...topic.sections.map((s) => {
+        const blocksText = (s.contentBlocks || [])
+          .map((cb) =>
+            [
+              cb.titleEn || '',
+              cb.text || '',
+              ...(cb.tableHeaders || []),
+              ...((cb.tableRows || []).flat())
+            ].join(' ')
+          )
+          .join(' ');
+        return `${s.headingEn || s.heading || ''} ${(s.paragraphs || []).join(' ')} ${blocksText}`;
+      })
+    ].join(' ');
+
+    void extractOfflineTermsFromText(topicCorpus, excludeLower, 80).then((resolved) => {
+      if (!cancelled) {
+        setOfflineDetectedTermsByTopicId((prev) => ({
+          ...prev,
+          [topic.id]: resolved
+        }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, activeTopicId, topics, detectedTermsByTopicId]);
 
   // Category Counts
   const categoryCounts = useMemo(() => {
@@ -4139,7 +4183,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   // VIEW 2: FOCUSED ARTICLE READER + POPUP CARDS (ZERO SIDEBAR CLUTTER)
   // ============================================================================
   if (viewMode === 'reader' && activeTopic) {
-    const detectedTerms = detectedTermsByTopicId[activeTopic.id] || [];
+    const personalDetected = detectedTermsByTopicId[activeTopic.id] || [];
+    const offlineDetected = offlineDetectedTermsByTopicId[activeTopic.id] || [];
+    const detectedTerms =
+      offlineDetected.length > 0
+        ? [...personalDetected, ...offlineDetected]
+        : personalDetected;
     const activeBlock = activeTopic.blockId
       ? blockMap.get(activeTopic.blockId)
       : undefined;
@@ -4255,8 +4304,16 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             const selected = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
             if (selected) return;
             const tappedWord = extractWordAtPoint(e.clientX, e.clientY);
-            if (tappedWord && findTermForSelectedString(tappedWord)) {
-              inspectUserSelection(tappedWord);
+            if (tappedWord) {
+              if (findTermForSelectedString(tappedWord)) {
+                inspectUserSelection(tappedWord);
+              } else {
+                void lookupOfflineExactTerm(tappedWord).then((hit) => {
+                  if (hit?.translation) {
+                    inspectUserSelection(tappedWord);
+                  }
+                });
+              }
             }
           }}
           onMouseUp={() => {

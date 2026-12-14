@@ -330,3 +330,154 @@ export async function browseOfflineDictionary(
 
   return results;
 }
+
+const TOPIC_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was', 'were', 'have', 'has', 'had',
+  'not', 'but', 'can', 'may', 'also', 'into', 'than', 'then', 'when', 'where', 'which', 'who',
+  'what', 'while', 'such', 'more', 'most', 'some', 'many', 'each', 'other', 'both', 'all', 'any',
+  'only', 'very', 'just', 'over', 'under', 'between', 'after', 'before', 'during', 'through',
+  'about', 'above', 'below', 'their', 'there', 'these', 'those', 'they', 'them', 'been', 'being',
+  'will', 'would', 'could', 'should', 'must', 'does', 'did', 'done', 'its', 'our', 'your', 'you',
+  'she', 'her', 'his', 'him', 'out', 'off', 'per', 'via', 'due', 'two', 'one', 'three', 'four',
+  'five', 'six', 'seven', 'eight', 'nine', 'ten', 'often', 'usually', 'commonly', 'typically',
+  'including', 'include', 'includes', 'included', 'within', 'without', 'along', 'across', 'upon',
+  'rather', 'whereas', 'however', 'therefore', 'because', 'since', 'although', 'though', 'even',
+  'well', 'much', 'less', 'same', 'own', 'new', 'old', 'high', 'low', 'large', 'small', 'long',
+  'short', 'early', 'late', 'first', 'second', 'third', 'major', 'minor', 'main', 'key', 'type',
+  'types', 'form', 'forms', 'part', 'parts', 'area', 'areas', 'case', 'cases', 'size', 'side',
+  'wall', 'walls', 'layer', 'layers', 'show', 'shows', 'shown', 'seen', 'found', 'known', 'called',
+  'defined', 'associated', 'related', 'caused', 'causes', 'cause', 'leads', 'lead', 'result',
+  'results', 'resulting', 'characterized', 'presents', 'present', 'occurs', 'occur', 'develop',
+  'develops', 'involving', 'involve', 'involves', 'affecting', 'affect', 'affects', 'affected',
+  'using', 'used', 'use', 'make', 'makes', 'made', 'take', 'takes', 'give', 'gives', 'given'
+]);
+
+function lemmatizeCandidate(word: string): string[] {
+  const out = [word];
+  if (word.length > 4 && word.endsWith('ies')) out.push(`${word.slice(0, -3)}y`);
+  if (word.length > 4 && word.endsWith('es')) out.push(word.slice(0, -2));
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') && !word.endsWith('is') && !word.endsWith('us')) {
+    out.push(word.slice(0, -1));
+  }
+  if (word.length > 5 && word.endsWith('ed')) {
+    out.push(word.slice(0, -2));
+    out.push(word.slice(0, -1));
+  }
+  return out;
+}
+
+/**
+ * Extracts and resolves medical & academic terms present in a topic's text
+ * directly from the built-in 189k offline dictionaries (WHO UMD prioritized, then General).
+ */
+export async function extractOfflineTermsFromText(
+  rawText: string,
+  excludeLower: Set<string>,
+  maxResults = 80
+): Promise<DictionaryTerm[]> {
+  if (!rawText || !rawText.trim()) return [];
+
+  const tokens = rawText.toLowerCase().match(/[a-z][a-z'-]{2,}/g) || [];
+  if (tokens.length === 0) return [];
+
+  const wordFreq = new Map<string, number>();
+  const bigramFreq = new Map<string, number>();
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const w = tokens[i].replace(/^['-]+|['-]+$/g, '');
+    if (w.length < 3 || TOPIC_STOP_WORDS.has(w)) continue;
+    wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
+
+    if (i + 1 < tokens.length) {
+      const next = tokens[i + 1].replace(/^['-]+|['-]+$/g, '');
+      if (next.length >= 3 && !TOPIC_STOP_WORDS.has(next)) {
+        const bg = `${w} ${next}`;
+        bigramFreq.set(bg, (bigramFreq.get(bg) || 0) + 1);
+      }
+    }
+  }
+
+  // Collect needed shards
+  const neededShards = new Set<string>();
+  const candidateSingleMap = new Map<string, number>();
+  for (const [w, freq] of wordFreq.entries()) {
+    const key = shardKeyForWord(w);
+    if (key !== 'other') neededShards.add(key);
+    for (const lemma of lemmatizeCandidate(w)) {
+      if (lemma.length >= 3 && !TOPIC_STOP_WORDS.has(lemma) && !excludeLower.has(lemma)) {
+        candidateSingleMap.set(lemma, Math.max(candidateSingleMap.get(lemma) || 0, freq));
+      }
+    }
+  }
+  const candidateBigramMap = new Map<string, number>();
+  for (const [bg, freq] of bigramFreq.entries()) {
+    if (!excludeLower.has(bg)) {
+      candidateBigramMap.set(bg, freq);
+      const key = shardKeyForWord(bg);
+      if (key !== 'other') neededShards.add(key);
+    }
+  }
+
+  const shardKeys = Array.from(neededShards);
+  const shardData = await Promise.all(
+    shardKeys.map(async (k) => {
+      const [umd, gen] = await Promise.all([loadUmdShard(k), loadGeneralShard(k)]);
+      return { umd, gen };
+    })
+  );
+
+  const matched = new Map<string, { entry: OfflineDictionaryEntry; score: number }>();
+
+  for (const { umd, gen } of shardData) {
+    for (const [en, ar] of umd) {
+      if (!en || !ar) continue;
+      const enLow = en.toLowerCase().trim();
+      const baseLow = enLow.includes(' (') ? enLow.slice(0, enLow.indexOf(' (')).trim() : enLow;
+      if (excludeLower.has(baseLow)) continue;
+
+      const bgFreq = candidateBigramMap.get(baseLow);
+      if (bgFreq) {
+        const score = 2000 + bgFreq * 25 + Math.min(40, baseLow.length);
+        const prev = matched.get(baseLow);
+        if (!prev || score > prev.score) {
+          matched.set(baseLow, {
+            entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' },
+            score
+          });
+        }
+        continue;
+      }
+
+      const wFreq = candidateSingleMap.get(baseLow);
+      if (wFreq) {
+        const score = 1200 + wFreq * 20 + Math.min(35, baseLow.length * 2);
+        const prev = matched.get(baseLow);
+        if (!prev || score > prev.score) {
+          matched.set(baseLow, {
+            entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' },
+            score
+          });
+        }
+      }
+    }
+
+    for (const [en, ar] of gen) {
+      if (!en || !ar) continue;
+      const enLow = en.toLowerCase().trim();
+      if (excludeLower.has(enLow) || matched.has(enLow)) continue;
+      const wFreq = candidateSingleMap.get(enLow);
+      if (wFreq && enLow.length >= 4) {
+        const score = 400 + wFreq * 10 + Math.min(20, enLow.length);
+        matched.set(enLow, {
+          entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' },
+          score
+        });
+      }
+    }
+  }
+
+  return Array.from(matched.values())
+    .sort((a, b) => b.score - a.score)
+    .slice(0, maxResults)
+    .map((m) => offlineEntryToDictionaryTerm(m.entry));
+}

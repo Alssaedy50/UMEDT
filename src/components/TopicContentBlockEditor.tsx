@@ -25,6 +25,9 @@ import {
   Globe,
   Eye,
   RefreshCw,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
   Network,
   Check,
   X
@@ -466,8 +469,25 @@ export const SectionContentBlocksRenderer: React.FC<
   );
   const [zoomedImage, setZoomedImage] = useState<{
     src: string;
+    svgHtml?: string;
     caption: string;
   } | null>(null);
+  const [lbScale, setLbScale] = useState(1);
+  const [lbPan, setLbPan] = useState({ x: 0, y: 0 });
+  const [lbRotate, setLbRotate] = useState(0);
+  const lbPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const lbPinchStartDistRef = useRef(0);
+  const lbPinchStartScaleRef = useRef(1);
+  const lbDragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const lbLastTapRef = useRef(0);
+
+  const openLightbox = (payload: { src: string; svgHtml?: string; caption: string }) => {
+    setLbScale(1);
+    setLbPan({ x: 0, y: 0 });
+    setLbRotate(0);
+    lbPointersRef.current.clear();
+    setZoomedImage(payload);
+  };
   const [inlinePdfModal, setInlinePdfModal] = useState<{
     url: string;
     title: string;
@@ -1439,12 +1459,13 @@ export const SectionContentBlocksRenderer: React.FC<
               {rawSvg ? (
                 <div
                   onClick={() =>
-                    setZoomedImage({
+                    openLightbox({
                       src: svgDataUri,
-                      caption: blk.captionEn || blk.captionAr || blk.titleAr || blk.titleEn || ''
+                      svgHtml: rawSvg,
+                      caption: blk.captionEn || blk.captionAr || blk.titleEn || blk.titleAr || ''
                     })
                   }
-                  className="p-3 bg-white dark:bg-slate-950 flex justify-center overflow-x-auto cursor-zoom-in [&>svg]:max-w-full [&>svg]:h-auto"
+                  className="p-1.5 bg-white dark:bg-slate-950 flex justify-center overflow-x-auto cursor-zoom-in [&>svg]:w-full [&>svg]:max-w-full [&>svg]:h-auto"
                   dangerouslySetInnerHTML={{ __html: rawSvg }}
                 />
               ) : imgSrc && !failedBlockImages[blk.id] ? (
@@ -1453,15 +1474,15 @@ export const SectionContentBlocksRenderer: React.FC<
                   alt={blk.captionEn || blk.titleEn || 'Medical diagram'}
                   referrerPolicy="no-referrer"
                   onClick={() =>
-                    setZoomedImage({
+                    openLightbox({
                       src: imgSrc,
-                      caption: blk.captionEn || blk.captionAr || blk.titleAr || ''
+                      caption: blk.captionEn || blk.captionAr || blk.titleEn || blk.titleAr || ''
                     })
                   }
                   onError={() => {
                     setFailedBlockImages((prev) => ({ ...prev, [blk.id]: true }));
                   }}
-                  className="w-full max-w-full h-auto max-h-[420px] object-contain mx-auto bg-white dark:bg-slate-900 p-2 cursor-zoom-in"
+                  className="w-full max-w-full h-auto max-h-[420px] object-contain mx-auto bg-white dark:bg-slate-900 p-1.5 cursor-zoom-in"
                 />
               ) : (
                 <div className="p-4 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line text-center space-y-2">
@@ -1485,38 +1506,26 @@ export const SectionContentBlocksRenderer: React.FC<
                 </div>
               )}
 
-              <figcaption className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
-                <span dir="auto" className="text-slate-700 dark:text-slate-300 break-words">
-                  {blk.captionEn || blk.captionAr || blk.text || 'Scientific Diagram'}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {(blk.captionEn || blk.captionAr || (remoteUrl && !isCachedLocally)) && (
+                <figcaption className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-[11px] flex items-center justify-between gap-2">
+                  {(blk.captionEn || blk.captionAr) ? (
+                    <span dir="auto" className="text-slate-600 dark:text-slate-300 break-words">
+                      {blk.captionEn || blk.captionAr}
+                    </span>
+                  ) : <span />}
                   {remoteUrl && !isCachedLocally && (
                     <button
                       type="button"
                       disabled={downloadingBlockId === blk.id}
                       onClick={() => void handleCacheExternalMediaOffline(blk, remoteUrl)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
+                      className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{downloadingBlockId === blk.id ? 'Downloading...' : 'Save Offline'}</span>
+                      <Download className="w-3 h-3" />
+                      <span>{downloadingBlockId === blk.id ? '...' : 'Save'}</span>
                     </button>
                   )}
-                  {(svgDataUri || imgSrc) && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setZoomedImage({
-                          src: svgDataUri || imgSrc,
-                          caption: blk.captionEn || blk.captionAr || blk.titleEn || ''
-                        })
-                      }
-                      className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-[11px] font-bold whitespace-nowrap shrink-0"
-                    >
-                      Zoom
-                    </button>
-                  )}
-                </div>
-              </figcaption>
+                </figcaption>
+              )}
             </figure>
           );
         }
@@ -1783,34 +1792,140 @@ export const SectionContentBlocksRenderer: React.FC<
         );
       })}
 
-      {/* Image Zoom Lightbox Modal */}
+      {/* Fullscreen Interactive Pinch-to-Zoom & Pan Lightbox */}
       {zoomedImage && (
         <div
-          onClick={() => setZoomedImage(null)}
-          className="fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-slate-950/95 flex flex-col select-none"
+          onClick={(e) => e.stopPropagation()}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-4xl w-full space-y-3 text-center"
-          >
-            <img
-              src={zoomedImage.src}
-              alt={zoomedImage.caption || 'Zoomed image'}
-              className="max-h-[78dvh] w-auto mx-auto rounded-2xl object-contain bg-slate-950"
-            />
-            <div className="flex items-center justify-center gap-3">
-              {zoomedImage.caption && (
-                <span className="text-xs text-slate-200 font-bold">
-                  {zoomedImage.caption}
-                </span>
-              )}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900/95 border-b border-slate-800 shrink-0">
+            <span dir="auto" className="text-xs font-bold text-slate-100 truncate min-w-0 flex-1">
+              {zoomedImage.caption || 'Preview'}
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLbScale((s) => Math.max(1, Number((s - 0.5).toFixed(2))))}
+                className="h-8 w-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
+                title="Zoom Out"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLbScale(1);
+                  setLbPan({ x: 0, y: 0 });
+                  setLbRotate(0);
+                }}
+                className="h-8 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] font-mono font-bold"
+                title="Reset"
+              >
+                {Math.round(lbScale * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() => setLbScale((s) => Math.min(5, Number((s + 0.5).toFixed(2))))}
+                className="h-8 w-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
+                title="Zoom In"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setLbRotate((r) => (r + 90) % 360)}
+                className="h-8 w-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
+                title="Rotate"
+              >
+                <RotateCw className="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => setZoomedImage(null)}
-                className="px-4 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-extrabold"
+                className="h-8 w-8 rounded-lg bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center ml-1"
+                title="Close"
               >
-                Close
+                <X className="w-4 h-4" />
               </button>
+            </div>
+          </div>
+
+          <div
+            className="flex-1 w-full h-full overflow-hidden flex items-center justify-center touch-none cursor-grab active:cursor-grabbing p-2"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              lbPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              if (lbPointersRef.current.size === 2) {
+                const pts = Array.from(lbPointersRef.current.values());
+                lbPinchStartDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                lbPinchStartScaleRef.current = lbScale;
+                lbDragStartRef.current = null;
+              } else if (lbPointersRef.current.size === 1) {
+                const now = Date.now();
+                if (now - lbLastTapRef.current < 280) {
+                  lbLastTapRef.current = 0;
+                  setLbScale((s) => {
+                    if (s > 1.2) {
+                      setLbPan({ x: 0, y: 0 });
+                      return 1;
+                    }
+                    return 2.5;
+                  });
+                } else {
+                  lbLastTapRef.current = now;
+                  lbDragStartRef.current = { x: e.clientX, y: e.clientY, panX: lbPan.x, panY: lbPan.y };
+                }
+              }
+            }}
+            onPointerMove={(e) => {
+              if (!lbPointersRef.current.has(e.pointerId)) return;
+              lbPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              if (lbPointersRef.current.size === 2 && lbPinchStartDistRef.current > 0) {
+                const pts = Array.from(lbPointersRef.current.values());
+                const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+                const nextScale = Math.min(5, Math.max(1, lbPinchStartScaleRef.current * (dist / lbPinchStartDistRef.current)));
+                setLbScale(nextScale);
+              } else if (lbPointersRef.current.size === 1 && lbDragStartRef.current) {
+                const dx = e.clientX - lbDragStartRef.current.x;
+                const dy = e.clientY - lbDragStartRef.current.y;
+                setLbPan({ x: lbDragStartRef.current.panX + dx, y: lbDragStartRef.current.panY + dy });
+              }
+            }}
+            onPointerUp={(e) => {
+              lbPointersRef.current.delete(e.pointerId);
+              if (lbPointersRef.current.size < 2) lbPinchStartDistRef.current = 0;
+              if (lbPointersRef.current.size === 0) lbDragStartRef.current = null;
+            }}
+            onPointerCancel={(e) => {
+              lbPointersRef.current.delete(e.pointerId);
+              lbPinchStartDistRef.current = 0;
+              lbDragStartRef.current = null;
+            }}
+            onWheel={(e) => {
+              e.preventDefault();
+              setLbScale((s) => Math.min(5, Math.max(1, Number((s + (e.deltaY < 0 ? 0.25 : -0.25)).toFixed(2)))));
+            }}
+          >
+            <div
+              style={{
+                transform: `translate3d(${lbPan.x}px, ${lbPan.y}px, 0) scale(${lbScale}) rotate(${lbRotate}deg)`,
+                transformOrigin: 'center center'
+              }}
+              className="transition-transform duration-75 ease-out max-w-full max-h-full flex items-center justify-center"
+            >
+              {zoomedImage.svgHtml ? (
+                <div
+                  className="bg-white rounded-xl p-2 shadow-2xl w-[94vw] max-w-[1000px] [&>svg]:w-full [&>svg]:h-auto"
+                  dangerouslySetInnerHTML={{ __html: zoomedImage.svgHtml }}
+                />
+              ) : (
+                <img
+                  src={zoomedImage.src}
+                  alt={zoomedImage.caption || 'Zoomed image'}
+                  draggable={false}
+                  className="max-h-[86dvh] max-w-[96vw] w-auto object-contain rounded-xl bg-white shadow-2xl"
+                />
+              )}
             </div>
           </div>
         </div>

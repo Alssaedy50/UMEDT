@@ -30,6 +30,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
@@ -71,6 +72,8 @@ public final class UMEDTDictionaryPopupEngine {
     private static List<JSONObject> cachedTermsList = new ArrayList<>();
     private static Map<String, JSONObject> exactIndex = new HashMap<>();
     private static Map<String, JSONObject> stemIndex = new HashMap<>();
+    private static final Map<String, Map<String, String[]>> bundledUmdShardCache = new HashMap<>();
+    private static final Map<String, Map<String, String[]>> bundledGeneralShardCache = new HashMap<>();
 
     private static View activeFloatingView = null;
     private static WindowManager activeWindowManager = null;
@@ -396,7 +399,6 @@ public final class UMEDTDictionaryPopupEngine {
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return null;
 
         ensureIndexLoaded(context);
-        if (cachedTermsList.isEmpty()) return null;
 
         String queryNorm = normalizeLookupKey(trimmed);
         if (queryNorm.isEmpty()) return null;
@@ -464,7 +466,94 @@ public final class UMEDTDictionaryPopupEngine {
             }
         }
 
+        // 5. Fallback to bundled 189,788 offline dictionary assets (WHO UMD Medical + General English)
+        JSONObject bundledHit = findInBundledOfflineAssets(context, queryNorm, trimmed);
+        if (bundledHit != null) {
+            return bundledHit;
+        }
+
         return null;
+    }
+
+    private static Map<String, String[]> loadBundledShard(Context context, String folder, String letter, Map<String, Map<String, String[]>> cache) {
+        if (cache.containsKey(letter)) {
+            return cache.get(letter);
+        }
+        Map<String, String[]> shardMap = new HashMap<>();
+        String assetPath = "public/" + folder + "/" + letter + ".json";
+        try (InputStream is = context.getAssets().open(assetPath)) {
+            byte[] buf = new byte[8192];
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+            int n;
+            while ((n = is.read(buf)) != -1) {
+                baos.write(buf, 0, n);
+            }
+            JSONArray arr = new JSONArray(baos.toString("UTF-8"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONArray tuple = arr.optJSONArray(i);
+                if (tuple == null || tuple.length() < 2) continue;
+                String en = tuple.optString(0, "").trim();
+                String ar = tuple.optString(1, "").trim();
+                if (en.isEmpty() || ar.isEmpty()) continue;
+                String enLow = normalizeLookupKey(en);
+                if (!enLow.isEmpty() && !shardMap.containsKey(enLow)) {
+                    shardMap.put(enLow, new String[]{en, ar});
+                }
+                int parenIdx = en.indexOf(" (");
+                if (parenIdx > 1) {
+                    String baseLow = normalizeLookupKey(en.substring(0, parenIdx));
+                    if (!baseLow.isEmpty() && !shardMap.containsKey(baseLow)) {
+                        shardMap.put(baseLow, new String[]{en, ar});
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        cache.put(letter, shardMap);
+        return shardMap;
+    }
+
+    private static JSONObject findInBundledOfflineAssets(Context context, String queryNorm, String rawTrimmed) {
+        if (queryNorm == null || queryNorm.length() < 2) return null;
+        char first = queryNorm.charAt(0);
+        if (first < 'a' || first > 'z') return null;
+        String letter = String.valueOf(first);
+
+        List<String> candidates = new ArrayList<>();
+        candidates.add(queryNorm);
+        for (String v : generateMorphologicalVariants(queryNorm)) {
+            if (!candidates.contains(v)) candidates.add(v);
+        }
+
+        Map<String, String[]> umdShard = loadBundledShard(context, "umd", letter, bundledUmdShardCache);
+        for (String cand : candidates) {
+            String[] pair = umdShard.get(cand);
+            if (pair != null) {
+                return buildBundledTermJson(pair[0], pair[1], "Medical", rawTrimmed);
+            }
+        }
+
+        Map<String, String[]> genShard = loadBundledShard(context, "general-dict", letter, bundledGeneralShardCache);
+        for (String cand : candidates) {
+            String[] pair = genShard.get(cand);
+            if (pair != null) {
+                return buildBundledTermJson(pair[0], pair[1], "General", rawTrimmed);
+            }
+        }
+        return null;
+    }
+
+    private static JSONObject buildBundledTermJson(String term, String translation, String category, String matchedInput) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("term", term);
+            obj.put("translation", translation);
+            obj.put("category", category);
+            obj.put("matchedQuery", matchedInput);
+            return obj;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private static JSONObject attachMatchedQuery(JSONObject source, String matchedInput) {
