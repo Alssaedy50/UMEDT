@@ -262,13 +262,18 @@ async function main() {
   );
   assertCondition(fs.existsSync(apkWorkflowPath), 'android-apk-release.yml workflow must exist');
   const apkWorkflowContent = fs.readFileSync(apkWorkflowPath, 'utf8');
-  const workflowLines = apkWorkflowContent.split(/\r?\n/).map((line) => line.trim());
-  const expectedDebugArtifact = `UMED-2-v${APP_VERSION}-debug-apk`;
-  const expectedReleaseArtifact = `UMED-2-v${APP_VERSION}-release-apk`;
-  const debugArtifactConfigured = workflowLines.includes(`name: ${expectedDebugArtifact}`);
-  const releaseArtifactConfigured = workflowLines.includes(`name: ${expectedReleaseArtifact}`);
-  const debugApkConfigured = apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-debug.apk`);
-  const releaseApkConfigured = apkWorkflowContent.includes(`UMED-2-v${APP_VERSION}-release-`);
+  const debugArtifactConfigured =
+    apkWorkflowContent.includes('UMEDT-v${{ env.APP_VERSION }}-b${{ github.run_number }}-debug-apk') ||
+    apkWorkflowContent.includes(`UMEDT-v${APP_VERSION}-debug-apk`);
+  const releaseArtifactConfigured =
+    apkWorkflowContent.includes('UMEDT-v${{ env.APP_VERSION }}-b${{ github.run_number }}-release-apk') ||
+    apkWorkflowContent.includes(`UMEDT-v${APP_VERSION}-release-apk`);
+  const debugApkConfigured =
+    apkWorkflowContent.includes('UMEDT-v${APP_VERSION}-debug.apk') ||
+    apkWorkflowContent.includes(`UMEDT-v${APP_VERSION}-debug.apk`);
+  const releaseApkConfigured =
+    apkWorkflowContent.includes('UMEDT-v${APP_VERSION}-release.apk') ||
+    apkWorkflowContent.includes(`UMEDT-v${APP_VERSION}-release.apk`);
   assertCondition(
     apkWorkflowContent.includes('assembleDebug') &&
       apkWorkflowContent.includes('assembleRelease') &&
