@@ -233,7 +233,7 @@ const MindMapBlockEditorFields: React.FC<{
           title="Create a new standalone interactive mind map without deleting the previous one"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>New Interactive Mind Map</span>
+          <span>New Map</span>
         </button>
 
         <button
@@ -242,7 +242,7 @@ const MindMapBlockEditorFields: React.FC<{
           className="min-h-[36px] px-3 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1"
         >
           <Upload className="w-3.5 h-3.5" />
-          <span>{showImportBox ? 'Hide Import' : 'Import Mind Map (JSON / Markdown)'}</span>
+          <span>{showImportBox ? 'Hide' : 'Import'}</span>
         </button>
       </div>
 
@@ -253,7 +253,7 @@ const MindMapBlockEditorFields: React.FC<{
             dir="auto"
             value={rawPaste}
             onValueChange={setRawPaste}
-            placeholder="Paste Markdown (# / ## / -), arrow paths (A -> B -> C), or JSON to create a new standalone mind map..."
+            placeholder="Paste map outline or text..."
             className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono"
           />
           <div className="flex justify-end">
@@ -263,7 +263,7 @@ const MindMapBlockEditorFields: React.FC<{
               className="min-h-[34px] px-3.5 py-1 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>Create &amp; Apply Mind Map</span>
+              <span>Apply</span>
             </button>
           </div>
         </div>
@@ -334,77 +334,77 @@ const CONTENT_BLOCK_TYPE_META: Record<
 > = {
   heading: {
     labelEn: 'Heading',
-    labelAr: 'Subheading',
+    labelAr: 'Heading',
     icon: Type
   },
   paragraph: {
-    labelEn: 'Paragraph',
-    labelAr: 'Scientific Paragraph',
+    labelEn: 'Text',
+    labelAr: 'Text',
     icon: AlignLeft
   },
   clinical_note: {
-    labelEn: 'Clinical Note',
-    labelAr: 'Clinical Note',
+    labelEn: 'Note',
+    labelAr: 'Note',
     icon: AlertCircle
   },
   table: {
-    labelEn: 'Comparison Table',
-    labelAr: 'Comparison Table',
+    labelEn: 'Table',
+    labelAr: 'Table',
     icon: TableIcon
   },
   image: {
     labelEn: 'Image',
-    labelAr: 'Illustration',
+    labelAr: 'Image',
     icon: ImageIcon
   },
   diagram: {
-    labelEn: 'SVG Diagram',
-    labelAr: 'Interactive Diagram',
+    labelEn: 'Diagram',
+    labelAr: 'Diagram',
     icon: GitBranch
   },
   mind_map: {
-    labelEn: 'Interactive Mind Map',
-    labelAr: 'Mind Map',
+    labelEn: 'Map',
+    labelAr: 'Map',
     icon: Network
   },
   audio: {
-    labelEn: 'Audio / Voice',
-    labelAr: 'Voice Note',
+    labelEn: 'Audio',
+    labelAr: 'Audio',
     icon: Mic
   },
   video: {
-    labelEn: 'Video / Link',
-    labelAr: 'Video or Link',
+    labelEn: 'Video',
+    labelAr: 'Video',
     icon: Video
   },
   video_link: {
-    labelEn: 'Video Link',
-    labelAr: 'Reference Video',
+    labelEn: 'Video',
+    labelAr: 'Video',
     icon: Video
   },
   attachment: {
-    labelEn: 'PDF / File',
-    labelAr: 'PDF or Document',
+    labelEn: 'File',
+    labelAr: 'File',
     icon: Paperclip
   },
   pdf_viewer: {
-    labelEn: 'PDF Reader',
-    labelAr: 'PDF Viewer',
+    labelEn: 'PDF',
+    labelAr: 'PDF',
     icon: FileText
   },
   question: {
-    labelEn: 'Quiz Question',
-    labelAr: 'Self-Check Question',
+    labelEn: 'Quiz',
+    labelAr: 'Quiz',
     icon: HelpCircle
   },
   book_reference: {
-    labelEn: 'Book Reference',
-    labelAr: 'Textbook Reference',
+    labelEn: 'Book',
+    labelAr: 'Book',
     icon: BookOpen
   },
   exam_link: {
-    labelEn: 'Exam Link',
-    labelAr: 'Assessment Link',
+    labelEn: 'Exam',
+    labelAr: 'Exam',
     icon: GraduationCap
   }
 };
@@ -2351,7 +2351,7 @@ export const SectionContentBlocksEditor: React.FC<
                   onValueChange={(val) =>
                     updateBlockById(blk.id, { text: val })
                   }
-                  placeholder="Write scientific explanation here (English medical terms are auto-linked to the dictionary)..."
+                  placeholder="Write here..."
                   className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs leading-relaxed"
                 />
               </div>
@@ -2376,7 +2376,7 @@ export const SectionContentBlocksEditor: React.FC<
                     className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload Image from Device</span>
+                    <span>Upload</span>
                   </button>
                   <MobileSafeInput
                     type="text"
@@ -2393,7 +2393,7 @@ export const SectionContentBlocksEditor: React.FC<
                         mediaUrl: val
                       })
                     }
-                    placeholder="Or paste direct image URL (https://...)"
+                    placeholder="Image link..."
                     className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2407,7 +2407,7 @@ export const SectionContentBlocksEditor: React.FC<
                       captionAr: val
                     })
                   }
-                  placeholder="Figure or image caption..."
+                  placeholder="Caption..."
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
                 {blk.mediaUrl && !blk.mediaUrl.startsWith('idb://') && (
@@ -2433,7 +2433,7 @@ export const SectionContentBlocksEditor: React.FC<
                     className="min-h-[42px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload Video from Device</span>
+                    <span>Upload</span>
                   </button>
                   <MobileSafeInput
                     type="url"
@@ -2442,7 +2442,7 @@ export const SectionContentBlocksEditor: React.FC<
                     onValueChange={(val) =>
                       updateBlockById(blk.id, { externalUrl: val })
                     }
-                    placeholder="Or paste video URL (YouTube / Drive / MP4 https://...)"
+                    placeholder="Video link..."
                     className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2454,7 +2454,7 @@ export const SectionContentBlocksEditor: React.FC<
                     onValueChange={(val) =>
                       updateBlockById(blk.id, { titleEn: val })
                     }
-                    placeholder="Video Title (EN)..."
+                    placeholder="Title..."
                     className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   />
                   <MobileSafeInput
@@ -2467,7 +2467,7 @@ export const SectionContentBlocksEditor: React.FC<
                         text: val
                       })
                     }
-                    placeholder="Short Description (Optional)..."
+                    placeholder="Description..."
                     className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2504,7 +2504,7 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaUrl: val || blk.mediaUrl
                     })
                   }
-                  placeholder="Or paste external audio URL (MP3 / WAV / M4A https://...)"
+                  placeholder="Audio link..."
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2522,7 +2522,7 @@ export const SectionContentBlocksEditor: React.FC<
                     className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload PDF or Document</span>
+                    <span>Upload</span>
                   </button>
                   <MobileSafeInput
                     type="url"
@@ -2534,7 +2534,7 @@ export const SectionContentBlocksEditor: React.FC<
                         mediaUrl: val || blk.mediaUrl
                       })
                     }
-                    placeholder="Or paste external PDF URL (https://...)"
+                    placeholder="File link..."
                     className="w-full sm:w-auto sm:flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                   />
                 </div>
@@ -2548,7 +2548,7 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaFileName: val
                     })
                   }
-                  placeholder="File name or reference title (PDF Title)..."
+                  placeholder="Title..."
                   className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
                 {blk.mediaFileName && (
@@ -2573,7 +2573,7 @@ export const SectionContentBlocksEditor: React.FC<
                       }
                     })
                   }
-                  placeholder="Inline Question Stem (English)..."
+                  placeholder="Question..."
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2636,7 +2636,7 @@ export const SectionContentBlocksEditor: React.FC<
                       }
                     })
                   }
-                  placeholder="Explanation of the correct answer..."
+                  placeholder="Explanation..."
                   className="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2657,7 +2657,7 @@ export const SectionContentBlocksEditor: React.FC<
                   dir="ltr"
                   value={blk.diagramSvg || ''}
                   onValueChange={(val) => updateBlockById(blk.id, { diagramSvg: val })}
-                  placeholder="<svg viewBox='0 0 400 200'>...</svg> or leave empty to use image URL"
+                  placeholder="Diagram code (optional)..."
                   className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
                 />
                 <MobileSafeInput
@@ -2670,7 +2670,7 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaUrl: val
                     })
                   }
-                  placeholder="Or diagram image URL (https://...)"
+                  placeholder="Image link..."
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2693,7 +2693,7 @@ export const SectionContentBlocksEditor: React.FC<
                     dir="auto"
                     value={blk.titleEn || blk.titleAr || ''}
                     onValueChange={(val) => updateBlockById(blk.id, { titleEn: val, titleAr: val })}
-                    placeholder="PDF Document Title..."
+                    placeholder="Title..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   />
                   <MobileSafeInput
@@ -2701,7 +2701,7 @@ export const SectionContentBlocksEditor: React.FC<
                     dir="ltr"
                     value={blk.mediaFileName || ''}
                     onValueChange={(val) => updateBlockById(blk.id, { mediaFileName: val })}
-                    placeholder="filename.pdf"
+                    placeholder="File name..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
                   />
                 </div>
@@ -2715,7 +2715,7 @@ export const SectionContentBlocksEditor: React.FC<
                       mediaUrl: val
                     })
                   }
-                  placeholder="Direct PDF file URL (https://...pdf)"
+                  placeholder="PDF link..."
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2729,7 +2729,7 @@ export const SectionContentBlocksEditor: React.FC<
                     dir="auto"
                     value={blk.titleEn || blk.titleAr || ''}
                     onValueChange={(val) => updateBlockById(blk.id, { titleEn: val, titleAr: val })}
-                    placeholder="Book or chapter title..."
+                    placeholder="Book title..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   />
                   <MobileSafeInput
@@ -2737,7 +2737,7 @@ export const SectionContentBlocksEditor: React.FC<
                     dir="ltr"
                     value={blk.bookId || ''}
                     onValueChange={(val) => updateBlockById(blk.id, { bookId: val })}
-                    placeholder="bookId (e.g. book-robbins-heme)"
+                    placeholder="Book ID..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
                   />
                 </div>
@@ -2746,7 +2746,7 @@ export const SectionContentBlocksEditor: React.FC<
                   dir="ltr"
                   value={blk.externalUrl || ''}
                   onValueChange={(val) => updateBlockById(blk.id, { externalUrl: val })}
-                  placeholder="Book PDF URL (optional https://...)"
+                  placeholder="Book link..."
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2760,7 +2760,7 @@ export const SectionContentBlocksEditor: React.FC<
                     dir="auto"
                     value={blk.titleEn || blk.titleAr || ''}
                     onValueChange={(val) => updateBlockById(blk.id, { titleEn: val, titleAr: val })}
-                    placeholder="Linked exam title..."
+                    placeholder="Exam title..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                   />
                   <MobileSafeInput
@@ -2768,7 +2768,7 @@ export const SectionContentBlocksEditor: React.FC<
                     dir="ltr"
                     value={blk.examId || ''}
                     onValueChange={(val) => updateBlockById(blk.id, { examId: val })}
-                    placeholder="examId (e.g. exam-heme-01)"
+                    placeholder="Exam ID..."
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
                   />
                 </div>
@@ -2777,7 +2777,7 @@ export const SectionContentBlocksEditor: React.FC<
                   dir="auto"
                   value={blk.text || ''}
                   onValueChange={(val) => updateBlockById(blk.id, { text: val })}
-                  placeholder="Short exam description..."
+                  placeholder="Description..."
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
                 />
               </div>
@@ -2792,26 +2792,27 @@ export const SectionContentBlocksEditor: React.FC<
           <button
             type="button"
             onClick={() => setShowAddBlockPicker(true)}
-            className="min-h-[42px] px-4 py-2 rounded-xl border border-dashed border-emerald-500/50 bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-2"
+            className="min-h-[38px] px-3.5 py-2 rounded-xl border border-dashed border-emerald-500/50 bg-emerald-500/5 hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" />
-            <span>Add New Content Block (Image, Table, Audio, PDF, Question...)</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add</span>
           </button>
         ) : (
-          <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold">
-                Choose a content block type to insert:
+              <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                Add
               </span>
               <button
                 type="button"
                 onClick={() => setShowAddBlockPicker(false)}
-                className="text-xs text-slate-500 font-bold"
+                aria-label="Close"
+                className="h-7 w-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 flex items-center justify-center"
               >
-                Close
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
               {PICKER_CONTENT_BLOCK_TYPES.map((bType) => {
                 const meta = CONTENT_BLOCK_TYPE_META[bType];
                 const IconComp = meta.icon;
@@ -2820,14 +2821,12 @@ export const SectionContentBlocksEditor: React.FC<
                     key={bType}
                     type="button"
                     onClick={() => addNewContentBlock(bType)}
-                    className="min-h-[52px] p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 text-left flex items-center gap-2 transition-colors"
+                    className="min-h-[50px] p-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 flex flex-col items-center justify-center gap-1 transition-colors"
                   >
                     <IconComp className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-extrabold leading-snug whitespace-normal break-words">
-                        {meta.labelEn}
-                      </p>
-                    </div>
+                    <span className="text-[11px] font-bold leading-none truncate max-w-full">
+                      {meta.labelEn}
+                    </span>
                   </button>
                 );
               })}

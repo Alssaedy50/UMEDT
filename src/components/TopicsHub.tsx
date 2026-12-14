@@ -3822,13 +3822,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-2 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to Topics</span>
+              <span>Back</span>
             </button>
             <div>
               <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                {editingTopicId
-                  ? 'Edit Academic Topic'
-                  : 'Create New Medical Topic'}
+                {editingTopicId ? 'Edit' : 'New Topic'}
               </h1>
             </div>
           </div>
@@ -3839,7 +3837,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             className="min-h-[42px] px-4 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 transition-colors"
           >
             <FileText className="w-4 h-4" />
-            <span>Paste Long Lecture & Auto-Split</span>
+            <span>Split Text</span>
           </button>
         </div>
 
@@ -3848,7 +3846,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <div className="p-5 rounded-3xl bg-emerald-500/5 border border-emerald-500/30 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                Auto-Split Tool for Long Medical Lectures & Articles
+                Auto Split
               </h3>
               <button
                 type="button"
@@ -3863,7 +3861,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               dir="auto"
               value={bulkRawArticleText}
               onValueChange={setBulkRawArticleText}
-              placeholder="Paste the full text of your lecture or article here..."
+              placeholder="Paste text here..."
               className="w-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 text-xs leading-relaxed focus:outline-none focus:border-emerald-500"
             />
             <div className="flex justify-end gap-2">
@@ -3872,7 +3870,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 onClick={handleSplitBulkTextIntoSections}
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
               >
-                Split Text into Sections & Blocks
+                Split
               </button>
             </div>
           </div>
@@ -3882,7 +3880,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           {/* 1. Academic Hierarchy & Bilingual Titles Card */}
           <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-              1. Academic Title & Hierarchy (Block & Subject)
+              1. Topic
             </h2>
 
             <div className="space-y-2.5">
@@ -4007,7 +4005,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  2. Topic Sections & Content Blocks
+                  2. Sections
                 </h2>
               </div>
               <button
@@ -4035,7 +4033,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center gap-1.5 shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Section</span>
+                <span>Section</span>
               </button>
             </div>
 
@@ -4129,7 +4127,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               type="submit"
               className="min-h-[44px] px-6 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold shadow-lg shadow-emerald-600/20"
             >
-              {editingTopicId ? 'Save Changes & Publish' : 'Publish Topic Now'}
+              {editingTopicId ? 'Save' : 'Publish'}
             </button>
           </div>
         </form>
