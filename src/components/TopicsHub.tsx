@@ -700,14 +700,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     [subjects]
   );
 
-  // Map each topic ID to its relevance-ranked dictionary terms (linked terms, headings, specialized terms & abbreviations)
+  // Map each topic ID to its relevance-ranked MEDICAL dictionary terms only (excluding General English)
   const detectedTermsByTopicId = useMemo(() => {
-    const map: Record<string, DictionaryTerm[]> = {};
-    const termById = new Map<string, DictionaryTerm>(terms.map((t) => [t.id, t]));
-    const termByLower = new Map<string, DictionaryTerm>(
-      terms.map((t) => [t.term.trim().toLowerCase(), t])
+    const medicalTermsOnly = terms.filter(
+      (t) =>
+        t.vocabCategory === 'Medical' ||
+        t.category === 'Medical' ||
+        (t.category !== 'General' && t.vocabCategory !== 'General')
     );
-    const scoresByTopic = resolveTopicMatchedTermScores(topics, terms);
+    const map: Record<string, DictionaryTerm[]> = {};
+    const termById = new Map<string, DictionaryTerm>(medicalTermsOnly.map((t) => [t.id, t]));
+    const termByLower = new Map<string, DictionaryTerm>(
+      medicalTermsOnly.map((t) => [t.term.trim().toLowerCase(), t])
+    );
+    const scoresByTopic = resolveTopicMatchedTermScores(topics, medicalTermsOnly);
 
     for (const topic of topics) {
       const scoreMap = scoresByTopic.get(topic.id) || new Map<string, number>();
@@ -756,6 +762,35 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   const [offlineDetectedTermsByTopicId, setOfflineDetectedTermsByTopicId] = useState<
     Record<string, DictionaryTerm[]>
   >({});
+  const [knownOfflineTermKeys, setKnownOfflineTermKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('umedt_known_offline_terms_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggleKnownOfflineTerm = (termText: string) => {
+    const key = termText.trim().toLowerCase();
+    if (!key) return;
+    setKnownOfflineTermKeys((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      try {
+        localStorage.setItem('umedt_known_offline_terms_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+  const [readerZoom, setReaderZoom] = useState<number>(1);
+  const readerPinchStartDistRef = useRef<number>(0);
+  const readerPinchStartZoomRef = useRef<number>(1);
+
+  useEffect(() => {
+    setReaderZoom(1);
+  }, [activeTopic, viewMode]);
 
   useEffect(() => {
     if (viewMode !== 'reader' || !activeTopic) return;
@@ -782,7 +817,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       })
     ].join(' ');
 
-    void extractOfflineTermsFromText(topicCorpus, excludeLower, 80).then((resolved) => {
+    void extractOfflineTermsFromText(topicCorpus, excludeLower, 120, true).then((resolved) => {
       if (!cancelled) {
         setOfflineDetectedTermsByTopicId((prev) => ({
           ...prev,
@@ -4184,10 +4219,22 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   if (viewMode === 'reader' && activeTopic) {
     const personalDetected = detectedTermsByTopicId[activeTopic.id] || [];
     const offlineDetected = offlineDetectedTermsByTopicId[activeTopic.id] || [];
-    const detectedTerms =
+    const knownOfflineSet = new Set(knownOfflineTermKeys);
+    const isTermKnownOrMastered = (t: DictionaryTerm): boolean =>
+      Boolean(
+        t.alreadyKnown ||
+          (t.srsData && t.srsData.repetitions >= 3) ||
+          knownOfflineSet.has(t.term.trim().toLowerCase())
+      );
+    const mergedDetected =
       offlineDetected.length > 0
         ? [...personalDetected, ...offlineDetected]
         : personalDetected;
+    const detectedTerms = [...mergedDetected].sort((a, b) => {
+      const aKnown = isTermKnownOrMastered(a) ? 1 : 0;
+      const bKnown = isTermKnownOrMastered(b) ? 1 : 0;
+      return aKnown - bKnown;
+    });
     const activeBlock = activeTopic.blockId
       ? blockMap.get(activeTopic.blockId)
       : undefined;
@@ -4296,38 +4343,55 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </div>
         </div>
 
-        {/* Focused Reading Canvas (Full Width, Zero Clutter) */}
+        {/* Focused Reading Canvas (Full Width, Zero Clutter, 2-Finger Manual Pinch-to-Zoom) */}
         <article
           ref={articleProseRef}
-          onClick={(e) => {
-            const selected = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
-            if (selected) return;
-            const tappedWord = extractWordAtPoint(e.clientX, e.clientY);
-            if (tappedWord) {
-              if (findTermForSelectedString(tappedWord)) {
-                inspectUserSelection(tappedWord);
-              } else {
-                void lookupOfflineExactTerm(tappedWord).then((hit) => {
-                  if (hit?.translation) {
-                    inspectUserSelection(tappedWord);
-                  }
-                });
-              }
+          style={readerZoom !== 1 ? ({ zoom: readerZoom } as React.CSSProperties) : undefined}
+          onTouchStart={(e) => {
+            if (e.touches.length === 2) {
+              const dx = e.touches[1].clientX - e.touches[0].clientX;
+              const dy = e.touches[1].clientY - e.touches[0].clientY;
+              readerPinchStartDistRef.current = Math.hypot(dx, dy);
+              readerPinchStartZoomRef.current = readerZoom;
+            }
+          }}
+          onTouchMove={(e) => {
+            if (e.touches.length === 2 && readerPinchStartDistRef.current > 0) {
+              const dx = e.touches[1].clientX - e.touches[0].clientX;
+              const dy = e.touches[1].clientY - e.touches[0].clientY;
+              const dist = Math.hypot(dx, dy);
+              const nextZoom = Math.min(
+                2.5,
+                Math.max(0.85, Number((readerPinchStartZoomRef.current * (dist / readerPinchStartDistRef.current)).toFixed(2)))
+              );
+              setReaderZoom(nextZoom);
             }
           }}
           onMouseUp={() => {
             setTimeout(() => inspectUserSelection(), 30);
           }}
-          onTouchEnd={() => {
-            const selected = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
-            if (selected && findTermForSelectedString(selected)) {
-              inspectUserSelection(selected);
+          onTouchEnd={(e) => {
+            if (e.touches.length < 2) {
+              readerPinchStartDistRef.current = 0;
             }
+            setTimeout(() => {
+              const selected = typeof window !== 'undefined' ? window.getSelection()?.toString().trim() : '';
+              if (!selected || selected.length < 2) return;
+              if (findTermForSelectedString(selected)) {
+                inspectUserSelection(selected);
+              } else {
+                void lookupOfflineExactTerm(selected).then((hit) => {
+                  if (hit?.translation) {
+                    inspectUserSelection(selected);
+                  }
+                });
+              }
+            }, 60);
           }}
           onCopy={() => {
             setTimeout(() => inspectUserSelection(), 60);
           }}
-          className="rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 px-2.5 py-3 sm:p-6 space-y-5"
+          className="rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 px-2.5 py-3 sm:p-6 space-y-5 overflow-x-auto"
         >
           {/* Clean Article Header */}
           <header className="space-y-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
@@ -5247,6 +5311,16 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         )}
 
         {/* READER POPUP CARD 2: Detected Dictionary Terms in Topic */}
+        {readerZoom !== 1 && (
+          <button
+            type="button"
+            onClick={() => setReaderZoom(1)}
+            className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-3 z-30 h-8 px-3 rounded-full bg-slate-900/90 text-white border border-white/15 text-[11px] font-mono font-bold shadow-lg backdrop-blur-xs"
+          >
+            {Math.round(readerZoom * 100)}% · Reset
+          </button>
+        )}
+
         {isReaderTermsPopupOpen && (
           <div
             onClick={() => setIsReaderTermsPopupOpen(false)}
@@ -5290,6 +5364,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <div className="space-y-2 max-h-[58dvh] overflow-y-auto pr-1">
                   {detectedTerms.map((dt) => {
                     const inTarget = studyQueueTermIds.includes(dt.id);
+                    const isKnown = isTermKnownOrMastered(dt);
+                    const isOfflineTerm = dt.id.startsWith('offline-');
                     return (
                       <div
                         key={dt.id}
@@ -5347,13 +5423,32 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               {dt.translation}
                             </div>
                           </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isOfflineTerm) {
+                                toggleKnownOfflineTerm(dt.term);
+                              } else if (onToggleAlreadyKnownTerm) {
+                                onToggleAlreadyKnownTerm(dt.id, !dt.alreadyKnown);
+                              }
+                            }}
+                            className={`min-h-[32px] px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                              isKnown
+                                ? 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {isKnown ? 'Known' : 'New'}
+                          </button>
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleToggleTermDailyTarget(dt);
                             }}
-                            className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors ${
+                            className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors ${
                               inTarget
                                 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
@@ -5366,6 +5461,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             )}
                             <span>{inTarget ? 'In Target' : 'Target'}</span>
                           </button>
+                          </div>
                         </div>
                         {dt.definitionAr && (
                           <div dir="auto" className="text-[11px] text-slate-500 break-words line-clamp-1">

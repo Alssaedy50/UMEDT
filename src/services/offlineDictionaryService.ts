@@ -373,7 +373,8 @@ function lemmatizeCandidate(word: string): string[] {
 export async function extractOfflineTermsFromText(
   rawText: string,
   excludeLower: Set<string>,
-  maxResults = 80
+  maxResults = 80,
+  medicalOnly = true
 ): Promise<DictionaryTerm[]> {
   if (!rawText || !rawText.trim()) return [];
 
@@ -421,7 +422,8 @@ export async function extractOfflineTermsFromText(
   const shardKeys = Array.from(neededShards);
   const shardData = await Promise.all(
     shardKeys.map(async (k) => {
-      const [umd, gen] = await Promise.all([loadUmdShard(k), loadGeneralShard(k)]);
+      const umd = await loadUmdShard(k);
+      const gen = medicalOnly ? [] : await loadGeneralShard(k);
       return { umd, gen };
     })
   );
