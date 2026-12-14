@@ -215,6 +215,7 @@ jobs:
 
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk "artifacts/apk/UMEDT-v${APP_VERSION}-release.apk"
+            (cd artifacts/apk && zip -9 "UMEDT-v${APP_VERSION}-release.zip" "UMEDT-v${APP_VERSION}-release.apk")
           elif [ -f android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
             cp android/app/build/outputs/apk/release/app-release-unsigned.apk "artifacts/apk/UMEDT-v${APP_VERSION}-release-unsigned.apk"
           else
@@ -261,9 +262,11 @@ jobs:
           name: "UMEDT v${{ env.APP_VERSION }} (#${{ github.run_number }})"
           body: |
             ### UMEDT v${{ env.APP_VERSION }} (Build #${{ github.run_number }})
-            - **نسخة التثبيت النهائية (Release APK):** UMEDT-v${{ env.APP_VERSION }}-release.apk
+            - **النسخة المضغوطة (لتحميل سريع بدون حجب كروم):** UMEDT-v${{ env.APP_VERSION }}-release.zip
+            - **نسخة التثبيت المباشرة (Release APK):** UMEDT-v${{ env.APP_VERSION }}-release.apk
             - **نسخة التجربة (Debug APK):** UMEDT-v${{ env.APP_VERSION }}-debug.apk
           files: |
+            artifacts/apk/UMEDT-v${{ env.APP_VERSION }}-release.zip
             artifacts/apk/UMEDT-v${{ env.APP_VERSION }}-release.apk
             artifacts/apk/UMEDT-v${{ env.APP_VERSION }}-debug.apk
           prerelease: false
