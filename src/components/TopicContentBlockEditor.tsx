@@ -26,7 +26,8 @@ import {
   Eye,
   RefreshCw,
   Network,
-  Check
+  Check,
+  X
 } from 'lucide-react';
 import {
   TopicContentBlock,
