@@ -758,9 +758,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   >({});
 
   useEffect(() => {
-    if (viewMode !== 'reader' || !activeTopicId) return;
-    const topic = topics.find((t) => t.id === activeTopicId);
-    if (!topic) return;
+    if (viewMode !== 'reader' || !activeTopic) return;
+    const topic = activeTopic;
     let cancelled = false;
 
     const existingTerms = detectedTermsByTopicId[topic.id] || [];
@@ -795,7 +794,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [viewMode, activeTopicId, topics, detectedTermsByTopicId]);
+  }, [viewMode, activeTopic, detectedTermsByTopicId]);
 
   // Category Counts
   const categoryCounts = useMemo(() => {
