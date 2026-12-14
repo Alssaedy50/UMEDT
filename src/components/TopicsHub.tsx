@@ -5818,7 +5818,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         )}
         {selectionState && (
           <div
-            onClick={() => setSelectionState(null)}
+            onClick={() => { setSelectionMiniChatOpen(false); setSelectionState(null); }}
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
           >
             <div
@@ -5933,7 +5933,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => setSelectionState(null)}
+                      onClick={() => { setSelectionMiniChatOpen(false); setSelectionState(null); }}
                       className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
                       title="Close"
                       aria-label="Close"

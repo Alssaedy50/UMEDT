@@ -109,7 +109,7 @@ export const TermMiniChatPopover: React.FC<TermMiniChatPopoverProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[200] bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

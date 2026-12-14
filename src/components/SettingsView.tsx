@@ -1972,6 +1972,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             onClick={() => {
                               setDraftAiProvider('gemini');
+                              setAvailableAiModels([]);
+                              setAiFeedback(null);
                               if (!draftAiModel || draftAiModel === DEFAULT_OPENAI_MODEL) {
                                 setDraftAiModel(DEFAULT_GEMINI_MODEL);
                               }
@@ -1988,6 +1990,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             onClick={() => {
                               setDraftAiProvider('openai_compatible');
+                              setAvailableAiModels([]);
+                              setAiFeedback(null);
                               if (!draftAiModel || draftAiModel.startsWith('gemini')) {
                                 setDraftAiModel(DEFAULT_OPENAI_MODEL);
                               }
@@ -2207,6 +2211,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => {
                           setDraftAiApiKey('');
+                          setAvailableAiModels([]);
                           const saved = saveAiExplanationConfig({
                             provider: draftAiProvider,
                             apiKey: '',

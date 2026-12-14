@@ -176,6 +176,28 @@ export function clearCachedTermExplanations(): void {
   }
 }
 
+function formatFriendlyError(err: unknown, fallback: string): string {
+  if (err instanceof Error) {
+    if (err.name === 'AbortError' || /abort/i.test(err.message)) {
+      return 'انتهت مهلة الاتصال بالخادم، حاول مرة أخرى.';
+    }
+    if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
+      return 'تعذر الوصول للخادم. تأكد من اتصالك بالإنترنت أو صحة رابط المشغّل.';
+    }
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
+function cleanReadableAnswer(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -381,7 +403,7 @@ export async function fetchAvailableAiModels(
       ok: false,
       models: [],
       errorMessage:
-        err instanceof Error ? `تعذر فحص النماذج: ${err.message}` : 'تعذر فحص النماذج المتاحة.'
+        formatFriendlyError(err, 'تعذر فحص النماذج المتاحة.')
     };
   }
 }
@@ -795,8 +817,9 @@ export async function askTermFollowUpQuestion(
           content?: { parts?: Array<{ text?: string }> };
         }>;
       };
-      const answer =
+      const rawAnswer =
         data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
+      const answer = cleanReadableAnswer(rawAnswer);
       if (!answer) {
         return { ok: false, errorMessage: 'لم يرجع النموذج إجابة.' };
       }
@@ -846,7 +869,7 @@ export async function askTermFollowUpQuestion(
         message?: { content?: string };
       }>;
     };
-    const answer = data?.choices?.[0]?.message?.content?.trim() || '';
+    const answer = cleanReadableAnswer(data?.choices?.[0]?.message?.content?.trim() || '');
     if (!answer) {
       return { ok: false, errorMessage: 'لم يرجع النموذج إجابة.' };
     }
@@ -855,7 +878,7 @@ export async function askTermFollowUpQuestion(
     return {
       ok: false,
       errorMessage:
-        err instanceof Error ? `تعذر الاتصال: ${err.message}` : 'تعذر الحصول على إجابة حالياً.'
+        formatFriendlyError(err, 'تعذر الحصول على إجابة حالياً.')
     };
   }
 }
@@ -881,7 +904,7 @@ export async function testAiExplanationConnection(
   } catch (err) {
     return {
       ok: false,
-      message: err instanceof Error ? err.message : 'فشل الاتصال بالمزوّد.'
+      message: formatFriendlyError(err, 'فشل الاتصال بالمزوّد.')
     };
   }
 }
