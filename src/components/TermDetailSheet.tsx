@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Star,
   Volume2,
@@ -15,7 +15,8 @@ import {
   Plus,
   Sparkles,
   FileText,
-  AlertTriangle
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
 import {
   DictionaryTerm,
@@ -28,6 +29,11 @@ import { extractTopicExampleSentencesForTerm, resolveTermVocabCategory } from '.
 import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
 import { runHybridGcNmtPipeline } from '../engine/hybridTranslator';
 import { MobileSafeInput, MobileSafeTextarea } from './MobileSafeInput';
+import {
+  CachedTermExplanation,
+  fetchTermExplanation,
+  getCachedTermExplanation
+} from '../services/termExplanationService';
 
 interface ConcordanceMatch {
   sourceTermId: string;
@@ -98,6 +104,60 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
   showToast
 }) => {
   const [concordanceOpen, setConcordanceOpen] = useState<boolean>(false);
+  const [fetchedExplanation, setFetchedExplanation] = useState<CachedTermExplanation | null>(() =>
+    getCachedTermExplanation(activeDetailTerm.term)
+  );
+  const [isFetchingExplanation, setIsFetchingExplanation] = useState<boolean>(false);
+
+  useEffect(() => {
+    setFetchedExplanation(getCachedTermExplanation(activeDetailTerm.term));
+    setIsFetchingExplanation(false);
+  }, [activeDetailTerm.id, activeDetailTerm.term]);
+
+  const handleFetchMedicalExplanation = async () => {
+    if (isFetchingExplanation) return;
+    setIsFetchingExplanation(true);
+    try {
+      const res = await fetchTermExplanation(activeDetailTerm.term, {
+        translationAr: activeDetailTerm.translation,
+        forceRefresh: Boolean(fetchedExplanation)
+      });
+      if (res.ok && res.explanation) {
+        setFetchedExplanation(res.explanation);
+        const isSavedUserTerm = !activeDetailTerm.id.startsWith('offline-');
+        if (isSavedUserTerm) {
+          const nextExamples = [...(activeDetailTerm.examples || [])];
+          if (
+            res.explanation.exampleEn &&
+            !nextExamples.some(
+              (ex) => ex.en.trim().toLowerCase() === res.explanation!.exampleEn!.trim().toLowerCase()
+            )
+          ) {
+            nextExamples.unshift({
+              en: res.explanation.exampleEn,
+              ar: res.explanation.exampleAr || ''
+            });
+          }
+          onUpdateTerm({
+            ...activeDetailTerm,
+            definitionEn: res.explanation.definitionEn || activeDetailTerm.definitionEn,
+            definitionAr: res.explanation.definitionAr || activeDetailTerm.definitionAr,
+            examples: nextExamples
+          });
+        }
+        showToast(
+          res.usedFallback
+            ? `تم جلب الشرح من المصادر البديلة (${res.explanation.sourceLabel})`
+            : `تم جلب وحفظ الشرح (${res.explanation.sourceLabel})`,
+          'success'
+        );
+      } else {
+        showToast(res.errorMessage || 'تعذر جلب الشرح حالياً', 'warning');
+      }
+    } finally {
+      setIsFetchingExplanation(false);
+    }
+  };
   const [isConfirmingDelete, setIsConfirmingDelete] = useState<boolean>(false);
 
   // Inline Quick Add Sentence for this Term
@@ -412,6 +472,20 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                       <Copy className="w-4 h-4" />
                     )}
                   </button>
+                  <button
+                    type="button"
+                    disabled={isFetchingExplanation}
+                    onClick={() => void handleFetchMedicalExplanation()}
+                    className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-violet-600 dark:text-violet-400 hover:bg-violet-500/10 disabled:opacity-50 transition-colors"
+                    title={fetchedExplanation ? 'تحديث الشرح الطبي' : 'جلب شرح طبي (عربي وإنجليزي)'}
+                    aria-label="Fetch medical explanation"
+                  >
+                    {isFetchingExplanation ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -439,19 +513,53 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
               </div>
             </div>
 
-            {/* 2. Medical Explanation (English) & Automatic Compound Morphology */}
-            {isMedicalTerm && (activeDetailTerm.definitionEn || activeDetailTerm.clinicalNote || effectiveMorphology) && (
+            {/* 2. Medical Explanation (Arabic + English) & Automatic Compound Morphology */}
+            {(fetchedExplanation ||
+              (isMedicalTerm &&
+                (activeDetailTerm.definitionAr ||
+                  activeDetailTerm.definitionEn ||
+                  activeDetailTerm.clinicalNote ||
+                  effectiveMorphology))) && (
               <div className="py-3.5 space-y-2.5">
-                {activeDetailTerm.definitionEn && (
+                {(fetchedExplanation?.definitionAr || activeDetailTerm.definitionAr) && (
+                  <p
+                    dir="auto"
+                    className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed"
+                  >
+                    {fetchedExplanation?.definitionAr || activeDetailTerm.definitionAr}
+                  </p>
+                )}
+
+                {(fetchedExplanation?.definitionEn || activeDetailTerm.definitionEn) && (
                   <p
                     dir="ltr"
                     className="text-xs sm:text-[13px] text-slate-700 dark:text-slate-200 leading-relaxed text-left"
                   >
                     {renderAutoLinkedText(
-                      activeDetailTerm.definitionEn,
+                      fetchedExplanation?.definitionEn || activeDetailTerm.definitionEn || '',
                       activeDetailTerm.id
                     )}
                   </p>
+                )}
+
+                {fetchedExplanation?.exampleEn && (
+                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-1">
+                    <p dir="ltr" className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed text-left">
+                      {fetchedExplanation.exampleEn}
+                    </p>
+                    {fetchedExplanation.exampleAr && (
+                      <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                        {fetchedExplanation.exampleAr}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {fetchedExplanation?.sourceLabel && (
+                  <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-violet-500" />
+                    <span>{fetchedExplanation.sourceLabel} · محفوظ أوفلاين</span>
+                  </div>
                 )}
 
                 {activeDetailTerm.clinicalNote && (

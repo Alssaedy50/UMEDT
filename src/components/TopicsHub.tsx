@@ -36,9 +36,11 @@ import {
   Network,
   Pill,
   Copy,
-  ZoomIn
+  ZoomIn,
+  RefreshCw
 } from 'lucide-react';
 import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
+import { fetchTermExplanation } from '../services/termExplanationService';
 import {
   loadStudyStudioPrefs,
   addTermToStudyQueue,
@@ -520,6 +522,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   const [blockDeleteConfirmed, setBlockDeleteConfirmed] = useState<boolean>(false);
 
   // Double-Click / Selection Quick Translation Popup Card State
+  const [isFetchingSelectionExplanation, setIsFetchingSelectionExplanation] =
+    useState<boolean>(false);
   const [selectionState, setSelectionState] =
     useState<SelectionInspectionState | null>(null);
   const [editableNewTerm, setEditableNewTerm] = useState<string>('');
@@ -5848,6 +5852,60 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           aria-label="Copy"
                         >
                           <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isFetchingSelectionExplanation}
+                          onClick={async () => {
+                            const matched = selectionState.matchedTerm;
+                            if (!matched || isFetchingSelectionExplanation) return;
+                            setIsFetchingSelectionExplanation(true);
+                            try {
+                              const res = await fetchTermExplanation(matched.term, {
+                                translationAr: matched.translation,
+                                forceRefresh: Boolean(matched.definitionEn && matched.definitionAr)
+                              });
+                              if (res.ok && res.explanation) {
+                                const nextExamples = [...(matched.examples || [])];
+                                if (
+                                  res.explanation.exampleEn &&
+                                  !nextExamples.some(
+                                    (ex) =>
+                                      ex.en.trim().toLowerCase() ===
+                                      res.explanation!.exampleEn!.trim().toLowerCase()
+                                  )
+                                ) {
+                                  nextExamples.unshift({
+                                    en: res.explanation.exampleEn,
+                                    ar: res.explanation.exampleAr || ''
+                                  });
+                                }
+                                const updatedTerm: DictionaryTerm = {
+                                  ...matched,
+                                  definitionEn: res.explanation.definitionEn || matched.definitionEn,
+                                  definitionAr: res.explanation.definitionAr || matched.definitionAr,
+                                  examples: nextExamples
+                                };
+                                setSelectionState((prev) =>
+                                  prev ? { ...prev, matchedTerm: updatedTerm } : null
+                                );
+                                showToast(`تم جلب وحفظ الشرح (${res.explanation.sourceLabel})`, 'success');
+                              } else {
+                                showToast(res.errorMessage || 'تعذر جلب الشرح حالياً', 'warning');
+                              }
+                            } finally {
+                              setIsFetchingSelectionExplanation(false);
+                            }
+                          }}
+                          className="h-7 w-7 rounded-lg bg-violet-500/10 hover:bg-violet-500/20 text-violet-600 dark:text-violet-400 inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+                          title="جلب شرح طبي (عربي وإنجليزي)"
+                          aria-label="Fetch medical explanation"
+                        >
+                          {isFetchingSelectionExplanation ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </div>
                     </div>

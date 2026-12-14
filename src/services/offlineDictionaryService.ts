@@ -1,5 +1,6 @@
 import type { DictionaryTerm, VocabularyCategory } from '../types/lexicon';
 import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
+import { getCachedTermExplanation } from './termExplanationService';
 
 export const OFFLINE_MEDICAL_COUNT = 132975;
 export const OFFLINE_GENERAL_COUNT = 56813;
@@ -273,18 +274,28 @@ export function offlineEntryToDictionaryTerm(entry: OfflineDictionaryEntry): Dic
   const isMedical = entry.vocabCategory === 'Medical';
   const morph = isMedical ? deriveCompoundTermMorphology(cleanTerm) : null;
   const parts = morph?.parts && morph.parts.length > 0 ? morph.parts : [];
+  const cachedExp = getCachedTermExplanation(cleanTerm);
 
-  const definitionAr = isMedical
-    ? parts.length > 0
-      ? `التحليل الطبي للمصطلح: ${parts.map((p) => `${p.affix} (${p.meaningAr})`).join(' + ')} — المعنى: ${cleanAr}.`
-      : `مصطلح طبي معتمد في القاموس الطبي الموحد (WHO): ${cleanAr}.`
-    : '';
+  const definitionAr =
+    cachedExp?.definitionAr ||
+    (isMedical
+      ? parts.length > 0
+        ? `التحليل الطبي للمصطلح: ${parts.map((p) => `${p.affix} (${p.meaningAr})`).join(' + ')} — المعنى: ${cleanAr}.`
+        : `مصطلح طبي معتمد في القاموس الطبي الموحد (WHO): ${cleanAr}.`
+      : '');
 
-  const definitionEn = isMedical
-    ? parts.length > 0
-      ? `Medical term composed of ${parts.map((p) => `${p.affix} (${p.meaningEn})`).join(' + ')}.`
-      : `WHO Unified Medical Dictionary clinical term.`
-    : '';
+  const definitionEn =
+    cachedExp?.definitionEn ||
+    (isMedical
+      ? parts.length > 0
+        ? `Medical term composed of ${parts.map((p) => `${p.affix} (${p.meaningEn})`).join(' + ')}.`
+        : `WHO Unified Medical Dictionary clinical term.`
+      : '');
+
+  const cachedExamples =
+    cachedExp?.exampleEn
+      ? [{ en: cachedExp.exampleEn, ar: cachedExp.exampleAr || '' }]
+      : [];
 
   return {
     id: `offline-${entry.source}-${cleanTerm.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48)}-${Date.now().toString(36)}`,
@@ -302,7 +313,7 @@ export function offlineEntryToDictionaryTerm(entry: OfflineDictionaryEntry): Dic
     definitionAr,
     definitionEn,
     ...(morph ? { morphology: morph } : {}),
-    examples: [],
+    examples: cachedExamples,
     relations: { synonyms: [], broader: [], related: [] }
   };
 }

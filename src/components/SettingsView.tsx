@@ -20,7 +20,11 @@ import {
   X,
   Send,
   Type,
-  Palette
+  Palette,
+  Sparkles,
+  Key,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import {
   DataBackupRecord,
@@ -57,6 +61,19 @@ import {
   testTelegramConnection,
   uploadPendingMediaToTelegramChannel
 } from '../services/telegramBackupService';
+import {
+  AiExplanationConfig,
+  AiProviderType,
+  ExplanationSourceMode,
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_OPENAI_BASE_URL,
+  DEFAULT_OPENAI_MODEL,
+  loadAiExplanationConfig,
+  saveAiExplanationConfig,
+  testAiExplanationConnection,
+  getCachedExplanationsCount,
+  clearCachedTermExplanations
+} from '../services/termExplanationService';
 import {
   LocalDownloadRecord,
   verifyLocalStoragePersistence,
@@ -139,6 +156,7 @@ type SettingsModalType =
   | 'conflict'
   | 'backup'
   | 'telegram'
+  | 'ai_explanation'
   | 'imports'
   | 'reset';
 
@@ -256,6 +274,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const botTokenInputRef = useRef<HTMLInputElement | null>(null);
   const chatIdInputRef = useRef<HTMLInputElement | null>(null);
   const [activeModal, setActiveModal] = useState<SettingsModalType>(null);
+  const [aiConfig, setAiConfig] = useState<AiExplanationConfig>(() => loadAiExplanationConfig());
+  const [draftAiProvider, setDraftAiProvider] = useState<AiProviderType>(() => loadAiExplanationConfig().provider);
+  const [draftAiApiKey, setDraftAiApiKey] = useState<string>(() => loadAiExplanationConfig().apiKey);
+  const [draftAiModel, setDraftAiModel] = useState<string>(() => loadAiExplanationConfig().model);
+  const [draftAiBaseUrl, setDraftAiBaseUrl] = useState<string>(() => loadAiExplanationConfig().baseUrl);
+  const [draftAiSourceMode, setDraftAiSourceMode] = useState<ExplanationSourceMode>(() => loadAiExplanationConfig().sourceMode);
+  const [showAiApiKey, setShowAiApiKey] = useState<boolean>(false);
+  const [aiTesting, setAiTesting] = useState<boolean>(false);
+  const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [cachedExplanationsCount, setCachedExplanationsCount] = useState<number>(() => getCachedExplanationsCount());
 
   useEffect(() => {
     onSubPageOpenChange?.(activeModal !== null);
@@ -683,6 +711,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {(telegramConfig?.botToken || draftBotToken).trim() &&
               (telegramConfig?.chatId || draftChatId).trim()
                 ? TELEGRAM_SCHEDULE_LABELS[telegramConfig?.schedule || 'daily']
+                : 'Setup'}
+            </span>
+            <ChevronRight className="w-4 h-4" />
+          </div>
+        </button>
+
+        {/* 3b. AI & Term Explanations */}
+        <button
+          type="button"
+          onClick={() => {
+            const latestAi = loadAiExplanationConfig();
+            setAiConfig(latestAi);
+            setDraftAiProvider(latestAi.provider);
+            setDraftAiApiKey(latestAi.apiKey);
+            setDraftAiModel(latestAi.model);
+            setDraftAiBaseUrl(latestAi.baseUrl);
+            setDraftAiSourceMode(latestAi.sourceMode);
+            setAiFeedback(null);
+            setCachedExplanationsCount(getCachedExplanationsCount());
+            setActiveModal('ai_explanation');
+          }}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
+            <Sparkles className="w-4 h-4 text-violet-500 shrink-0" />
+            <span>AI Explanations</span>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span
+              className={
+                aiConfig.sourceMode === 'ai_then_web' && aiConfig.apiKey.trim()
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : ''
+              }
+            >
+              {aiConfig.sourceMode === 'web_only'
+                ? 'Web Only'
+                : aiConfig.apiKey.trim()
+                ? aiConfig.provider === 'gemini'
+                  ? 'Gemini'
+                  : 'Custom AI'
                 : 'Setup'}
             </span>
             <ChevronRight className="w-4 h-4" />
@@ -1776,6 +1846,303 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 </div>
                 <ImportGroupsPanel />
+              </>
+            )}
+
+            {/* Modal 3b: AI & Medical Term Explanations */}
+            {activeModal === 'ai_explanation' && (
+              <>
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-violet-500" />
+                    <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      AI & Term Explanations
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal(null)}
+                    aria-label="Close"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-3 pt-1 text-xs">
+                  {/* Source Mode */}
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                      مصدر شرح المصطلحات
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDraftAiSourceMode('ai_then_web')}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                          draftAiSourceMode === 'ai_then_web'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        الذكاء الاصطناعي + الويب
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftAiSourceMode('web_only')}
+                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                          draftAiSourceMode === 'web_only'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        مصادر طبية مجانية فقط
+                      </button>
+                    </div>
+                  </div>
+
+                  {draftAiSourceMode === 'ai_then_web' && (
+                    <>
+                      {/* Provider */}
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                          المشغّل (Provider)
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftAiProvider('gemini');
+                              if (!draftAiModel || draftAiModel === DEFAULT_OPENAI_MODEL) {
+                                setDraftAiModel(DEFAULT_GEMINI_MODEL);
+                              }
+                            }}
+                            className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                              draftAiProvider === 'gemini'
+                                ? 'bg-violet-600 text-white border-violet-600'
+                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            Google Gemini
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftAiProvider('openai_compatible');
+                              if (!draftAiModel || draftAiModel.startsWith('gemini')) {
+                                setDraftAiModel(DEFAULT_OPENAI_MODEL);
+                              }
+                            }}
+                            className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                              draftAiProvider === 'openai_compatible'
+                                ? 'bg-violet-600 text-white border-violet-600'
+                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            OpenAI / مشغّل آخر
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Quick Presets for Other Providers */}
+                      {draftAiProvider === 'openai_compatible' && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { label: 'OpenAI', url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+                            { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
+                            { label: 'Groq', url: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+                            { label: 'DeepSeek', url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' }
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                setDraftAiBaseUrl(preset.url);
+                                setDraftAiModel(preset.model);
+                              }}
+                              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300"
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* API Key Input */}
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <Key className="w-3 h-3" />
+                          <span>API Key (يُحفظ محلياً على جهازك فقط)</span>
+                        </label>
+                        <div className="relative flex items-center">
+                          <MobileSafeInput
+                            type={showAiApiKey ? 'text' : 'password'}
+                            value={draftAiApiKey}
+                            onValueChange={setDraftAiApiKey}
+                            placeholder={draftAiProvider === 'gemini' ? 'AIza...' : 'sk-...'}
+                            dir="ltr"
+                            className="w-full pl-3 pr-9 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowAiApiKey((v) => !v)}
+                            aria-label={showAiApiKey ? 'Hide key' : 'Show key'}
+                            className="absolute right-2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                          >
+                            {showAiApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Model Name */}
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                          اسم النموذج (Model)
+                        </label>
+                        <MobileSafeInput
+                          type="text"
+                          value={draftAiModel}
+                          onValueChange={setDraftAiModel}
+                          placeholder={draftAiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : DEFAULT_OPENAI_MODEL}
+                          dir="ltr"
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                        />
+                        {draftAiProvider === 'gemini' && (
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'].map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => setDraftAiModel(m)}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${
+                                  draftAiModel === m
+                                    ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {m}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Custom Base URL (OpenAI-compatible only) */}
+                      {draftAiProvider === 'openai_compatible' && (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                            رابط الخادم (Base URL)
+                          </label>
+                          <MobileSafeInput
+                            type="text"
+                            value={draftAiBaseUrl}
+                            onValueChange={setDraftAiBaseUrl}
+                            placeholder={DEFAULT_OPENAI_BASE_URL}
+                            dir="ltr"
+                            className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {aiFeedback && (
+                    <div
+                      dir="auto"
+                      className={`p-2.5 rounded-xl text-[11px] font-bold ${
+                        aiFeedback.ok
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                          : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                      }`}
+                    >
+                      {aiFeedback.text}
+                    </div>
+                  )}
+
+                  {/* Save / Test / Clear Buttons */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const saved = saveAiExplanationConfig({
+                          provider: draftAiProvider,
+                          apiKey: draftAiApiKey,
+                          model: draftAiModel,
+                          baseUrl: draftAiBaseUrl,
+                          sourceMode: draftAiSourceMode
+                        });
+                        setAiConfig(saved);
+                        setAiFeedback({ ok: true, text: 'تم حفظ الإعدادات بنجاح.' });
+                      }}
+                      className="flex-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold"
+                    >
+                      حفظ
+                    </button>
+
+                    {draftAiSourceMode === 'ai_then_web' && (
+                      <button
+                        type="button"
+                        disabled={aiTesting}
+                        onClick={async () => {
+                          setAiTesting(true);
+                          setAiFeedback(null);
+                          const res = await testAiExplanationConnection({
+                            provider: draftAiProvider,
+                            apiKey: draftAiApiKey,
+                            model: draftAiModel,
+                            baseUrl: draftAiBaseUrl,
+                            sourceMode: draftAiSourceMode
+                          });
+                          setAiFeedback({ ok: res.ok, text: res.message });
+                          setAiTesting(false);
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-bold"
+                      >
+                        {aiTesting ? 'جاري الفحص...' : 'اختبار'}
+                      </button>
+                    )}
+
+                    {draftAiApiKey.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftAiApiKey('');
+                          const saved = saveAiExplanationConfig({
+                            provider: draftAiProvider,
+                            apiKey: '',
+                            model: draftAiModel,
+                            baseUrl: draftAiBaseUrl,
+                            sourceMode: draftAiSourceMode
+                          });
+                          setAiConfig(saved);
+                          setAiFeedback({ ok: true, text: 'تم مسح المفتاح.' });
+                        }}
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 font-bold"
+                        title="مسح المفتاح"
+                      >
+                        مسح
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Offline Cached Explanations Counter */}
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>الشروحات المحفوظة أوفلاين: {cachedExplanationsCount}</span>
+                    {cachedExplanationsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearCachedTermExplanations();
+                          setCachedExplanationsCount(0);
+                          setAiFeedback({ ok: true, text: 'تم مسح ذاكرة الشروحات المحفوظة.' });
+                        }}
+                        className="text-rose-500 hover:underline font-bold"
+                      >
+                        تفريغ
+                      </button>
+                    )}
+                  </div>
+                </div>
               </>
             )}
 
