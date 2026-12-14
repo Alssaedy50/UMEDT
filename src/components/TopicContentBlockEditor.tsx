@@ -59,6 +59,7 @@ import {
   base64ToUint8Array
 } from '../utils/downloadHelper';
 import { MobileSafeInput, MobileSafeTextarea } from './MobileSafeInput';
+import { SmoothImageLightbox, saveMediaImageToPhone } from './SmoothImageLightbox';
 
 const TableBlockEditorFields: React.FC<{
   blk: TopicContentBlock;
@@ -472,20 +473,7 @@ export const SectionContentBlocksRenderer: React.FC<
     svgHtml?: string;
     caption: string;
   } | null>(null);
-  const [lbScale, setLbScale] = useState(1);
-  const [lbPan, setLbPan] = useState({ x: 0, y: 0 });
-  const [lbRotate, setLbRotate] = useState(0);
-  const lbPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const lbPinchStartDistRef = useRef(0);
-  const lbPinchStartScaleRef = useRef(1);
-  const lbDragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-  const lbLastTapRef = useRef(0);
-
   const openLightbox = (payload: { src: string; svgHtml?: string; caption: string }) => {
-    setLbScale(1);
-    setLbPan({ x: 0, y: 0 });
-    setLbRotate(0);
-    lbPointersRef.current.clear();
     setZoomedImage(payload);
   };
   const [inlinePdfModal, setInlinePdfModal] = useState<{
@@ -1510,24 +1498,51 @@ export const SectionContentBlocksRenderer: React.FC<
                 </div>
               )}
 
-              {(blk.captionEn || blk.captionAr || (remoteUrl && !isCachedLocally)) && (
+              {(blk.captionEn ||
+                blk.captionAr ||
+                (remoteUrl && !isCachedLocally) ||
+                rawSvg ||
+                (imgSrc && !failedBlockImages[blk.id])) && (
                 <figcaption className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-[11px] flex items-center justify-between gap-2">
                   {(blk.captionEn || blk.captionAr) ? (
                     <span dir="auto" className="text-slate-600 dark:text-slate-300 break-words">
                       {blk.captionEn || blk.captionAr}
                     </span>
                   ) : <span />}
-                  {remoteUrl && !isCachedLocally && (
-                    <button
-                      type="button"
-                      disabled={downloadingBlockId === blk.id}
-                      onClick={() => void handleCacheExternalMediaOffline(blk, remoteUrl)}
-                      className="h-7 px-2 rounded-lg bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>{downloadingBlockId === blk.id ? '...' : 'Save'}</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {remoteUrl && !isCachedLocally && (
+                      <button
+                        type="button"
+                        disabled={downloadingBlockId === blk.id}
+                        onClick={() => void handleCacheExternalMediaOffline(blk, remoteUrl)}
+                        className="h-6 px-2 rounded-lg bg-emerald-600 text-white text-[10px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>{downloadingBlockId === blk.id ? '...' : 'Save'}</span>
+                      </button>
+                    )}
+                    {(rawSvg || (imgSrc && !failedBlockImages[blk.id] && (!remoteUrl || isCachedLocally))) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void saveMediaImageToPhone(
+                            {
+                              src: rawSvg ? '' : imgSrc,
+                              svgHtml: rawSvg || undefined,
+                              caption: blk.captionEn || blk.captionAr || blk.titleEn || blk.titleAr || '',
+                              fileName: blk.mediaFileName || blk.titleEn || blk.titleAr
+                            },
+                            showToast
+                          )
+                        }
+                        className="h-6 w-6 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-600 dark:text-slate-300 inline-flex items-center justify-center transition-colors shrink-0"
+                        title="تحميل الصورة إلى الهاتف"
+                        aria-label="Download image to phone"
+                      >
+                        <Download className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </figcaption>
               )}
             </figure>
@@ -1796,144 +1811,12 @@ export const SectionContentBlocksRenderer: React.FC<
         );
       })}
 
-      {/* Fullscreen Interactive Pinch-to-Zoom & Pan Lightbox */}
-      {zoomedImage && (
-        <div
-          className="fixed inset-0 z-[200] bg-slate-950/95 flex flex-col select-none"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900/95 border-b border-slate-800 shrink-0">
-            <span dir="auto" className="text-xs font-bold text-slate-100 truncate min-w-0 flex-1">
-              {zoomedImage.caption || 'Preview'}
-            </span>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setLbScale((s) => Math.max(1, Number((s - 0.5).toFixed(2))))}
-                className="h-8 w-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
-                title="Zoom Out"
-              >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLbScale(1);
-                  setLbPan({ x: 0, y: 0 });
-                  setLbRotate(0);
-                }}
-                className="h-8 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] font-mono font-bold"
-                title="Reset"
-              >
-                {Math.round(lbScale * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={() => setLbScale((s) => Math.min(5, Number((s + 0.5).toFixed(2))))}
-                className="h-8 w-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
-                title="Zoom In"
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setLbRotate((r) => (r + 90) % 360)}
-                className="h-8 w-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center"
-                title="Rotate"
-              >
-                <RotateCw className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoomedImage(null)}
-                className="h-8 w-8 rounded-lg bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center ml-1"
-                title="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            className="flex-1 w-full h-full overflow-hidden flex items-center justify-center touch-none cursor-grab active:cursor-grabbing p-2"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              lbPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-              if (lbPointersRef.current.size === 2) {
-                const pts = Array.from(lbPointersRef.current.values());
-                lbPinchStartDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-                lbPinchStartScaleRef.current = lbScale;
-                lbDragStartRef.current = null;
-              } else if (lbPointersRef.current.size === 1) {
-                const now = Date.now();
-                if (now - lbLastTapRef.current < 280) {
-                  lbLastTapRef.current = 0;
-                  setLbScale((s) => {
-                    if (s > 1.2) {
-                      setLbPan({ x: 0, y: 0 });
-                      return 1;
-                    }
-                    return 2.5;
-                  });
-                } else {
-                  lbLastTapRef.current = now;
-                  lbDragStartRef.current = { x: e.clientX, y: e.clientY, panX: lbPan.x, panY: lbPan.y };
-                }
-              }
-            }}
-            onPointerMove={(e) => {
-              if (!lbPointersRef.current.has(e.pointerId)) return;
-              lbPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-              if (lbPointersRef.current.size === 2 && lbPinchStartDistRef.current > 0) {
-                const pts = Array.from(lbPointersRef.current.values());
-                const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-                const nextScale = Math.min(5, Math.max(1, lbPinchStartScaleRef.current * (dist / lbPinchStartDistRef.current)));
-                setLbScale(nextScale);
-              } else if (lbPointersRef.current.size === 1 && lbDragStartRef.current) {
-                const dx = e.clientX - lbDragStartRef.current.x;
-                const dy = e.clientY - lbDragStartRef.current.y;
-                setLbPan({ x: lbDragStartRef.current.panX + dx, y: lbDragStartRef.current.panY + dy });
-              }
-            }}
-            onPointerUp={(e) => {
-              lbPointersRef.current.delete(e.pointerId);
-              if (lbPointersRef.current.size < 2) lbPinchStartDistRef.current = 0;
-              if (lbPointersRef.current.size === 0) lbDragStartRef.current = null;
-            }}
-            onPointerCancel={(e) => {
-              lbPointersRef.current.delete(e.pointerId);
-              lbPinchStartDistRef.current = 0;
-              lbDragStartRef.current = null;
-            }}
-            onWheel={(e) => {
-              e.preventDefault();
-              setLbScale((s) => Math.min(5, Math.max(1, Number((s + (e.deltaY < 0 ? 0.25 : -0.25)).toFixed(2)))));
-            }}
-          >
-            <div
-              style={{
-                transform: `translate3d(${lbPan.x}px, ${lbPan.y}px, 0) scale(${lbScale}) rotate(${lbRotate}deg)`,
-                transformOrigin: 'center center'
-              }}
-              className="transition-transform duration-75 ease-out max-w-full max-h-full flex items-center justify-center"
-            >
-              {zoomedImage.svgHtml ? (
-                <div
-                  className="bg-white rounded-xl p-2 shadow-2xl w-[94vw] max-w-[1000px] [&>svg]:w-full [&>svg]:h-auto"
-                  dangerouslySetInnerHTML={{ __html: zoomedImage.svgHtml }}
-                />
-              ) : (
-                <img
-                  src={zoomedImage.src}
-                  alt={zoomedImage.caption || 'Zoomed image'}
-                  draggable={false}
-                  className="max-h-[86dvh] max-w-[96vw] w-auto object-contain rounded-xl bg-white shadow-2xl"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Smooth Fullscreen Pinch-to-Zoom Lightbox (Fixed Tiny Bottom Bar) */}
+      <SmoothImageLightbox
+        media={zoomedImage}
+        onClose={() => setZoomedImage(null)}
+        showToast={showToast}
+      />
 
       {/* Inline PDF Viewer Modal */}
       {inlinePdfModal && (

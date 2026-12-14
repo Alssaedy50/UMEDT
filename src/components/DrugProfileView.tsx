@@ -1,3 +1,4 @@
+import { SmoothImageLightbox } from './SmoothImageLightbox';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -2146,43 +2147,24 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
         </div>
       )}
 
-      {/* Media Fullscreen Lightbox */}
-      {lightboxMedia && (
-        <div
-          onClick={() => setLightboxMedia(null)}
-          className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl max-h-[90dvh] rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden flex flex-col"
-          >
-            <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-slate-800">
-              <div className="text-xs sm:text-sm font-extrabold text-white truncate">
-                {lightboxMedia.asset.titleAr || lightboxMedia.asset.title}
-              </div>
-              <button
-                type="button"
-                onClick={() => setLightboxMedia(null)}
-                className="h-8 w-8 rounded-lg bg-slate-800 text-white flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-auto p-4 flex items-center justify-center bg-white/95 dark:bg-slate-900">
-              <img
-                src={lightboxMedia.url}
-                alt={lightboxMedia.asset.title}
-                className="max-h-[72dvh] max-w-full object-contain"
-              />
-            </div>
-            {(lightboxMedia.asset.captionAr || lightboxMedia.asset.caption) && (
-              <div className="px-4 py-3 text-xs text-slate-300 border-t border-slate-800">
-                {lightboxMedia.asset.captionAr || lightboxMedia.asset.caption}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Smooth Fullscreen Pinch-to-Zoom Lightbox */}
+      <SmoothImageLightbox
+        media={
+          lightboxMedia
+            ? {
+                src: lightboxMedia.url,
+                caption:
+                  lightboxMedia.asset.titleAr ||
+                  lightboxMedia.asset.title ||
+                  lightboxMedia.asset.captionAr ||
+                  lightboxMedia.asset.caption ||
+                  ''
+              }
+            : null
+        }
+        onClose={() => setLightboxMedia(null)}
+        showToast={showToast}
+      />
 
       {/* Bidirectional Topic Linker Popup Card */}
       {isTopicLinkModalOpen && onToggleTopicLink && (
