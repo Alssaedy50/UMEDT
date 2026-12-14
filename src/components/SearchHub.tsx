@@ -865,7 +865,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   <button
                     type="button"
                     onClick={onOpenFilterMenu}
-                    className={`h-7 w-7 flex items-center justify-center rounded-lg transition-colors ${
+                    className={`h-6 w-6 flex items-center justify-center rounded-md transition-colors ${
                       selectedCategory !== 'All' || searchScope !== 'all'
                         ? 'bg-emerald-600 text-white'
                         : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -885,7 +885,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                         void navigator.clipboard.writeText(listText);
                       }
                     }}
-                    className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="h-6 w-6 flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     title="Copy"
                     aria-label="Copy terms"
                   >
@@ -903,7 +903,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                     setActiveSuggestionIndex(-1);
                     searchInputRef.current?.focus();
                   }}
-                  className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  className="h-6 w-6 flex items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white"
                   title="Clear"
                   aria-label="Clear search"
                 >
@@ -914,7 +914,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               <button
                 type="button"
                 onClick={handleToggleVoiceSearch}
-                className={`h-7 w-7 flex items-center justify-center rounded-lg transition-all ${
+                className={`h-6 w-6 flex items-center justify-center rounded-md transition-all ${
                   isVoiceListening
                     ? 'bg-rose-600 text-white animate-pulse shadow-sm'
                     : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
@@ -1102,33 +1102,45 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   <div
                     key={item.id}
                     onClick={() => onOpenTermDetail(item.id)}
-                    className="px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-emerald-500/10 transition-colors cursor-pointer flex items-center justify-between gap-2.5 group"
+                    className="px-2.5 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-emerald-500/10 transition-colors cursor-pointer flex items-center justify-between gap-1.5 group"
                   >
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 text-left">
+                      <span
+                        dir="ltr"
+                        className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors break-words leading-snug"
+                      >
+                        {item.term}
+                      </span>
+                      <span dir="auto" className="text-[11px] sm:text-xs font-semibold text-emerald-700 dark:text-emerald-400 break-words leading-snug">
+                        {item.translation}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-0 shrink-0">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onTriggerTTS(item.term, `recent-tts-${item.id}`, 'en-US');
                         }}
-                        className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl transition-colors ${
+                        className={`h-6 w-6 flex items-center justify-center rounded-md transition-colors ${
                           speakingKey === `recent-tts-${item.id}`
                             ? 'bg-emerald-600 text-white'
                             : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400'
                         }`}
-                        title="Pronounce term"
+                        title="Pronounce"
                         aria-label={`Pronounce ${item.term}`}
                       >
-                        <Volume2 className="w-3.5 h-3.5" />
+                        <Volume2 className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
                         onClick={(e) => onToggleFavoriteTerm(item.id, e)}
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:text-amber-500"
+                        className="h-6 w-6 flex items-center justify-center rounded-md text-slate-400 hover:text-amber-500"
                         title="Favorite"
                       >
                         <Star
-                          className={`w-3.5 h-3.5 ${
+                          className={`w-3 h-3 ${
                             item.favorite ? 'fill-amber-400 text-amber-400' : ''
                           }`}
                         />
@@ -1137,24 +1149,12 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                         <button
                           type="button"
                           onClick={(e) => onRemoveRecentTerm(item.id, e)}
-                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-300 hover:text-rose-500 dark:text-slate-600 dark:hover:text-rose-400 transition-colors"
-                          title="Remove from recent"
+                          className="h-6 w-6 flex items-center justify-center rounded-md text-slate-300 hover:text-rose-500 dark:text-slate-600 dark:hover:text-rose-400 transition-colors"
+                          title="Remove"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="w-3 h-3" />
                         </button>
                       )}
-                    </div>
-
-                    <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-left">
-                      <span
-                        dir="ltr"
-                        className="text-sm sm:text-[15px] font-bold text-slate-900 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors break-words"
-                      >
-                        {item.term}
-                      </span>
-                      <span dir="auto" className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-400 break-words">
-                        {item.translation}
-                      </span>
                     </div>
                   </div>
                 ))}
@@ -1228,7 +1228,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   <div
                     key={item.id}
                     onClick={() => onOpenTermDetail(item.id)}
-                    className="px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-emerald-500/10 transition-colors cursor-pointer flex items-center justify-between gap-2 group"
+                    className="px-2.5 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 active:bg-emerald-500/10 transition-colors cursor-pointer flex items-center justify-between gap-2 group"
                   >
                     <div className="flex items-center gap-0.5 shrink-0">
                       <button
@@ -1237,7 +1237,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                           e.stopPropagation();
                           onTriggerTTS(item.term, `search-res-${item.id}`, 'en-US');
                         }}
-                        className={`h-7 w-7 flex items-center justify-center rounded-lg transition-colors ${
+                        className={`h-6 w-6 flex items-center justify-center rounded-md transition-colors ${
                           speakingKey === `search-res-${item.id}`
                             ? 'bg-emerald-600 text-white'
                             : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400'
@@ -1250,7 +1250,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                       <button
                         type="button"
                         onClick={(e) => onToggleFavoriteTerm(item.id, e)}
-                        className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-amber-500 shrink-0"
+                        className="h-6 w-6 flex items-center justify-center rounded-md text-slate-400 hover:text-amber-500 shrink-0"
                         title="Favorite"
                       >
                         <Star
@@ -1304,7 +1304,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                       <div
                         key={`${entry.source}-${entry.term}-${idx}`}
                         onClick={() => onQuickAddOfflineTerm?.(entry)}
-                        className="px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
+                        className="px-2.5 py-1.5 flex items-center justify-between gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center gap-0.5 shrink-0">
                           <button
@@ -1313,7 +1313,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                               e.stopPropagation();
                               onTriggerTTS(entry.term, `off-tts-${idx}`, 'en-US', 0.94);
                             }}
-                            className={`h-7 w-7 flex items-center justify-center rounded-lg transition-colors ${
+                            className={`h-6 w-6 flex items-center justify-center rounded-md transition-colors ${
                               speakingKey === `off-tts-${idx}`
                                 ? 'bg-emerald-600 text-white'
                                 : 'text-slate-400 hover:bg-emerald-500/10 hover:text-emerald-600'
@@ -1330,7 +1330,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                                 e.stopPropagation();
                                 onQuickAddOfflineTerm(entry);
                               }}
-                              className={`h-7 w-7 rounded-lg transition-colors inline-flex items-center justify-center ${
+                              className={`h-6 w-6 rounded-md transition-colors inline-flex items-center justify-center ${
                                 isSaved
                                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                   : 'bg-emerald-600/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-300 hover:text-white'

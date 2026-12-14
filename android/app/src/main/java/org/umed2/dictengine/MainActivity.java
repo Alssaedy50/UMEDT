@@ -1104,9 +1104,9 @@ public class MainActivity extends BridgeActivity {
                     URL url = new URL(currentUrl);
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setInstanceFollowRedirects(false);
-                    conn.setConnectTimeout(20000);
-                    conn.setReadTimeout(25000);
-                    conn.setRequestProperty("User-Agent", "UMEDT-Android/2.4.0");
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(15000);
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36 UMEDT/2.8.7");
                     conn.setRequestProperty("Accept", "image/*, application/pdf, audio/*, video/*, text/plain, application/json, application/octet-stream, */*");
                     statusCode = conn.getResponseCode();
                     statusMsg = conn.getResponseMessage() != null ? conn.getResponseMessage() : "";
@@ -1184,6 +1184,25 @@ public class MainActivity extends BridgeActivity {
                     conn.disconnect();
                 }
             }
+        }
+
+        @JavascriptInterface
+        public void fetchRemoteUrlBase64Async(final String urlString, final String callbackId) {
+            new Thread(() -> {
+                final String resultJson = fetchRemoteUrlBase64(urlString);
+                runOnUiThread(() -> {
+                    try {
+                        WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                        if (wv != null) {
+                            String js = "window.__umedtResolveNativeFetch && window.__umedtResolveNativeFetch("
+                                    + JSONObject.quote(callbackId != null ? callbackId : "") + ","
+                                    + JSONObject.quote(resultJson != null ? resultJson : "{}") + ");";
+                            wv.evaluateJavascript(js, null);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                });
+            }, "umedt-remote-fetch").start();
         }
 
         @JavascriptInterface

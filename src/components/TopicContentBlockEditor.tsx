@@ -920,6 +920,8 @@ export const SectionContentBlocksRenderer: React.FC<
                 <img
                   src={imgSrc}
                   alt={blk.captionEn || blk.captionAr || 'Medical diagram'}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onClick={() =>
                     setZoomedImage({
@@ -1472,6 +1474,8 @@ export const SectionContentBlocksRenderer: React.FC<
                 <img
                   src={imgSrc}
                   alt={blk.captionEn || blk.titleEn || 'Medical diagram'}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onClick={() =>
                     openLightbox({
@@ -2539,7 +2543,9 @@ export const SectionContentBlocksEditor: React.FC<
                   <img
                     src={blk.mediaUrl}
                     alt={blk.captionEn || 'Preview'}
-                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
                     className="max-w-full max-h-40 rounded-xl object-contain border border-slate-200 dark:border-slate-800"
                   />
                 )}

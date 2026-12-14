@@ -1,4 +1,5 @@
 import type { DictionaryTerm, VocabularyCategory } from '../types/lexicon';
+import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
 
 export const OFFLINE_MEDICAL_COUNT = 132975;
 export const OFFLINE_GENERAL_COUNT = 56813;
@@ -268,12 +269,28 @@ export async function lookupOfflineExactTerm(rawWord: string): Promise<OfflineDi
 
 export function offlineEntryToDictionaryTerm(entry: OfflineDictionaryEntry): DictionaryTerm {
   const cleanTerm = entry.term.trim();
+  const cleanAr = entry.translation.trim();
   const isMedical = entry.vocabCategory === 'Medical';
+  const morph = isMedical ? deriveCompoundTermMorphology(cleanTerm) : null;
+  const parts = morph?.parts && morph.parts.length > 0 ? morph.parts : [];
+
+  const definitionAr = isMedical
+    ? parts.length > 0
+      ? `التحليل الطبي للمصطلح: ${parts.map((p) => `${p.affix} (${p.meaningAr})`).join(' + ')} — المعنى: ${cleanAr}.`
+      : `مصطلح طبي معتمد في القاموس الطبي الموحد (WHO): ${cleanAr}.`
+    : '';
+
+  const definitionEn = isMedical
+    ? parts.length > 0
+      ? `Medical term composed of ${parts.map((p) => `${p.affix} (${p.meaningEn})`).join(' + ')}.`
+      : `WHO Unified Medical Dictionary clinical term.`
+    : '';
+
   return {
     id: `offline-${entry.source}-${cleanTerm.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48)}-${Date.now().toString(36)}`,
     term: cleanTerm,
     termNormalized: cleanTerm.toLowerCase(),
-    translation: entry.translation.trim(),
+    translation: cleanAr,
     phonetic: '',
     pos: cleanTerm.includes(' ') ? 'phrase' : 'noun',
     category: isMedical ? 'Medical' : 'General',
@@ -282,8 +299,9 @@ export function offlineEntryToDictionaryTerm(entry: OfflineDictionaryEntry): Dic
     favorite: false,
     collections: [isMedical ? 'WHO UMD' : 'General English'],
     ingestedAt: new Date().toISOString().slice(0, 10),
-    definitionAr: '',
-    definitionEn: '',
+    definitionAr,
+    definitionEn,
+    ...(morph ? { morphology: morph } : {}),
     examples: [],
     relations: { synonyms: [], broader: [], related: [] }
   };

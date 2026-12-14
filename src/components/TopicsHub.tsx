@@ -1587,6 +1587,39 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     }
   };
 
+  const handleCopyTopicSection = async (section: TopicSection) => {
+    const parts: string[] = [];
+    const hEn = cleanSectionHeading(section.headingEn || section.heading);
+    const hAr = cleanSectionHeading(section.headingAr);
+    if (hEn) parts.push(hEn);
+    if (hAr && hAr !== hEn) parts.push(hAr);
+    for (const para of section.paragraphs || []) {
+      if (para?.trim()) parts.push(para.trim());
+    }
+    for (const cb of section.contentBlocks || []) {
+      if (cb.titleEn?.trim()) parts.push(cb.titleEn.trim());
+      if (cb.titleAr?.trim() && cb.titleAr.trim() !== cb.titleEn?.trim()) parts.push(cb.titleAr.trim());
+      if (cb.text?.trim()) parts.push(cb.text.trim());
+      if (cb.textAr?.trim() && cb.textAr.trim() !== cb.text?.trim()) parts.push(cb.textAr.trim());
+      if (cb.type === 'table' && (cb.tableHeaders?.length || cb.tableRows?.length)) {
+        if (cb.tableHeaders?.length) parts.push(cb.tableHeaders.join(' | '));
+        for (const row of cb.tableRows || []) {
+          if (row.some((cell) => String(cell || '').trim())) {
+            parts.push(row.map((cell) => String(cell || '').trim()).join(' | '));
+          }
+        }
+      }
+    }
+    const finalText = parts.join('\n').trim();
+    if (!finalText) return;
+    try {
+      await navigator.clipboard.writeText(finalText);
+      showToast('تم نسخ القسم بالكامل', 'success');
+    } catch {
+      showToast('تعذر النسخ', 'error');
+    }
+  };
+
   const handleCycleReaderZoom = () => {
     setReaderZoom((prev) => {
       if (prev < 1.15) return 1.25;
@@ -4566,19 +4599,17 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               <button
                 type="button"
                 onClick={(e) => onToggleFavoriteTopic(activeTopic.id, e)}
-                className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 text-xs font-bold flex items-center gap-1.5 transition-colors"
-                title="Save to Favorites"
+                className="h-7 w-7 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 flex items-center justify-center shrink-0 transition-colors"
+                title={activeTopic.favorite ? 'Favorited' : 'Favorite'}
+                aria-label={activeTopic.favorite ? 'Remove from favorites' : 'Add to favorites'}
               >
                 <Star
-                  className={`w-4 h-4 ${
+                  className={`w-3.5 h-3.5 ${
                     activeTopic.favorite
                       ? 'fill-amber-400 text-amber-400'
                       : 'text-slate-400'
                   }`}
                 />
-                <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                  {activeTopic.favorite ? 'Favorited' : 'Favorite'}
-                </span>
               </button>
             </div>
 
@@ -4632,21 +4663,33 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         )}
                       </div>
 
-                      {sectionSpeakText && (
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() =>
-                            onTriggerTTS(
-                              sectionSpeakText,
-                              `sec-tts-${activeTopic.id}-${section.id}`
-                            )
-                          }
-                          className="min-h-[34px] min-w-[34px] p-1.5 rounded-xl bg-slate-50 hover:bg-emerald-500/10 dark:bg-slate-950 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 border border-slate-200/70 dark:border-slate-800 flex items-center justify-center shrink-0 transition-colors"
-                          title="Listen to this section"
+                          onClick={() => void handleCopyTopicSection(section)}
+                          className="h-7 w-7 rounded-lg bg-slate-50 hover:bg-emerald-500/10 dark:bg-slate-950 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 border border-slate-200/70 dark:border-slate-800 flex items-center justify-center shrink-0 transition-colors"
+                          title="Copy section"
+                          aria-label="Copy section"
                         >
-                          <Volume2 className="w-4 h-4" />
+                          <Copy className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                        {sectionSpeakText && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onTriggerTTS(
+                                sectionSpeakText,
+                                `sec-tts-${activeTopic.id}-${section.id}`
+                              )
+                            }
+                            className="h-7 w-7 rounded-lg bg-slate-50 hover:bg-emerald-500/10 dark:bg-slate-950 text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 border border-slate-200/70 dark:border-slate-800 flex items-center justify-center shrink-0 transition-colors"
+                            title="Listen to this section"
+                            aria-label="Listen to this section"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -4874,6 +4917,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               <img
                                 src={resolvedSrc}
                                 alt={ma.titleEn || ma.captionEn || ma.fileName || ma.id}
+                                loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 onError={() =>
                                   setFailedMediaIds((prev) => ({ ...prev, [ma.id]: true }))
@@ -5480,23 +5525,26 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     Tap any term to preview its contextual translation or open its full card
                   </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {detectedTerms.length > 0 && (
                     <button
                       type="button"
                       onClick={() => handleAddAllTopicTermsToDailyTarget(detectedTerms)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                      className="h-7 w-7 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center justify-center transition-colors"
+                      title="Add all to daily study target"
+                      aria-label="Add all to daily study target"
                     >
-                      <BookmarkPlus className="w-3.5 h-3.5 shrink-0" />
-                      <span>Add All</span>
+                      <BookmarkPlus className="w-3.5 h-3.5" />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setIsReaderTermsPopupOpen(false)}
-                    className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"
+                    className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center"
+                    title="Close"
+                    aria-label="Close"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -5550,58 +5598,61 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                             (e.currentTarget as HTMLDivElement).click();
                           }
                         }}
-                        className="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500 border border-slate-200/80 dark:border-slate-800 text-left transition-colors cursor-pointer space-y-2"
+                        className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500 border border-slate-200/80 dark:border-slate-800 text-left transition-colors cursor-pointer space-y-1"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
                             <div
                               dir="ltr"
-                              className="text-xs font-mono font-extrabold text-slate-900 dark:text-white break-words text-left"
+                              className="text-xs font-extrabold text-slate-900 dark:text-white break-words text-left leading-snug"
                             >
                               {dt.term}
                             </div>
-                            <div dir="auto" className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 break-words">
+                            <div dir="auto" className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 break-words leading-snug">
                               {dt.translation}
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isOfflineTerm) {
-                                toggleKnownOfflineTerm(dt.term);
-                              } else if (onToggleAlreadyKnownTerm) {
-                                onToggleAlreadyKnownTerm(dt.id, !dt.alreadyKnown);
-                              }
-                            }}
-                            className={`min-h-[32px] px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-                              isKnown
-                                ? 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400'
-                                : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {isKnown ? 'Known' : 'New'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleTermDailyTarget(dt);
-                            }}
-                            className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 transition-colors ${
-                              inTarget
-                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
-                            }`}
-                          >
-                            {inTarget ? (
-                              <BookmarkCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            ) : (
-                              <BookmarkPlus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            )}
-                            <span>{inTarget ? 'In Target' : 'Target'}</span>
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isOfflineTerm) {
+                                  toggleKnownOfflineTerm(dt.term);
+                                } else if (onToggleAlreadyKnownTerm) {
+                                  onToggleAlreadyKnownTerm(dt.id, !dt.alreadyKnown);
+                                }
+                              }}
+                              className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-colors ${
+                                isKnown
+                                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:border-emerald-500'
+                              }`}
+                              title={isKnown ? 'Known' : 'Mark as known'}
+                              aria-label={isKnown ? 'Known' : 'Mark as known'}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleTermDailyTarget(dt);
+                              }}
+                              className={`h-7 w-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
+                                inTarget
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:border-emerald-500'
+                              }`}
+                              title={inTarget ? 'In daily target' : 'Add to daily target'}
+                              aria-label={inTarget ? 'In daily target' : 'Add to daily target'}
+                            >
+                              {inTarget ? (
+                                <BookmarkCheck className="w-3.5 h-3.5" />
+                              ) : (
+                                <BookmarkPlus className="w-3.5 h-3.5" />
+                              )}
+                            </button>
                           </div>
                         </div>
                         {dt.definitionAr && (
@@ -5812,24 +5863,30 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     </button>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="space-y-1">
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                        Definition (English):
-                      </span>
-                      <p dir="ltr" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed text-left">
-                        {selectionState.matchedTerm.definitionEn}
-                      </p>
+                  {(selectionState.matchedTerm.definitionEn || selectionState.matchedTerm.definitionAr) && (
+                    <div className="space-y-2">
+                      {selectionState.matchedTerm.definitionAr && (
+                        <div className="space-y-0.5">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                            الشرح الطبي:
+                          </span>
+                          <p dir="auto" className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                            {selectionState.matchedTerm.definitionAr}
+                          </p>
+                        </div>
+                      )}
+                      {selectionState.matchedTerm.definitionEn && (
+                        <div className="space-y-0.5">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                            Definition:
+                          </span>
+                          <p dir="ltr" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed text-left">
+                            {selectionState.matchedTerm.definitionEn}
+                          </p>
+                        </div>
+                      )}
                     </div>
-                    <div className="space-y-1">
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                        Arabic Definition:
-                      </span>
-                      <p dir="auto" className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {selectionState.matchedTerm.definitionAr}
-                      </p>
-                    </div>
-                  </div>
+                  )}
 
                   <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">

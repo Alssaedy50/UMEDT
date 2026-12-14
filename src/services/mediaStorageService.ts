@@ -659,21 +659,49 @@ export async function downloadRemoteMediaToOfflineCache(params: {
       const b64Part = commaIdx !== -1 ? cleanUrl.slice(commaIdx + 1) : '';
       sizeBytes = Math.max(1, Math.floor((b64Part.length * 3) / 4));
     } else {
-      // 1. Check Android Native bridge first if no customFetch was provided
+      // 1. Check Android Native ASYNC bridge first (never blocks WebView UI thread)
       const nativeBridge =
         !params.customFetch && typeof window !== 'undefined'
           ? (
               window as unknown as {
                 UMEDNativeDownloader?: {
+                  fetchRemoteUrlBase64Async?: (u: string, cbId: string) => void;
                   fetchRemoteUrlBase64?: (u: string) => string;
                 };
+                __umedtNativeFetchWaiters?: Record<string, (raw: string) => void>;
+                __umedtResolveNativeFetch?: (cbId: string, raw: string) => void;
               }
-            ).UMEDNativeDownloader
+            )
           : undefined;
 
-      if (nativeBridge && typeof nativeBridge.fetchRemoteUrlBase64 === 'function') {
+      if (nativeBridge?.UMEDNativeDownloader && typeof nativeBridge.UMEDNativeDownloader.fetchRemoteUrlBase64Async === 'function') {
         try {
-          const rawRes = nativeBridge.fetchRemoteUrlBase64(cleanUrl);
+          if (!nativeBridge.__umedtNativeFetchWaiters) {
+            nativeBridge.__umedtNativeFetchWaiters = {};
+          }
+          if (!nativeBridge.__umedtResolveNativeFetch) {
+            nativeBridge.__umedtResolveNativeFetch = (cbId: string, raw: string) => {
+              const fn = nativeBridge.__umedtNativeFetchWaiters?.[cbId];
+              if (fn) {
+                delete nativeBridge.__umedtNativeFetchWaiters![cbId];
+                fn(raw);
+              }
+            };
+          }
+          const cbId = `nf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const rawRes = await new Promise<string>((resolve) => {
+            const timer = window.setTimeout(() => {
+              if (nativeBridge.__umedtNativeFetchWaiters?.[cbId]) {
+                delete nativeBridge.__umedtNativeFetchWaiters[cbId];
+              }
+              resolve('{"ok":false,"error":"Timeout"}');
+            }, 22000);
+            nativeBridge.__umedtNativeFetchWaiters![cbId] = (raw: string) => {
+              window.clearTimeout(timer);
+              resolve(raw);
+            };
+            nativeBridge.UMEDNativeDownloader!.fetchRemoteUrlBase64Async!(cleanUrl, cbId);
+          });
           const parsed = JSON.parse(rawRes) as {
             ok?: boolean;
             contentType?: string;
@@ -710,13 +738,29 @@ export async function downloadRemoteMediaToOfflineCache(params: {
       if (!dataUrl) {
         const fetchFn = params.customFetch || fetch;
         let response: Response | null = null;
+        const fetchWithTimeout = async (target: string): Promise<Response> => {
+          if (params.customFetch || typeof AbortController === 'undefined') {
+            return fetchFn(target);
+          }
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 15000);
+          try {
+            return await fetchFn(target, { signal: ctrl.signal });
+          } finally {
+            clearTimeout(tid);
+          }
+        };
         try {
-          response = await fetchFn(cleanUrl);
+          response = await fetchWithTimeout(cleanUrl);
         } catch {
           if (!params.customFetch) {
-            response = await fetchFn(
-              `/api/remote-fetch?url=${encodeURIComponent(cleanUrl)}`
-            );
+            try {
+              response = await fetchWithTimeout(
+                `/api/remote-fetch?url=${encodeURIComponent(cleanUrl)}`
+              );
+            } catch {
+              response = null;
+            }
           }
         }
 
