@@ -26,7 +26,8 @@ import {
   Eye,
   EyeOff,
   ChevronDown,
-  Search
+  Search,
+  Volume2
 } from 'lucide-react';
 import {
   DataBackupRecord,
@@ -65,14 +66,14 @@ import {
 } from '../services/telegramBackupService';
 import {
   AiExplanationConfig,
-  AiProviderType,
+  AiProviderProfileId,
+  ProviderProfileConfig,
   ExplanationSourceMode,
   AvailableAiModel,
-  DEFAULT_GEMINI_MODEL,
-  DEFAULT_OPENAI_BASE_URL,
-  DEFAULT_OPENAI_MODEL,
+  PROVIDER_PRESETS,
   loadAiExplanationConfig,
   saveAiExplanationConfig,
+  getCachedAvailableAiModels,
   fetchAvailableAiModels,
   testAiExplanationConnection,
   getCachedExplanationsCount,
@@ -279,40 +280,104 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const chatIdInputRef = useRef<HTMLInputElement | null>(null);
   const [activeModal, setActiveModal] = useState<SettingsModalType>(null);
   const [aiConfig, setAiConfig] = useState<AiExplanationConfig>(() => loadAiExplanationConfig());
-  const [draftAiProvider, setDraftAiProvider] = useState<AiProviderType>(() => loadAiExplanationConfig().provider);
-  const [draftAiApiKey, setDraftAiApiKey] = useState<string>(() => loadAiExplanationConfig().apiKey);
-  const [draftAiModel, setDraftAiModel] = useState<string>(() => loadAiExplanationConfig().model);
-  const [draftAiBaseUrl, setDraftAiBaseUrl] = useState<string>(() => loadAiExplanationConfig().baseUrl);
+  const [draftAiProfile, setDraftAiProfile] = useState<AiProviderProfileId>(() => loadAiExplanationConfig().activeProfile);
+  const [draftAiProfiles, setDraftAiProfiles] = useState<Record<AiProviderProfileId, ProviderProfileConfig>>(() => loadAiExplanationConfig().profiles);
   const [draftAiSourceMode, setDraftAiSourceMode] = useState<ExplanationSourceMode>(() => loadAiExplanationConfig().sourceMode);
+  const [draftAiVoiceEnabled, setDraftAiVoiceEnabled] = useState<boolean>(() => loadAiExplanationConfig().aiVoiceEnabled);
+  const [draftAiVoiceModel, setDraftAiVoiceModel] = useState<string>(() => loadAiExplanationConfig().aiVoiceModel);
   const [showAiApiKey, setShowAiApiKey] = useState<boolean>(false);
   const [aiTesting, setAiTesting] = useState<boolean>(false);
   const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [cachedExplanationsCount, setCachedExplanationsCount] = useState<number>(() => getCachedExplanationsCount());
   const [availableAiModels, setAvailableAiModels] = useState<AvailableAiModel[]>([]);
+  const [availableTtsModels, setAvailableTtsModels] = useState<AvailableAiModel[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState<boolean>(false);
+  const [modelsProbeProgress, setModelsProbeProgress] = useState<{ checked: number; total: number; working: number } | null>(null);
   const [modelsPopupOpen, setModelsPopupOpen] = useState<boolean>(false);
   const [modelSearchQuery, setModelSearchQuery] = useState<string>('');
 
-  const handleFetchAvailableModels = async (
-    override?: Partial<Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>>,
-    openPopupAfter = false,
-    forceRefresh = false
-  ) => {
-    const provider = override?.provider ?? draftAiProvider;
-    const apiKey = (override?.apiKey ?? draftAiApiKey).trim();
-    const baseUrl = override?.baseUrl ?? draftAiBaseUrl;
+  const activeDraftProfile = draftAiProfiles[draftAiProfile];
+  const activePreset = PROVIDER_PRESETS[draftAiProfile];
+
+  const updateActiveDraftProfile = (patch: Partial<ProviderProfileConfig>) => {
+    setDraftAiProfiles((prev) => ({
+      ...prev,
+      [draftAiProfile]: {
+        ...prev[draftAiProfile],
+        ...patch
+      }
+    }));
+  };
+
+  const buildCurrentDraftConfig = (): AiExplanationConfig => {
+    const prof = draftAiProfiles[draftAiProfile];
+    return {
+      activeProfile: draftAiProfile,
+      provider: activePreset.provider,
+      apiKey: prof.apiKey,
+      model: prof.model,
+      baseUrl: prof.baseUrl || activePreset.baseUrl,
+      sourceMode: draftAiSourceMode,
+      aiVoiceEnabled: draftAiVoiceEnabled,
+      aiVoiceModel: draftAiVoiceModel || prof.ttsModel || activePreset.defaultTtsModel,
+      profiles: draftAiProfiles
+    };
+  };
+
+  const handleLoadVerifiedModels = async (forceRefresh = false, openPopupAfter = false) => {
+    const prof = draftAiProfiles[draftAiProfile];
+    const apiKey = (prof.apiKey || '').trim();
+    const baseUrl = prof.baseUrl || activePreset.baseUrl;
     if (!apiKey) {
       setAvailableAiModels([]);
+      setAvailableTtsModels([]);
       return;
     }
+
+    if (!forceRefresh) {
+      const cached = getCachedAvailableAiModels({
+        provider: activePreset.provider,
+        apiKey,
+        baseUrl
+      });
+      if (cached && cached.models.length > 0) {
+        setAvailableAiModels(cached.models);
+        setAvailableTtsModels(cached.ttsModels);
+        if (openPopupAfter) {
+          setModelSearchQuery('');
+          setModelsPopupOpen(true);
+        }
+        return;
+      }
+    }
+
     setIsLoadingModels(true);
+    setModelsProbeProgress(null);
+    setAiFeedback(null);
     try {
-      const res = await fetchAvailableAiModels({ provider, apiKey, baseUrl }, forceRefresh);
+      const res = await fetchAvailableAiModels(
+        { provider: activePreset.provider, apiKey, baseUrl },
+        {
+          forceRefresh,
+          verifyLive: true,
+          onProgress: (checked, total, working) => {
+            setModelsProbeProgress({ checked, total, working });
+          }
+        }
+      );
       if (res.ok && res.models.length > 0) {
         setAvailableAiModels(res.models);
-        setDraftAiModel((prev) => {
-          const exists = res.models.some((m) => m.id === prev.trim());
-          return exists ? prev : res.models[0].id;
+        setAvailableTtsModels(res.ttsModels || []);
+        const currentModel = (prof.model || '').trim();
+        if (!res.models.some((m) => m.id === currentModel)) {
+          updateActiveDraftProfile({ model: res.models[0].id });
+        }
+        if (res.ttsModels && res.ttsModels.length > 0 && !draftAiVoiceModel) {
+          setDraftAiVoiceModel(res.ttsModels[0].id);
+        }
+        setAiFeedback({
+          ok: true,
+          text: `تم العثور على ${res.models.length} نموذج يعمل فعلياً (مرتبة من الأسرع).`
         });
         if (openPopupAfter) {
           setModelSearchQuery('');
@@ -320,30 +385,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         }
       } else {
         setAvailableAiModels([]);
-        if (openPopupAfter && res.errorMessage) {
+        setAvailableTtsModels(res.ttsModels || []);
+        if (res.errorMessage) {
           setAiFeedback({ ok: false, text: res.errorMessage });
         }
       }
     } finally {
       setIsLoadingModels(false);
+      setModelsProbeProgress(null);
     }
   };
-
-  useEffect(() => {
-    if (activeModal !== 'ai_explanation' || draftAiSourceMode !== 'ai_then_web') return;
-    const cleanKey = draftAiApiKey.trim();
-    if (cleanKey.length < 12) {
-      setAvailableAiModels([]);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void handleFetchAvailableModels(
-        { provider: draftAiProvider, apiKey: cleanKey, baseUrl: draftAiBaseUrl },
-        false
-      );
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [activeModal, draftAiSourceMode, draftAiProvider, draftAiApiKey, draftAiBaseUrl]);
 
   useEffect(() => {
     onSubPageOpenChange?.(activeModal !== null);
@@ -783,13 +834,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onClick={() => {
             const latestAi = loadAiExplanationConfig();
             setAiConfig(latestAi);
-            setDraftAiProvider(latestAi.provider);
-            setDraftAiApiKey(latestAi.apiKey);
-            setDraftAiModel(latestAi.model);
-            setDraftAiBaseUrl(latestAi.baseUrl);
+            setDraftAiProfile(latestAi.activeProfile);
+            setDraftAiProfiles(latestAi.profiles);
             setDraftAiSourceMode(latestAi.sourceMode);
+            setDraftAiVoiceEnabled(latestAi.aiVoiceEnabled);
+            setDraftAiVoiceModel(latestAi.aiVoiceModel);
             setAiFeedback(null);
             setCachedExplanationsCount(getCachedExplanationsCount());
+            const cached = getCachedAvailableAiModels({
+              provider: PROVIDER_PRESETS[latestAi.activeProfile].provider,
+              apiKey: latestAi.apiKey,
+              baseUrl: latestAi.baseUrl
+            });
+            setAvailableAiModels(cached?.models || []);
+            setAvailableTtsModels(cached?.ttsModels || []);
             setActiveModal('ai_explanation');
           }}
           className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
@@ -810,9 +868,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {aiConfig.sourceMode === 'web_only'
                 ? 'Web Only'
                 : aiConfig.apiKey.trim()
-                ? aiConfig.provider === 'gemini'
-                  ? 'Gemini'
-                  : 'Custom AI'
+                ? PROVIDER_PRESETS[aiConfig.activeProfile]?.label || 'AI'
                 : 'Setup'}
             </span>
             <ChevronRight className="w-4 h-4" />
@@ -1945,7 +2001,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                         }`}
                       >
-                        الذكاء الاصطناعي + الويب
+                        الذكاء الاصطناعي
                       </button>
                       <button
                         type="button"
@@ -1963,87 +2019,64 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   {draftAiSourceMode === 'ai_then_web' && (
                     <>
-                      {/* Provider */}
+                      {/* Multi-Provider Profiles (Each saves its own API Key!) */}
                       <div className="space-y-1.5">
                         <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
-                          المشغّل (Provider)
+                          المشغّل (يحفظ كل مشغّل مفتاحه بشكل مستقل)
                         </span>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDraftAiProvider('gemini');
-                              setAvailableAiModels([]);
-                              setAiFeedback(null);
-                              if (!draftAiModel || draftAiModel === DEFAULT_OPENAI_MODEL) {
-                                setDraftAiModel(DEFAULT_GEMINI_MODEL);
-                              }
-                            }}
-                            className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
-                              draftAiProvider === 'gemini'
-                                ? 'bg-violet-600 text-white border-violet-600'
-                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            Google Gemini
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDraftAiProvider('openai_compatible');
-                              setAvailableAiModels([]);
-                              setAiFeedback(null);
-                              if (!draftAiModel || draftAiModel.startsWith('gemini')) {
-                                setDraftAiModel(DEFAULT_OPENAI_MODEL);
-                              }
-                            }}
-                            className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
-                              draftAiProvider === 'openai_compatible'
-                                ? 'bg-violet-600 text-white border-violet-600'
-                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            OpenAI / مشغّل آخر
-                          </button>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(['gemini', 'groq', 'openrouter', 'openai', 'custom'] as AiProviderProfileId[]).map((pid) => {
+                            const hasKey = Boolean(draftAiProfiles[pid]?.apiKey?.trim());
+                            const isSelected = draftAiProfile === pid;
+                            return (
+                              <button
+                                key={pid}
+                                type="button"
+                                onClick={() => {
+                                  setDraftAiProfile(pid);
+                                  setAiFeedback(null);
+                                  const nextProf = draftAiProfiles[pid];
+                                  const nextPreset = PROVIDER_PRESETS[pid];
+                                  const cached = getCachedAvailableAiModels({
+                                    provider: nextPreset.provider,
+                                    apiKey: nextProf.apiKey,
+                                    baseUrl: nextProf.baseUrl || nextPreset.baseUrl
+                                  });
+                                  setAvailableAiModels(cached?.models || []);
+                                  setAvailableTtsModels(cached?.ttsModels || []);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
+                                  isSelected
+                                    ? 'bg-violet-600 text-white border-violet-600'
+                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                <span>{PROVIDER_PRESETS[pid].label}</span>
+                                {hasKey && (
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      isSelected ? 'bg-emerald-300' : 'bg-emerald-500'
+                                    }`}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
-
-                      {/* Quick Presets for Other Providers */}
-                      {draftAiProvider === 'openai_compatible' && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {[
-                            { label: 'OpenAI', url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-                            { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
-                            { label: 'Groq', url: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
-                            { label: 'DeepSeek', url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' }
-                          ].map((preset) => (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              onClick={() => {
-                                setDraftAiBaseUrl(preset.url);
-                                setDraftAiModel(preset.model);
-                              }}
-                              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300"
-                            >
-                              {preset.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
 
                       {/* API Key Input */}
                       <div className="space-y-1">
                         <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
                           <Key className="w-3 h-3" />
-                          <span>API Key (يُحفظ محلياً على جهازك فقط)</span>
+                          <span>مفتاح {activePreset.label} (يُحفظ على جهازك فقط)</span>
                         </label>
                         <div className="relative flex items-center">
                           <MobileSafeInput
                             type={showAiApiKey ? 'text' : 'password'}
-                            value={draftAiApiKey}
-                            onValueChange={setDraftAiApiKey}
-                            placeholder={draftAiProvider === 'gemini' ? 'AIza...' : 'sk-...'}
+                            value={activeDraftProfile.apiKey}
+                            onValueChange={(val) => updateActiveDraftProfile({ apiKey: val })}
+                            placeholder={activePreset.placeholderKey}
                             dir="ltr"
                             className="w-full pl-3 pr-9 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                           />
@@ -2058,96 +2091,96 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Model Name + Live Available Models Popup */}
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                            النموذج (Model)
-                          </label>
-                          <button
-                            type="button"
-                            disabled={isLoadingModels || !draftAiApiKey.trim()}
-                            onClick={() => {
-                              if (availableAiModels.length > 0) {
-                                setModelSearchQuery('');
-                                setModelsPopupOpen(true);
-                              } else {
-                                void handleFetchAvailableModels(undefined, true);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-500/10 hover:bg-violet-500/20 disabled:opacity-45 text-[10px] font-bold text-violet-700 dark:text-violet-300 transition-colors"
-                          >
-                            {isLoadingModels ? (
-                              <>
-                                <RefreshCw className="w-3 h-3 animate-spin" />
-                                <span>جاري الفحص...</span>
-                              </>
-                            ) : availableAiModels.length > 0 ? (
-                              <>
-                                <span>النماذج المتاحة ({availableAiModels.length})</span>
-                                <ChevronDown className="w-3 h-3" />
-                              </>
-                            ) : (
-                              <>
-                                <RefreshCw className="w-3 h-3" />
-                                <span>فحص النماذج المتاحة</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          <MobileSafeInput
-                            type="text"
-                            value={draftAiModel}
-                            onValueChange={setDraftAiModel}
-                            placeholder={draftAiProvider === 'gemini' ? DEFAULT_GEMINI_MODEL : DEFAULT_OPENAI_MODEL}
-                            dir="ltr"
-                            className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
-                          />
-                          <button
-                            type="button"
-                            disabled={isLoadingModels || !draftAiApiKey.trim()}
-                            onClick={() => void handleFetchAvailableModels(undefined, true, true)}
-                            className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0"
-                            title="تحديث وعرض النماذج المتاحة"
-                            aria-label="Refresh available models"
-                          >
-                            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingModels ? 'animate-spin' : ''}`} />
-                          </button>
-                        </div>
-
-                        {availableAiModels.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModelSearchQuery('');
-                              setModelsPopupOpen(true);
-                            }}
-                            className="w-full px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-between hover:bg-emerald-500/15 transition-colors"
-                          >
-                            <span>اختر من القائمة المنبثقة ({availableAiModels.length} نموذج متاح)</span>
-                            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Custom Base URL (OpenAI-compatible only) */}
-                      {draftAiProvider === 'openai_compatible' && (
+                      {/* Custom Base URL (only for custom profile) */}
+                      {draftAiProfile === 'custom' && (
                         <div className="space-y-1">
                           <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
                             رابط الخادم (Base URL)
                           </label>
                           <MobileSafeInput
                             type="text"
-                            value={draftAiBaseUrl}
-                            onValueChange={setDraftAiBaseUrl}
-                            placeholder={DEFAULT_OPENAI_BASE_URL}
+                            value={activeDraftProfile.baseUrl}
+                            onValueChange={(val) => updateActiveDraftProfile({ baseUrl: val })}
+                            placeholder={activePreset.baseUrl}
                             dir="ltr"
                             className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                           />
                         </div>
                       )}
+
+                      {/* Model Name + Live Verified Working Models Prober */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                            النموذج المختار
+                          </label>
+                          <button
+                            type="button"
+                            disabled={isLoadingModels || !activeDraftProfile.apiKey.trim()}
+                            onClick={() => void handleLoadVerifiedModels(true, true)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-500/10 hover:bg-violet-500/20 disabled:opacity-45 text-[10px] font-bold text-violet-700 dark:text-violet-300 transition-colors"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${isLoadingModels ? 'animate-spin' : ''}`} />
+                            <span>
+                              {isLoadingModels && modelsProbeProgress
+                                ? `فحص ${modelsProbeProgress.checked}/${modelsProbeProgress.total} (يعمل ${modelsProbeProgress.working})`
+                                : isLoadingModels
+                                ? 'جاري فحص النماذج الفعّالة...'
+                                : 'فحص النماذج التي تعمل فقط'}
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <MobileSafeInput
+                            type="text"
+                            value={activeDraftProfile.model}
+                            onValueChange={(val) => updateActiveDraftProfile({ model: val })}
+                            placeholder={activePreset.defaultModel}
+                            dir="ltr"
+                            className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                          />
+                          {availableAiModels.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setModelSearchQuery('');
+                                setModelsPopupOpen(true);
+                              }}
+                              className="h-9 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 text-[11px] font-bold shrink-0"
+                            >
+                              <span>{availableAiModels.length}</span>
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Optional AI Voice TTS Toggle */}
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                            <Volume2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span>القراءة الصوتية بالذكاء الاصطناعي</span>
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {availableTtsModels.length > 0
+                              ? `يتوفر ${availableTtsModels.length} نموذج صوتي (مع العودة لصوت الجهاز تلقائياً)`
+                              : 'يدعم Groq و Gemini و OpenAI مع العودة لصوت الجهاز عند عدم التوفر'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDraftAiVoiceEnabled((v) => !v)}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 transition-colors ${
+                            draftAiVoiceEnabled
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {draftAiVoiceEnabled ? 'مفعّل' : 'معطّل'}
+                        </button>
+                      </div>
                     </>
                   )}
 
@@ -2169,15 +2202,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const saved = saveAiExplanationConfig({
-                          provider: draftAiProvider,
-                          apiKey: draftAiApiKey,
-                          model: draftAiModel,
-                          baseUrl: draftAiBaseUrl,
-                          sourceMode: draftAiSourceMode
-                        });
+                        const saved = saveAiExplanationConfig(buildCurrentDraftConfig());
                         setAiConfig(saved);
-                        setAiFeedback({ ok: true, text: 'تم حفظ الإعدادات بنجاح.' });
+                        setAiFeedback({ ok: true, text: 'تم حفظ جميع الإعدادات والمفاتيح بنجاح.' });
                       }}
                       className="flex-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold"
                     >
@@ -2191,13 +2218,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onClick={async () => {
                           setAiTesting(true);
                           setAiFeedback(null);
-                          const res = await testAiExplanationConnection({
-                            provider: draftAiProvider,
-                            apiKey: draftAiApiKey,
-                            model: draftAiModel,
-                            baseUrl: draftAiBaseUrl,
-                            sourceMode: draftAiSourceMode
-                          });
+                          const res = await testAiExplanationConnection(buildCurrentDraftConfig());
                           setAiFeedback({ ok: res.ok, text: res.message });
                           setAiTesting(false);
                         }}
@@ -2207,21 +2228,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </button>
                     )}
 
-                    {draftAiApiKey.trim() && (
+                    {activeDraftProfile.apiKey.trim() && (
                       <button
                         type="button"
                         onClick={() => {
-                          setDraftAiApiKey('');
+                          const nextProfiles = {
+                            ...draftAiProfiles,
+                            [draftAiProfile]: { ...activeDraftProfile, apiKey: '' }
+                          };
+                          setDraftAiProfiles(nextProfiles);
                           setAvailableAiModels([]);
                           const saved = saveAiExplanationConfig({
-                            provider: draftAiProvider,
+                            ...buildCurrentDraftConfig(),
                             apiKey: '',
-                            model: draftAiModel,
-                            baseUrl: draftAiBaseUrl,
-                            sourceMode: draftAiSourceMode
+                            profiles: nextProfiles
                           });
                           setAiConfig(saved);
-                          setAiFeedback({ ok: true, text: 'تم مسح المفتاح.' });
+                          setAiFeedback({ ok: true, text: `تم مسح مفتاح ${activePreset.label}.` });
                         }}
                         className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 font-bold"
                         title="مسح المفتاح"
@@ -2344,13 +2367,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   return m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q);
                 })
                 .map((m) => {
-                  const isSelected = draftAiModel.trim() === m.id;
+                  const isSelected = activeDraftProfile.model.trim() === m.id;
                   return (
                     <button
                       key={m.id}
                       type="button"
                       onClick={() => {
-                        setDraftAiModel(m.id);
+                        updateActiveDraftProfile({ model: m.id });
                         setAiFeedback(null);
                         setModelsPopupOpen(false);
                       }}
@@ -2373,7 +2396,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           </div>
                         )}
                       </div>
-                      {isSelected && <Check className="w-4 h-4 text-emerald-500 shrink-0" />}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {typeof m.latencyMs === 'number' && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono font-bold">
+                            {(m.latencyMs / 1000).toFixed(1)}s
+                          </span>
+                        )}
+                        {isSelected && <Check className="w-4 h-4 text-emerald-500" />}
+                      </div>
                     </button>
                   );
                 })}

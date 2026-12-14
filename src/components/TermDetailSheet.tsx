@@ -535,12 +535,29 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                   effectiveMorphology))) && (
               <div className="py-3.5 space-y-2.5">
                 {(fetchedExplanation?.definitionAr || activeDetailTerm.definitionAr) && (
-                  <p
-                    dir="auto"
-                    className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed"
-                  >
-                    {fetchedExplanation?.definitionAr || activeDetailTerm.definitionAr}
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p
+                      dir="auto"
+                      className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed flex-1"
+                    >
+                      {fetchedExplanation?.definitionAr || activeDetailTerm.definitionAr}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onTriggerTTS(
+                          fetchedExplanation?.definitionAr || activeDetailTerm.definitionAr || '',
+                          `def-ar-tts-${activeDetailTerm.id}`,
+                          'ar-SA'
+                        )
+                      }
+                      className="h-6 w-6 rounded-md inline-flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 shrink-0 mt-0.5"
+                      title="استمع للشرح العربي"
+                      aria-label="Listen to Arabic explanation"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 )}
 
                 {(fetchedExplanation?.definitionEn || activeDetailTerm.definitionEn) && (
@@ -1170,6 +1187,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
         translationAr={activeDetailTerm.translation}
         open={miniChatOpen}
         onClose={() => setMiniChatOpen(false)}
+        onTriggerTTS={onTriggerTTS}
         showToast={showToast}
       />
     </>

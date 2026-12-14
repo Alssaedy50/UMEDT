@@ -5813,6 +5813,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             translationAr={selectionState.matchedTerm.translation}
             open={selectionMiniChatOpen}
             onClose={() => setSelectionMiniChatOpen(false)}
+            onTriggerTTS={onTriggerTTS}
             showToast={showToast}
           />
         )}

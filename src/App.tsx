@@ -103,6 +103,7 @@ import {
 } from './utils/studyStudioEngine';
 import { SearchHub } from './components/SearchHub';
 import { OFFLINE_GENERAL_COUNT, OFFLINE_MEDICAL_COUNT, OFFLINE_TOTAL_COUNT, OfflineDictionaryEntry, lookupOfflineExactTerm, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
+import { isAiVoiceTtsEnabled, playAiVoiceTts, stopAiVoiceTts } from './services/termExplanationService';
 import { TopicsHub } from './components/TopicsHub';
 import { MindMapStudioModal } from './components/MindMapStudioModal';
 import { TermDetailSheet } from './components/TermDetailSheet';
@@ -1424,6 +1425,7 @@ export default function App() {
   }, []);
 
   const stopActiveTTS = () => {
+    stopAiVoiceTts();
     if (ttsTimeoutRef.current !== null) {
       window.clearTimeout(ttsTimeoutRef.current);
       ttsTimeoutRef.current = null;
@@ -1526,6 +1528,44 @@ export default function App() {
     }
 
     const maxDurationMs = Math.max(8000, Math.min(60000, cleanText.length * 180));
+
+    // 0. Optional AI Voice TTS (Groq / Gemini / OpenAI) with seamless fallback to device TTS
+    if (isAiVoiceTtsEnabled() && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      setSpeakingKey(key);
+      void playAiVoiceTts(cleanText, resolvedLang, () => {
+        setSpeakingKey((current) => (current === key ? null : current));
+      }).then((played) => {
+        if (!played && speakingKeyRef.current === key) {
+          const fallbackWin = window as unknown as {
+            UMEDAndroidBridge?: { speakText?: (t: string, l: string, k: string) => string };
+            UMEDNativeDownloader?: { speakText?: (t: string, l: string, k: string) => string };
+          };
+          const fbBridge = fallbackWin.UMEDAndroidBridge || fallbackWin.UMEDNativeDownloader;
+          if (fbBridge && typeof fbBridge.speakText === 'function') {
+            try {
+              fbBridge.speakText(cleanText, resolvedLang, key);
+              return;
+            } catch {
+              // ignore
+            }
+          }
+          if ('speechSynthesis' in window) {
+            try {
+              const utter = new SpeechSynthesisUtterance(cleanText);
+              utter.lang = resolvedLang;
+              utter.onend = () => setSpeakingKey((c) => (c === key ? null : c));
+              utter.onerror = () => setSpeakingKey((c) => (c === key ? null : c));
+              window.speechSynthesis.speak(utter);
+              return;
+            } catch {
+              // ignore
+            }
+          }
+          setSpeakingKey((current) => (current === key ? null : current));
+        }
+      });
+      return;
+    }
 
     // 1. Native Android TTS bridge (guaranteed reliable audio on Android APK WebView)
     const win = window as unknown as {
