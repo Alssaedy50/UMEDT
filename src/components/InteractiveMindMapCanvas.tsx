@@ -1025,32 +1025,38 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
     return map;
   }, [doc.nodes]);
 
-  return (
-    <div className="flex flex-col gap-2.5 w-full min-w-0">
-      {/* Single Unified Button Bar: No duplicate horizontal option strips */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setIsControlPanelOpen(true)}
-          className="min-h-10 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 dark:text-emerald-300 border border-slate-700 text-xs font-extrabold flex items-center gap-2 shadow-sm hover:border-emerald-400"
-        >
-          <span aria-hidden="true">☰</span>
-          <span>Controls, Colors &amp; Editor</span>
-        </button>
+  const isCompactReadOnly = compact && !editable;
 
-        <button
-          type="button"
-          onClick={() => {
-            if (onRequestFullscreen) onRequestFullscreen();
-            else setIsFullScreenViewerOpen(true);
-          }}
-          className="min-h-10 shrink-0 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
-          title="Open and interact with the map in fullscreen"
-        >
-          <Maximize2 className="w-3.5 h-3.5" />
-          <span>Open Fullscreen</span>
-        </button>
-      </div>
+  return (
+    <div className={`flex flex-col ${isCompactReadOnly ? 'gap-0' : 'gap-2.5'} w-full min-w-0`}>
+      {/* Single Unified Button Bar: Hidden in compact read-only topic embeds */}
+      {!isCompactReadOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {editable && (
+            <button
+              type="button"
+              onClick={() => setIsControlPanelOpen(true)}
+              className="min-h-10 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-slate-800 dark:text-emerald-300 border border-slate-700 text-xs font-extrabold flex items-center gap-2 shadow-sm hover:border-emerald-400"
+            >
+              <span aria-hidden="true">☰</span>
+              <span>Controls, Colors &amp; Editor</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (onRequestFullscreen) onRequestFullscreen();
+              else setIsFullScreenViewerOpen(true);
+            }}
+            className="min-h-10 shrink-0 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-xs ml-auto"
+            title="Open and interact with the map in fullscreen"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>Open Fullscreen</span>
+          </button>
+        </div>
+      )}
 
       {/* Optional Search Strip */}
       {showSearch && (
@@ -1107,8 +1113,10 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         onPointerCancel={handleCanvasPointerUp}
         onWheel={handleWheelZoom}
         dir="ltr"
-        className={`relative w-full overflow-hidden rounded-2xl border border-slate-800 select-none touch-none cursor-grab active:cursor-grabbing ${
-          heightClassName || (compact ? 'h-[360px] sm:h-[420px]' : 'h-[58vh] min-h-[400px]')
+        className={`relative w-full overflow-hidden ${
+          isCompactReadOnly ? 'rounded-none border-0' : 'rounded-2xl border border-slate-800'
+        } select-none touch-none cursor-grab active:cursor-grabbing ${
+          heightClassName || (compact ? 'h-[200px] sm:h-[250px]' : 'h-[58vh] min-h-[400px]')
         }`}
         style={{
           backgroundColor: '#0b111e',
@@ -1117,6 +1125,23 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
           backgroundSize: '28px 28px'
         }}
       >
+        {isCompactReadOnly && (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onRequestFullscreen) onRequestFullscreen();
+              else setIsFullScreenViewerOpen(true);
+            }}
+            className="absolute top-2 right-2 z-20 h-8 px-2.5 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white border border-white/15 text-[11px] font-bold flex items-center gap-1 shadow-md backdrop-blur-xs"
+            title="Fullscreen"
+          >
+            <Maximize2 className="w-3.5 h-3.5 text-emerald-400" />
+            <span>View</span>
+          </button>
+        )}
+
         {/* Transformed Pan/Zoom Layer */}
         <div
           className="absolute top-0 left-0 origin-top-left"
@@ -1472,8 +1497,8 @@ export const InteractiveMindMapCanvas: React.FC<InteractiveMindMapCanvasProps> =
         </div>
       </div>
 
-      {/* Selected Card Summary Strip (Opens Unified Popup Drawer for editing/coloring/deleting without duplicating controls inline) */}
-      {selectedNode && (
+      {/* Selected Card Summary Strip (Hidden in compact read-only topic embeds) */}
+      {selectedNode && !isCompactReadOnly && (
         <div
           dir="ltr"
           className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 shadow-sm flex flex-wrap items-center justify-between gap-2"

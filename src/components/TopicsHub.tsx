@@ -3878,7 +3878,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
         <form key={`topic-editor-${editorSession}`} onSubmit={handlePublishTopic} className="space-y-3.5">
           {/* 1. Academic Hierarchy & Bilingual Titles Card */}
-          <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <div className="p-2.5 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
               1. Topic
             </h2>
@@ -4001,7 +4001,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </div>
 
           {/* 2. Interactive Sections & Content Blocks Builder */}
-          <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <div className="p-2.5 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -4180,11 +4180,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     ).trim();
 
     return (
-      <div className="max-w-4xl mx-auto space-y-4 pb-16">
+      <div className="max-w-4xl mx-auto space-y-2.5 pb-16">
         {renderSharedModals()}
 
         {/* Clean Compact Single-Row Reader Toolbar */}
-        <div className="p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 flex items-center justify-between gap-2">
+        <div className="px-2 py-1.5 sm:p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => {
@@ -4271,10 +4271,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           onCopy={() => {
             setTimeout(() => inspectUserSelection(), 60);
           }}
-          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 p-5 sm:p-8 space-y-7 shadow-xs"
+          className="rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 px-2.5 py-3 sm:p-6 space-y-5"
         >
           {/* Clean Article Header */}
-          <header className="space-y-2.5 border-b border-slate-200/80 dark:border-slate-800 pb-5">
+          <header className="space-y-2 border-b border-slate-200/80 dark:border-slate-800 pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span className="leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere] min-w-0">
                 {activeBlock ? (
@@ -4336,7 +4336,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </header>
 
           {/* Structured Sections */}
-          <div className="space-y-8">
+          <div className="space-y-5">
             {activeTopic.sections.map((section, idx) => {
               const cleanedEn = cleanSectionHeading(
                 section.headingEn || section.heading
@@ -4502,34 +4502,33 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
             return (
               <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
                 {externalTopicMindMaps.length > 0 && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <Network className="w-4 h-4 text-emerald-500" />
-                        <span>Linked Mind Maps ({externalTopicMindMaps.length})</span>
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => openMindMapStudio({ topic: activeTopic })}
-                        className="min-h-[34px] px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1"
-                      >
-                        <Network className="w-3.5 h-3.5" />
-                        <span>Mind Map Studio</span>
-                      </button>
-                    </div>
-                    <div className="space-y-3">
+                  <div className="space-y-2.5">
+                    <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Network className="w-4 h-4 text-emerald-500" />
+                      <span>Maps ({externalTopicMindMaps.length})</span>
+                    </h3>
+                    <div className="space-y-2.5">
                       {externalTopicMindMaps.map((mm) => (
-                        <InteractiveMindMapCanvas
+                        <div
                           key={mm.id}
-                          document={mm}
-                          compact={true}
-                          editable={false}
-                          heightClassName="h-[340px]"
-                          onRequestFullscreen={() =>
-                            openMindMapStudio({ topic: activeTopic, mindMapId: mm.id })
-                          }
-                          showToast={showToast}
-                        />
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900"
+                        >
+                          <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                            <span dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                              {mm.title}
+                            </span>
+                            <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                              {mm.nodes.length}
+                            </span>
+                          </div>
+                          <InteractiveMindMapCanvas
+                            document={mm}
+                            compact={true}
+                            editable={false}
+                            heightClassName="h-[190px] sm:h-[240px]"
+                            showToast={showToast}
+                          />
+                        </div>
                       ))}
                     </div>
                   </div>
@@ -5881,7 +5880,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       </button>
 
       {/* Compact Control Surface: Title + Action Chips + Search + Popup Card Filters */}
-      <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 space-y-2.5 shadow-xs">
+      <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -6190,7 +6189,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         setActiveSubjectFilter('ALL');
                         setShowAllTopicsFlat(false);
                       }}
-                      className="group w-full text-left rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 shadow-xs"
+                      className="group w-full text-left rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2"
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
                         <span
@@ -6245,7 +6244,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                         <article
                           key={topic.id}
                           onClick={() => handleOpenTopicInReader(topic)}
-                          className="group w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 cursor-pointer shadow-xs"
+                          className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
                         >
                           <div className="space-y-1.5">
                             <h2 dir="auto" className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
@@ -6325,7 +6324,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           setActiveSubjectFilter(sub.id);
                           setShowAllTopicsFlat(false);
                         }}
-                        className="group w-full text-left rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 shadow-xs"
+                        className="group w-full text-left rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2"
                       >
                         <div className="flex items-center justify-between gap-2 w-full">
                           <span
@@ -6383,7 +6382,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           <article
                             key={topic.id}
                             onClick={() => handleOpenTopicInReader(topic)}
-                            className="group w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 cursor-pointer shadow-xs"
+                            className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
                           >
                             <div className="space-y-1.5">
                               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -6465,7 +6464,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 <article
                   key={topic.id}
                   onClick={() => handleOpenTopicInReader(topic)}
-                  className="group w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 hover:border-emerald-500/70 transition-all p-4 flex flex-col justify-between gap-3 cursor-pointer shadow-xs"
+                  className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
                 >
                   <div className="space-y-1.5">
                     {/* Top Row: Full Block Name + Full Subject Name + Favorite & Menu */}

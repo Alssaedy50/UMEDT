@@ -3839,7 +3839,11 @@ export default function App() {
           MAIN APPLICATION WORKSPACE
          ==================================================================== */}
       <main
-        className={`flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 pt-3 md:pt-4 box-border ${
+        className={`flex-1 w-full max-w-7xl mx-auto ${
+          activeTab === 'topics'
+            ? 'px-1.5 sm:px-4 lg:px-8 pt-2 md:pt-3'
+            : 'px-3 sm:px-4 lg:px-8 pt-3 md:pt-4'
+        } box-border ${
           shouldHideBottomNav
             ? 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] md:pb-8'
             : 'pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:pb-24'
