@@ -1892,10 +1892,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-2">
                   <div className="space-y-1">
                     <label className="text-xs font-bold block">
-                      Question Stem (Academic English):
+                      Question:
                     </label>
                     <MobileSafeTextarea
                       rows={3}
@@ -1903,23 +1903,25 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       required
                       value={manualQuestionEn}
                       onValueChange={setManualQuestionEn}
-                      placeholder="Write the clinical question stem in English..."
+                      placeholder="Write the question..."
                       className="w-full p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold block">
-                      Arabic Translation (Optional):
-                    </label>
-                    <MobileSafeTextarea
-                      rows={3}
-                      dir="auto"
-                      value={manualQuestionAr}
-                      onValueChange={setManualQuestionAr}
-                      placeholder="Optional Arabic translation..."
-                      className="w-full p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
-                    />
-                  </div>
+                  <details className="rounded-xl border border-slate-200/80 dark:border-slate-800 px-3 py-2 bg-slate-50/50 dark:bg-slate-950/40">
+                    <summary className="text-[11px] font-bold text-slate-500 cursor-pointer select-none">
+                      Optional: Arabic Translation
+                    </summary>
+                    <div className="pt-2">
+                      <MobileSafeTextarea
+                        rows={2}
+                        dir="auto"
+                        value={manualQuestionAr}
+                        onValueChange={setManualQuestionAr}
+                        placeholder="Optional Arabic translation..."
+                        className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
+                      />
+                    </div>
+                  </details>
                 </div>
 
                 {/* Options editor for MCQ / Multi-select / Image-based */}

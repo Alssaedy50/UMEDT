@@ -74,24 +74,14 @@ const TableBlockEditorFields: React.FC<{
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <MobileSafeInput
-          type="text"
-          dir="auto"
-          value={blk.titleEn || ''}
-          onValueChange={(val) => onUpdate({ titleEn: val })}
-          placeholder="Table Title (English)..."
-          className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-        />
-        <MobileSafeInput
-          type="text"
-          dir="auto"
-          value={blk.titleAr || ''}
-          onValueChange={(val) => onUpdate({ titleAr: val })}
-          placeholder="Secondary / Arabic Title (optional)..."
-          className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-        />
-      </div>
+      <MobileSafeInput
+        type="text"
+        dir="auto"
+        value={blk.titleEn || blk.titleAr || ''}
+        onValueChange={(val) => onUpdate({ titleEn: val, titleAr: '' })}
+        placeholder="Table Title..."
+        className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+      />
       <div className="space-y-1">
         <label className="text-[11px] font-bold text-slate-500 block">
           Column headers (separate columns with | ):
@@ -198,24 +188,14 @@ const MindMapBlockEditorFields: React.FC<{
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <MobileSafeInput
-          type="text"
-          dir="auto"
-          value={blk.titleEn || ''}
-          onValueChange={(val) => onUpdate({ titleEn: val })}
-          placeholder="Mind Map Title (EN)..."
-          className="w-full min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-        />
-        <MobileSafeInput
-          type="text"
-          dir="auto"
-          value={blk.titleAr || ''}
-          onValueChange={(val) => onUpdate({ titleAr: val })}
-          placeholder="Secondary / Arabic Title (optional)..."
-          className="w-full min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-        />
-      </div>
+      <MobileSafeInput
+        type="text"
+        dir="auto"
+        value={blk.titleEn || blk.titleAr || ''}
+        onValueChange={(val) => onUpdate({ titleEn: val, titleAr: '' })}
+        placeholder="Mind Map Title..."
+        className="w-full min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         {savedMaps.length > 0 && (
@@ -2338,55 +2318,31 @@ export const SectionContentBlocksEditor: React.FC<
 
             {/* Type-Specific Editor Fields */}
             {blk.type === 'heading' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <MobileSafeInput
-                  type="text"
-                  dir="auto"
-                  value={blk.titleEn || ''}
-                  onValueChange={(val) =>
-                    updateBlockById(blk.id, { titleEn: val })
-                  }
-                  placeholder="English Subheading (Primary)..."
-                  className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-                />
-                <MobileSafeInput
-                  type="text"
-                  dir="auto"
-                  value={blk.titleAr || ''}
-                  onValueChange={(val) =>
-                    updateBlockById(blk.id, { titleAr: val })
-                  }
-                  placeholder="Secondary / Arabic Subheading (Optional)..."
-                  className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-                />
-              </div>
+              <MobileSafeInput
+                type="text"
+                dir="auto"
+                value={blk.titleEn || blk.titleAr || ''}
+                onValueChange={(val) =>
+                  updateBlockById(blk.id, { titleEn: val, titleAr: '' })
+                }
+                placeholder="Subheading..."
+                className="w-full min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+              />
             )}
 
             {(blk.type === 'paragraph' || blk.type === 'clinical_note') && (
               <div className="space-y-2">
                 {blk.type === 'clinical_note' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <MobileSafeInput
-                      type="text"
-                      dir="auto"
-                      value={blk.titleEn || ''}
-                      onValueChange={(val) =>
-                        updateBlockById(blk.id, { titleEn: val })
-                      }
-                      placeholder="Clinical Note Title (EN)..."
-                      className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-                    />
-                    <MobileSafeInput
-                      type="text"
-                      dir="auto"
-                      value={blk.titleAr || ''}
-                      onValueChange={(val) =>
-                        updateBlockById(blk.id, { titleAr: val })
-                      }
-                      placeholder="Secondary / Arabic Clinical Note Title..."
-                      className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-                    />
-                  </div>
+                  <MobileSafeInput
+                    type="text"
+                    dir="auto"
+                    value={blk.titleEn || blk.titleAr || ''}
+                    onValueChange={(val) =>
+                      updateBlockById(blk.id, { titleEn: val, titleAr: '' })
+                    }
+                    placeholder="Clinical Note Title..."
+                    className="w-full min-w-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+                  />
                 )}
                 <MobileSafeTextarea
                   rows={4}
@@ -2688,24 +2644,14 @@ export const SectionContentBlocksEditor: React.FC<
 
             {blk.type === 'diagram' && (
               <div className="space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <MobileSafeInput
-                    type="text"
-                    dir="auto"
-                    value={blk.titleEn || ''}
-                    onValueChange={(val) => updateBlockById(blk.id, { titleEn: val })}
-                    placeholder="Diagram Title (EN)..."
-                    className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-                  />
-                  <MobileSafeInput
-                    type="text"
-                    dir="auto"
-                    value={blk.titleAr || ''}
-                    onValueChange={(val) => updateBlockById(blk.id, { titleAr: val })}
-                    placeholder="Secondary / Arabic Diagram Title..."
-                    className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
-                  />
-                </div>
+                <MobileSafeInput
+                  type="text"
+                  dir="auto"
+                  value={blk.titleEn || blk.titleAr || ''}
+                  onValueChange={(val) => updateBlockById(blk.id, { titleEn: val, titleAr: '' })}
+                  placeholder="Diagram Title..."
+                  className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+                />
                 <MobileSafeTextarea
                   rows={3}
                   dir="ltr"

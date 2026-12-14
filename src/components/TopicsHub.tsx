@@ -2313,72 +2313,76 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               onSubmit={handleSaveHierarchyEntity}
               className="space-y-3"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="sm:col-span-2">
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    English Name *
-                  </label>
-                  <input
-                    ref={hTitleEnInputRef}
-                    name="hierarchyTitleEn"
-                    type="text"
-                    dir="auto"
-                    required
-                    defaultValue={hTitleEn}
-                    autoComplete="on"
-                    autoCorrect="on"
-                    spellCheck={true}
-                    placeholder={
-                      hierarchyModalMode === 'block'
-                        ? 'Hematology'
-                        : 'Parasitology'
-                    }
-                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-900 dark:text-white text-left"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    Code
-                  </label>
-                  <input
-                    ref={hCodeInputRef}
-                    name="hierarchyCode"
-                    type="text"
-                    dir="ltr"
-                    defaultValue={hCode}
-                    autoComplete="on"
-                    autoCorrect="on"
-                    spellCheck={true}
-                    placeholder={
-                      hierarchyModalMode === 'block' ? 'BLK-HEME' : 'HEME-101'
-                    }
-                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-mono text-slate-900 dark:text-white text-left"
-                  />
-                </div>
-              </div>
-
               <div>
                 <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                  Secondary / Arabic Name *
+                  Name *
                 </label>
                 <input
-                  ref={hTitleArInputRef}
-                  name="hierarchyTitleAr"
+                  ref={hTitleEnInputRef}
+                  name="hierarchyTitleEn"
                   type="text"
                   dir="auto"
                   required
-                  defaultValue={hTitleAr}
+                  defaultValue={hTitleEn}
                   autoComplete="on"
                   autoCorrect="on"
                   spellCheck={true}
                   placeholder={
                     hierarchyModalMode === 'block'
-                      ? 'Optional Arabic or local block name'
-                      : 'Optional Arabic or local subject name'
+                      ? 'e.g., Cardiovascular System'
+                      : 'e.g., Pathology'
                   }
                   className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold text-slate-900 dark:text-white"
                 />
               </div>
+
+              <details className="rounded-xl border border-slate-200/80 dark:border-slate-800 px-3 py-2 bg-slate-50/50 dark:bg-slate-950/40">
+                <summary className="text-[11px] font-bold text-slate-500 cursor-pointer select-none">
+                  Optional: Code &amp; Secondary Name
+                </summary>
+                <div className="pt-2.5 space-y-2.5">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                      Code (Optional)
+                    </label>
+                    <input
+                      ref={hCodeInputRef}
+                      name="hierarchyCode"
+                      type="text"
+                      dir="ltr"
+                      defaultValue={hCode}
+                      autoComplete="on"
+                      autoCorrect="on"
+                      spellCheck={true}
+                      placeholder={
+                        hierarchyModalMode === 'block' ? 'BLK-HEME' : 'HEME-101'
+                      }
+                      className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-900 dark:text-white text-left"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">
+                      Secondary / Arabic Name (Optional)
+                    </label>
+                    <input
+                      ref={hTitleArInputRef}
+                      name="hierarchyTitleAr"
+                      type="text"
+                      dir="auto"
+                      defaultValue={hTitleAr}
+                      autoComplete="on"
+                      autoCorrect="on"
+                      spellCheck={true}
+                      placeholder={
+                        hierarchyModalMode === 'block'
+                          ? 'Optional secondary block name'
+                          : 'Optional secondary subject name'
+                      }
+                      className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </details>
 
               {hierarchyModalMode === 'subject' && (
                 <div>
@@ -3881,10 +3885,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               1. Academic Title & Hierarchy (Block & Subject)
             </h2>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="space-y-2.5">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  English Title
+                  Title
                 </label>
                 <MobileSafeInput
                   ref={draftTitleEnInputRef}
@@ -3893,24 +3897,26 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   value={draftTitleEn}
                   onValueChange={setDraftTitleEn}
                   placeholder="e.g., Iron Deficiency Anemia & Microcytic Differential"
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-extrabold text-left focus:outline-none focus:border-emerald-500"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-extrabold focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Secondary / Arabic Title
-                </label>
-                <MobileSafeInput
-                  ref={draftTitleArInputRef}
-                  type="text"
-                  dir="auto"
-                  value={draftTitleAr}
-                  onValueChange={setDraftTitleAr}
-                  placeholder="Optional Arabic or secondary title..."
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:border-emerald-500"
-                />
-              </div>
+              <details className="rounded-xl border border-slate-200/80 dark:border-slate-800 px-3 py-2 bg-slate-50/50 dark:bg-slate-950/40">
+                <summary className="text-[11px] font-bold text-slate-500 cursor-pointer select-none">
+                  Optional: Secondary / Arabic Title
+                </summary>
+                <div className="pt-2">
+                  <MobileSafeInput
+                    ref={draftTitleArInputRef}
+                    type="text"
+                    dir="auto"
+                    value={draftTitleAr}
+                    onValueChange={setDraftTitleAr}
+                    placeholder="Optional secondary or Arabic title..."
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </details>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -4039,8 +4045,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   key={sec.id}
                   className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3"
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                    <div className="sm:col-span-6">
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 min-w-0">
                       <MobileSafeInput
                         type="text"
                         dir="auto"
@@ -4049,32 +4055,16 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           setDraftSections((prev) =>
                             prev.map((item, i) =>
                               i === idx
-                                ? { ...item, headingEn: val, heading: val }
+                                ? { ...item, headingEn: val, heading: val, headingAr: '' }
                                 : item
                             )
                           );
                         }}
-                        placeholder={`Section ${idx + 1} English Heading...`}
-                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold text-left"
+                        placeholder={`Section ${idx + 1} Heading...`}
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold"
                       />
                     </div>
-                    <div className="sm:col-span-5">
-                      <MobileSafeInput
-                        type="text"
-                        dir="auto"
-                        value={sec.headingAr || ''}
-                        onValueChange={(val) => {
-                          setDraftSections((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, headingAr: val } : item
-                            )
-                          );
-                        }}
-                        placeholder={`Optional Arabic / secondary heading for section ${idx + 1}...`}
-                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
-                      />
-                    </div>
-                    <div className="sm:col-span-1 flex justify-end">
+                    <div className="shrink-0 flex justify-end">
                       {draftSections.length > 1 && (
                         <button
                           type="button"
