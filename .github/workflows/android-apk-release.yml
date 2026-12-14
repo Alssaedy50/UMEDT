@@ -1,4 +1,4 @@
-name: UMED-2 — Build Android APK (Debug & Release)
+name: UMEDT — Build Android APK (Debug & Release)
 
 on:
   push:
@@ -22,6 +22,14 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
+
+      - name: Resolve UMEDT Version Metadata
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE=$(grep -E "versionCode\s+[0-9]+" android/app/build.gradle | head -n 1 | grep -oE "[0-9]+")
+          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
+          echo "VERSION_CODE=$VERSION_CODE" >> $GITHUB_ENV
+          echo "Resolved UMEDT v$APP_VERSION (versionCode=$VERSION_CODE, run=${{ github.run_number }})" 
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v5
@@ -183,7 +191,7 @@ jobs:
           AAPT="$BUILD_TOOLS/aapt"
           test -x "$AAPT"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -Fq "package: name='org.umed2.dictengine' versionCode='20704' versionName='2.7.4'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Fq "package: name='org.umed2.dictengine' versionCode='${VERSION_CODE}' versionName='${APP_VERSION}'" "$RUNNER_TEMP/apk-badging.txt"
 
           # Pin the release certificate to the known-good key used by the installed release line.
           EXPECTED_CERT_SHA256="6add2cca8f4afdb2da0fca115eab02e94b53216f2cf4cbd2bb9dc50d1b0906c6"
@@ -203,27 +211,27 @@ jobs:
             echo "ERROR: Debug APK was not found in android/app/build/outputs/apk/debug"
             exit 1
           fi
-          cp "$DEBUG_APK" artifacts/apk/UMED-2-v2.7.4-debug.apk
+          cp "$DEBUG_APK" "artifacts/apk/UMEDT-v${APP_VERSION}-debug.apk"
 
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk artifacts/apk/UMED-2-v2.7.4-release-signed.apk
+            cp android/app/build/outputs/apk/release/app-release.apk "artifacts/apk/UMEDT-v${APP_VERSION}-release.apk"
           elif [ -f android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release-unsigned.apk artifacts/apk/UMED-2-v2.7.4-release-unsigned.apk
+            cp android/app/build/outputs/apk/release/app-release-unsigned.apk "artifacts/apk/UMEDT-v${APP_VERSION}-release-unsigned.apk"
           else
             RELEASE_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
             if [ -n "$RELEASE_APK" ]; then
-              cp "$RELEASE_APK" artifacts/apk/UMED-2-v2.7.4-release-unsigned.apk
+              cp "$RELEASE_APK" "artifacts/apk/UMEDT-v${APP_VERSION}-release-unsigned.apk"
             else
               echo "ERROR: Release APK was not found in android/app/build/outputs/apk/release"
               exit 1
             fi
           fi
           ls -lh artifacts/apk/
-          echo "### UMED-2 Android APK Artifacts Built Successfully" >> $GITHUB_STEP_SUMMARY
-          echo "- **Application ID:** \`org.umed2.dictengine\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version:** \`2.7.4 (versionCode 20703)\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Installable Debug APK:** \`UMED-2-v2.7.4-debug.apk\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Release APK Signing Status:** \`signed=${{ steps.signing_check.outputs.signed }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "### UMEDT v${APP_VERSION} (#${{ github.run_number }}) Built Successfully" >> $GITHUB_STEP_SUMMARY
+          echo "- **Application ID:** org.umed2.dictengine" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version:** ${APP_VERSION} (versionCode ${VERSION_CODE})" >> $GITHUB_STEP_SUMMARY
+          echo "- **Release APK:** UMEDT-v${APP_VERSION}-release.apk" >> $GITHUB_STEP_SUMMARY
+          echo "- **Debug APK:** UMEDT-v${APP_VERSION}-debug.apk" >> $GITHUB_STEP_SUMMARY
 
       - name: Clean Up Temporary Keystore
         if: always()
@@ -232,16 +240,16 @@ jobs:
       - name: Upload Installable Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: UMED-2-v2.7.4-debug-apk
-          path: artifacts/apk/UMED-2-v2.7.4-debug.apk
+          name: UMEDT-v${{ env.APP_VERSION }}-b${{ github.run_number }}-debug-apk
+          path: artifacts/apk/UMEDT-v${{ env.APP_VERSION }}-debug.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: UMED-2-v2.7.4-release-apk
-          path: artifacts/apk/UMED-2-v2.7.4-release-*.apk
+          name: UMEDT-v${{ env.APP_VERSION }}-b${{ github.run_number }}-release-apk
+          path: artifacts/apk/UMEDT-v${{ env.APP_VERSION }}-release*.apk
           if-no-files-found: error
           retention-days: 90
 
@@ -249,18 +257,16 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.7.4
-          name: "UMEDT Android APK v2.7.4 (Latest)"
+          tag_name: v${{ env.APP_VERSION }}-b${{ github.run_number }}
+          name: "UMEDT v${{ env.APP_VERSION }} (#${{ github.run_number }})"
           body: |
-            ### UMEDT — محرك القاموس والمترجم الطبي الهجين (v2.7.4)
-            - **نسخة التثبيت النهائية الموقّعة (Release APK):** `UMED-2-v2.7.4-release-signed.apk`
-            - **نسخة الفحص (Debug APK):** `UMED-2-v2.7.4-debug.apk`
-            - **أبرز تحديثات v2.7.4:** جعل المصطلحات ثنائية اللغة إلزامياً (English + Arabic)، توحيد حقول التعريف والأمثلة والنطق، فرض مخطط موحد للمواضيع والأقسام، وتوحيد التحقق والاستيراد عبر JSON وZIP وMarkdown وTSV وHigh-Density Text وLibraryView.
+            ### UMEDT v${{ env.APP_VERSION }} (Build #${{ github.run_number }})
+            - **نسخة التثبيت النهائية (Release APK):** UMEDT-v${{ env.APP_VERSION }}-release.apk
+            - **نسخة التجربة (Debug APK):** UMEDT-v${{ env.APP_VERSION }}-debug.apk
           files: |
-            artifacts/apk/UMED-2-v2.7.4-release-signed.apk
-            artifacts/apk/UMED-2-v2.7.4-debug.apk
+            artifacts/apk/UMEDT-v${{ env.APP_VERSION }}-release.apk
+            artifacts/apk/UMEDT-v${{ env.APP_VERSION }}-debug.apk
           prerelease: false
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
