@@ -37,10 +37,12 @@ import {
   Pill,
   Copy,
   ZoomIn,
-  RefreshCw
+  RefreshCw,
+  MessageCircle
 } from 'lucide-react';
 import { loadDraft, saveDraft, clearDraft } from '../utils/draftStorage';
 import { fetchTermExplanation } from '../services/termExplanationService';
+import { TermMiniChatPopover } from './TermMiniChatPopover';
 import {
   loadStudyStudioPrefs,
   addTermToStudyQueue,
@@ -524,6 +526,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   // Double-Click / Selection Quick Translation Popup Card State
   const [isFetchingSelectionExplanation, setIsFetchingSelectionExplanation] =
     useState<boolean>(false);
+  const [selectionMiniChatOpen, setSelectionMiniChatOpen] = useState<boolean>(false);
   const [selectionState, setSelectionState] =
     useState<SelectionInspectionState | null>(null);
   const [editableNewTerm, setEditableNewTerm] = useState<string>('');
@@ -5804,6 +5807,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         )}
 
         {/* READER POPUP CARD 4: QUICK WORD TRANSLATION MODAL ON DOUBLE-CLICK / DOUBLE-TAP */}
+        {selectionState?.matchedTerm && (
+          <TermMiniChatPopover
+            term={selectionState.matchedTerm.term}
+            translationAr={selectionState.matchedTerm.translation}
+            open={selectionMiniChatOpen}
+            onClose={() => setSelectionMiniChatOpen(false)}
+            showToast={showToast}
+          />
+        )}
         {selectionState && (
           <div
             onClick={() => setSelectionState(null)}
@@ -5906,6 +5918,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                           ) : (
                             <Sparkles className="w-3.5 h-3.5" />
                           )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectionMiniChatOpen(true)}
+                          className="h-7 w-7 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0"
+                          title="اسأل عن هذا المصطلح"
+                          aria-label="Ask about this term"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>

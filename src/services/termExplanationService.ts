@@ -9,6 +9,18 @@ export interface AiExplanationConfig {
   sourceMode: ExplanationSourceMode;
 }
 
+export interface AvailableAiModel {
+  id: string;
+  label: string;
+  description?: string;
+}
+
+export interface FetchAvailableModelsResult {
+  ok: boolean;
+  models: AvailableAiModel[];
+  errorMessage?: string;
+}
+
 export interface CachedTermExplanation {
   term: string;
   definitionEn: string;
@@ -24,6 +36,18 @@ export interface FetchTermExplanationResult {
   explanation?: CachedTermExplanation;
   fromCache?: boolean;
   usedFallback?: boolean;
+  errorMessage?: string;
+}
+
+export interface TermChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AskTermQuestionResult {
+  ok: boolean;
+  answer?: string;
+  sourceLabel?: string;
   errorMessage?: string;
 }
 
@@ -178,7 +202,6 @@ function extractJsonObject(rawText: string): Record<string, unknown> | null {
       return parsed as Record<string, unknown>;
     }
   } catch {
-    // Try extracting the first {...} block
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
     if (start >= 0 && end > start) {
@@ -204,6 +227,163 @@ function trimExtract(text: string, maxChars = 420): string {
     return cut.slice(0, lastPeriod + 1).trim();
   }
   return `${cut.trim()}…`;
+}
+
+function parseProviderErrorMessage(status: number, bodyText: string, providerName: string): string {
+  try {
+    const parsed = JSON.parse(bodyText) as { error?: { message?: string }; message?: string };
+    const msg = parsed?.error?.message || parsed?.message || '';
+    if (status === 404 || /no longer available|not found/i.test(msg)) {
+      return `النموذج المختار غير متاح حالياً (${status}). افتح قائمة النماذج المتاحة واختر نموذجاً نشطاً.`;
+    }
+    if (status === 401 || status === 403 || /api key|unauthorized|invalid/i.test(msg)) {
+      return `مفتاح الاتصال غير صالح أو مرفوض من ${providerName} (${status}).`;
+    }
+    if (status === 429) {
+      return `تم تجاوز حد الاستخدام المؤقت لدى ${providerName} (429). جرّب نموذجاً آخر أو أعد المحاولة لاحقاً.`;
+    }
+    if (msg) {
+      return `${providerName} (${status}): ${msg.slice(0, 160)}`;
+    }
+  } catch {
+    // ignore JSON parse errors
+  }
+  return `${providerName} HTTP ${status}`;
+}
+
+export async function fetchAvailableAiModels(
+  config: Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>
+): Promise<FetchAvailableModelsResult> {
+  const apiKey = (config.apiKey || '').trim();
+  if (!apiKey) {
+    return {
+      ok: false,
+      models: [],
+      errorMessage: 'أدخل مفتاح API أولاً لفحص النماذج المتاحة.'
+    };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      ok: false,
+      models: [],
+      errorMessage: 'لا يوجد اتصال بالإنترنت حالياً.'
+    };
+  }
+
+  try {
+    if (config.provider === 'gemini') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+        apiKey
+      )}&pageSize=100`;
+      const res = await fetchWithTimeout(url, { method: 'GET' }, 14000);
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        return {
+          ok: false,
+          models: [],
+          errorMessage: parseProviderErrorMessage(res.status, errBody, 'Gemini')
+        };
+      }
+      const data = (await res.json()) as {
+        models?: Array<{
+          name?: string;
+          displayName?: string;
+          description?: string;
+          supportedGenerationMethods?: string[];
+        }>;
+      };
+      const excluded = /(embedding|imagen|veo|aqa|tts|whisper|robotics|computer-use|image-generation)/i;
+      const models: AvailableAiModel[] = (data.models || [])
+        .filter((m) => {
+          const id = (m.name || '').replace(/^models\//, '');
+          if (!id || excluded.test(id)) return false;
+          const methods = m.supportedGenerationMethods || [];
+          return methods.includes('generateContent');
+        })
+        .map((m) => {
+          const id = (m.name || '').replace(/^models\//, '');
+          return {
+            id,
+            label: m.displayName?.trim() || id,
+            description: m.description?.trim()
+          };
+        })
+        .sort((a, b) => {
+          const score = (id: string) => {
+            if (/^gemini-2\.5-flash$/i.test(id)) return 0;
+            if (/^gemini-2\.5-pro$/i.test(id)) return 1;
+            if (/^gemini-2\.5/i.test(id)) return 2;
+            if (/^gemini-3/i.test(id)) return 3;
+            if (/flash/i.test(id)) return 4;
+            if (/pro/i.test(id)) return 5;
+            return 10;
+          };
+          const diff = score(a.id) - score(b.id);
+          return diff !== 0 ? diff : a.id.localeCompare(b.id);
+        });
+
+      if (models.length === 0) {
+        return {
+          ok: false,
+          models: [],
+          errorMessage: 'لم يتم العثور على نماذج نصية متاحة لهذا المفتاح.'
+        };
+      }
+      return { ok: true, models };
+    }
+
+    // OpenAI-compatible /models
+    const baseUrl = (config.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
+    const normalizedBase = baseUrl.replace(/\/chat\/completions$/i, '');
+    const url = `${normalizedBase}/models`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: 'application/json'
+        }
+      },
+      14000
+    );
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      return {
+        ok: false,
+        models: [],
+        errorMessage: parseProviderErrorMessage(res.status, errBody, 'المشغّل')
+      };
+    }
+    const data = (await res.json()) as {
+      data?: Array<{ id?: string; name?: string }>;
+    };
+    const excluded = /(embedding|whisper|tts|dall-e|moderation|realtime|audio|transcribe)/i;
+    const models: AvailableAiModel[] = (data.data || [])
+      .filter((m) => m.id && !excluded.test(m.id))
+      .map((m) => ({
+        id: m.id!.trim(),
+        label: (m.name || m.id)!.trim()
+      }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+
+    if (models.length === 0) {
+      return {
+        ok: false,
+        models: [],
+        errorMessage: 'لم يعرض هذا المشغّل قائمة نماذج متاحة.'
+      };
+    }
+    return { ok: true, models };
+  } catch (err) {
+    return {
+      ok: false,
+      models: [],
+      errorMessage:
+        err instanceof Error ? `تعذر فحص النماذج: ${err.message}` : 'تعذر فحص النماذج المتاحة.'
+    };
+  }
 }
 
 function buildAiMedicalPrompt(term: string, translationAr?: string): string {
@@ -255,7 +435,7 @@ async function fetchExplanationViaGemini(
 
   if (!response.ok) {
     const errBody = await response.text().catch(() => '');
-    throw new Error(`Gemini HTTP ${response.status}${errBody ? `: ${errBody.slice(0, 140)}` : ''}`);
+    throw new Error(parseProviderErrorMessage(response.status, errBody, 'Gemini'));
   }
 
   const data = (await response.json()) as {
@@ -267,7 +447,7 @@ async function fetchExplanationViaGemini(
     data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   const parsed = extractJsonObject(rawText);
   if (!parsed) {
-    throw new Error('Invalid JSON returned by Gemini.');
+    throw new Error('استجابة غير متوقعة من Gemini.');
   }
 
   const definitionEn = typeof parsed.definitionEn === 'string' ? parsed.definitionEn.trim() : '';
@@ -276,7 +456,7 @@ async function fetchExplanationViaGemini(
   const exampleAr = typeof parsed.exampleAr === 'string' ? parsed.exampleAr.trim() : '';
 
   if (!definitionEn && !definitionAr) {
-    throw new Error('Empty explanation returned by Gemini.');
+    throw new Error('لم يرجع النموذج شرحاً للمصطلح.');
   }
 
   return {
@@ -330,7 +510,7 @@ async function fetchExplanationViaOpenAiCompatible(
 
   if (!response.ok) {
     const errBody = await response.text().catch(() => '');
-    throw new Error(`AI API HTTP ${response.status}${errBody ? `: ${errBody.slice(0, 140)}` : ''}`);
+    throw new Error(parseProviderErrorMessage(response.status, errBody, 'المشغّل'));
   }
 
   const data = (await response.json()) as {
@@ -341,7 +521,7 @@ async function fetchExplanationViaOpenAiCompatible(
   const rawText = data?.choices?.[0]?.message?.content || '';
   const parsed = extractJsonObject(rawText);
   if (!parsed) {
-    throw new Error('Invalid JSON returned by AI provider.');
+    throw new Error('استجابة غير متوقعة من النموذج.');
   }
 
   const definitionEn = typeof parsed.definitionEn === 'string' ? parsed.definitionEn.trim() : '';
@@ -350,7 +530,7 @@ async function fetchExplanationViaOpenAiCompatible(
   const exampleAr = typeof parsed.exampleAr === 'string' ? parsed.exampleAr.trim() : '';
 
   if (!definitionEn && !definitionAr) {
-    throw new Error('Empty explanation returned by AI provider.');
+    throw new Error('لم يرجع النموذج شرحاً للمصطلح.');
   }
 
   return {
@@ -494,7 +674,6 @@ export async function fetchTermExplanation(
       saveCachedTermExplanation(aiResult);
       return { ok: true, explanation: aiResult, fromCache: false };
     } catch (aiErr) {
-      // Fall back gracefully to free medical web sources
       try {
         const webResult = await fetchExplanationViaFreeWeb(
           cleanTerm,
@@ -512,7 +691,7 @@ export async function fetchTermExplanation(
           aiErr instanceof Error ? aiErr.message : 'تعذر الاتصال بنموذج الذكاء الاصطناعي.';
         return {
           ok: false,
-          errorMessage: `تعذر جلب الشرح (${msg})`
+          errorMessage: msg
         };
       }
     }
@@ -528,6 +707,156 @@ export async function fetchTermExplanation(
         ? webErr.message
         : 'تعذر جلب الشرح من المصادر المجانية.';
     return { ok: false, errorMessage: msg };
+  }
+}
+
+export async function askTermFollowUpQuestion(
+  term: string,
+  question: string,
+  options?: {
+    translationAr?: string;
+    history?: TermChatMessage[];
+  }
+): Promise<AskTermQuestionResult> {
+  const cleanTerm = term.trim();
+  const cleanQuestion = question.trim();
+  if (!cleanTerm || !cleanQuestion) {
+    return { ok: false, errorMessage: 'يرجى كتابة سؤال أولاً.' };
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, errorMessage: 'لا يوجد اتصال بالإنترنت حالياً.' };
+  }
+
+  const config = loadAiExplanationConfig();
+  if (!config.apiKey.trim()) {
+    return {
+      ok: false,
+      errorMessage: 'أضف مفتاح API في الإعدادات (AI Explanations) لتفعيل المحادثة المصغرة.'
+    };
+  }
+
+  const arHint = options?.translationAr?.trim()
+    ? ` (الترجمة العربية: ${options.translationAr.trim()})`
+    : '';
+  const systemPrompt = [
+    `أنت مساعد طبي ذكي ومختصر لطلاب الطب داخل تطبيق قاموس طبي.`,
+    `المصطلح الحالي الذي يسأل عنه الطالب هو: "${cleanTerm}"${arHint}.`,
+    `أجب بدقة طبية عالية وباختصار واضح باللغة العربية الفصحى السلسة، مع إبقاء المصطلحات الإنجليزية المهمة بين قوسين عند الحاجة.`,
+    `تجنب المقدمات الطويلة والرموز المعقدة، واجعل الإجابة مرتبة وسهلة القراءة على شاشة الهاتف.`
+  ].join('\n');
+
+  const recentHistory = (options?.history || []).slice(-6);
+
+  try {
+    if (config.provider === 'gemini') {
+      const model = (config.model || DEFAULT_GEMINI_MODEL).trim();
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
+
+      const contents = [
+        ...recentHistory.map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.text }]
+        })),
+        {
+          role: 'user',
+          parts: [{ text: cleanQuestion }]
+        }
+      ];
+
+      const response = await fetchWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: {
+              temperature: 0.35
+            }
+          })
+        },
+        20000
+      );
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        return {
+          ok: false,
+          errorMessage: parseProviderErrorMessage(response.status, errBody, 'Gemini')
+        };
+      }
+
+      const data = (await response.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+      const answer =
+        data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
+      if (!answer) {
+        return { ok: false, errorMessage: 'لم يرجع النموذج إجابة.' };
+      }
+      return { ok: true, answer, sourceLabel: `Gemini (${model})` };
+    }
+
+    // OpenAI-compatible
+    const baseUrl = (config.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
+    const model = (config.model || DEFAULT_OPENAI_MODEL).trim();
+    const endpoint = baseUrl.endsWith('/chat/completions')
+      ? baseUrl
+      : `${baseUrl}/chat/completions`;
+
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      ...recentHistory.map((m) => ({ role: m.role, content: m.text })),
+      { role: 'user', content: cleanQuestion }
+    ];
+
+    const response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.apiKey.trim()}`
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.35,
+          messages
+        })
+      },
+      20000
+    );
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      return {
+        ok: false,
+        errorMessage: parseProviderErrorMessage(response.status, errBody, 'المشغّل')
+      };
+    }
+
+    const data = (await response.json()) as {
+      choices?: Array<{
+        message?: { content?: string };
+      }>;
+    };
+    const answer = data?.choices?.[0]?.message?.content?.trim() || '';
+    if (!answer) {
+      return { ok: false, errorMessage: 'لم يرجع النموذج إجابة.' };
+    }
+    return { ok: true, answer, sourceLabel: `AI (${model})` };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage:
+        err instanceof Error ? `تعذر الاتصال: ${err.message}` : 'تعذر الحصول على إجابة حالياً.'
+    };
   }
 }
 

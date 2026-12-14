@@ -16,7 +16,8 @@ import {
   Sparkles,
   FileText,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  MessageCircle
 } from 'lucide-react';
 import {
   DictionaryTerm,
@@ -34,6 +35,7 @@ import {
   fetchTermExplanation,
   getCachedTermExplanation
 } from '../services/termExplanationService';
+import { TermMiniChatPopover } from './TermMiniChatPopover';
 
 interface ConcordanceMatch {
   sourceTermId: string;
@@ -108,10 +110,12 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
     getCachedTermExplanation(activeDetailTerm.term)
   );
   const [isFetchingExplanation, setIsFetchingExplanation] = useState<boolean>(false);
+  const [miniChatOpen, setMiniChatOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setFetchedExplanation(getCachedTermExplanation(activeDetailTerm.term));
     setIsFetchingExplanation(false);
+    setMiniChatOpen(false);
   }, [activeDetailTerm.id, activeDetailTerm.term]);
 
   const handleFetchMedicalExplanation = async () => {
@@ -485,6 +489,15 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                     ) : (
                       <Sparkles className="w-3.5 h-3.5" />
                     )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMiniChatOpen(true)}
+                    className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
+                    title="اسأل عن هذا المصطلح"
+                    aria-label="Ask about this term"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -1152,6 +1165,13 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
           </form>
         </div>
       )}
+      <TermMiniChatPopover
+        term={activeDetailTerm.term}
+        translationAr={activeDetailTerm.translation}
+        open={miniChatOpen}
+        onClose={() => setMiniChatOpen(false)}
+        showToast={showToast}
+      />
     </>
   );
 };
