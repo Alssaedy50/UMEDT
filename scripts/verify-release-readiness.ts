@@ -305,19 +305,14 @@ async function main() {
   // The app must not package or register a custom IME or sideload-blocked services.
   const androidManifestContent = fs.readFileSync(path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
   assertCondition(
-    androidManifestContent.includes('android.permission.SYSTEM_ALERT_WINDOW'),
-    'AndroidManifest.xml must declare SYSTEM_ALERT_WINDOW so UMEDT appears in Android overlay permission settings'
-  );
-  assertCondition(
     androidManifestContent.includes('android:extractNativeLibs="true"'),
     'AndroidManifest.xml must enable android:extractNativeLibs="true" for universal PackageInstaller compatibility'
   );
   assertCondition(
-    androidManifestContent.includes('android:name=".UMEDTClipboardMonitorService"') &&
-      androidManifestContent.includes('android:foregroundServiceType="specialUse"') &&
-      androidManifestContent.includes('android.permission.FOREGROUND_SERVICE_SPECIAL_USE') &&
-      androidManifestContent.includes('android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE'),
-    'AndroidManifest.xml must register the persistent clipboard monitor as a specialUse foreground service on Android 14+'
+    !androidManifestContent.includes('UMEDTPopupCardActivity') &&
+      !androidManifestContent.includes('UMEDTClipboardMonitorService') &&
+      !androidManifestContent.includes('UMEDTAutoTranslateAccessibilityService'),
+    'Removed external overlay/clipboard/accessibility services must not remain in AndroidManifest.xml'
   );
   const keyboardImeSourcePath = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'java', 'org', 'umed2', 'dictengine', 'UMEDTKeyboardService.java');
   assertCondition(
@@ -337,12 +332,7 @@ async function main() {
   // Verify all Native Android Java files have required imports and balanced braces
   const javaDir = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'java', 'org.umed2.dictengine'.replace(/\./g, path.sep));
   const requiredJavaFiles = [
-    'MainActivity.java',
-    'UMEDTDictionaryPopupEngine.java',
-    'UMEDTPopupCardActivity.java',
-    'UMEDTClipboardMonitorService.java',
-    'UMEDTAutoTranslateAccessibilityService.java',
-    'UMEDTQuickTranslateTileService.java'
+    'MainActivity.java'
   ];
   for (const javaFile of requiredJavaFiles) {
     const fullJavaPath = path.join(javaDir, javaFile);

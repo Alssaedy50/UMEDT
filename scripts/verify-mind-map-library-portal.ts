@@ -97,7 +97,4 @@ const library = fs.readFileSync(libraryPath, 'utf8');
 assert(!library.includes('LibraryMindMapsPortal') && !library.includes('setIsMindMapsPortalOpen'), 'Library must not expose a separate mind-map manager.');
 assert(library.includes('mindMapCount') && library.includes('Total saved maps'), 'Library may show only the mind-map count summary.');
 assert(!fs.existsSync(path.join(process.cwd(), 'src/components/LibraryMindMapsPortal.tsx')), 'Legacy duplicate Library mind-map portal must be removed.');
-const clipboardPath = path.join(process.cwd(), 'android/app/src/main/java/org/umed2/dictengine/UMEDTClipboardMonitorService.java');
-const clipboardService = fs.readFileSync(clipboardPath, 'utf8');
-assert(clipboardService.includes('getRecentSelectedText(5000L)') && clipboardService.includes('isSingleWordLookup(selectedWord)'), 'Confirmed copy events must fall back to the fresh single-word selection when Android blocks clipboard reads.');
-console.log('[PASS] Central mind-map manager, optional node count, explicit save, and copy-triggered translation fallback.');
+console.log('[PASS] Central mind-map manager, optional node count, and explicit save.');
