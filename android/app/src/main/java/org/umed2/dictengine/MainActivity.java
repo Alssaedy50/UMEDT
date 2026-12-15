@@ -1,7 +1,6 @@
 package org.umed2.dictengine;
 
 import android.Manifest;
-import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -30,7 +29,6 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.view.View;
-import android.view.accessibility.AccessibilityManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
@@ -99,7 +97,6 @@ public class MainActivity extends BridgeActivity {
     private SpeechRecognizer nativeSpeechRecognizer;
     private volatile String pendingVoiceLang = null;
     private volatile boolean voiceRecognizerActive = false;
-    private final ExecutorService dictionarySyncExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void load() {
@@ -149,7 +146,6 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
             initNativeTts(false);
-            UMEDTClipboardMonitorService.startMonitorIfEnabled(getApplicationContext());
         }, 650);
     }
 
@@ -161,10 +157,6 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
-        try {
-            dictionarySyncExecutor.shutdownNow();
-        } catch (Exception ignored) {
-        }
         try {
             destroyNativeSpeechRecognizer();
         } catch (Exception ignored) {
@@ -1493,58 +1485,6 @@ public class MainActivity extends BridgeActivity {
             return res.toString();
         }
 
-        @JavascriptInterface
-        public boolean updateDictionaryTerms(final String json) {
-            try {
-                final String payload = json == null ? "[]" : json;
-                dictionarySyncExecutor.execute(() -> {
-                    try {
-                        JSONArray input = new JSONArray(payload);
-                        JSONArray compact = new JSONArray();
-                        for (int i = 0; i < input.length(); i++) {
-                            JSONObject source = input.optJSONObject(i);
-                            if (source == null) continue;
-                            String term = source.optString("term", "").trim();
-                            if (term.isEmpty()) continue;
-                            JSONObject item = new JSONObject();
-                            item.put("term", term);
-                            item.put("translation", source.optString("translation", ""));
-                            item.put("phonetic", source.optString("phonetic", ""));
-                            item.put("pos", source.optString("pos", ""));
-                            item.put("category", source.optString("category", "Medical"));
-                            item.put("umdCode", source.optString("umdCode", ""));
-                            item.put("definitionAr", source.optString("definitionAr", ""));
-                            item.put("definitionEn", source.optString("definitionEn", ""));
-                            item.put("exampleEn", source.optString("exampleEn", ""));
-                            item.put("exampleAr", source.optString("exampleAr", ""));
-
-                            JSONArray aliases = new JSONArray();
-                            JSONArray directAliases = source.optJSONArray("aliases");
-                            if (directAliases != null) {
-                                for (int j = 0; j < directAliases.length(); j++) {
-                                    String alias = directAliases.optString(j, "").trim();
-                                    if (!alias.isEmpty()) aliases.put(alias);
-                                }
-                            }
-                            JSONObject relations = source.optJSONObject("relations");
-                            JSONArray synonyms = relations == null ? null : relations.optJSONArray("synonyms");
-                            if (synonyms != null) {
-                                for (int j = 0; j < synonyms.length(); j++) {
-                                    String alias = synonyms.optString(j, "").trim();
-                                    if (!alias.isEmpty()) aliases.put(alias);
-                                }
-                            }
-                            item.put("aliases", aliases);
-                            compact.put(item);
-                        }
-                        UMEDTDictionaryPopupEngine.saveDictionaryTermsJson(MainActivity.this, compact.toString());
-                    } catch (Exception ignored) {
-                    }
-                });
-                return true;
-            } catch (Exception ignored) { return false; }
-        }
-
         private String readClipboardTextOnMainThread() {
             try {
                 ClipboardManager cm = (ClipboardManager) MainActivity.this.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -1628,141 +1568,6 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception ignored) {
                 return false;
             }
-        }
-
-        @JavascriptInterface
-        public int getSyncedDictionaryCount() {
-            return UMEDTDictionaryPopupEngine.getSyncedTermsCount(MainActivity.this);
-        }
-
-
-        @JavascriptInterface
-        public void openUmedtOverlaySettings() {
-            try {
-                Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:" + getPackageName()));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-            } catch (Exception ignored) { }
-        }
-
-        @JavascriptInterface
-        public boolean canUmedtDrawOverlays() {
-            return UMEDTDictionaryPopupEngine.canDrawOverlays(MainActivity.this);
-        }
-
-        @JavascriptInterface
-        public boolean isClipboardMonitorEnabled() {
-            return UMEDTDictionaryPopupEngine.isClipboardMonitorEnabled(MainActivity.this);
-        }
-
-        @JavascriptInterface
-        public boolean setClipboardMonitorEnabled(boolean enabled) {
-            UMEDTDictionaryPopupEngine.setClipboardMonitorEnabled(MainActivity.this, enabled);
-            if (enabled) {
-                UMEDTClipboardMonitorService.startMonitorIfEnabled(MainActivity.this);
-            } else {
-                UMEDTClipboardMonitorService.stopMonitor(MainActivity.this);
-            }
-            return enabled;
-        }
-
-        @JavascriptInterface
-        public boolean testFloatingTranslationCard(String queryOrTermJson) {
-            try {
-                JSONObject matched = null;
-                if (queryOrTermJson != null && queryOrTermJson.trim().startsWith("{")) {
-                    matched = new JSONObject(queryOrTermJson.trim());
-                } else if (queryOrTermJson != null && !queryOrTermJson.trim().isEmpty()) {
-                    matched = UMEDTDictionaryPopupEngine.findTerm(MainActivity.this, queryOrTermJson.trim());
-                }
-                if (matched == null) {
-                    matched = UMEDTDictionaryPopupEngine.peekClipboardMatchedTerm(MainActivity.this);
-                }
-                if (matched == null) {
-                    matched = new JSONObject();
-                    matched.put("term", "Thrombocytopenia");
-                    matched.put("translation", "نقص الصفيحات الدموية");
-                    matched.put("phonetic", "/ˌθrɒmboʊˌsaɪtoʊˈpiːniə/");
-                    matched.put("category", "Hematology");
-                    matched.put("pos", "Noun");
-                    matched.put("definitionAr", "انخفاض غير طبيعي في عدد الصفيحات الدموية في الدم مما يزيد قابلية النزف.");
-                    matched.put("definitionEn", "Abnormally low level of platelets in the circulating blood.");
-                }
-                UMEDTDictionaryPopupEngine.showFloatingCard(getApplicationContext(), matched, true);
-                return true;
-            } catch (Exception ignored) {
-                return false;
-            }
-        }
-
-        @JavascriptInterface
-        public boolean checkClipboardAndShowCardNow() {
-            JSONObject matched = UMEDTDictionaryPopupEngine.inspectClipboardAndShowIfMatched(MainActivity.this, true);
-            return matched != null;
-        }
-
-        @JavascriptInterface
-        public boolean isUmedtAccessibilityEnabled() {
-            if (UMEDTAutoTranslateAccessibilityService.isServiceConnected()) {
-                return true;
-            }
-            try {
-                AccessibilityManager am =
-                        (AccessibilityManager) MainActivity.this.getSystemService(Context.ACCESSIBILITY_SERVICE);
-                if (am != null) {
-                    List<AccessibilityServiceInfo> enabledServices =
-                            am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
-                    String pkg = getPackageName();
-                    for (AccessibilityServiceInfo info : enabledServices) {
-                        if (info != null && info.getId() != null && info.getId().contains(pkg)) {
-                            return true;
-                        }
-                    }
-                }
-                String enabledStr = Settings.Secure.getString(
-                        getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-                String expected = new ComponentName(MainActivity.this, UMEDTAutoTranslateAccessibilityService.class)
-                        .flattenToString();
-                return enabledStr != null && (enabledStr.contains(expected)
-                        || enabledStr.contains(getPackageName() + "/.UMEDTAutoTranslateAccessibilityService")
-                        || enabledStr.contains("UMEDTAutoTranslateAccessibilityService"));
-            } catch (Exception ignored) {
-                return false;
-            }
-        }
-
-        @JavascriptInterface
-        public void openUmedtAccessibilitySettings() {
-            try {
-                Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                String component = new ComponentName(MainActivity.this, UMEDTAutoTranslateAccessibilityService.class)
-                        .flattenToString();
-                Bundle bundle = new Bundle();
-                bundle.putString(":settings:fragment_args_key", component);
-                intent.putExtra(":settings:fragment_args_key", component);
-                intent.putExtra(":settings:show_fragment_args", bundle);
-                startActivity(intent);
-            } catch (Exception e) {
-                try {
-                    Intent fallback = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(fallback);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-
-        @JavascriptInterface
-        public boolean isAutoTranslateOnSelectEnabled() {
-            return UMEDTDictionaryPopupEngine.isAutoTranslateOnSelectEnabled(MainActivity.this);
-        }
-
-        @JavascriptInterface
-        public boolean setAutoTranslateOnSelectEnabled(boolean enabled) {
-            UMEDTDictionaryPopupEngine.setAutoTranslateOnSelectEnabled(MainActivity.this, enabled);
-            return enabled;
         }
 
     }
