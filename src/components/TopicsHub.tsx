@@ -802,14 +802,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     setReaderZoom(1);
   }, [activeTopic, viewMode]);
 
-  useEffect(() => {
-    if (viewMode !== 'reader' || !activeTopic) return;
-    const topic = activeTopic;
-    let cancelled = false;
-
-    const existingTerms = detectedTermsByTopicId[topic.id] || [];
-    const excludeLower = new Set(existingTerms.map((t) => t.term.trim().toLowerCase()));
-    const topicCorpus = [
+  const buildTopicCorpusText = (topic: TopicArticle): string =>
+    [
       topic.titleEn || topic.title || '',
       topic.subtitle || '',
       ...topic.sections.map((s) => {
@@ -827,19 +821,61 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       })
     ].join(' ');
 
-    void extractOfflineTermsFromText(topicCorpus, excludeLower, 120, true).then((resolved) => {
+  const getMergedTopicMedicalTerms = (topicId: string): DictionaryTerm[] => {
+    const personal = detectedTermsByTopicId[topicId] || [];
+    const offline = offlineDetectedTermsByTopicId[topicId] || [];
+    if (offline.length === 0) return personal;
+    if (personal.length === 0) return offline;
+    const seen = new Set(personal.map((t) => t.term.trim().toLowerCase()));
+    const combined = [...personal];
+    for (const item of offline) {
+      const k = item.term.trim().toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        combined.push(item);
+      }
+    }
+    return combined;
+  };
+
+  useEffect(() => {
+    const priorityTopic =
+      (viewMode === 'reader' && activeTopic) ||
+      (termsPopupTopicId ? topics.find((t) => t.id === termsPopupTopicId) || null : null);
+    let cancelled = false;
+
+    const extractForTopic = async (topic: TopicArticle) => {
+      const existingTerms = detectedTermsByTopicId[topic.id] || [];
+      const excludeLower = new Set(existingTerms.map((t) => t.term.trim().toLowerCase()));
+      const topicCorpus = buildTopicCorpusText(topic);
+      const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 120, true);
       if (!cancelled) {
         setOfflineDetectedTermsByTopicId((prev) => ({
           ...prev,
           [topic.id]: resolved
         }));
       }
-    });
+    };
 
+    const run = async () => {
+      if (priorityTopic && !offlineDetectedTermsByTopicId[priorityTopic.id]) {
+        await extractForTopic(priorityTopic);
+      }
+      if (cancelled || viewMode === 'reader') return;
+      // Background extraction for topic list cards so "Terms (N)" includes WHO UMD medical terms
+      const pending = topics.filter((t) => !offlineDetectedTermsByTopicId[t.id]).slice(0, 20);
+      for (const topic of pending) {
+        if (cancelled) break;
+        await extractForTopic(topic);
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    };
+
+    void run();
     return () => {
       cancelled = true;
     };
-  }, [viewMode, activeTopic, detectedTermsByTopicId]);
+  }, [viewMode, activeTopic, termsPopupTopicId, topics, detectedTermsByTopicId]);
 
   // Category Counts
   const categoryCounts = useMemo(() => {
@@ -922,7 +958,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const studiedIdSet = new Set(studiedTermsLog.map((e) => e.termId));
 
     for (const topic of topics) {
-      const detected = detectedTermsByTopicId[topic.id] || [];
+      const detected = getMergedTopicMedicalTerms(topic.id);
       for (const dt of detected) {
         const isSavedFromTopic =
           (dt.collections || []).includes('Extracted from Topics') ||
@@ -1559,8 +1595,46 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     return null;
   };
 
-  const extractWordAtTapPoint = (clientX?: number, clientY?: number): string => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return '';
+  const extractWordContextFromTextAtOffset = (
+    text: string,
+    rawOffset: number
+  ): { word: string; prevWord: string; nextWord: string } => {
+    if (!text) return { word: '', prevWord: '', nextWord: '' };
+    const isWordChar = (ch: string) => /[A-Za-z0-9\u0600-\u06FF'-]/.test(ch);
+    let idx = Math.max(0, Math.min(rawOffset, text.length - 1));
+    if (!isWordChar(text[idx] || '')) {
+      if (idx > 0 && isWordChar(text[idx - 1] || '')) idx -= 1;
+      else if (idx + 1 < text.length && isWordChar(text[idx + 1] || '')) idx += 1;
+      else if (idx > 1 && isWordChar(text[idx - 2] || '')) idx -= 2;
+      else if (idx + 2 < text.length && isWordChar(text[idx + 2] || '')) idx += 2;
+      else return { word: '', prevWord: '', nextWord: '' };
+    }
+    let start = idx;
+    let end = idx + 1;
+    while (start > 0 && isWordChar(text[start - 1])) start -= 1;
+    while (end < text.length && isWordChar(text[end])) end += 1;
+    const word = text.slice(start, end).trim();
+
+    let prevWord = '';
+    const beforeSlice = text.slice(0, start);
+    const prevMatch = beforeSlice.match(/([A-Za-z0-9\u0600-\u06FF'-]{2,})\s+$/);
+    if (prevMatch) prevWord = prevMatch[1];
+
+    let nextWord = '';
+    const afterSlice = text.slice(end);
+    const nextMatch = afterSlice.match(/^\s+([A-Za-z0-9\u0600-\u06FF'-]{2,})/);
+    if (nextMatch) nextWord = nextMatch[1];
+
+    return { word, prevWord, nextWord };
+  };
+
+  const extractWordAtTapPoint = (
+    clientX?: number,
+    clientY?: number
+  ): { word: string; prevWord: string; nextWord: string } => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return { word: '', prevWord: '', nextWord: '' };
+    }
     if (typeof clientX === 'number' && typeof clientY === 'number') {
       try {
         let node: Node | null = null;
@@ -1585,15 +1659,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         }
         const resolved = resolveTextNodeFromCaret(node, offset);
         if (resolved) {
-          const word = extractWordFromTextAtOffset(resolved.textNode.textContent || '', resolved.offset);
-          if (word && word.length >= 2) return word;
+          const ctx = extractWordContextFromTextAtOffset(resolved.textNode.textContent || '', resolved.offset);
+          if (ctx.word && ctx.word.length >= 2) return ctx;
         }
         // Fallback: if tapped directly on an inline span/strong/mark holding a single short term
         const hitEl = document.elementFromPoint(clientX, clientY);
         if (hitEl && hitEl.childElementCount === 0) {
           const inlineTxt = (hitEl.textContent || '').trim();
           if (inlineTxt && inlineTxt.length >= 2 && inlineTxt.length <= 40 && !/\n/.test(inlineTxt) && inlineTxt.split(/\s+/).length <= 3) {
-            return inlineTxt;
+            return { word: inlineTxt, prevWord: '', nextWord: '' };
           }
         }
       } catch {
@@ -1602,9 +1676,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     }
     const selText = window.getSelection()?.toString().trim() || '';
     if (selText && selText.length >= 2 && selText.length <= 48 && !/\n/.test(selText)) {
-      return selText;
+      return { word: selText, prevWord: '', nextWord: '' };
     }
-    return '';
+    return { word: '', prevWord: '', nextWord: '' };
   };
 
   const handleDoubleTapTranslate = async (clientX?: number, clientY?: number) => {
@@ -1613,18 +1687,55 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     if (now - lastDoubleTapTranslateAtRef.current < 320) return;
     lastDoubleTapTranslateAtRef.current = now;
 
-    const rawWord = extractWordAtTapPoint(clientX, clientY);
-    const cleaned = rawWord
-      .replace(/^[.,;:!?()[\]{}"'«»“”‘’—–-]+|[.,;:!?()[\]{}"'«»“”‘’—–-]+$/g, '')
-      .trim();
+    const stripEdgePunct = (s: string) =>
+      s
+        .replace(/^[.,;:!?()[\]{}"'«»“”‘’—–-]+|[.,;:!?()[\]{}"'«»“”‘’—–-]+$/g, '')
+        .trim();
+
+    const tapCtx = extractWordAtTapPoint(clientX, clientY);
+    const cleaned = stripEdgePunct(tapCtx.word);
     if (!cleaned || cleaned.length < 2) return;
 
+    const prevClean = stripEdgePunct(tapCtx.prevWord);
+    const nextClean = stripEdgePunct(tapCtx.nextWord);
+
+    // 1. Check compound 2-word medical terms first (e.g. "myocardial infarction", "aortic dissection", "fatty streaks")
+    const phraseCandidates = [
+      prevClean ? `${prevClean} ${cleaned}` : '',
+      nextClean ? `${cleaned} ${nextClean}` : ''
+    ].filter(Boolean);
+
+    for (const phrase of phraseCandidates) {
+      const personalPhrase = findTermForSelectedString(phrase);
+      if (personalPhrase) {
+        inspectUserSelection(phrase);
+        return;
+      }
+      const umdPhraseHit = await lookupOfflineExactTerm(phrase, true);
+      if (umdPhraseHit?.translation) {
+        const offlineTerm = offlineEntryToDictionaryTerm(umdPhraseHit);
+        setSelectionState({
+          selectedText: phrase,
+          quotedSentenceEn: '',
+          quotedSentenceAr: '',
+          matchedTerm: offlineTerm,
+          suggestedTranslationAr: offlineTerm.translation,
+          suggestedDefinitionAr: offlineTerm.definitionAr,
+          suggestedPhonetic: offlineTerm.phonetic,
+          suggestedPos: offlineTerm.pos
+        });
+        return;
+      }
+    }
+
+    // 2. Single-word lookup in personal dictionary
     const existingTerm = findTermForSelectedString(cleaned);
     if (existingTerm) {
       inspectUserSelection(cleaned);
       return;
     }
 
+    // 3. Single-word lookup in built-in offline dictionaries (WHO UMD Medical first, then General English)
     const offlineHit = await lookupOfflineExactTerm(cleaned);
     if (offlineHit?.translation) {
       const offlineTerm = offlineEntryToDictionaryTerm(offlineHit);
@@ -1641,8 +1752,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       return;
     }
 
+    // 4. Quick glossary / clinical abbreviations fallback
     const quickHit = lookupQuickWordOrPhraseAr(cleaned, terms, [], '', {});
     if (quickHit?.translationAr) {
+      inspectUserSelection(cleaned);
+      return;
+    }
+
+    // 5. Medical morphology decomposition fallback (for compound Greco-Latin words not listed verbatim)
+    const morphFallback = decomposeMedicalWord(cleaned, terms);
+    if (
+      (morphFallback.prefix || (morphFallback.roots && morphFallback.roots.length > 0) || morphFallback.suffix) &&
+      morphFallback.synthesizedAr &&
+      morphFallback.synthesizedAr !== 'مصطلح أحادي الجذر'
+    ) {
       inspectUserSelection(cleaned);
       return;
     }
@@ -3895,12 +4018,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {(detectedTermsByTopicId[popupTargetTopic.id] || []).length > 0 && (
+                {getMergedTopicMedicalTerms(popupTargetTopic.id).length > 0 && (
                   <button
                     type="button"
                     onClick={() =>
                       handleAddAllTopicTermsToDailyTarget(
-                        detectedTermsByTopicId[popupTargetTopic.id] || []
+                        getMergedTopicMedicalTerms(popupTargetTopic.id)
                       )
                     }
                     className="min-h-[36px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
@@ -3919,9 +4042,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               </div>
             </div>
 
-            {(detectedTermsByTopicId[popupTargetTopic.id] || []).length > 0 ? (
+            {getMergedTopicMedicalTerms(popupTargetTopic.id).length > 0 ? (
               <div className="space-y-2 max-h-[55dvh] overflow-y-auto pr-1">
-                {(detectedTermsByTopicId[popupTargetTopic.id] || []).map((dt) => {
+                {getMergedTopicMedicalTerms(popupTargetTopic.id).map((dt) => {
                   const inTarget = studyQueueTermIds.includes(dt.id);
                   return (
                     <div
@@ -6780,7 +6903,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {orphanTopics.map((topic) => {
-                      const detected = detectedTermsByTopicId[topic.id] || [];
+                      const detected = getMergedTopicMedicalTerms(topic.id);
                       const tQuestions = quizQuestions.filter((q) => q.topicId === topic.id);
                       const primaryTitle = (topic.titleEn || topic.title || '').trim();
                       const secondaryTitle = (topic.titleAr || topic.subtitle || '').trim();
@@ -6915,7 +7038,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       {directBlockTopics.map((topic) => {
-                        const detected = detectedTermsByTopicId[topic.id] || [];
+                        const detected = getMergedTopicMedicalTerms(topic.id);
                         const tBlock = topic.blockId ? blockMap.get(topic.blockId) : undefined;
                         const tSubject = topic.subjectId ? subjectMap.get(topic.subjectId) : undefined;
                         const tQuestions = quizQuestions.filter((q) => q.topicId === topic.id);
@@ -6985,7 +7108,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         return filteredTopics.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {filteredTopics.map((topic) => {
-              const detected = detectedTermsByTopicId[topic.id] || [];
+              const detected = getMergedTopicMedicalTerms(topic.id);
               const tSubject = topic.subjectId
                 ? subjectMap.get(topic.subjectId)
                 : undefined;

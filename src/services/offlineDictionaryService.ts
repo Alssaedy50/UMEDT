@@ -280,78 +280,156 @@ export async function searchOfflineDictionaries(
 }
 
 /**
- * Instant exact lookup for a single English word or phrase across WHO UMD first, then General English.
+ * Instant exact lookup for an English or Arabic word/phrase across WHO UMD first, then General English.
+ * Supports full English & Greco-Latin medical inflections, hyphen/space normalization, and phrase stemming.
  */
-export async function lookupOfflineExactTerm(rawWord: string): Promise<OfflineDictionaryEntry | null> {
+export async function lookupOfflineExactTerm(
+  rawWord: string,
+  medicalOnly = false
+): Promise<OfflineDictionaryEntry | null> {
   const trimmedRaw = (rawWord || '').trim();
   if (!trimmedRaw) return null;
 
-  // Support Arabic word taps as well via pre-indexed offline Arabic search
+  // Support Arabic word taps as well via pre-indexed offline Arabic search (with prefix stripping)
   if (/[\u0600-\u06FF]/.test(trimmedRaw) && !/[A-Za-z]/.test(trimmedRaw)) {
-    const arMatches = await searchOfflineDictionaries(trimmedRaw, 'all', 1);
-    return arMatches[0] || null;
+    const arScope = medicalOnly ? 'Medical' : 'all';
+    const directMatches = await searchOfflineDictionaries(trimmedRaw, arScope, 1);
+    if (directMatches[0]) return directMatches[0];
+    const normAr = trimmedRaw
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .trim();
+    for (const prefix of ['وال', 'بال', 'كال', 'فال', 'ال', 'لل']) {
+      if (normAr.startsWith(prefix) && normAr.length - prefix.length >= 2) {
+        const stripped = normAr.slice(prefix.length);
+        const arMatches = await searchOfflineDictionaries(stripped, arScope, 1);
+        if (arMatches[0]) return arMatches[0];
+      }
+    }
+    return null;
   }
 
-  const clean = trimmedRaw.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+  const clean = trimmedRaw
+    .toLowerCase()
+    .replace(/['’]s$/g, '')
+    .replace(/^[^a-z]+|[^a-z]+$/g, '')
+    .replace(/\s+/g, ' ');
   if (clean.length < 2 || !/^[a-z]/.test(clean)) return null;
 
-  const candidateSet = new Set<string>([clean]);
-  const addStemCandidates = (w: string) => {
-    candidateSet.add(w);
-    if (w.length > 4 && w.endsWith('ies')) candidateSet.add(`${w.slice(0, -3)}y`);
-    if (w.length > 4 && w.endsWith('ied')) candidateSet.add(`${w.slice(0, -3)}y`);
+  const generateWordStems = (w: string): string[] => {
+    const out = new Set<string>([w]);
+    if (w.length > 4 && w.endsWith('ies')) out.add(`${w.slice(0, -3)}y`);
+    if (w.length > 4 && w.endsWith('ied')) out.add(`${w.slice(0, -3)}y`);
     if (w.length > 4 && w.endsWith('ves')) {
-      candidateSet.add(`${w.slice(0, -3)}f`);
-      candidateSet.add(`${w.slice(0, -3)}fe`);
+      out.add(`${w.slice(0, -3)}f`);
+      out.add(`${w.slice(0, -3)}fe`);
+    }
+    // Greco-Latin medical plurals & inflections (matches Android UMEDTDictionaryPopupEngine)
+    if (w.length > 7 && w.endsWith('itides')) out.add(`${w.slice(0, -6)}itis`);
+    if (w.length > 4 && w.endsWith('ae')) out.add(`${w.slice(0, -2)}a`);
+    if (w.length > 5 && w.endsWith('ices')) {
+      const base = w.slice(0, -4);
+      out.add(`${base}ix`);
+      out.add(`${base}ex`);
+    }
+    if (w.length > 5 && w.endsWith('ata')) out.add(`${w.slice(0, -3)}a`);
+    if (w.length > 5 && (w.endsWith('oses') || w.endsWith('ases') || w.endsWith('ises'))) {
+      out.add(`${w.slice(0, -2)}is`);
+    }
+    if (w.length > 4 && w.endsWith('i')) out.add(`${w.slice(0, -1)}us`);
+    if (w.length > 4 && w.endsWith('a')) {
+      const base = w.slice(0, -1);
+      out.add(`${base}um`);
+      out.add(`${base}on`);
     }
     if (w.length > 4 && w.endsWith('es')) {
-      candidateSet.add(w.slice(0, -2));
-      candidateSet.add(w.slice(0, -1));
+      out.add(w.slice(0, -2));
+      out.add(w.slice(0, -1));
     }
     if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('is') && !w.endsWith('us')) {
-      candidateSet.add(w.slice(0, -1));
+      out.add(w.slice(0, -1));
     }
     if (w.length > 5 && w.endsWith('ing')) {
       const stem = w.slice(0, -3);
-      candidateSet.add(stem);
-      candidateSet.add(`${stem}e`);
+      out.add(stem);
+      out.add(`${stem}e`);
       if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
-        candidateSet.add(stem.slice(0, -1));
+        out.add(stem.slice(0, -1));
       }
     }
     if (w.length > 4 && w.endsWith('ed')) {
       const stem = w.slice(0, -2);
-      candidateSet.add(stem);
-      candidateSet.add(w.slice(0, -1));
+      out.add(stem);
+      out.add(w.slice(0, -1));
       if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
-        candidateSet.add(stem.slice(0, -1));
+        out.add(stem.slice(0, -1));
       }
     }
     if (w.length > 4 && w.endsWith('ly')) {
-      candidateSet.add(w.slice(0, -2));
+      out.add(w.slice(0, -2));
     }
     if (w.includes('-')) {
-      candidateSet.add(w.replace(/-/g, ' '));
-      candidateSet.add(w.replace(/-/g, ''));
+      out.add(w.replace(/-/g, ' '));
+      out.add(w.replace(/-/g, ''));
     }
+    return Array.from(out);
   };
-  addStemCandidates(clean);
+
+  const candidateSet = new Set<string>();
+  for (const s of generateWordStems(clean)) {
+    candidateSet.add(s);
+  }
+  // For multi-word phrases (e.g., "fatty streaks", "coronary plaques"), also stem the final word
+  if (clean.includes(' ')) {
+    const parts = clean.split(' ');
+    const last = parts[parts.length - 1];
+    const prefix = parts.slice(0, -1).join(' ');
+    for (const lastStem of generateWordStems(last)) {
+      candidateSet.add(`${prefix} ${lastStem}`);
+    }
+    candidateSet.add(clean.replace(/\s+/g, '-'));
+  }
 
   const candidates = Array.from(candidateSet).filter((c) => c.length >= 2);
   const key = shardKeyForWord(clean);
-  const [umdRows, genRows] = await Promise.all([loadUmdShard(key), loadGeneralShard(key)]);
+  const [umdRows, genRows] = await Promise.all([
+    loadUmdShard(key),
+    medicalOnly ? Promise.resolve([] as [string, string][]) : loadGeneralShard(key)
+  ]);
+
+  const matchesDictKey = (enLower: string, cand: string): boolean => {
+    if (
+      enLower === cand ||
+      enLower.startsWith(`${cand} (`) ||
+      enLower.startsWith(`${cand},`) ||
+      enLower.startsWith(`${cand};`) ||
+      enLower.startsWith(`${cand} [`)
+    ) {
+      return true;
+    }
+    if (cand.includes('-') || enLower.includes('-')) {
+      const enNorm = enLower.replace(/-/g, ' ');
+      const candNorm = cand.replace(/-/g, ' ');
+      if (enNorm === candNorm || enNorm.startsWith(`${candNorm} (`)) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   for (const cand of candidates) {
     for (const [en, ar] of umdRows) {
-      const enLower = en.toLowerCase();
-      if (enLower === cand || enLower.startsWith(`${cand} (`)) {
+      if (matchesDictKey(en.toLowerCase(), cand)) {
         return { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' };
       }
     }
-    for (const [en, ar] of genRows) {
-      const enLower = en.toLowerCase();
-      if (enLower === cand || enLower.startsWith(`${cand} (`)) {
-        return { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' };
+    if (!medicalOnly) {
+      for (const [en, ar] of genRows) {
+        if (matchesDictKey(en.toLowerCase(), cand)) {
+          return { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' };
+        }
       }
     }
   }
