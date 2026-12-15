@@ -255,6 +255,18 @@
     color: var(--color-slate-100);
   }
 
+  ::selection {
+    background-color: rgba(var(--theme-accent-rgb, 16, 185, 129), 0.28);
+    color: #0f172a;
+    -webkit-text-fill-color: #0f172a;
+  }
+
+  html.dark ::selection {
+    background-color: rgba(var(--theme-accent-rgb, 16, 185, 129), 0.42);
+    color: #ffffff;
+    -webkit-text-fill-color: #ffffff;
+  }
+
   body {
     padding-top: env(safe-area-inset-top, 0px);
     padding-left: env(safe-area-inset-left, 0px);

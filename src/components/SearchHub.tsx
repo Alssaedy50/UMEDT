@@ -186,7 +186,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
     const timer = window.setTimeout(() => {
       const task =
         q.length >= 2
-          ? searchOfflineDictionaries(q, effectiveScope, 25)
+          ? searchOfflineDictionaries(q, effectiveScope, 25, () => cancelled)
           : browseOfflineDictionary(effectiveScope, 60);
       task
         .then((res) => {
@@ -201,7 +201,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             setOfflineLoading(false);
           }
         });
-    }, q.length >= 2 ? 140 : 40);
+    }, q.length >= 2 ? 220 : 40);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -209,6 +209,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   }, [searchQuery, selectedCategory, selectedVocabCategory]);
 
   const [draftQuery, setDraftQuery] = React.useState(searchQuery);
+  const [hasInputText, setHasInputText] = React.useState(() => Boolean(searchQuery.trim()));
   const deferredDraftQuery = React.useDeferredValue(draftQuery);
   const [isSearchFocused, setIsSearchFocused] = React.useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = React.useState(-1);
@@ -218,8 +219,52 @@ export const SearchHub: React.FC<SearchHubProps> = ({
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const isComposingRef = React.useRef(false);
   const lastPushedQueryRef = React.useRef(searchQuery);
+  const searchDebounceRef = React.useRef<number | null>(null);
   const blurTimeoutRef = React.useRef<number | null>(null);
   const recognitionRef = React.useRef<SpeechRecognitionInstanceLike | null>(null);
+
+  const commitSearchQueryImmediate = React.useCallback(
+    (nextVal: string) => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = null;
+      }
+      lastPushedQueryRef.current = nextVal;
+      if (searchInputRef.current && searchInputRef.current.value !== nextVal) {
+        searchInputRef.current.value = nextVal;
+      }
+      setHasInputText(Boolean(nextVal.trim()));
+      setDraftQuery(nextVal);
+      onSearchQueryChange(nextVal);
+    },
+    [onSearchQueryChange]
+  );
+
+  const scheduleSearchQueryUpdate = React.useCallback(
+    (nextVal: string) => {
+      setHasInputText(Boolean(nextVal.trim()));
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+      }
+      if (!nextVal) {
+        lastPushedQueryRef.current = '';
+        setDraftQuery('');
+        React.startTransition(() => {
+          onSearchQueryChange('');
+        });
+        return;
+      }
+      searchDebounceRef.current = window.setTimeout(() => {
+        searchDebounceRef.current = null;
+        lastPushedQueryRef.current = nextVal;
+        setDraftQuery(nextVal);
+        React.startTransition(() => {
+          onSearchQueryChange(nextVal);
+        });
+      }, 220);
+    },
+    [onSearchQueryChange]
+  );
 
   const applySpokenQuery = React.useCallback(
     (rawSpoken: string) => {
@@ -230,25 +275,35 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         .trim();
       if (!cleaned) return;
       isComposingRef.current = false;
-      lastPushedQueryRef.current = cleaned;
-      setDraftQuery(cleaned);
-      onSearchQueryChange(cleaned);
+      commitSearchQueryImmediate(cleaned);
       setActiveSuggestionIndex(-1);
       setIsSearchFocused(false);
       showToast(`Voice search for "${cleaned}"`);
     },
-    [onSearchQueryChange, showToast]
+    [commitSearchQueryImmediate, showToast]
   );
 
   React.useEffect(() => {
     if (searchQuery !== lastPushedQueryRef.current) {
       lastPushedQueryRef.current = searchQuery;
       if (!isComposingRef.current) {
+        if (searchInputRef.current && searchInputRef.current.value !== searchQuery) {
+          searchInputRef.current.value = searchQuery;
+        }
+        setHasInputText(Boolean(searchQuery.trim()));
         setDraftQuery(searchQuery);
       }
       setActiveSuggestionIndex(-1);
     }
   }, [searchQuery]);
+
+  React.useEffect(() => {
+    return () => {
+      if (searchDebounceRef.current !== null) {
+        window.clearTimeout(searchDebounceRef.current);
+      }
+    };
+  }, []);
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -617,7 +672,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const query = draftQuery.trim();
+    const query = (searchInputRef.current?.value ?? draftQuery).trim();
     if (!query) {
       searchInputRef.current?.focus();
       return;
@@ -630,17 +685,13 @@ export const SearchHub: React.FC<SearchHubProps> = ({
       return;
     }
 
-    lastPushedQueryRef.current = query;
-    setDraftQuery(query);
-    onSearchQueryChange(query);
+    commitSearchQueryImmediate(query);
     setIsSearchFocused(false);
     setActiveSuggestionIndex(-1);
   };
 
   const handleSelectSuggestion = (item: DictionaryTerm) => {
-    lastPushedQueryRef.current = item.term;
-    setDraftQuery(item.term);
-    onSearchQueryChange(item.term);
+    commitSearchQueryImmediate(item.term);
     setIsSearchFocused(false);
     setActiveSuggestionIndex(-1);
     onOpenTermDetail(item.id);
@@ -783,16 +834,11 @@ export const SearchHub: React.FC<SearchHubProps> = ({
             <input
               ref={searchInputRef}
               type="text"
-              value={draftQuery}
+              defaultValue={searchQuery}
               onChange={(event) => {
-                const nextValue = event.target.value;
-                setDraftQuery(nextValue);
+                const nextValue = event.currentTarget.value;
                 setActiveSuggestionIndex(-1);
-                setIsSearchFocused(true);
-                lastPushedQueryRef.current = nextValue;
-                React.startTransition(() => {
-                  onSearchQueryChange(nextValue);
-                });
+                scheduleSearchQueryUpdate(nextValue);
               }}
               onCompositionStart={() => {
                 isComposingRef.current = true;
@@ -800,9 +846,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               onCompositionEnd={(event) => {
                 isComposingRef.current = false;
                 const committed = event.currentTarget.value;
-                lastPushedQueryRef.current = committed;
-                setDraftQuery(committed);
-                onSearchQueryChange(committed);
+                scheduleSearchQueryUpdate(committed);
               }}
               onFocus={() => {
                 if (blurTimeoutRef.current !== null) {
@@ -822,9 +866,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                     domValue || pastedText.replace(/[\r\n]+/g, ' ').trim();
                   if (!resolved) return;
                   isComposingRef.current = false;
-                  lastPushedQueryRef.current = resolved;
-                  setDraftQuery(resolved);
-                  onSearchQueryChange(resolved);
+                  commitSearchQueryImmediate(resolved);
                   setActiveSuggestionIndex(-1);
                   setIsSearchFocused(true);
                 }, 0);
@@ -833,9 +875,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                 isComposingRef.current = false;
                 const latestValue = event.currentTarget.value ?? '';
                 if (latestValue !== lastPushedQueryRef.current) {
-                  lastPushedQueryRef.current = latestValue;
-                  setDraftQuery(latestValue);
-                  onSearchQueryChange(latestValue);
+                  commitSearchQueryImmediate(latestValue);
                 }
                 if (blurTimeoutRef.current !== null) {
                   window.clearTimeout(blurTimeoutRef.current);
@@ -860,7 +900,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
               className="w-full min-h-[44px] pl-9 pr-28 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none transition-colors shadow-xs [user-select:text] [-webkit-user-select:text]"
             />
             <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              {!draftQuery.trim() ? (
+              {!hasInputText ? (
                 <>
                   <button
                     type="button"
@@ -897,9 +937,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
                   type="button"
                   onClick={() => {
                     isComposingRef.current = false;
-                    lastPushedQueryRef.current = '';
-                    setDraftQuery('');
-                    onSearchQueryChange('');
+                    commitSearchQueryImmediate('');
                     setActiveSuggestionIndex(-1);
                     searchInputRef.current?.focus();
                   }}

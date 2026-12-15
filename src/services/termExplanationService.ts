@@ -1584,6 +1584,108 @@ export function isAiVoiceTtsEnabled(): boolean {
   return getAvailableVoiceOptions(cfg).length > 0;
 }
 
+function splitTextForShortTts(text: string, maxChars = 185, maxChunks = 4): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+
+  const chunks: string[] = [];
+  let remaining = clean;
+  while (remaining.length > 0 && chunks.length < maxChunks) {
+    if (remaining.length <= maxChars) {
+      chunks.push(remaining);
+      break;
+    }
+    const slice = remaining.slice(0, maxChars);
+    // Prefer splitting at sentence or clause punctuation, then whitespace
+    let cut = Math.max(
+      slice.lastIndexOf('. '),
+      slice.lastIndexOf('، '),
+      slice.lastIndexOf('؛ '),
+      slice.lastIndexOf('! '),
+      slice.lastIndexOf('؟ '),
+      slice.lastIndexOf('? ')
+    );
+    if (cut > Math.floor(maxChars * 0.45)) {
+      cut += 1;
+    } else {
+      const spaceIdx = slice.lastIndexOf(' ');
+      cut = spaceIdx > Math.floor(maxChars * 0.4) ? spaceIdx : maxChars;
+    }
+    chunks.push(remaining.slice(0, cut).trim());
+    remaining = remaining.slice(cut).trim();
+  }
+  return chunks.filter(Boolean);
+}
+
+async function concatWavBlobsToDataUrl(blobs: Blob[]): Promise<string> {
+  if (blobs.length === 1) return blobToDataUrl(blobs[0]);
+  const buffers = await Promise.all(blobs.map((b) => b.arrayBuffer()));
+  const first = new DataView(buffers[0]);
+  if (buffers[0].byteLength < 44) return blobToDataUrl(blobs[0]);
+
+  const pcmSlices: Uint8Array[] = [];
+  let totalDataBytes = 0;
+  for (const buf of buffers) {
+    const view = new DataView(buf);
+    // Locate the 'data' subchunk safely (usually starts at offset 36)
+    let offset = 12;
+    let dataStart = 44;
+    let dataLen = Math.max(0, buf.byteLength - 44);
+    while (offset + 8 <= buf.byteLength) {
+      const chunkId =
+        String.fromCharCode(
+          view.getUint8(offset),
+          view.getUint8(offset + 1),
+          view.getUint8(offset + 2),
+          view.getUint8(offset + 3)
+        );
+      const chunkSize = view.getUint32(offset + 4, true);
+      if (chunkId === 'data') {
+        dataStart = offset + 8;
+        dataLen = Math.min(chunkSize, buf.byteLength - dataStart);
+        break;
+      }
+      offset += 8 + chunkSize;
+    }
+    const pcm = new Uint8Array(buf, dataStart, dataLen);
+    pcmSlices.push(pcm);
+    totalDataBytes += pcm.byteLength;
+  }
+
+  const out = new ArrayBuffer(44 + totalDataBytes);
+  const outBytes = new Uint8Array(out);
+  const outView = new DataView(out);
+  // Copy standard 44-byte WAV header fields from first buffer
+  const channels = first.getUint16(22, true) || 1;
+  const sampleRate = first.getUint32(24, true) || 24000;
+  const bitsPerSample = first.getUint16(34, true) || 16;
+  const writeAscii = (pos: number, s: string) => {
+    for (let i = 0; i < s.length; i++) outView.setUint8(pos + i, s.charCodeAt(i));
+  };
+  writeAscii(0, 'RIFF');
+  outView.setUint32(4, 36 + totalDataBytes, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  outView.setUint32(16, 16, true);
+  outView.setUint16(20, 1, true);
+  outView.setUint16(22, channels, true);
+  outView.setUint32(24, sampleRate, true);
+  outView.setUint32(28, (sampleRate * channels * bitsPerSample) / 8, true);
+  outView.setUint16(32, (channels * bitsPerSample) / 8, true);
+  outView.setUint16(34, bitsPerSample, true);
+  writeAscii(36, 'data');
+  outView.setUint32(40, totalDataBytes, true);
+
+  let writePos = 44;
+  for (const slice of pcmSlices) {
+    outBytes.set(slice, writePos);
+    writePos += slice.byteLength;
+  }
+
+  return blobToDataUrl(new Blob([out], { type: 'audio/wav' }));
+}
+
 async function synthesizeAiVoiceDataUrl(
   text: string,
   lang: string,
@@ -1605,86 +1707,105 @@ async function synthesizeAiVoiceDataUrl(
       ? [pref, ...(['gemini', 'groq', 'openai'] as AiProviderProfileId[]).filter((p) => p !== pref)]
       : ['gemini', 'groq', 'openai'];
 
-  let lastError = 'لا يوجد نموذج صوتي متاح حالياً.';
+  const providerErrors: string[] = [];
 
   for (const pid of order) {
     if (pid === 'gemini' && geminiKey) {
-      try {
-        const ttsModel =
-          cfg.aiVoiceModel && cfg.aiVoiceModel.includes('gemini') && cfg.aiVoiceModel.includes('tts')
-            ? cfg.aiVoiceModel
-            : 'gemini-2.5-flash-preview-tts';
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          ttsModel
-        )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-        const res = await fetchWithTimeout(
-          endpoint,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts: [{ text: trimmed }] }],
-              generationConfig: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: isArabic ? 'Kore' : 'Puck'
+      const preferredGeminiTts =
+        cfg.aiVoiceModel && cfg.aiVoiceModel.includes('gemini') && cfg.aiVoiceModel.includes('tts')
+          ? cfg.aiVoiceModel.trim()
+          : '';
+      const geminiTtsModels = Array.from(
+        new Set([
+          ...(preferredGeminiTts ? [preferredGeminiTts] : []),
+          'gemini-2.5-flash-preview-tts',
+          'gemini-3.1-flash-tts-preview',
+          'gemini-2.5-pro-preview-tts'
+        ])
+      );
+
+      let geminiLastErr = '';
+      for (const ttsModel of geminiTtsModels) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            ttsModel
+          )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+          const res = await fetchWithTimeout(
+            endpoint,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: trimmed }] }],
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: {
+                        voiceName: isArabic ? 'Kore' : 'Puck'
+                      }
                     }
                   }
                 }
-              }
-            })
-          },
-          22000
-        );
-        if (!res.ok) {
-          const errBody = await res.text().catch(() => '');
-          lastError = parseProviderErrorMessage(res.status, errBody, 'Gemini TTS');
-          continue;
-        }
-        const json = (await res.json()) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }>;
-            };
-          }>;
-        };
-        const inline = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-        if (inline?.data) {
-          const mime = (inline.mimeType || '').toLowerCase();
-          if (mime && !mime.includes('pcm') && !mime.includes('l16')) {
+              })
+            },
+            22000
+          );
+          if (!res.ok) {
+            const errBody = await res.text().catch(() => '');
+            geminiLastErr = parseProviderErrorMessage(res.status, errBody, `Gemini TTS (${ttsModel})`);
+            // If API key itself is invalid, no need to test other Gemini models
+            if (res.status === 401 || res.status === 403) break;
+            continue;
+          }
+          const json = (await res.json()) as {
+            candidates?: Array<{
+              content?: {
+                parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }>;
+              };
+            }>;
+          };
+          const parts = json?.candidates?.[0]?.content?.parts || [];
+          const inline = parts.find((p) => Boolean(p?.inlineData?.data))?.inlineData;
+          if (inline?.data) {
+            const mime = (inline.mimeType || '').toLowerCase();
+            if (mime && !mime.includes('pcm') && !mime.includes('l16')) {
+              return {
+                dataUrl: `data:${inline.mimeType};base64,${inline.data}`,
+                sourceLabel: `Gemini (${ttsModel})`
+              };
+            }
+            const rateMatch = mime.match(/rate=(\d+)/i);
+            const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+            const binary = atob(inline.data);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
             return {
-              dataUrl: `data:${inline.mimeType};base64,${inline.data}`,
+              dataUrl: pcm16ToWavDataUrl(bytes, sampleRate),
               sourceLabel: `Gemini (${ttsModel})`
             };
           }
-          const binary = atob(inline.data);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          return {
-            dataUrl: pcm16ToWavDataUrl(bytes, 24000),
-            sourceLabel: `Gemini (${ttsModel})`
-          };
+          geminiLastErr = `Gemini TTS (${ttsModel}): لم يرجع بيانات صوتية.`;
+        } catch (err) {
+          geminiLastErr = formatFriendlyError(err, 'تعذر تشغيل صوت Gemini.');
         }
-      } catch (err) {
-        lastError = formatFriendlyError(err, 'تعذر تشغيل صوت Gemini.');
       }
+      if (geminiLastErr) providerErrors.push(geminiLastErr);
     }
 
     if (pid === 'groq' && groqKey) {
-      const groqAttempts = isArabic
-        ? [
-            { model: 'canopylabs/orpheus-arabic-saudi', voice: 'fahad' },
-            { model: 'playai-tts-arabic', voice: 'Ahmad-PlayAI' }
-          ]
-        : [
-            { model: 'canopylabs/orpheus-v1-english', voice: 'troy' },
-            { model: 'playai-tts', voice: 'Fritz-PlayAI' }
-          ];
+      // Only active Orpheus models (playai-tts / playai-tts-arabic were decommissioned by Groq)
+      // Orpheus enforces a strict 200-character max input per request, so we chunk cleanly.
+      const groqModel = isArabic
+        ? 'canopylabs/orpheus-arabic-saudi'
+        : 'canopylabs/orpheus-v1-english';
+      const groqVoice = isArabic ? 'fahad' : 'troy';
+      const chunks = splitTextForShortTts(trimmed, 185, 4);
 
-      for (const ga of groqAttempts) {
-        try {
+      try {
+        const wavBlobs: Blob[] = [];
+        let groqErr = '';
+        for (const chunk of chunks) {
           const res = await fetchWithTimeout(
             'https://api.groq.com/openai/v1/audio/speech',
             {
@@ -1694,9 +1815,9 @@ async function synthesizeAiVoiceDataUrl(
                 Authorization: `Bearer ${groqKey}`
               },
               body: JSON.stringify({
-                model: ga.model,
-                voice: ga.voice,
-                input: trimmed,
+                model: groqModel,
+                voice: groqVoice,
+                input: chunk,
                 response_format: 'wav'
               })
             },
@@ -1704,15 +1825,22 @@ async function synthesizeAiVoiceDataUrl(
           );
           if (!res.ok) {
             const errBody = await res.text().catch(() => '');
-            lastError = parseProviderErrorMessage(res.status, errBody, 'Groq TTS');
-            continue;
+            if (/terms|accept/i.test(errBody)) {
+              groqErr = `Groq Orpheus يتطلب الموافقة على شروط النموذج مرة واحدة من لوحة تحكم Groq (${groqModel}).`;
+            } else {
+              groqErr = parseProviderErrorMessage(res.status, errBody, 'Groq TTS');
+            }
+            break;
           }
-          const blob = await res.blob();
-          const dataUrl = await blobToDataUrl(blob);
-          return { dataUrl, sourceLabel: `Groq (${ga.model})` };
-        } catch (err) {
-          lastError = formatFriendlyError(err, 'تعذر تشغيل صوت Groq.');
+          wavBlobs.push(await res.blob());
         }
+        if (!groqErr && wavBlobs.length > 0) {
+          const dataUrl = await concatWavBlobsToDataUrl(wavBlobs);
+          return { dataUrl, sourceLabel: `Groq (${groqModel})` };
+        }
+        if (groqErr) providerErrors.push(groqErr);
+      } catch (err) {
+        providerErrors.push(formatFriendlyError(err, 'تعذر تشغيل صوت Groq.'));
       }
     }
 
@@ -1737,26 +1865,32 @@ async function synthesizeAiVoiceDataUrl(
         );
         if (!res.ok) {
           const errBody = await res.text().catch(() => '');
-          lastError = parseProviderErrorMessage(res.status, errBody, 'OpenAI TTS');
+          providerErrors.push(parseProviderErrorMessage(res.status, errBody, 'OpenAI TTS'));
           continue;
         }
         const blob = await res.blob();
         const dataUrl = await blobToDataUrl(blob);
         return { dataUrl, sourceLabel: 'OpenAI (gpt-4o-mini-tts)' };
       } catch (err) {
-        lastError = formatFriendlyError(err, 'تعذر تشغيل صوت OpenAI.');
+        providerErrors.push(formatFriendlyError(err, 'تعذر تشغيل صوت OpenAI.'));
       }
     }
   }
 
-  return { errorMessage: lastError };
+  return {
+    errorMessage:
+      providerErrors.length > 0
+        ? providerErrors.join(' | ')
+        : 'لا يوجد نموذج صوتي متاح حالياً.'
+  };
 }
 
 export async function playAiVoiceTts(
   text: string,
   lang: string,
   onEnded?: () => void,
-  overrideConfig?: AiExplanationConfig
+  overrideConfig?: AiExplanationConfig,
+  rate?: number
 ): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
   if (!overrideConfig && !isAiVoiceTtsEnabled()) return false;
@@ -1783,6 +1917,9 @@ export async function playAiVoiceTts(
   try {
     const audio = new Audio(dataUrl);
     audio.preload = 'auto';
+    if (typeof rate === 'number' && Number.isFinite(rate) && rate > 0) {
+      audio.playbackRate = Math.max(0.5, Math.min(2.0, rate));
+    }
     activeAiAudioElement = audio;
     audio.onended = () => {
       if (activeAiAudioElement === audio) activeAiAudioElement = null;

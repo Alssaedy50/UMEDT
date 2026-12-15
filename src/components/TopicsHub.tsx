@@ -166,7 +166,7 @@ interface TopicsHubProps {
   onToggleFavoriteTopic: (topicId: string, e?: React.MouseEvent) => void;
   onToggleFavoriteTerm?: (termId: string, e?: React.MouseEvent) => void;
   onToggleAlreadyKnownTerm?: (termId: string, explicitValue?: boolean) => void;
-  onOpenTermDetail: (termId: string) => void;
+  onOpenTermDetail: (termId: string, fallbackTerm?: DictionaryTerm) => void;
   onSaveNewTermFromTopic: (
     newTerm: DictionaryTerm,
     newLinkedSentences: LinkedSentence[]
@@ -1078,7 +1078,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       action: 'viewed'
     });
     setStudiedTermsLog(updatedLog);
-    onOpenTermDetail(term.id);
+    setSelectionMiniChatOpen(false);
+    setSelectionState(null);
+    onOpenTermDetail(term.id, term);
   };
 
   // Launch Quiz Center for a specific scope
@@ -5866,8 +5868,94 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     </button>
                   </div>
 
+                  {/* Clean Explanation Area (Arabic & English) */}
+                  {(selectionState.matchedTerm.definitionAr || selectionState.matchedTerm.definitionEn) && (
+                    <div className="space-y-2">
+                      {selectionState.matchedTerm.definitionAr && (
+                        <div className="flex items-start justify-between gap-2">
+                          <p
+                            dir="auto"
+                            className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed flex-1"
+                          >
+                            {selectionState.matchedTerm.definitionAr}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onTriggerTTS(
+                                selectionState.matchedTerm!.definitionAr || '',
+                                `topic-sel-def-ar-${selectionState.matchedTerm!.id}`,
+                                'ar-SA'
+                              )
+                            }
+                            className="h-6 w-6 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-emerald-600 shrink-0"
+                            title="استمع للشرح"
+                            aria-label="Listen to explanation"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                      {selectionState.matchedTerm.definitionEn && (
+                        <p
+                          dir="ltr"
+                          className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-left"
+                        >
+                          {selectionState.matchedTerm.definitionEn}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Compact Example */}
+                  {selectionState.matchedTerm.examples?.[0] && (
+                    <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1">
+                      <p dir="ltr" className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed">
+                        {selectionState.matchedTerm.examples[0].en}
+                      </p>
+                      {selectionState.matchedTerm.examples[0].ar && (
+                        <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                          {selectionState.matchedTerm.examples[0].ar}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Compact Context Sentence from Topic */}
+                  {selectionState.quotedSentenceEn && (
+                    <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p
+                          dir="ltr"
+                          className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed flex-1"
+                        >
+                          {selectionState.quotedSentenceEn}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onTriggerTTS(
+                              selectionState.quotedSentenceEn,
+                              `topic-sent-tts-${selectionState.matchedTerm!.id}`
+                            )
+                          }
+                          className="h-6 w-6 rounded-md inline-flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 shrink-0"
+                          title="استمع للجملة"
+                          aria-label="Pronounce sentence"
+                        >
+                          <Volume2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      {selectionState.quotedSentenceAr && (
+                        <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                          {selectionState.quotedSentenceAr}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Single Compact Row of Tiny Icon-Only Actions (Zero bulky text buttons) */}
-                  <div className="flex items-center gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800 flex-wrap">
+                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap">
                     <button
                       type="button"
                       onClick={() =>
@@ -6087,91 +6175,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                     </button>
                   </div>
 
-                  {/* Clean Explanation Area (Arabic & English) */}
-                  {(selectionState.matchedTerm.definitionAr || selectionState.matchedTerm.definitionEn) && (
-                    <div className="space-y-2">
-                      {selectionState.matchedTerm.definitionAr && (
-                        <div className="flex items-start justify-between gap-2">
-                          <p
-                            dir="auto"
-                            className="text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-relaxed flex-1"
-                          >
-                            {selectionState.matchedTerm.definitionAr}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onTriggerTTS(
-                                selectionState.matchedTerm!.definitionAr || '',
-                                `topic-sel-def-ar-${selectionState.matchedTerm!.id}`,
-                                'ar-SA'
-                              )
-                            }
-                            className="h-6 w-6 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-emerald-600 shrink-0"
-                            title="استمع للشرح"
-                            aria-label="Listen to explanation"
-                          >
-                            <Volume2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      )}
-                      {selectionState.matchedTerm.definitionEn && (
-                        <p
-                          dir="ltr"
-                          className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-left"
-                        >
-                          {selectionState.matchedTerm.definitionEn}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Compact Example */}
-                  {selectionState.matchedTerm.examples?.[0] && (
-                    <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1">
-                      <p dir="ltr" className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed">
-                        {selectionState.matchedTerm.examples[0].en}
-                      </p>
-                      {selectionState.matchedTerm.examples[0].ar && (
-                        <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                          {selectionState.matchedTerm.examples[0].ar}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Compact Context Sentence from Topic */}
-                  {selectionState.quotedSentenceEn && (
-                    <div className="px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <p
-                          dir="ltr"
-                          className="text-xs text-slate-800 dark:text-slate-200 text-left leading-relaxed flex-1"
-                        >
-                          {selectionState.quotedSentenceEn}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onTriggerTTS(
-                              selectionState.quotedSentenceEn,
-                              `topic-sent-tts-${selectionState.matchedTerm!.id}`
-                            )
-                          }
-                          className="h-6 w-6 rounded-md inline-flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 shrink-0"
-                          title="استمع للجملة"
-                          aria-label="Pronounce sentence"
-                        >
-                          <Volume2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                      {selectionState.quotedSentenceAr && (
-                        <p dir="auto" className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                          {selectionState.quotedSentenceAr}
-                        </p>
-                      )}
-                    </div>
-                  )}
                 </div>
               ) : (
                 <form onSubmit={handleInstantSaveUnknownTerm} className="space-y-3.5">

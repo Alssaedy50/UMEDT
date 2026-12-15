@@ -491,6 +491,7 @@ export default function App() {
 
   // Contextual Full-Card Sheet State (opens over any screen when a term is tapped)
   const [detailTermId, setDetailTermId] = useState<string | null>(null);
+  const [transientDetailTerm, setTransientDetailTerm] = useState<DictionaryTerm | null>(null);
   const [detailHistory, setDetailHistory] = useState<string[]>([]);
   const [selectedDesktopTermId, setSelectedDesktopTermId] = useState<string>('m1');
 
@@ -1538,7 +1539,7 @@ export default function App() {
       void playAiVoiceTts(cleanText, resolvedLang, () => {
         if (speakingKeyRef.current === key) speakingKeyRef.current = null;
         setSpeakingKey((current) => (current === key ? null : current));
-      }).then((played) => {
+      }, undefined, rate).then((played) => {
         if (!played && speakingKeyRef.current === key) {
           const fallbackWin = window as unknown as {
             UMEDAndroidBridge?: { speakText?: (t: string, l: string, k: string) => string };
@@ -1980,20 +1981,39 @@ export default function App() {
   }, [webCopyLookupEnabled, findCopiedDictionaryMatch, showFloatingCopiedTranslationCard]);
 
   // Open Contextual Full Term Sheet & Record in Recent Searches
-  const openTermDetail = (termId: string) => {
-    setSelectedDesktopTermId(termId);
-    setDetailTermId(termId);
-    setDetailHistory((prev) => [...prev, termId]);
+  const openTermDetail = (termId: string, fallbackTerm?: DictionaryTerm) => {
+    const existingById = terms.find((t) => t.id === termId);
+    const existingByText =
+      !existingById && fallbackTerm
+        ? terms.find(
+            (t) =>
+              (t.termNormalized || t.term).trim().toLowerCase() ===
+              (fallbackTerm.termNormalized || fallbackTerm.term).trim().toLowerCase()
+          )
+        : undefined;
+    const resolvedId = existingById?.id || existingByText?.id || termId;
+
+    if (existingById || existingByText) {
+      setTransientDetailTerm(null);
+    } else if (fallbackTerm) {
+      setTransientDetailTerm(fallbackTerm);
+    }
+
+    setSelectedDesktopTermId(resolvedId);
+    setDetailTermId(resolvedId);
+    setDetailHistory((prev) => [...prev, resolvedId]);
     setPreviewTerm(null);
-    setRecentTermIds((prev) => {
-      const next = [termId, ...prev.filter((id) => id !== termId)].slice(0, 15);
-      try {
-        window.localStorage.setItem('umed2_recent_searched_terms_v1', JSON.stringify(next));
-      } catch {
-        // ignore storage error
-      }
-      return next;
-    });
+    if (existingById || existingByText) {
+      setRecentTermIds((prev) => {
+        const next = [resolvedId, ...prev.filter((id) => id !== resolvedId)].slice(0, 15);
+        try {
+          window.localStorage.setItem('umed2_recent_searched_terms_v1', JSON.stringify(next));
+        } catch {
+          // ignore storage error
+        }
+        return next;
+      });
+    }
   };
 
   const handleRemoveRecentTerm = (termId: string, e?: React.MouseEvent) => {
@@ -2032,6 +2052,7 @@ export default function App() {
 
   const closeDetailSheet = () => {
     setDetailTermId(null);
+    setTransientDetailTerm(null);
     setDetailHistory([]);
   };
 
@@ -2227,10 +2248,15 @@ export default function App() {
   }, [terms]);
 
   // Active term for the contextual detail modal or desktop side inspector
-  const activeDetailTerm = useMemo(
-    () => terms.find((t) => t.id === (detailTermId || selectedDesktopTermId)) || terms[0],
-    [terms, detailTermId, selectedDesktopTermId]
-  );
+  const activeDetailTerm = useMemo(() => {
+    const targetId = detailTermId || selectedDesktopTermId;
+    const found = terms.find((t) => t.id === targetId);
+    if (found) return found;
+    if (transientDetailTerm && transientDetailTerm.id === targetId) {
+      return transientDetailTerm;
+    }
+    return terms[0];
+  }, [terms, detailTermId, selectedDesktopTermId, transientDetailTerm]);
 
   const termOfDay = useMemo(
     () => terms.find((t) => t.id === termOfDayId) || terms[0],
@@ -2456,10 +2482,14 @@ export default function App() {
   };
 
   const handleUpdateTerm = (updatedTerm: DictionaryTerm) => {
+    if (transientDetailTerm && transientDetailTerm.id === updatedTerm.id) {
+      setTransientDetailTerm(updatedTerm);
+    }
     setTerms((prevTerms) => {
-      const replaced = prevTerms.map((item) =>
-        item.id === updatedTerm.id ? updatedTerm : item
-      );
+      const exists = prevTerms.some((item) => item.id === updatedTerm.id);
+      const replaced = exists
+        ? prevTerms.map((item) => (item.id === updatedTerm.id ? updatedTerm : item))
+        : [updatedTerm, ...prevTerms];
       const nextTerms = autoEnrichTermRelations(updatedTerm, replaced);
       const syncedSentences = syncTermExamplesToSentences(nextTerms, sentences);
       setSentences(syncedSentences);

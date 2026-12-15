@@ -24,11 +24,40 @@ export interface OfflineDictionaryMeta {
 }
 
 type RawShardTuple = [string, string];
+type IndexedShardRow = [string, string, string, string];
 
 const umdShardCache = new Map<string, RawShardTuple[]>();
 const generalShardCache = new Map<string, RawShardTuple[]>();
+const umdIndexedShardCache = new Map<string, IndexedShardRow[]>();
+const generalIndexedShardCache = new Map<string, IndexedShardRow[]>();
 let umdMetaCache: OfflineDictionaryMeta | null = null;
 let generalMetaCache: OfflineDictionaryMeta | null = null;
+
+function yieldToMainThread(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+      window.setTimeout(resolve, 0);
+    } else {
+      resolve();
+    }
+  });
+}
+
+function getIndexedShard(
+  cache: Map<string, IndexedShardRow[]>,
+  key: string,
+  rawRows: RawShardTuple[]
+): IndexedShardRow[] {
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const indexed: IndexedShardRow[] = new Array(rawRows.length);
+  for (let i = 0; i < rawRows.length; i += 1) {
+    const [en, ar] = rawRows[i];
+    indexed[i] = [en, ar, en.toLowerCase(), normalizeArabicForSearch(ar)];
+  }
+  cache.set(key, indexed);
+  return indexed;
+}
 
 function shardKeyForWord(word: string): string {
   const clean = word.trim().toLowerCase();
@@ -129,7 +158,8 @@ function scoreMatch(termLower: string, queryLower: string): number {
 export async function searchOfflineDictionaries(
   rawQuery: string,
   scope: 'all' | 'Medical' | 'General' = 'all',
-  limit = 25
+  limit = 25,
+  shouldCancel?: () => boolean
 ): Promise<OfflineDictionaryEntry[]> {
   const q = rawQuery.trim();
   if (q.length < 2) return [];
@@ -144,34 +174,46 @@ export async function searchOfflineDictionaries(
       scope === 'General' ? Promise.resolve([]) : loadUmdShard(shardKey),
       scope === 'Medical' ? Promise.resolve([]) : loadGeneralShard(shardKey)
     ]);
+    if (shouldCancel?.()) return [];
 
-    for (const [en, ar] of umdRows) {
-      const s = scoreMatch(en.toLowerCase(), qLower);
-      if (s > 0) {
-        scored.push({
-          score: s + 5,
-          entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' }
-        });
+    if (umdRows.length > 0) {
+      const indexedUmd = getIndexedShard(umdIndexedShardCache, shardKey, umdRows);
+      for (let idx = 0; idx < indexedUmd.length; idx += 1) {
+        const [en, ar, enLower] = indexedUmd[idx];
+        const s = scoreMatch(enLower, qLower);
+        if (s > 0) {
+          scored.push({
+            score: s + 5,
+            entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' }
+          });
+        }
       }
     }
-    for (const [en, ar] of genRows) {
-      const s = scoreMatch(en.toLowerCase(), qLower);
-      if (s > 0) {
-        scored.push({
-          score: s,
-          entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
-        });
+    if (shouldCancel?.()) return [];
+
+    if (genRows.length > 0) {
+      const indexedGen = getIndexedShard(generalIndexedShardCache, shardKey, genRows);
+      for (let idx = 0; idx < indexedGen.length; idx += 1) {
+        const [en, ar, enLower] = indexedGen[idx];
+        const s = scoreMatch(enLower, qLower);
+        if (s > 0) {
+          scored.push({
+            score: s,
+            entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
+          });
+        }
       }
     }
   } else {
-    // Arabic query: normalize diacritics/hamzas and scan shards in parallel batches
+    // Arabic query: use pre-normalized shard caches and yield between small batches so mobile IME never freezes
     const qNorm = normalizeArabicForSearch(q);
     if (qNorm.length < 2) return [];
     const keys = 'abcdefghijklmnopqrstuvwxyz'.split('');
-    const batchSize = 6;
+    const batchSize = 2;
     const maxCandidates = Math.max(limit * 4, 80);
 
     for (let i = 0; i < keys.length; i += batchSize) {
+      if (shouldCancel?.()) return [];
       const batch = keys.slice(i, i + batchSize);
       const batchResults = await Promise.all(
         batch.map(async (k) => {
@@ -179,31 +221,40 @@ export async function searchOfflineDictionaries(
             scope === 'General' ? Promise.resolve([]) : loadUmdShard(k),
             scope === 'Medical' ? Promise.resolve([]) : loadGeneralShard(k)
           ]);
-          return { umdRows, genRows };
+          return { k, umdRows, genRows };
         })
       );
+      if (shouldCancel?.()) return [];
 
-      for (const { umdRows, genRows } of batchResults) {
-        for (const [en, ar] of umdRows) {
-          const arNorm = normalizeArabicForSearch(ar);
-          if (!arNorm.includes(qNorm)) continue;
-          const s = scoreArabicMatch(arNorm, qNorm);
-          if (s > 0) {
-            scored.push({
-              score: s + 5,
-              entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' }
-            });
+      for (const { k, umdRows, genRows } of batchResults) {
+        if (shouldCancel?.()) return [];
+        if (umdRows.length > 0) {
+          const indexedUmd = getIndexedShard(umdIndexedShardCache, k, umdRows);
+          for (let idx = 0; idx < indexedUmd.length; idx += 1) {
+            const [en, ar, , arNorm] = indexedUmd[idx];
+            if (!arNorm.includes(qNorm)) continue;
+            const s = scoreArabicMatch(arNorm, qNorm);
+            if (s > 0) {
+              scored.push({
+                score: s + 5,
+                entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' }
+              });
+            }
           }
         }
-        for (const [en, ar] of genRows) {
-          const arNorm = normalizeArabicForSearch(ar);
-          if (!arNorm.includes(qNorm)) continue;
-          const s = scoreArabicMatch(arNorm, qNorm);
-          if (s > 0) {
-            scored.push({
-              score: s,
-              entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
-            });
+        if (shouldCancel?.()) return [];
+        if (genRows.length > 0) {
+          const indexedGen = getIndexedShard(generalIndexedShardCache, k, genRows);
+          for (let idx = 0; idx < indexedGen.length; idx += 1) {
+            const [en, ar, , arNorm] = indexedGen[idx];
+            if (!arNorm.includes(qNorm)) continue;
+            const s = scoreArabicMatch(arNorm, qNorm);
+            if (s > 0) {
+              scored.push({
+                score: s,
+                entry: { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' }
+              });
+            }
           }
         }
       }
@@ -211,6 +262,7 @@ export async function searchOfflineDictionaries(
       if (scored.length >= maxCandidates && scored.some((item) => item.score >= 900)) {
         break;
       }
+      await yieldToMainThread();
     }
   }
 

@@ -312,7 +312,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 pb-3 shadow-2xl flex flex-col"
+          className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
         >
           {/* Compact Top Action Bar */}
           <div className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 py-2.5 flex items-center justify-between gap-2">
@@ -429,77 +429,7 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onTriggerTTS(activeDetailTerm.term, `main-tts-${activeDetailTerm.id}`, 'en-US', 0.94)
-                    }
-                    className={`p-1.5 rounded-lg transition-colors ${
-                      speakingKey === `main-tts-${activeDetailTerm.id}`
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-emerald-600 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                    title="نطق عادي"
-                  >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onTriggerTTS(activeDetailTerm.term, `main-tts-slow-${activeDetailTerm.id}`, 'en-US', 0.68)
-                    }
-                    className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors ${
-                      speakingKey === `main-tts-slow-${activeDetailTerm.id}`
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600'
-                    }`}
-                    title="نطق بطيء"
-                  >
-                    0.7x
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onCopyToClipboard(
-                        `${activeDetailTerm.term} — ${activeDetailTerm.translation}`,
-                        `trans-${activeDetailTerm.id}`,
-                        'Term and translation copied'
-                      )
-                    }
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
-                    title="Copy"
-                  >
-                    {copiedId === `trans-${activeDetailTerm.id}` ? (
-                      <Check className="w-4 h-4 text-emerald-500" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isFetchingExplanation}
-                    onClick={() => void handleFetchMedicalExplanation()}
-                    className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-violet-600 dark:text-violet-400 hover:bg-violet-500/10 disabled:opacity-50 transition-colors"
-                    title={fetchedExplanation ? 'تحديث الشرح الطبي' : 'جلب شرح طبي (عربي وإنجليزي)'}
-                    aria-label="Fetch medical explanation"
-                  >
-                    {isFetchingExplanation ? (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMiniChatOpen(true)}
-                    className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
-                    title="اسأل عن هذا المصطلح"
-                    aria-label="Ask about this term"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+
               </div>
 
               <div dir="auto" className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400">
@@ -905,6 +835,82 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Compact Sticky Bottom Action Bar (Small Icons) */}
+          <div className="sticky bottom-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-4 py-2 flex items-center justify-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                onTriggerTTS(activeDetailTerm.term, `main-tts-${activeDetailTerm.id}`, 'en-US', 0.94)
+              }
+              className={`h-7 w-7 rounded-lg inline-flex items-center justify-center transition-colors ${
+                speakingKey === `main-tts-${activeDetailTerm.id}`
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15'
+              }`}
+              title="نطق عادي"
+              aria-label="Pronounce"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onTriggerTTS(activeDetailTerm.term, `main-tts-slow-${activeDetailTerm.id}`, 'en-US', 0.68)
+              }
+              className={`h-7 px-2 rounded-lg text-[10px] font-extrabold inline-flex items-center justify-center transition-colors ${
+                speakingKey === `main-tts-slow-${activeDetailTerm.id}`
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600'
+              }`}
+              title="نطق بطيء"
+              aria-label="Slow pronunciation"
+            >
+              0.7x
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onCopyToClipboard(
+                  `${activeDetailTerm.term} — ${activeDetailTerm.translation}`,
+                  `trans-${activeDetailTerm.id}`,
+                  'Term and translation copied'
+                )
+              }
+              className="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white transition-colors"
+              title="نسخ"
+              aria-label="Copy"
+            >
+              {copiedId === `trans-${activeDetailTerm.id}` ? (
+                <Check className="w-3.5 h-3.5 text-emerald-500" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={isFetchingExplanation}
+              onClick={() => void handleFetchMedicalExplanation()}
+              className="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-violet-500/10 hover:bg-violet-500/20 text-violet-600 dark:text-violet-400 disabled:opacity-50 transition-colors"
+              title={fetchedExplanation ? 'تحديث الشرح الطبي' : 'جلب شرح طبي (عربي وإنجليزي)'}
+              aria-label="Fetch medical explanation"
+            >
+              {isFetchingExplanation ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMiniChatOpen(true)}
+              className="h-7 w-7 rounded-lg inline-flex items-center justify-center bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 transition-colors"
+              title="اسأل عن هذا المصطلح"
+              aria-label="Ask about this term"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>
