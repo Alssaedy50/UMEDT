@@ -164,9 +164,9 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     if (!el) return;
     const { scale, x, y, rotate } = transformRef.current;
     el.style.transition = withSmoothTransition
-      ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)'
+      ? 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)'
       : 'none';
-    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale}) rotate(${rotate}deg)`;
+    el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)}) rotate(${rotate}deg)`;
   };
 
   const scheduleTransform = () => {
@@ -226,58 +226,69 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     const stage = stageRef.current;
     if (!media || !stage) return;
 
-    const getCenter = () => {
+    let cachedBounds = { cx: window.innerWidth / 2, cy: window.innerHeight / 2, w: window.innerWidth, h: window.innerHeight };
+    const refreshBounds = () => {
       const rect = stage.getBoundingClientRect();
-      return {
+      cachedBounds = {
         cx: rect.left + rect.width / 2,
         cy: rect.top + rect.height / 2,
-        w: rect.width,
-        h: rect.height
+        w: rect.width || window.innerWidth,
+        h: rect.height || window.innerHeight
       };
     };
+    refreshBounds();
+    window.addEventListener('resize', refreshBounds);
 
     const clampPan = (nx: number, ny: number, scale: number) => {
-      if (scale <= 1.01) return { x: 0, y: 0 };
-      const { w, h } = getCenter();
-      const maxX = Math.max(80, (w * (scale - 1)) / 2 + 60);
-      const maxY = Math.max(80, (h * (scale - 1)) / 2 + 60);
+      if (scale <= 1) return { x: 0, y: 0 };
+      // Smooth continuous bounds starting from 0 at scale=1 (zero jump discontinuity!)
+      const maxX = (cachedBounds.w * (scale - 1)) / 2 + Math.min(48, (scale - 1) * 48);
+      const maxY = (cachedBounds.h * (scale - 1)) / 2 + Math.min(48, (scale - 1) * 48);
       return {
         x: Math.min(maxX, Math.max(-maxX, nx)),
         y: Math.min(maxY, Math.max(-maxY, ny))
       };
     };
 
+    const stopPendingTransition = () => {
+      const el = contentRef.current;
+      if (el) el.style.transition = 'none';
+    };
+
     const onTouchStart = (e: TouchEvent) => {
+      e.stopPropagation();
+      refreshBounds();
+      stopPendingTransition();
+
       if (e.touches.length === 2) {
         e.preventDefault();
         const t0 = e.touches[0];
         const t1 = e.touches[1];
-        const dist = Math.max(1, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
-        const { cx, cy } = getCenter();
+        const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
         pinchStartRef.current = {
           dist,
           scale: transformRef.current.scale,
           x: transformRef.current.x,
           y: transformRef.current.y,
-          midX: (t0.clientX + t1.clientX) / 2 - cx,
-          midY: (t0.clientY + t1.clientY) / 2 - cy
+          midX: (t0.clientX + t1.clientX) / 2 - cachedBounds.cx,
+          midY: (t0.clientY + t1.clientY) / 2 - cachedBounds.cy
         };
         panStartRef.current = null;
+        lastTapRef.current = { time: 0, x: 0, y: 0 };
       } else if (e.touches.length === 1) {
         e.preventDefault();
         const t0 = e.touches[0];
         const now = Date.now();
         const tapDist = Math.hypot(t0.clientX - lastTapRef.current.x, t0.clientY - lastTapRef.current.y);
-        if (now - lastTapRef.current.time < 270 && tapDist < 48) {
+        if (now - lastTapRef.current.time < 280 && tapDist < 44) {
           lastTapRef.current = { time: 0, x: 0, y: 0 };
           if (transformRef.current.scale > 1.15) {
             transformRef.current = { ...transformRef.current, scale: 1, x: 0, y: 0 };
           } else {
-            const { cx, cy } = getCenter();
-            const targetScale = 2.6;
+            const targetScale = 2.5;
             const clamped = clampPan(
-              -(t0.clientX - cx) * (targetScale - 1) * 0.6,
-              -(t0.clientY - cy) * (targetScale - 1) * 0.6,
+              -(t0.clientX - cachedBounds.cx) * (targetScale - 1) * 0.55,
+              -(t0.clientY - cachedBounds.cy) * (targetScale - 1) * 0.55,
               targetScale
             );
             transformRef.current = {
@@ -303,21 +314,20 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
 
     const onTouchMove = (e: TouchEvent) => {
       e.preventDefault();
+      e.stopPropagation();
       if (e.touches.length === 2 && pinchStartRef.current) {
         const t0 = e.touches[0];
         const t1 = e.touches[1];
-        const dist = Math.max(1, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
         const ps = pinchStartRef.current;
-        const nextScale = Math.min(6, Math.max(1, ps.scale * (dist / ps.dist)));
+        const rawScale = ps.scale * (dist / ps.dist);
+        const nextScale = Math.min(6, Math.max(0.88, rawScale));
         const ratio = nextScale / ps.scale;
-        const { cx, cy } = getCenter();
-        const curMidX = (t0.clientX + t1.clientX) / 2 - cx;
-        const curMidY = (t0.clientY + t1.clientY) / 2 - cy;
-        const clamped = clampPan(
-          curMidX - (ps.midX - ps.x) * ratio,
-          curMidY - (ps.midY - ps.y) * ratio,
-          nextScale
-        );
+        const curMidX = (t0.clientX + t1.clientX) / 2 - cachedBounds.cx;
+        const curMidY = (t0.clientY + t1.clientY) / 2 - cachedBounds.cy;
+        const rawX = curMidX - (ps.midX - ps.x) * ratio;
+        const rawY = curMidY - (ps.midY - ps.y) * ratio;
+        const clamped = nextScale > 1 ? clampPan(rawX, rawY, nextScale) : { x: 0, y: 0 };
 
         transformRef.current = {
           ...transformRef.current,
@@ -328,7 +338,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         scheduleTransform();
       } else if (e.touches.length === 1 && panStartRef.current) {
         const t0 = e.touches[0];
-        if (transformRef.current.scale > 1.02) {
+        if (transformRef.current.scale > 1.01) {
           const clamped = clampPan(
             panStartRef.current.startX + (t0.clientX - panStartRef.current.x),
             panStartRef.current.startY + (t0.clientY - panStartRef.current.y),
@@ -345,6 +355,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     };
 
     const onTouchEnd = (e: TouchEvent) => {
+      e.stopPropagation();
       if (e.touches.length < 2) {
         pinchStartRef.current = null;
       }
@@ -358,9 +369,15 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         };
       } else if (e.touches.length === 0) {
         panStartRef.current = null;
-        if (transformRef.current.scale <= 1.02) {
+        if (transformRef.current.scale <= 1.03) {
           transformRef.current = { ...transformRef.current, scale: 1, x: 0, y: 0 };
           applyTransformNow(true);
+        } else {
+          const clamped = clampPan(transformRef.current.x, transformRef.current.y, transformRef.current.scale);
+          if (clamped.x !== transformRef.current.x || clamped.y !== transformRef.current.y) {
+            transformRef.current = { ...transformRef.current, x: clamped.x, y: clamped.y };
+            applyTransformNow(true);
+          }
         }
       }
     };
@@ -371,6 +388,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     stage.addEventListener('touchcancel', onTouchEnd, { passive: false });
 
     return () => {
+      window.removeEventListener('resize', refreshBounds);
       stage.removeEventListener('touchstart', onTouchStart);
       stage.removeEventListener('touchmove', onTouchMove);
       stage.removeEventListener('touchend', onTouchEnd);
@@ -399,6 +417,10 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
       className="fixed inset-0 z-[9999] bg-black/95 flex flex-col select-none overflow-hidden"
       style={{ touchAction: 'none' }}
       onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
     >
       {/* Fullscreen Smooth Gesture Stage */}
       <div
@@ -422,7 +444,9 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
           ref={contentRef}
           style={{
             transformOrigin: 'center center',
-            willChange: 'transform'
+            willChange: 'transform',
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden'
           }}
           className="max-w-full max-h-full flex items-center justify-center"
         >

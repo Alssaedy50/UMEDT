@@ -1494,53 +1494,125 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     return exactPair || selectedWord;
   };
 
+  const lastDoubleTapTranslateAtRef = useRef<number>(0);
+
+  const extractWordFromTextAtOffset = (text: string, rawOffset: number): string => {
+    if (!text) return '';
+    const isWordChar = (ch: string) => /[A-Za-z0-9\u0600-\u06FF'-]/.test(ch);
+    let idx = Math.max(0, Math.min(rawOffset, text.length - 1));
+    if (!isWordChar(text[idx] || '')) {
+      if (idx > 0 && isWordChar(text[idx - 1] || '')) {
+        idx = idx - 1;
+      } else if (idx + 1 < text.length && isWordChar(text[idx + 1] || '')) {
+        idx = idx + 1;
+      } else if (idx > 1 && isWordChar(text[idx - 2] || '')) {
+        idx = idx - 2;
+      } else if (idx + 2 < text.length && isWordChar(text[idx + 2] || '')) {
+        idx = idx + 2;
+      } else {
+        return '';
+      }
+    }
+    let start = idx;
+    let end = idx + 1;
+    while (start > 0 && isWordChar(text[start - 1])) start -= 1;
+    while (end < text.length && isWordChar(text[end])) end += 1;
+    return text.slice(start, end).trim();
+  };
+
+  const resolveTextNodeFromCaret = (node: Node | null, offset: number): { textNode: Text; offset: number } | null => {
+    if (!node) return null;
+    if (node.nodeType === Node.TEXT_NODE) {
+      return { textNode: node as Text, offset };
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const el = node as Element;
+      const candidates: Array<{ n: Node | undefined; fromEnd: boolean }> = [
+        { n: el.childNodes[offset], fromEnd: false },
+        { n: el.childNodes[offset - 1], fromEnd: true },
+        { n: el.childNodes[offset + 1], fromEnd: false }
+      ];
+      for (const { n, fromEnd } of candidates) {
+        if (!n) continue;
+        if (n.nodeType === Node.TEXT_NODE && (n.textContent || '').trim()) {
+          const len = (n.textContent || '').length;
+          return { textNode: n as Text, offset: fromEnd ? Math.max(0, len - 1) : 0 };
+        }
+        if (n.nodeType === Node.ELEMENT_NODE) {
+          const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+          let found: Text | null = null;
+          let cur = walker.nextNode();
+          while (cur) {
+            if ((cur.textContent || '').trim()) {
+              found = cur as Text;
+              if (!fromEnd) break;
+            }
+            cur = walker.nextNode();
+          }
+          if (found) {
+            const len = (found.textContent || '').length;
+            return { textNode: found, offset: fromEnd ? Math.max(0, len - 1) : 0 };
+          }
+        }
+      }
+    }
+    return null;
+  };
+
   const extractWordAtTapPoint = (clientX?: number, clientY?: number): string => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return '';
+    if (typeof clientX === 'number' && typeof clientY === 'number') {
+      try {
+        let node: Node | null = null;
+        let offset = 0;
+        const docAny = document as unknown as {
+          caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+          caretRangeFromPoint?: (x: number, y: number) => Range | null;
+        };
+        if (typeof docAny.caretPositionFromPoint === 'function') {
+          const pos = docAny.caretPositionFromPoint(clientX, clientY);
+          if (pos) {
+            node = pos.offsetNode;
+            offset = pos.offset;
+          }
+        }
+        if (!node && typeof docAny.caretRangeFromPoint === 'function') {
+          const range = docAny.caretRangeFromPoint(clientX, clientY);
+          if (range) {
+            node = range.startContainer;
+            offset = range.startOffset;
+          }
+        }
+        const resolved = resolveTextNodeFromCaret(node, offset);
+        if (resolved) {
+          const word = extractWordFromTextAtOffset(resolved.textNode.textContent || '', resolved.offset);
+          if (word && word.length >= 2) return word;
+        }
+        // Fallback: if tapped directly on an inline span/strong/mark holding a single short term
+        const hitEl = document.elementFromPoint(clientX, clientY);
+        if (hitEl && hitEl.childElementCount === 0) {
+          const inlineTxt = (hitEl.textContent || '').trim();
+          if (inlineTxt && inlineTxt.length >= 2 && inlineTxt.length <= 40 && !/\n/.test(inlineTxt) && inlineTxt.split(/\s+/).length <= 3) {
+            return inlineTxt;
+          }
+        }
+      } catch {
+        // fall through to selection fallback
+      }
+    }
     const selText = window.getSelection()?.toString().trim() || '';
     if (selText && selText.length >= 2 && selText.length <= 48 && !/\n/.test(selText)) {
       return selText;
     }
-    if (typeof clientX !== 'number' || typeof clientY !== 'number') return '';
-    try {
-      let node: Node | null = null;
-      let offset = 0;
-      const docAny = document as unknown as {
-        caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-        caretRangeFromPoint?: (x: number, y: number) => Range | null;
-      };
-      if (typeof docAny.caretPositionFromPoint === 'function') {
-        const pos = docAny.caretPositionFromPoint(clientX, clientY);
-        if (pos) {
-          node = pos.offsetNode;
-          offset = pos.offset;
-        }
-      } else if (typeof docAny.caretRangeFromPoint === 'function') {
-        const range = docAny.caretRangeFromPoint(clientX, clientY);
-        if (range) {
-          node = range.startContainer;
-          offset = range.startOffset;
-        }
-      }
-      if (!node || node.nodeType !== Node.TEXT_NODE) return '';
-      const text = node.textContent || '';
-      if (!text) return '';
-      const isWordChar = (ch: string) => /[A-Za-z0-9\u0600-\u06FF'-]/.test(ch);
-      let start = Math.min(offset, text.length);
-      let end = start;
-      if (start > 0 && !isWordChar(text[start] || '') && isWordChar(text[start - 1] || '')) {
-        start -= 1;
-        end = start;
-      }
-      while (start > 0 && isWordChar(text[start - 1])) start -= 1;
-      while (end < text.length && isWordChar(text[end])) end += 1;
-      return text.slice(start, end).trim();
-    } catch {
-      return '';
-    }
+    return '';
   };
 
   const handleDoubleTapTranslate = async (clientX?: number, clientY?: number) => {
     if (!activeTopic) return;
+    const now = Date.now();
+    if (now - lastDoubleTapTranslateAtRef.current < 320) return;
+    lastDoubleTapTranslateAtRef.current = now;
+
     const rawWord = extractWordAtTapPoint(clientX, clientY);
     const cleaned = rawWord
       .replace(/^[.,;:!?()[\]{}"'«»“”‘’—–-]+|[.,;:!?()[\]{}"'«»“”‘’—–-]+$/g, '')
@@ -1566,6 +1638,12 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         suggestedPhonetic: offlineTerm.phonetic,
         suggestedPos: offlineTerm.pos
       });
+      return;
+    }
+
+    const quickHit = lookupQuickWordOrPhraseAr(cleaned, terms, [], '', {});
+    if (quickHit?.translationAr) {
+      inspectUserSelection(cleaned);
       return;
     }
 
@@ -4563,7 +4641,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               const prev = readerLastTapRef.current;
               const dt = now - prev.time;
               const dist = Math.hypot(touch.clientX - prev.x, touch.clientY - prev.y);
-              if (dt > 40 && dt < 320 && dist < 28) {
+              const targetEl = e.target as HTMLElement | null;
+              const isInteractiveTarget = Boolean(targetEl?.closest('button, a, input, textarea, select, img, svg, audio, video'));
+              if (!isInteractiveTarget && dt > 35 && dt < 400 && dist < 44) {
                 readerLastTapRef.current = { time: 0, x: 0, y: 0 };
                 void handleDoubleTapTranslate(touch.clientX, touch.clientY);
               } else {

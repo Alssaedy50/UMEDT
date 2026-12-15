@@ -283,24 +283,61 @@ export async function searchOfflineDictionaries(
  * Instant exact lookup for a single English word or phrase across WHO UMD first, then General English.
  */
 export async function lookupOfflineExactTerm(rawWord: string): Promise<OfflineDictionaryEntry | null> {
-  const clean = rawWord.trim().toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+  const trimmedRaw = (rawWord || '').trim();
+  if (!trimmedRaw) return null;
+
+  // Support Arabic word taps as well via pre-indexed offline Arabic search
+  if (/[\u0600-\u06FF]/.test(trimmedRaw) && !/[A-Za-z]/.test(trimmedRaw)) {
+    const arMatches = await searchOfflineDictionaries(trimmedRaw, 'all', 1);
+    return arMatches[0] || null;
+  }
+
+  const clean = trimmedRaw.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
   if (clean.length < 2 || !/^[a-z]/.test(clean)) return null;
 
-  const candidates: string[] = [clean];
-  if (clean.length > 4 && clean.endsWith('ies')) candidates.push(`${clean.slice(0, -3)}y`);
-  if (clean.length > 4 && clean.endsWith('es')) candidates.push(clean.slice(0, -2));
-  if (clean.length > 3 && clean.endsWith('s') && !clean.endsWith('ss') && !clean.endsWith('is') && !clean.endsWith('us')) {
-    candidates.push(clean.slice(0, -1));
-  }
-  if (clean.length > 5 && clean.endsWith('ing')) {
-    candidates.push(clean.slice(0, -3));
-    candidates.push(`${clean.slice(0, -3)}e`);
-  }
-  if (clean.length > 4 && clean.endsWith('ed')) {
-    candidates.push(clean.slice(0, -2));
-    candidates.push(clean.slice(0, -1));
-  }
+  const candidateSet = new Set<string>([clean]);
+  const addStemCandidates = (w: string) => {
+    candidateSet.add(w);
+    if (w.length > 4 && w.endsWith('ies')) candidateSet.add(`${w.slice(0, -3)}y`);
+    if (w.length > 4 && w.endsWith('ied')) candidateSet.add(`${w.slice(0, -3)}y`);
+    if (w.length > 4 && w.endsWith('ves')) {
+      candidateSet.add(`${w.slice(0, -3)}f`);
+      candidateSet.add(`${w.slice(0, -3)}fe`);
+    }
+    if (w.length > 4 && w.endsWith('es')) {
+      candidateSet.add(w.slice(0, -2));
+      candidateSet.add(w.slice(0, -1));
+    }
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('is') && !w.endsWith('us')) {
+      candidateSet.add(w.slice(0, -1));
+    }
+    if (w.length > 5 && w.endsWith('ing')) {
+      const stem = w.slice(0, -3);
+      candidateSet.add(stem);
+      candidateSet.add(`${stem}e`);
+      if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+        candidateSet.add(stem.slice(0, -1));
+      }
+    }
+    if (w.length > 4 && w.endsWith('ed')) {
+      const stem = w.slice(0, -2);
+      candidateSet.add(stem);
+      candidateSet.add(w.slice(0, -1));
+      if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+        candidateSet.add(stem.slice(0, -1));
+      }
+    }
+    if (w.length > 4 && w.endsWith('ly')) {
+      candidateSet.add(w.slice(0, -2));
+    }
+    if (w.includes('-')) {
+      candidateSet.add(w.replace(/-/g, ' '));
+      candidateSet.add(w.replace(/-/g, ''));
+    }
+  };
+  addStemCandidates(clean);
 
+  const candidates = Array.from(candidateSet).filter((c) => c.length >= 2);
   const key = shardKeyForWord(clean);
   const [umdRows, genRows] = await Promise.all([loadUmdShard(key), loadGeneralShard(key)]);
 
@@ -312,7 +349,8 @@ export async function lookupOfflineExactTerm(rawWord: string): Promise<OfflineDi
       }
     }
     for (const [en, ar] of genRows) {
-      if (en.toLowerCase() === cand) {
+      const enLower = en.toLowerCase();
+      if (enLower === cand || enLower.startsWith(`${cand} (`)) {
         return { term: en, translation: ar, source: 'general_pack', vocabCategory: 'General' };
       }
     }
