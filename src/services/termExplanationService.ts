@@ -945,6 +945,27 @@ interface ResolvedProviderAttempt {
   label: string;
 }
 
+const textModelCooldownUntil = new Map<string, number>();
+const voiceProviderCooldownUntil = new Map<AiProviderProfileId, number>();
+
+function markTextAttemptFailed(attempt: ResolvedProviderAttempt): void {
+  textModelCooldownUntil.set(`${attempt.profileId}:${attempt.model}`, Date.now() + 3 * 60 * 1000);
+}
+
+function clearTextAttemptCooldown(attempt: ResolvedProviderAttempt): void {
+  textModelCooldownUntil.delete(`${attempt.profileId}:${attempt.model}`);
+}
+
+function isTextAttemptCoolingDown(attempt: ResolvedProviderAttempt): boolean {
+  const until = textModelCooldownUntil.get(`${attempt.profileId}:${attempt.model}`);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    textModelCooldownUntil.delete(`${attempt.profileId}:${attempt.model}`);
+    return false;
+  }
+  return true;
+}
+
 function buildDynamicProviderChain(config: AiExplanationConfig): ResolvedProviderAttempt[] {
   // Priority order: active profile first, then Gemini -> Groq -> OpenRouter -> OpenAI -> Custom
   const baseOrder: AiProviderProfileId[] = ['gemini', 'groq', 'openrouter', 'openai', 'custom'];
@@ -992,7 +1013,9 @@ function buildDynamicProviderChain(config: AiExplanationConfig): ResolvedProvide
       }
     }
   }
-  return chain;
+  const ready = chain.filter((a) => !isTextAttemptCoolingDown(a));
+  const cooled = chain.filter((a) => isTextAttemptCoolingDown(a));
+  return [...ready, ...cooled];
 }
 
 export function getConfiguredProvidersCount(config?: AiExplanationConfig): number {
@@ -1018,7 +1041,7 @@ async function fetchExplanationWithAttempt(
     )}:generateContent?key=${encodeURIComponent(attempt.apiKey)}`;
     const generationConfig: Record<string, unknown> = {
       temperature: 0.2,
-      maxOutputTokens: 280,
+      maxOutputTokens: 240,
       responseMimeType: 'application/json'
     };
     if (shouldDisableGeminiThinking(attempt.model)) {
@@ -1030,7 +1053,7 @@ async function fetchExplanationWithAttempt(
         contents: [{ role: 'user', parts: [{ text: buildAiMedicalPrompt(term, translationAr) }] }],
         generationConfig
       },
-      35000
+      12000
     );
     if (!response.ok) {
       const errBody = await response.text().catch(() => '');
@@ -1071,7 +1094,7 @@ async function fetchExplanationWithAttempt(
       body: JSON.stringify({
         model: attempt.model,
         temperature: 0.2,
-        max_tokens: 380,
+        max_tokens: 280,
         messages: [
           {
             role: 'system',
@@ -1082,7 +1105,7 @@ async function fetchExplanationWithAttempt(
         ]
       })
     },
-    35000
+    12000
   );
   if (!response.ok) {
     const errBody = await response.text().catch(() => '');
@@ -1193,9 +1216,11 @@ export async function fetchTermExplanation(
             attempt,
             options?.translationAr
           );
+          clearTextAttemptCooldown(attempt);
           saveCachedTermExplanation(result);
           return { ok: true, explanation: result, fromCache: false };
         } catch (err) {
+          markTextAttemptFailed(attempt);
           lastError = formatFriendlyError(err, lastError);
           // Dynamically move to the next provider / backup model!
         }
@@ -1287,7 +1312,7 @@ export async function fetchTermStarterSuggestions(
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             generationConfig: genCfg
           },
-          20000
+          10000
         );
         if (!res.ok) continue;
         const data = (await res.json()) as {
@@ -1311,7 +1336,7 @@ export async function fetchTermStarterSuggestions(
               messages: [{ role: 'user', content: prompt }]
             })
           },
-          20000
+          10000
         );
         if (!res.ok) continue;
         const data = (await res.json()) as {
@@ -1394,7 +1419,7 @@ export async function askTermFollowUpQuestion(
         ];
         const generationConfig: Record<string, unknown> = {
           temperature: 0.3,
-          maxOutputTokens: 380
+          maxOutputTokens: 320
         };
         if (shouldDisableGeminiThinking(attempt.model)) {
           generationConfig.thinkingConfig = { thinkingBudget: 0 };
@@ -1406,7 +1431,7 @@ export async function askTermFollowUpQuestion(
             contents,
             generationConfig
           },
-          35000
+          15000
         );
         if (!response.ok) {
           const errBody = await response.text().catch(() => '');
@@ -1445,11 +1470,11 @@ export async function askTermFollowUpQuestion(
             body: JSON.stringify({
               model: attempt.model,
               temperature: 0.3,
-              max_tokens: 520,
+              max_tokens: 400,
               messages
             })
           },
-          35000
+          15000
         );
         if (!response.ok) {
           const errBody = await response.text().catch(() => '');
@@ -1686,14 +1711,74 @@ async function concatWavBlobsToDataUrl(blobs: Blob[]): Promise<string> {
   return blobToDataUrl(new Blob([out], { type: 'audio/wav' }));
 }
 
+const AI_TTS_CACHE_STORAGE_NAME = 'umedt-ai-tts-cache-v1';
+const AI_TTS_MAX_PERSISTED = 40;
+let sharedAiAudioElement: HTMLAudioElement | null = null;
+
+function getOrPrimeSharedAudioElement(): HTMLAudioElement | null {
+  if (typeof Audio === 'undefined') return null;
+  if (!sharedAiAudioElement) {
+    sharedAiAudioElement = new Audio();
+    sharedAiAudioElement.preload = 'auto';
+  }
+  return sharedAiAudioElement;
+}
+
+async function readPersistedTtsAudio(cacheKey: string): Promise<string | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(AI_TTS_CACHE_STORAGE_NAME);
+    const reqUrl = `https://umedt-tts.local/${encodeURIComponent(cacheKey)}`;
+    const match = await cache.match(reqUrl);
+    if (!match) return null;
+    return await match.text();
+  } catch {
+    return null;
+  }
+}
+
+async function writePersistedTtsAudio(cacheKey: string, dataUrl: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(AI_TTS_CACHE_STORAGE_NAME);
+    const keys = await cache.keys();
+    if (keys.length >= AI_TTS_MAX_PERSISTED) {
+      await cache.delete(keys[0]);
+    }
+    const reqUrl = `https://umedt-tts.local/${encodeURIComponent(cacheKey)}`;
+    await cache.put(
+      reqUrl,
+      new Response(dataUrl, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function isVoiceProviderCoolingDown(pid: AiProviderProfileId): boolean {
+  const until = voiceProviderCooldownUntil.get(pid);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    voiceProviderCooldownUntil.delete(pid);
+    return false;
+  }
+  return true;
+}
+
+function markVoiceProviderCooldown(pid: AiProviderProfileId, ms = 5 * 60 * 1000): void {
+  voiceProviderCooldownUntil.set(pid, Date.now() + ms);
+}
+
 async function synthesizeAiVoiceDataUrl(
   text: string,
   lang: string,
   overrideConfig?: AiExplanationConfig
 ): Promise<{ dataUrl?: string; sourceLabel?: string; errorMessage?: string }> {
   const cfg = overrideConfig || loadAiExplanationConfig();
+  const isManualTest = Boolean(overrideConfig);
   const isArabic = lang.toLowerCase().startsWith('ar');
-  const trimmed = text.trim().slice(0, 700);
+  // Cap at 320 chars to keep uncompressed WAV/PCM audio fast and light on mobile data
+  const trimmed = text.trim().slice(0, 320);
   if (!trimmed) return { errorMessage: 'النص فارغ.' };
 
   const geminiKey = cfg.profiles.gemini?.apiKey?.trim();
@@ -1702,145 +1787,139 @@ async function synthesizeAiVoiceDataUrl(
 
   // Order voice providers dynamically: selected preference first, then Gemini -> Groq -> OpenAI
   const pref = cfg.aiVoiceProvider;
-  const order: AiProviderProfileId[] =
+  const rawOrder: AiProviderProfileId[] =
     pref && pref !== 'auto'
       ? [pref, ...(['gemini', 'groq', 'openai'] as AiProviderProfileId[]).filter((p) => p !== pref)]
       : ['gemini', 'groq', 'openai'];
+
+  // Skip recently failed/rate-limited providers during normal playback (still test all on explicit test button)
+  const order = isManualTest
+    ? rawOrder
+    : rawOrder.filter((p) => !isVoiceProviderCoolingDown(p));
 
   const providerErrors: string[] = [];
 
   for (const pid of order) {
     if (pid === 'gemini' && geminiKey) {
-      const preferredGeminiTts =
+      // Use a single fast Gemini TTS model (avoid chaining 3 slow sequential models)
+      const ttsModel =
         cfg.aiVoiceModel && cfg.aiVoiceModel.includes('gemini') && cfg.aiVoiceModel.includes('tts')
           ? cfg.aiVoiceModel.trim()
-          : '';
-      const geminiTtsModels = Array.from(
-        new Set([
-          ...(preferredGeminiTts ? [preferredGeminiTts] : []),
-          'gemini-2.5-flash-preview-tts',
-          'gemini-3.1-flash-tts-preview',
-          'gemini-2.5-pro-preview-tts'
-        ])
-      );
+          : 'gemini-2.5-flash-preview-tts';
 
-      let geminiLastErr = '';
-      for (const ttsModel of geminiTtsModels) {
-        try {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-            ttsModel
-          )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-          const res = await fetchWithTimeout(
-            endpoint,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: trimmed }] }],
-                generationConfig: {
-                  responseModalities: ['AUDIO'],
-                  speechConfig: {
-                    voiceConfig: {
-                      prebuiltVoiceConfig: {
-                        voiceName: isArabic ? 'Kore' : 'Puck'
-                      }
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          ttsModel
+        )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+        const res = await fetchWithTimeout(
+          endpoint,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: trimmed }] }],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: isArabic ? 'Kore' : 'Puck'
                     }
                   }
                 }
-              })
-            },
-            22000
-          );
-          if (!res.ok) {
-            const errBody = await res.text().catch(() => '');
-            geminiLastErr = parseProviderErrorMessage(res.status, errBody, `Gemini TTS (${ttsModel})`);
-            // If API key itself is invalid, no need to test other Gemini models
-            if (res.status === 401 || res.status === 403) break;
-            continue;
-          }
-          const json = (await res.json()) as {
-            candidates?: Array<{
-              content?: {
-                parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }>;
-              };
-            }>;
-          };
-          const parts = json?.candidates?.[0]?.content?.parts || [];
-          const inline = parts.find((p) => Boolean(p?.inlineData?.data))?.inlineData;
-          if (inline?.data) {
-            const mime = (inline.mimeType || '').toLowerCase();
-            if (mime && !mime.includes('pcm') && !mime.includes('l16')) {
-              return {
-                dataUrl: `data:${inline.mimeType};base64,${inline.data}`,
-                sourceLabel: `Gemini (${ttsModel})`
-              };
-            }
-            const rateMatch = mime.match(/rate=(\d+)/i);
-            const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
-            const binary = atob(inline.data);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+              }
+            })
+          },
+          10000
+        );
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => '');
+          providerErrors.push(parseProviderErrorMessage(res.status, errBody, `Gemini TTS (${ttsModel})`));
+          if (!isManualTest) markVoiceProviderCooldown('gemini');
+          continue;
+        }
+        const json = (await res.json()) as {
+          candidates?: Array<{
+            content?: {
+              parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }>;
+            };
+          }>;
+        };
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        const inline = parts.find((p) => Boolean(p?.inlineData?.data))?.inlineData;
+        if (inline?.data) {
+          voiceProviderCooldownUntil.delete('gemini');
+          const mime = (inline.mimeType || '').toLowerCase();
+          if (mime && !mime.includes('pcm') && !mime.includes('l16')) {
             return {
-              dataUrl: pcm16ToWavDataUrl(bytes, sampleRate),
+              dataUrl: `data:${inline.mimeType};base64,${inline.data}`,
               sourceLabel: `Gemini (${ttsModel})`
             };
           }
-          geminiLastErr = `Gemini TTS (${ttsModel}): لم يرجع بيانات صوتية.`;
-        } catch (err) {
-          geminiLastErr = formatFriendlyError(err, 'تعذر تشغيل صوت Gemini.');
+          const rateMatch = mime.match(/rate=(\d+)/i);
+          const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+          const binary = atob(inline.data);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          return {
+            dataUrl: pcm16ToWavDataUrl(bytes, sampleRate),
+            sourceLabel: `Gemini (${ttsModel})`
+          };
         }
+        providerErrors.push(`Gemini TTS (${ttsModel}): لم يرجع بيانات صوتية.`);
+        if (!isManualTest) markVoiceProviderCooldown('gemini', 2 * 60 * 1000);
+      } catch (err) {
+        providerErrors.push(formatFriendlyError(err, 'تعذر تشغيل صوت Gemini.'));
+        if (!isManualTest) markVoiceProviderCooldown('gemini', 2 * 60 * 1000);
       }
-      if (geminiLastErr) providerErrors.push(geminiLastErr);
     }
 
     if (pid === 'groq' && groqKey) {
-      // Only active Orpheus models (playai-tts / playai-tts-arabic were decommissioned by Groq)
-      // Orpheus enforces a strict 200-character max input per request, so we chunk cleanly.
+      // Only active Orpheus models (max 200 chars per request; fetch up to 2 chunks in parallel for speed)
       const groqModel = isArabic
         ? 'canopylabs/orpheus-arabic-saudi'
         : 'canopylabs/orpheus-v1-english';
       const groqVoice = isArabic ? 'fahad' : 'troy';
-      const chunks = splitTextForShortTts(trimmed, 185, 4);
+      const chunks = splitTextForShortTts(trimmed, 180, 2);
 
       try {
-        const wavBlobs: Blob[] = [];
-        let groqErr = '';
-        for (const chunk of chunks) {
-          const res = await fetchWithTimeout(
-            'https://api.groq.com/openai/v1/audio/speech',
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${groqKey}`
+        const chunkResults = await Promise.all(
+          chunks.map(async (chunk) => {
+            const res = await fetchWithTimeout(
+              'https://api.groq.com/openai/v1/audio/speech',
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${groqKey}`
+                },
+                body: JSON.stringify({
+                  model: groqModel,
+                  voice: groqVoice,
+                  input: chunk,
+                  response_format: 'wav'
+                })
               },
-              body: JSON.stringify({
-                model: groqModel,
-                voice: groqVoice,
-                input: chunk,
-                response_format: 'wav'
-              })
-            },
-            18000
-          );
-          if (!res.ok) {
-            const errBody = await res.text().catch(() => '');
-            if (/terms|accept/i.test(errBody)) {
-              groqErr = `Groq Orpheus يتطلب الموافقة على شروط النموذج مرة واحدة من لوحة تحكم Groq (${groqModel}).`;
-            } else {
-              groqErr = parseProviderErrorMessage(res.status, errBody, 'Groq TTS');
+              9000
+            );
+            if (!res.ok) {
+              const errBody = await res.text().catch(() => '');
+              const msg = /terms|accept/i.test(errBody)
+                ? `Groq Orpheus يتطلب الموافقة على شروط النموذج مرة واحدة من لوحة تحكم Groq (${groqModel}).`
+                : parseProviderErrorMessage(res.status, errBody, 'Groq TTS');
+              throw new Error(msg);
             }
-            break;
-          }
-          wavBlobs.push(await res.blob());
-        }
-        if (!groqErr && wavBlobs.length > 0) {
-          const dataUrl = await concatWavBlobsToDataUrl(wavBlobs);
+            return await res.blob();
+          })
+        );
+        if (chunkResults.length > 0) {
+          voiceProviderCooldownUntil.delete('groq');
+          const dataUrl = await concatWavBlobsToDataUrl(chunkResults);
           return { dataUrl, sourceLabel: `Groq (${groqModel})` };
         }
-        if (groqErr) providerErrors.push(groqErr);
       } catch (err) {
         providerErrors.push(formatFriendlyError(err, 'تعذر تشغيل صوت Groq.'));
+        if (!isManualTest) markVoiceProviderCooldown('groq');
       }
     }
 
@@ -1861,18 +1940,21 @@ async function synthesizeAiVoiceDataUrl(
               response_format: 'mp3'
             })
           },
-          18000
+          10000
         );
         if (!res.ok) {
           const errBody = await res.text().catch(() => '');
           providerErrors.push(parseProviderErrorMessage(res.status, errBody, 'OpenAI TTS'));
+          if (!isManualTest) markVoiceProviderCooldown('openai');
           continue;
         }
+        voiceProviderCooldownUntil.delete('openai');
         const blob = await res.blob();
         const dataUrl = await blobToDataUrl(blob);
         return { dataUrl, sourceLabel: 'OpenAI (gpt-4o-mini-tts)' };
       } catch (err) {
         providerErrors.push(formatFriendlyError(err, 'تعذر تشغيل صوت OpenAI.'));
+        if (!isManualTest) markVoiceProviderCooldown('openai');
       }
     }
   }
@@ -1898,11 +1980,24 @@ export async function playAiVoiceTts(
   stopAiVoiceTts();
   const mySeq = aiVoicePlaybackSeq;
   const effectiveCfg = overrideConfig || loadAiExplanationConfig();
-  const cacheKey = `${effectiveCfg.aiVoiceProvider || 'auto'}|${lang}|${text.trim().slice(0, 700)}`;
+  const normalizedClip = text.trim().slice(0, 320);
+  const cacheKey = `${effectiveCfg.aiVoiceProvider || 'auto'}|${lang}|${normalizedClip}`;
+
+  // Prime shared Audio element synchronously inside the tap gesture so Android WebView won't block playback
+  const audio = getOrPrimeSharedAudioElement();
+
   let dataUrl = aiVoiceDataUrlCache.get(cacheKey);
+  if (!dataUrl) {
+    const persisted = await readPersistedTtsAudio(cacheKey);
+    if (mySeq !== aiVoicePlaybackSeq) return true;
+    if (persisted) {
+      dataUrl = persisted;
+      aiVoiceDataUrlCache.set(cacheKey, dataUrl);
+    }
+  }
 
   if (!dataUrl) {
-    const synth = await synthesizeAiVoiceDataUrl(text, lang, effectiveCfg);
+    const synth = await synthesizeAiVoiceDataUrl(normalizedClip, lang, effectiveCfg);
     if (mySeq !== aiVoicePlaybackSeq) return true;
     if (!synth.dataUrl) return false;
     dataUrl = synth.dataUrl;
@@ -1911,25 +2006,30 @@ export async function playAiVoiceTts(
       if (oldestKey) aiVoiceDataUrlCache.delete(oldestKey);
     }
     aiVoiceDataUrlCache.set(cacheKey, dataUrl);
+    void writePersistedTtsAudio(cacheKey, dataUrl);
   }
   if (mySeq !== aiVoicePlaybackSeq) return true;
 
   try {
-    const audio = new Audio(dataUrl);
-    audio.preload = 'auto';
+    const player = audio || new Audio();
+    player.pause();
+    player.src = dataUrl;
+    player.currentTime = 0;
     if (typeof rate === 'number' && Number.isFinite(rate) && rate > 0) {
-      audio.playbackRate = Math.max(0.5, Math.min(2.0, rate));
+      player.playbackRate = Math.max(0.5, Math.min(2.0, rate));
+    } else {
+      player.playbackRate = 1.0;
     }
-    activeAiAudioElement = audio;
-    audio.onended = () => {
-      if (activeAiAudioElement === audio) activeAiAudioElement = null;
+    activeAiAudioElement = player;
+    player.onended = () => {
+      if (activeAiAudioElement === player) activeAiAudioElement = null;
       onEnded?.();
     };
-    audio.onerror = () => {
-      if (activeAiAudioElement === audio) activeAiAudioElement = null;
+    player.onerror = () => {
+      if (activeAiAudioElement === player) activeAiAudioElement = null;
       onEnded?.();
     };
-    await audio.play();
+    await player.play();
     return true;
   } catch {
     stopAiVoiceTts();
