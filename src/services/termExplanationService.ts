@@ -18,6 +18,8 @@ export interface AiExplanationConfig {
   sourceMode: ExplanationSourceMode;
   aiVoiceEnabled: boolean;
   aiVoiceModel: string;
+  aiVoiceProvider: AiProviderProfileId | 'auto';
+  autoFailoverEnabled: boolean;
   profiles: Record<AiProviderProfileId, ProviderProfileConfig>;
 }
 
@@ -27,6 +29,8 @@ export interface AvailableAiModel {
   latencyMs?: number;
   verified?: boolean;
   isTts?: boolean;
+  isFree?: boolean;
+  providerId?: AiProviderProfileId;
 }
 
 export interface FetchAvailableModelsResult {
@@ -68,11 +72,17 @@ export interface AskTermQuestionResult {
   errorMessage?: string;
 }
 
+export interface AiVoiceTestResult {
+  ok: boolean;
+  message: string;
+  sourceLabel?: string;
+}
+
 const CONFIG_STORAGE_KEY = 'umedt_ai_explanation_config_v1';
 const CACHE_STORAGE_KEY = 'umedt_term_explanations_cache_v1';
-const MODELS_CACHE_STORAGE_KEY = 'umedt_ai_models_verified_cache_v2';
+const MODELS_CACHE_STORAGE_KEY = 'umedt_ai_models_verified_cache_v3';
 const MAX_CACHED_EXPLANATIONS = 2000;
-const MODELS_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MODELS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
@@ -102,14 +112,14 @@ export const PROVIDER_PRESETS: Record<
     provider: 'openai_compatible',
     baseUrl: 'https://api.groq.com/openai/v1',
     defaultModel: 'llama-3.3-70b-versatile',
-    defaultTtsModel: 'playai-tts',
+    defaultTtsModel: 'canopylabs/orpheus-arabic-saudi',
     placeholderKey: 'gsk_...'
   },
   openrouter: {
     label: 'OpenRouter',
     provider: 'openai_compatible',
     baseUrl: 'https://openrouter.ai/api/v1',
-    defaultModel: 'google/gemini-2.5-flash',
+    defaultModel: 'google/gemini-2.5-flash:free',
     defaultTtsModel: '',
     placeholderKey: 'sk-or-...'
   },
@@ -175,14 +185,16 @@ export const DEFAULT_AI_EXPLANATION_CONFIG: AiExplanationConfig = {
   sourceMode: 'ai_then_web',
   aiVoiceEnabled: false,
   aiVoiceModel: PROVIDER_PRESETS.gemini.defaultTtsModel,
+  aiVoiceProvider: 'auto',
+  autoFailoverEnabled: true,
   profiles: createDefaultProfiles()
 };
 
-// In-memory caches to guarantee 0ms lookups and zero UI lag
+// In-memory caches for 0ms reads & zero UI lag
 let memoryExplanationCache: Record<string, CachedTermExplanation> | null = null;
 const inFlightExplanationRequests = new Map<string, Promise<FetchTermExplanationResult>>();
 const starterSuggestionsRamCache = new Map<string, string[]>();
-const aiVoiceBlobCache = new Map<string, string>();
+const aiVoiceDataUrlCache = new Map<string, string>();
 let activeAiAudioElement: HTMLAudioElement | null = null;
 
 export function normalizeExplanationTermKey(term: string): string {
@@ -190,10 +202,7 @@ export function normalizeExplanationTermKey(term: string): string {
 }
 
 function inferProfileFromLegacy(parsed: Partial<AiExplanationConfig>): AiProviderProfileId {
-  if (
-    parsed.activeProfile &&
-    parsed.activeProfile in PROVIDER_PRESETS
-  ) {
+  if (parsed.activeProfile && parsed.activeProfile in PROVIDER_PRESETS) {
     return parsed.activeProfile;
   }
   if (parsed.provider !== 'openai_compatible') return 'gemini';
@@ -235,7 +244,6 @@ export function loadAiExplanationConfig(): AiExplanationConfig {
     }
 
     const activeProfile = inferProfileFromLegacy(parsed);
-    // Migrate legacy single apiKey into active profile if needed
     if (
       typeof parsed.apiKey === 'string' &&
       parsed.apiKey.trim() &&
@@ -267,6 +275,11 @@ export function loadAiExplanationConfig(): AiExplanationConfig {
         typeof parsed.aiVoiceModel === 'string' && parsed.aiVoiceModel.trim()
           ? parsed.aiVoiceModel.trim()
           : active.ttsModel || preset.defaultTtsModel,
+      aiVoiceProvider:
+        parsed.aiVoiceProvider && (parsed.aiVoiceProvider === 'auto' || parsed.aiVoiceProvider in PROVIDER_PRESETS)
+          ? parsed.aiVoiceProvider
+          : 'auto',
+      autoFailoverEnabled: parsed.autoFailoverEnabled !== false,
       profiles
     };
   } catch {
@@ -296,7 +309,6 @@ export function saveAiExplanationConfig(config: AiExplanationConfig): AiExplanat
     }
   });
 
-  // Ensure active profile reflects top-level fields
   mergedProfiles[activeProfile] = {
     apiKey: (config.apiKey || '').trim(),
     model: (config.model || '').trim() || preset.defaultModel,
@@ -316,21 +328,21 @@ export function saveAiExplanationConfig(config: AiExplanationConfig): AiExplanat
       (config.aiVoiceModel || '').trim() ||
       mergedProfiles[activeProfile].ttsModel ||
       preset.defaultTtsModel,
+    aiVoiceProvider: config.aiVoiceProvider || 'auto',
+    autoFailoverEnabled: config.autoFailoverEnabled !== false,
     profiles: mergedProfiles
   };
 
   try {
     localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(normalized));
   } catch {
-    // Ignore storage errors
+    // ignore
   }
   return normalized;
 }
 
 function readExplanationCacheMap(): Record<string, CachedTermExplanation> {
-  if (memoryExplanationCache !== null) {
-    return memoryExplanationCache;
-  }
+  if (memoryExplanationCache !== null) return memoryExplanationCache;
   try {
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
     if (!raw) {
@@ -338,12 +350,8 @@ function readExplanationCacheMap(): Record<string, CachedTermExplanation> {
       return memoryExplanationCache;
     }
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') {
-      memoryExplanationCache = {};
-      return memoryExplanationCache;
-    }
-    memoryExplanationCache = parsed as Record<string, CachedTermExplanation>;
-    return memoryExplanationCache;
+    memoryExplanationCache = parsed && typeof parsed === 'object' ? parsed : {};
+    return memoryExplanationCache!;
   } catch {
     memoryExplanationCache = {};
     return memoryExplanationCache;
@@ -365,15 +373,14 @@ function writeExplanationCacheMap(map: Record<string, CachedTermExplanation>): v
     }
     localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(map));
   } catch {
-    // Ignore storage quota errors
+    // ignore
   }
 }
 
 export function getCachedTermExplanation(term: string): CachedTermExplanation | null {
   const key = normalizeExplanationTermKey(term);
   if (!key) return null;
-  const map = readExplanationCacheMap();
-  return map[key] || null;
+  return readExplanationCacheMap()[key] || null;
 }
 
 export function saveCachedTermExplanation(entry: CachedTermExplanation): void {
@@ -453,13 +460,25 @@ function saveCachedAvailableAiModels(
   }
 }
 
+function buildOpenAiHeaders(apiKey: string, baseUrl: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey.trim()}`
+  };
+  if (baseUrl.toLowerCase().includes('openrouter.ai')) {
+    headers['HTTP-Referer'] = 'https://umedt.app';
+    headers['X-Title'] = 'UMEDT Medical Dictionary';
+  }
+  return headers;
+}
+
 function formatFriendlyError(err: unknown, fallback: string): string {
   if (err instanceof Error) {
     if (err.name === 'AbortError' || /abort/i.test(err.message)) {
-      return 'استغرق الخادم وقتاً طويلاً للرد، حاول مرة أخرى أو جرّب نموذجاً أسرع.';
+      return 'استغرق الخادم وقتاً طويلاً للرد، حاول مرة أخرى.';
     }
     if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
-      return 'تعذر الوصول للخادم. تأكد من اتصالك بالإنترنت أو صحة رابط المشغّل.';
+      return 'تعذر الوصول للخادم. تأكد من اتصالك بالإنترنت.';
     }
     return err.message || fallback;
   }
@@ -533,19 +552,19 @@ function parseProviderErrorMessage(status: number, bodyText: string, providerNam
     const parsed = JSON.parse(bodyText) as { error?: { message?: string }; message?: string };
     const msg = parsed?.error?.message || parsed?.message || '';
     if (status === 404 || /no longer available|not found/i.test(msg)) {
-      return `النموذج المختار غير متاح حالياً (${status}). اضغط "فحص النماذج الفعّالة" واختر نموذجاً يعمل.`;
+      return `النموذج المختار غير متاح حالياً (${status}).`;
     }
     if (status === 401 || status === 403 || /api key|unauthorized|invalid/i.test(msg)) {
-      return `مفتاح الاتصال غير صالح أو مرفوض من ${providerName} (${status}).`;
+      return `مفتاح الاتصال مرفوض من ${providerName} (${status}).`;
     }
     if (status === 429) {
-      return `تم تجاوز حد الاستخدام المؤقت لدى ${providerName} (429). جرّب نموذجاً آخر أو مشغّلاً آخر.`;
+      return `تم تجاوز الحصة المؤقتة لدى ${providerName} (429).`;
     }
     if (msg) {
       return `${providerName} (${status}): ${msg.slice(0, 140)}`;
     }
   } catch {
-    // ignore JSON parse errors
+    // ignore
   }
   return `${providerName} HTTP ${status}`;
 }
@@ -590,7 +609,10 @@ async function callGeminiGenerateContent(
   return res;
 }
 
-// Tiny 1-token live probe to confirm a model ACTUALLY responds (generous 25s timeout)
+// =========================================================================
+// Professional Live Model Prober (Gemini + Groq + OpenRouter + OpenAI)
+// =========================================================================
+
 async function probeSingleModel(
   config: Pick<AiExplanationConfig, 'provider' | 'apiKey' | 'baseUrl'>,
   modelId: string
@@ -603,7 +625,7 @@ async function probeSingleModel(
       )}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
       const genCfg: Record<string, unknown> = {
         temperature: 0,
-        maxOutputTokens: 8
+        maxOutputTokens: 24
       };
       if (shouldDisableGeminiThinking(modelId)) {
         genCfg.thinkingConfig = { thinkingBudget: 0 };
@@ -611,10 +633,10 @@ async function probeSingleModel(
       const res = await callGeminiGenerateContent(
         endpoint,
         {
-          contents: [{ role: 'user', parts: [{ text: 'Reply OK' }] }],
+          contents: [{ role: 'user', parts: [{ text: 'Say OK' }] }],
           generationConfig: genCfg
         },
-        25000
+        28000
       );
       if (!res.ok) return { ok: false, latencyMs: Date.now() - started };
       const json = (await res.json()) as {
@@ -633,24 +655,22 @@ async function probeSingleModel(
       endpoint,
       {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.apiKey.trim()}`
-        },
+        headers: buildOpenAiHeaders(config.apiKey, baseUrl),
         body: JSON.stringify({
           model: modelId,
-          max_tokens: 8,
+          max_tokens: 32,
           temperature: 0,
-          messages: [{ role: 'user', content: 'Reply OK' }]
+          messages: [{ role: 'user', content: 'Say OK' }]
         })
       },
-      25000
+      28000
     );
     if (!res.ok) return { ok: false, latencyMs: Date.now() - started };
     const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: string; reasoning?: string } }>;
     };
-    const txt = json?.choices?.[0]?.message?.content?.trim() || '';
+    const msg = json?.choices?.[0]?.message;
+    const txt = (msg?.content || msg?.reasoning || '').trim();
     return { ok: txt.length > 0, latencyMs: Date.now() - started };
   } catch {
     return { ok: false, latencyMs: Date.now() - started };
@@ -726,10 +746,10 @@ export async function fetchAvailableAiModels(
         .filter((m) => /tts/i.test(m.name || ''))
         .map((m) => {
           const id = (m.name || '').replace(/^models\//, '');
-          return { id, label: m.displayName?.trim() || id, isTts: true };
+          return { id, label: m.displayName?.trim() || id, isTts: true, providerId: 'gemini' };
         });
 
-      const excluded = /(embedding|imagen|veo|aqa|tts|whisper|robotics|computer-use|image-generation|vision|001|exp-0|bison|gecko)/i;
+      const excluded = /(embedding|imagen|veo|aqa|tts|whisper|robotics|computer-use|image-generation|001|bison|gecko)/i;
       candidates = allModels
         .filter((m) => {
           const id = (m.name || '').replace(/^models\//, '');
@@ -739,7 +759,7 @@ export async function fetchAvailableAiModels(
         })
         .map((m) => {
           const id = (m.name || '').replace(/^models\//, '');
-          return { id, label: m.displayName?.trim() || id };
+          return { id, label: m.displayName?.trim() || id, providerId: 'gemini' };
         });
     } else {
       const baseUrl = (config.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
@@ -749,10 +769,7 @@ export async function fetchAvailableAiModels(
         url,
         {
           method: 'GET',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            Accept: 'application/json'
-          }
+          headers: buildOpenAiHeaders(apiKey, normalizedBase)
         },
         20000
       );
@@ -766,36 +783,62 @@ export async function fetchAvailableAiModels(
         };
       }
       const data = (await res.json()) as {
-        data?: Array<{ id?: string; name?: string }>;
+        data?: Array<{
+          id?: string;
+          name?: string;
+          pricing?: { prompt?: string; completion?: string };
+        }>;
       };
       const allList = data.data || [];
+      const isOpenRouter = normalizedBase.toLowerCase().includes('openrouter.ai');
+      const isGroq = normalizedBase.toLowerCase().includes('groq.com');
+      const providerTag: AiProviderProfileId = isOpenRouter
+        ? 'openrouter'
+        : isGroq
+        ? 'groq'
+        : normalizedBase.toLowerCase().includes('openai.com')
+        ? 'openai'
+        : 'custom';
 
       ttsModels = allList
         .filter((m) => /(tts|orpheus|speech)/i.test(m.id || ''))
         .map((m) => ({
           id: m.id!.trim(),
           label: (m.name || m.id)!.trim(),
-          isTts: true
+          isTts: true,
+          providerId: providerTag
         }));
 
-      const excluded = /(embedding|whisper|tts|orpheus|dall-e|moderation|realtime|audio|transcribe|guard|safeguard|image|vision-preview)/i;
-      candidates = allList
+      const excluded = /(embedding|whisper|tts|orpheus|dall-e|moderation|realtime|audio|transcribe|guard|safeguard|image|flux|stable-diffusion|midjourney)/i;
+      const filtered = allList
         .filter((m) => m.id && !excluded.test(m.id))
-        .map((m) => ({
-          id: m.id!.trim(),
-          label: (m.name || m.id)!.trim()
-        }));
+        .map((m) => {
+          const id = m.id!.trim();
+          const isFree =
+            id.endsWith(':free') ||
+            (m.pricing?.prompt === '0' && m.pricing?.completion === '0');
+          return {
+            id,
+            label: (m.name || id).trim(),
+            isFree,
+            providerId: providerTag
+          };
+        });
 
-      // For large aggregators like OpenRouter (300+ models), prioritize free & popular fast chat models first
-      if (normalizedBase.includes('openrouter.ai') && candidates.length > 24) {
-        const priority = candidates.filter((m) =>
-          /(:free$|gemini-2\.5|gpt-4o-mini|claude-3\.5-haiku|llama-3\.3-70b|deepseek-chat|qwen-2\.5)/i.test(
-            m.id
-          )
+      if (isOpenRouter) {
+        // Prioritize ALL free models first, then popular fast models
+        const freeModels = filtered.filter((m) => m.isFree);
+        const topPaid = filtered.filter(
+          (m) =>
+            !m.isFree &&
+            /(gemini-2\.5|gpt-4o-mini|claude-3\.5-haiku|llama-3\.3-70b|deepseek-chat|qwen-2\.5)/i.test(
+              m.id
+            )
         );
-        candidates = (priority.length >= 6 ? priority : candidates).slice(0, 24);
-      } else if (candidates.length > 24) {
-        candidates = candidates.slice(0, 24);
+        candidates = [...freeModels, ...topPaid].slice(0, 40);
+      } else {
+        // Groq / OpenAI / Custom: probe all chat models (up to 35)
+        candidates = filtered.slice(0, 35);
       }
     }
 
@@ -808,10 +851,9 @@ export async function fetchAvailableAiModels(
       };
     }
 
-    // Live-verify each candidate so ONLY genuinely responding models are shown!
     if (options?.verifyLive !== false) {
       const working: AvailableAiModel[] = [];
-      const batchSize = 4;
+      const batchSize = 5;
       let checked = 0;
       options?.onProgress?.(0, candidates.length, 0);
 
@@ -842,11 +884,24 @@ export async function fetchAvailableAiModels(
           models: [],
           ttsModels,
           errorMessage:
-            'لم يستجب أي نموذج من هذا المفتاح حالياً. تأكد من صلاحية المفتاح أو الرصيد.'
+            'لم يستجب أي نموذج من هذا المفتاح حالياً. تأكد من صلاحية المفتاح أو الحصة المتاحة.'
         };
       }
 
-      working.sort((a, b) => (a.latencyMs || 99999) - (b.latencyMs || 99999));
+      // Rank working models by medical reasoning strength first, then speed
+      const strengthRank = (id: string) => {
+        const s = id.toLowerCase();
+        if (/gemini-2\.5-pro|gemini-3/.test(s)) return 0;
+        if (/gemini-2\.5-flash|llama-3\.3-70b|gpt-4o|claude-3\.5|deepseek-r1|qwen3-32b/.test(s)) return 1;
+        if (/flash|70b|32b|mini|haiku/.test(s)) return 2;
+        return 3;
+      };
+      working.sort((a, b) => {
+        const sr = strengthRank(a.id) - strengthRank(b.id);
+        if (sr !== 0) return sr;
+        return (a.latencyMs || 99999) - (b.latencyMs || 99999);
+      });
+
       saveCachedAvailableAiModels(config, working, ttsModels);
       return { ok: true, models: working, ttsModels, fromCache: false };
     }
@@ -863,103 +918,144 @@ export async function fetchAvailableAiModels(
   }
 }
 
+// =========================================================================
+// Dynamic Multi-Provider Priority Chain (Strongest First -> Automatic Failover)
+// =========================================================================
+
+interface ResolvedProviderAttempt {
+  profileId: AiProviderProfileId;
+  provider: AiProviderType;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  label: string;
+}
+
+function buildDynamicProviderChain(config: AiExplanationConfig): ResolvedProviderAttempt[] {
+  // Priority order: active profile first, then Gemini -> Groq -> OpenRouter -> OpenAI -> Custom
+  const baseOrder: AiProviderProfileId[] = ['gemini', 'groq', 'openrouter', 'openai', 'custom'];
+  const orderedIds: AiProviderProfileId[] = config.autoFailoverEnabled
+    ? [config.activeProfile, ...baseOrder.filter((id) => id !== config.activeProfile)]
+    : [config.activeProfile];
+
+  const chain: ResolvedProviderAttempt[] = [];
+  for (const pid of orderedIds) {
+    const prof = config.profiles[pid];
+    const key = (prof?.apiKey || '').trim();
+    if (!key) continue;
+    const preset = PROVIDER_PRESETS[pid];
+    const baseUrl = (prof.baseUrl || preset.baseUrl).trim();
+    let model = (prof.model || preset.defaultModel).trim();
+
+    // If a cached verified working model list exists and the current model isn't verified, also queue top verified model
+    const cached = getCachedAvailableAiModels({
+      provider: preset.provider,
+      apiKey: key,
+      baseUrl
+    });
+
+    chain.push({
+      profileId: pid,
+      provider: preset.provider,
+      apiKey: key,
+      model,
+      baseUrl,
+      label: preset.label
+    });
+
+    // Add a backup verified model within the same provider if different
+    if (cached?.models?.length) {
+      const backup = cached.models.find((m) => m.id !== model);
+      if (backup) {
+        chain.push({
+          profileId: pid,
+          provider: preset.provider,
+          apiKey: key,
+          model: backup.id,
+          baseUrl,
+          label: preset.label
+        });
+      }
+    }
+  }
+  return chain;
+}
+
+export function getConfiguredProvidersCount(config?: AiExplanationConfig): number {
+  const cfg = config || loadAiExplanationConfig();
+  return (Object.keys(cfg.profiles) as AiProviderProfileId[]).filter((pid) =>
+    Boolean(cfg.profiles[pid]?.apiKey?.trim())
+  ).length;
+}
+
 function buildAiMedicalPrompt(term: string, translationAr?: string): string {
   const arHint = translationAr?.trim() ? ` (${translationAr.trim()})` : '';
   return `Medical term: "${term.trim()}"${arHint}. Return compact JSON only: {"definitionEn":"1-2 concise clinical sentences","definitionAr":"شرح طبي عربي مختصر ودقيق في جملتين","exampleEn":"1 short clinical sentence","exampleAr":"ترجمة الجملة"}`;
 }
 
-async function fetchExplanationViaGemini(
+async function fetchExplanationWithAttempt(
   term: string,
-  config: AiExplanationConfig,
+  attempt: ResolvedProviderAttempt,
   translationAr?: string
 ): Promise<CachedTermExplanation> {
-  const model = (config.model || DEFAULT_GEMINI_MODEL).trim();
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
-
-  const generationConfig: Record<string, unknown> = {
-    temperature: 0.2,
-    maxOutputTokens: 280,
-    responseMimeType: 'application/json'
-  };
-  if (shouldDisableGeminiThinking(model)) {
-    generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  if (attempt.provider === 'gemini') {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      attempt.model
+    )}:generateContent?key=${encodeURIComponent(attempt.apiKey)}`;
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.2,
+      maxOutputTokens: 280,
+      responseMimeType: 'application/json'
+    };
+    if (shouldDisableGeminiThinking(attempt.model)) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+    const response = await callGeminiGenerateContent(
+      endpoint,
+      {
+        contents: [{ role: 'user', parts: [{ text: buildAiMedicalPrompt(term, translationAr) }] }],
+        generationConfig
+      },
+      35000
+    );
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new Error(parseProviderErrorMessage(response.status, errBody, attempt.label));
+    }
+    const data = (await response.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText =
+      data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+    const parsed = extractJsonObject(rawText);
+    if (!parsed) throw new Error('استجابة غير متوقعة من النموذج.');
+    const definitionEn = typeof parsed.definitionEn === 'string' ? parsed.definitionEn.trim() : '';
+    const definitionAr = typeof parsed.definitionAr === 'string' ? parsed.definitionAr.trim() : '';
+    const exampleEn = typeof parsed.exampleEn === 'string' ? parsed.exampleEn.trim() : '';
+    const exampleAr = typeof parsed.exampleAr === 'string' ? parsed.exampleAr.trim() : '';
+    if (!definitionEn && !definitionAr) throw new Error('رد فارغ من النموذج.');
+    return {
+      term: term.trim(),
+      definitionEn,
+      definitionAr,
+      ...(exampleEn ? { exampleEn } : {}),
+      ...(exampleAr ? { exampleAr } : {}),
+      sourceLabel: `${attempt.label} (${attempt.model})`,
+      updatedAt: new Date().toISOString()
+    };
   }
 
-  // Generous 35s timeout so accurate models never get prematurely cut off
-  const response = await callGeminiGenerateContent(
-    endpoint,
-    {
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: buildAiMedicalPrompt(term, translationAr) }]
-        }
-      ],
-      generationConfig
-    },
-    35000
-  );
-
-  if (!response.ok) {
-    const errBody = await response.text().catch(() => '');
-    throw new Error(parseProviderErrorMessage(response.status, errBody, 'Gemini'));
-  }
-
-  const data = (await response.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-  const rawText =
-    data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-  const parsed = extractJsonObject(rawText);
-  if (!parsed) {
-    throw new Error('استجابة غير متوقعة من Gemini.');
-  }
-
-  const definitionEn = typeof parsed.definitionEn === 'string' ? parsed.definitionEn.trim() : '';
-  const definitionAr = typeof parsed.definitionAr === 'string' ? parsed.definitionAr.trim() : '';
-  const exampleEn = typeof parsed.exampleEn === 'string' ? parsed.exampleEn.trim() : '';
-  const exampleAr = typeof parsed.exampleAr === 'string' ? parsed.exampleAr.trim() : '';
-
-  if (!definitionEn && !definitionAr) {
-    throw new Error('لم يرجع النموذج شرحاً للمصطلح.');
-  }
-
-  return {
-    term: term.trim(),
-    definitionEn,
-    definitionAr,
-    ...(exampleEn ? { exampleEn } : {}),
-    ...(exampleAr ? { exampleAr } : {}),
-    sourceLabel: `Gemini (${model})`,
-    updatedAt: new Date().toISOString()
-  };
-}
-
-async function fetchExplanationViaOpenAiCompatible(
-  term: string,
-  config: AiExplanationConfig,
-  translationAr?: string
-): Promise<CachedTermExplanation> {
-  const baseUrl = (config.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
-  const model = (config.model || DEFAULT_OPENAI_MODEL).trim();
+  const baseUrl = (attempt.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
   const endpoint = baseUrl.endsWith('/chat/completions')
     ? baseUrl
     : `${baseUrl}/chat/completions`;
-
   const response = await fetchWithTimeout(
     endpoint,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey.trim()}`
-      },
+      headers: buildOpenAiHeaders(attempt.apiKey, baseUrl),
       body: JSON.stringify({
-        model,
+        model: attempt.model,
         temperature: 0.2,
         max_tokens: 280,
         messages: [
@@ -968,48 +1064,34 @@ async function fetchExplanationViaOpenAiCompatible(
             content:
               'Concise medical dictionary. Reply with strict JSON: definitionEn, definitionAr, exampleEn, exampleAr.'
           },
-          {
-            role: 'user',
-            content: buildAiMedicalPrompt(term, translationAr)
-          }
+          { role: 'user', content: buildAiMedicalPrompt(term, translationAr) }
         ]
       })
     },
     35000
   );
-
   if (!response.ok) {
     const errBody = await response.text().catch(() => '');
-    throw new Error(parseProviderErrorMessage(response.status, errBody, 'المشغّل'));
+    throw new Error(parseProviderErrorMessage(response.status, errBody, attempt.label));
   }
-
   const data = (await response.json()) as {
-    choices?: Array<{
-      message?: { content?: string };
-    }>;
+    choices?: Array<{ message?: { content?: string } }>;
   };
   const rawText = data?.choices?.[0]?.message?.content || '';
   const parsed = extractJsonObject(rawText);
-  if (!parsed) {
-    throw new Error('استجابة غير متوقعة من النموذج.');
-  }
-
+  if (!parsed) throw new Error('استجابة غير متوقعة من النموذج.');
   const definitionEn = typeof parsed.definitionEn === 'string' ? parsed.definitionEn.trim() : '';
   const definitionAr = typeof parsed.definitionAr === 'string' ? parsed.definitionAr.trim() : '';
   const exampleEn = typeof parsed.exampleEn === 'string' ? parsed.exampleEn.trim() : '';
   const exampleAr = typeof parsed.exampleAr === 'string' ? parsed.exampleAr.trim() : '';
-
-  if (!definitionEn && !definitionAr) {
-    throw new Error('لم يرجع النموذج شرحاً للمصطلح.');
-  }
-
+  if (!definitionEn && !definitionAr) throw new Error('رد فارغ من النموذج.');
   return {
     term: term.trim(),
     definitionEn,
     definitionAr,
     ...(exampleEn ? { exampleEn } : {}),
     ...(exampleAr ? { exampleAr } : {}),
-    sourceLabel: `${PROVIDER_PRESETS[config.activeProfile]?.label || 'AI'} (${model})`,
+    sourceLabel: `${attempt.label} (${attempt.model})`,
     updatedAt: new Date().toISOString()
   };
 }
@@ -1042,19 +1124,14 @@ async function fetchExplanationViaFreeWeb(
   term: string,
   translationAr?: string
 ): Promise<CachedTermExplanation> {
-  const primaryArQuery = (translationAr || '')
-    .split(/[،,;؛/|]/)[0]
-    ?.trim();
-
+  const primaryArQuery = (translationAr || '').split(/[،,;؛/|]/)[0]?.trim();
   const [enWiki, arWiki] = await Promise.all([
     fetchLightWikipediaExtract('en', term),
     primaryArQuery ? fetchLightWikipediaExtract('ar', primaryArQuery) : Promise.resolve('')
   ]);
-
   if (!enWiki && !arWiki) {
     throw new Error('لم يتم العثور على شرح لهذا المصطلح من المصادر المجانية.');
   }
-
   return {
     term: term.trim(),
     definitionEn: enWiki,
@@ -1072,10 +1149,7 @@ export async function fetchTermExplanation(
   }
 ): Promise<FetchTermExplanationResult> {
   const cleanTerm = term.trim();
-  if (!cleanTerm) {
-    return { ok: false, errorMessage: 'المصطلح فارغ.' };
-  }
-
+  if (!cleanTerm) return { ok: false, errorMessage: 'المصطلح فارغ.' };
   const termKey = normalizeExplanationTermKey(cleanTerm);
 
   if (!options?.forceRefresh) {
@@ -1086,39 +1160,33 @@ export async function fetchTermExplanation(
   }
 
   const existingFlight = inFlightExplanationRequests.get(termKey);
-  if (existingFlight) {
-    return existingFlight;
-  }
+  if (existingFlight) return existingFlight;
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return {
-      ok: false,
-      errorMessage: 'لا يوجد اتصال بالإنترنت حالياً لجلب الشرح.'
-    };
+    return { ok: false, errorMessage: 'لا يوجد اتصال بالإنترنت حالياً لجلب الشرح.' };
   }
 
   const run = (async (): Promise<FetchTermExplanationResult> => {
     const config = loadAiExplanationConfig();
-    const canUseAi = config.sourceMode === 'ai_then_web' && Boolean(config.apiKey.trim());
+    const chain = config.sourceMode === 'ai_then_web' ? buildDynamicProviderChain(config) : [];
 
-    if (canUseAi) {
-      try {
-        const aiResult =
-          config.provider === 'gemini'
-            ? await fetchExplanationViaGemini(cleanTerm, config, options?.translationAr)
-            : await fetchExplanationViaOpenAiCompatible(
-                cleanTerm,
-                config,
-                options?.translationAr
-              );
-        saveCachedTermExplanation(aiResult);
-        return { ok: true, explanation: aiResult, fromCache: false };
-      } catch (aiErr) {
-        return {
-          ok: false,
-          errorMessage: formatFriendlyError(aiErr, 'تعذر الاتصال بنموذج الذكاء الاصطناعي.')
-        };
+    if (chain.length > 0) {
+      let lastError = 'تعذر الاتصال بنماذج الذكاء الاصطناعي.';
+      for (const attempt of chain) {
+        try {
+          const result = await fetchExplanationWithAttempt(
+            cleanTerm,
+            attempt,
+            options?.translationAr
+          );
+          saveCachedTermExplanation(result);
+          return { ok: true, explanation: result, fromCache: false };
+        } catch (err) {
+          lastError = formatFriendlyError(err, lastError);
+          // Dynamically move to the next provider / backup model!
+        }
       }
+      return { ok: false, errorMessage: lastError };
     }
 
     try {
@@ -1176,82 +1244,82 @@ export async function fetchTermStarterSuggestions(
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
   const config = loadAiExplanationConfig();
-  if (!config.apiKey.trim()) return [];
+  const chain = buildDynamicProviderChain(config);
+  if (chain.length === 0) return [];
 
   const arHint = translationAr?.trim() ? ` (${translationAr.trim()})` : '';
   const prompt = `للمصطلح الطبي "${term.trim()}"${arHint}، اقترح 3 أسئلة قصيرة جداً ومفيدة لطالب طب بالعربية (سطر لكل سؤال بدون ترقيم أو مقدمات).`;
 
-  try {
-    let rawText = '';
-    if (config.provider === 'gemini') {
-      const model = (config.model || DEFAULT_GEMINI_MODEL).trim();
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
-      const genCfg: Record<string, unknown> = { temperature: 0.4, maxOutputTokens: 110 };
-      if (shouldDisableGeminiThinking(model)) {
-        genCfg.thinkingConfig = { thinkingBudget: 0 };
-      }
-      const res = await callGeminiGenerateContent(
-        endpoint,
-        {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: genCfg
-        },
-        20000
-      );
-      if (!res.ok) return [];
-      const data = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-    } else {
-      const baseUrl = (config.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
-      const endpoint = baseUrl.endsWith('/chat/completions')
-        ? baseUrl
-        : `${baseUrl}/chat/completions`;
-      const res = await fetchWithTimeout(
-        endpoint,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${config.apiKey.trim()}`
+  for (const attempt of chain) {
+    try {
+      let rawText = '';
+      if (attempt.provider === 'gemini') {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          attempt.model
+        )}:generateContent?key=${encodeURIComponent(attempt.apiKey)}`;
+        const genCfg: Record<string, unknown> = { temperature: 0.4, maxOutputTokens: 110 };
+        if (shouldDisableGeminiThinking(attempt.model)) {
+          genCfg.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const res = await callGeminiGenerateContent(
+          endpoint,
+          {
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: genCfg
           },
-          body: JSON.stringify({
-            model: (config.model || DEFAULT_OPENAI_MODEL).trim(),
-            temperature: 0.4,
-            max_tokens: 110,
-            messages: [{ role: 'user', content: prompt }]
-          })
-        },
-        20000
-      );
-      if (!res.ok) return [];
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      rawText = data?.choices?.[0]?.message?.content || '';
-    }
+          20000
+        );
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      } else {
+        const baseUrl = (attempt.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
+        const endpoint = baseUrl.endsWith('/chat/completions')
+          ? baseUrl
+          : `${baseUrl}/chat/completions`;
+        const res = await fetchWithTimeout(
+          endpoint,
+          {
+            method: 'POST',
+            headers: buildOpenAiHeaders(attempt.apiKey, baseUrl),
+            body: JSON.stringify({
+              model: attempt.model,
+              temperature: 0.4,
+              max_tokens: 110,
+              messages: [{ role: 'user', content: prompt }]
+            })
+          },
+          20000
+        );
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        rawText = data?.choices?.[0]?.message?.content || '';
+      }
 
-    const suggestions = rawText
-      .split('\n')
-      .map((l) =>
-        l
-          .replace(/^[\s\-*•\d.)]+/, '')
-          .replace(/["'«»]/g, '')
-          .trim()
-      )
-      .filter((l) => l.length >= 4 && l.length <= 75)
-      .slice(0, 3);
+      const suggestions = rawText
+        .split('\n')
+        .map((l) =>
+          l
+            .replace(/^[\s\-*•\d.)]+/, '')
+            .replace(/["'«»]/g, '')
+            .trim()
+        )
+        .filter((l) => l.length >= 4 && l.length <= 75)
+        .slice(0, 3);
 
-    if (suggestions.length > 0) {
-      starterSuggestionsRamCache.set(key, suggestions);
+      if (suggestions.length > 0) {
+        starterSuggestionsRamCache.set(key, suggestions);
+        return suggestions;
+      }
+    } catch {
+      // Try next provider automatically
     }
-    return suggestions;
-  } catch {
-    return [];
   }
+  return [];
 }
 
 export async function askTermFollowUpQuestion(
@@ -1273,7 +1341,8 @@ export async function askTermFollowUpQuestion(
   }
 
   const config = loadAiExplanationConfig();
-  if (!config.apiKey.trim()) {
+  const chain = buildDynamicProviderChain(config);
+  if (chain.length === 0) {
     return {
       ok: false,
       errorMessage: 'أضف مفتاح API في الإعدادات (AI Explanations) لتفعيل المحادثة المصغرة.'
@@ -1288,132 +1357,112 @@ export async function askTermFollowUpQuestion(
   ].join('\n');
 
   const recentHistory = (options?.history || []).slice(-4);
+  let lastError = 'تعذر الحصول على إجابة حالياً.';
 
-  try {
-    if (config.provider === 'gemini') {
-      const model = (config.model || DEFAULT_GEMINI_MODEL).trim();
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
-
-      const contents = [
-        ...recentHistory.map((m) => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.text }]
-        })),
-        {
-          role: 'user',
-          parts: [{ text: cleanQuestion }]
-        }
-      ];
-
-      const generationConfig: Record<string, unknown> = {
-        temperature: 0.3,
-        maxOutputTokens: 380
-      };
-      if (shouldDisableGeminiThinking(model)) {
-        generationConfig.thinkingConfig = { thinkingBudget: 0 };
-      }
-
-      const response = await callGeminiGenerateContent(
-        endpoint,
-        {
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig
-        },
-        35000
-      );
-
-      if (!response.ok) {
-        const errBody = await response.text().catch(() => '');
-        return {
-          ok: false,
-          errorMessage: parseProviderErrorMessage(response.status, errBody, 'Gemini')
-        };
-      }
-
-      const data = (await response.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
-      };
-      const rawText =
-        data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
-      const { answer, suggestions } = parseAnswerAndSuggestions(rawText);
-      if (!answer) {
-        return { ok: false, errorMessage: 'لم يرجع النموذج إجابة.' };
-      }
-      return { ok: true, answer, suggestions, sourceLabel: `Gemini (${model})` };
-    }
-
-    const baseUrl = (config.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
-    const model = (config.model || DEFAULT_OPENAI_MODEL).trim();
-    const endpoint = baseUrl.endsWith('/chat/completions')
-      ? baseUrl
-      : `${baseUrl}/chat/completions`;
-
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...recentHistory.map((m) => ({ role: m.role, content: m.text })),
-      { role: 'user', content: cleanQuestion }
-    ];
-
-    const response = await fetchWithTimeout(
-      endpoint,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.apiKey.trim()}`
-        },
-        body: JSON.stringify({
-          model,
+  for (const attempt of chain) {
+    try {
+      if (attempt.provider === 'gemini') {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          attempt.model
+        )}:generateContent?key=${encodeURIComponent(attempt.apiKey)}`;
+        const contents = [
+          ...recentHistory.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.text }]
+          })),
+          { role: 'user', parts: [{ text: cleanQuestion }] }
+        ];
+        const generationConfig: Record<string, unknown> = {
           temperature: 0.3,
-          max_tokens: 380,
-          messages
-        })
-      },
-      35000
-    );
-
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => '');
-      return {
-        ok: false,
-        errorMessage: parseProviderErrorMessage(response.status, errBody, 'المشغّل')
-      };
+          maxOutputTokens: 380
+        };
+        if (shouldDisableGeminiThinking(attempt.model)) {
+          generationConfig.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const response = await callGeminiGenerateContent(
+          endpoint,
+          {
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig
+          },
+          35000
+        );
+        if (!response.ok) {
+          const errBody = await response.text().catch(() => '');
+          lastError = parseProviderErrorMessage(response.status, errBody, attempt.label);
+          continue;
+        }
+        const data = (await response.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const rawText =
+          data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
+        const { answer, suggestions } = parseAnswerAndSuggestions(rawText);
+        if (answer) {
+          return {
+            ok: true,
+            answer,
+            suggestions,
+            sourceLabel: `${attempt.label} (${attempt.model})`
+          };
+        }
+      } else {
+        const baseUrl = (attempt.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
+        const endpoint = baseUrl.endsWith('/chat/completions')
+          ? baseUrl
+          : `${baseUrl}/chat/completions`;
+        const messages = [
+          { role: 'system', content: systemPrompt },
+          ...recentHistory.map((m) => ({ role: m.role, content: m.text })),
+          { role: 'user', content: cleanQuestion }
+        ];
+        const response = await fetchWithTimeout(
+          endpoint,
+          {
+            method: 'POST',
+            headers: buildOpenAiHeaders(attempt.apiKey, baseUrl),
+            body: JSON.stringify({
+              model: attempt.model,
+              temperature: 0.3,
+              max_tokens: 380,
+              messages
+            })
+          },
+          35000
+        );
+        if (!response.ok) {
+          const errBody = await response.text().catch(() => '');
+          lastError = parseProviderErrorMessage(response.status, errBody, attempt.label);
+          continue;
+        }
+        const data = (await response.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        const rawText = data?.choices?.[0]?.message?.content?.trim() || '';
+        const { answer, suggestions } = parseAnswerAndSuggestions(rawText);
+        if (answer) {
+          return {
+            ok: true,
+            answer,
+            suggestions,
+            sourceLabel: `${attempt.label} (${attempt.model})`
+          };
+        }
+      }
+    } catch (err) {
+      lastError = formatFriendlyError(err, lastError);
     }
-
-    const data = (await response.json()) as {
-      choices?: Array<{
-        message?: { content?: string };
-      }>;
-    };
-    const rawText = data?.choices?.[0]?.message?.content?.trim() || '';
-    const { answer, suggestions } = parseAnswerAndSuggestions(rawText);
-    if (!answer) {
-      return { ok: false, errorMessage: 'لم يرجع النموذج إجابة.' };
-    }
-    return {
-      ok: true,
-      answer,
-      suggestions,
-      sourceLabel: `${PROVIDER_PRESETS[config.activeProfile]?.label || 'AI'} (${model})`
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      errorMessage: formatFriendlyError(err, 'تعذر الحصول على إجابة حالياً.')
-    };
   }
+
+  return { ok: false, errorMessage: lastError };
 }
 
 // =========================================================================
-// Fast & Smooth AI Voice TTS (Groq / Gemini / OpenAI) with RAM Audio Cache
+// Reliable AI Voice TTS (Data-URI WAV/MP3 for 100% Android WebView playback)
 // =========================================================================
 
-function pcm16ToWavBlob(pcmBytes: Uint8Array, sampleRate = 24000): Blob {
+function pcm16ToWavDataUrl(pcmBytes: Uint8Array, sampleRate = 24000): string {
   const numChannels = 1;
   const bitsPerSample = 16;
   const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
@@ -1443,7 +1492,25 @@ function pcm16ToWavBlob(pcmBytes: Uint8Array, sampleRate = 24000): Blob {
   view.setUint32(40, dataSize, true);
   new Uint8Array(buffer, 44).set(pcmBytes);
 
-  return new Blob([buffer], { type: 'audio/wav' });
+  const fullBytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < fullBytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...fullBytes.subarray(i, i + chunkSize));
+  }
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  const mime = blob.type || 'audio/wav';
+  return `data:${mime};base64,${btoa(binary)}`;
 }
 
 export function stopAiVoiceTts(): void {
@@ -1458,121 +1525,103 @@ export function stopAiVoiceTts(): void {
   }
 }
 
+export function getAvailableVoiceOptions(config?: AiExplanationConfig): Array<{
+  providerId: AiProviderProfileId;
+  modelId: string;
+  label: string;
+}> {
+  const cfg = config || loadAiExplanationConfig();
+  const list: Array<{ providerId: AiProviderProfileId; modelId: string; label: string }> = [];
+
+  if (cfg.profiles.gemini?.apiKey?.trim()) {
+    list.push({
+      providerId: 'gemini',
+      modelId: 'gemini-2.5-flash-preview-tts',
+      label: 'Gemini Voice (عربي وإنجليزي)'
+    });
+  }
+  if (cfg.profiles.groq?.apiKey?.trim()) {
+    list.push({
+      providerId: 'groq',
+      modelId: 'canopylabs/orpheus-arabic-saudi',
+      label: 'Groq Orpheus (صوت عربي وإنجليزي سريع)'
+    });
+  }
+  if (cfg.profiles.openai?.apiKey?.trim()) {
+    list.push({
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini-tts',
+      label: 'OpenAI Voice (عربي وإنجليزي)'
+    });
+  }
+  return list;
+}
+
 export function isAiVoiceTtsEnabled(): boolean {
   const cfg = loadAiExplanationConfig();
   if (!cfg.aiVoiceEnabled) return false;
-  // Works if active profile or any saved Groq/Gemini/OpenAI profile has a key
-  return Boolean(
-    cfg.profiles.groq?.apiKey ||
-      cfg.profiles.gemini?.apiKey ||
-      cfg.profiles.openai?.apiKey
-  );
+  return getAvailableVoiceOptions(cfg).length > 0;
 }
 
-async function synthesizeAiVoiceBlob(text: string, lang: string): Promise<Blob | null> {
-  const cfg = loadAiExplanationConfig();
+async function synthesizeAiVoiceDataUrl(
+  text: string,
+  lang: string,
+  overrideConfig?: AiExplanationConfig
+): Promise<{ dataUrl?: string; sourceLabel?: string; errorMessage?: string }> {
+  const cfg = overrideConfig || loadAiExplanationConfig();
   const isArabic = lang.toLowerCase().startsWith('ar');
-  const trimmed = text.trim().slice(0, 900);
-  if (!trimmed) return null;
+  const trimmed = text.trim().slice(0, 700);
+  if (!trimmed) return { errorMessage: 'النص فارغ.' };
 
-  // Prefer Groq TTS if Groq key exists (ultra-fast!), then OpenAI, then Gemini TTS
+  const geminiKey = cfg.profiles.gemini?.apiKey?.trim();
   const groqKey = cfg.profiles.groq?.apiKey?.trim();
   const openaiKey = cfg.profiles.openai?.apiKey?.trim();
-  const geminiKey = cfg.profiles.gemini?.apiKey?.trim();
 
-  // 1. Groq TTS
-  if (
-    groqKey &&
-    (cfg.activeProfile === 'groq' || !geminiKey || /playai|orpheus/i.test(cfg.aiVoiceModel))
-  ) {
-    try {
-      const model = isArabic ? 'playai-tts-arabic' : 'playai-tts';
-      const voice = isArabic ? 'Ahmad-PlayAI' : 'Fritz-PlayAI';
-      const res = await fetchWithTimeout(
-        'https://api.groq.com/openai/v1/audio/speech',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${groqKey}`
-          },
-          body: JSON.stringify({
-            model,
-            voice,
-            input: trimmed,
-            response_format: 'wav'
-          })
-        },
-        15000
-      );
-      if (res.ok) {
-        return await res.blob();
-      }
-    } catch {
-      // Fall through to next provider
-    }
-  }
+  // Order voice providers dynamically: selected preference first, then Gemini -> Groq -> OpenAI
+  const pref = cfg.aiVoiceProvider;
+  const order: AiProviderProfileId[] =
+    pref && pref !== 'auto'
+      ? [pref, ...(['gemini', 'groq', 'openai'] as AiProviderProfileId[]).filter((p) => p !== pref)]
+      : ['gemini', 'groq', 'openai'];
 
-  // 2. OpenAI TTS
-  if (openaiKey && (cfg.activeProfile === 'openai' || !geminiKey)) {
-    try {
-      const res = await fetchWithTimeout(
-        'https://api.openai.com/v1/audio/speech',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${openaiKey}`
-          },
-          body: JSON.stringify({
-            model: 'gpt-4o-mini-tts',
-            voice: 'alloy',
-            input: trimmed,
-            response_format: 'mp3'
-          })
-        },
-        15000
-      );
-      if (res.ok) {
-        return await res.blob();
-      }
-    } catch {
-      // Fall through
-    }
-  }
+  let lastError = 'لا يوجد نموذج صوتي متاح حالياً.';
 
-  // 3. Gemini native TTS
-  if (geminiKey) {
-    try {
-      const ttsModel =
-        /tts/i.test(cfg.aiVoiceModel) && cfg.aiVoiceModel.includes('gemini')
-          ? cfg.aiVoiceModel
-          : 'gemini-2.5-flash-preview-tts';
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        ttsModel
-      )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-      const res = await fetchWithTimeout(
-        endpoint,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: trimmed }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: isArabic ? 'Kore' : 'Puck'
+  for (const pid of order) {
+    if (pid === 'gemini' && geminiKey) {
+      try {
+        const ttsModel =
+          cfg.aiVoiceModel && cfg.aiVoiceModel.includes('gemini') && cfg.aiVoiceModel.includes('tts')
+            ? cfg.aiVoiceModel
+            : 'gemini-2.5-flash-preview-tts';
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          ttsModel
+        )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+        const res = await fetchWithTimeout(
+          endpoint,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: trimmed }] }],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: isArabic ? 'Kore' : 'Puck'
+                    }
                   }
                 }
               }
-            }
-          })
-        },
-        18000
-      );
-      if (res.ok) {
+            })
+          },
+          22000
+        );
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => '');
+          lastError = parseProviderErrorMessage(res.status, errBody, 'Gemini TTS');
+          continue;
+        }
         const json = (await res.json()) as {
           candidates?: Array<{
             content?: {
@@ -1582,65 +1631,140 @@ async function synthesizeAiVoiceBlob(text: string, lang: string): Promise<Blob |
         };
         const inline = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
         if (inline?.data) {
+          const mime = (inline.mimeType || '').toLowerCase();
+          if (mime && !mime.includes('pcm') && !mime.includes('l16')) {
+            return {
+              dataUrl: `data:${inline.mimeType};base64,${inline.data}`,
+              sourceLabel: `Gemini (${ttsModel})`
+            };
+          }
           const binary = atob(inline.data);
           const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          return {
+            dataUrl: pcm16ToWavDataUrl(bytes, 24000),
+            sourceLabel: `Gemini (${ttsModel})`
+          };
+        }
+      } catch (err) {
+        lastError = formatFriendlyError(err, 'تعذر تشغيل صوت Gemini.');
+      }
+    }
+
+    if (pid === 'groq' && groqKey) {
+      const groqAttempts = isArabic
+        ? [
+            { model: 'canopylabs/orpheus-arabic-saudi', voice: 'fahad' },
+            { model: 'playai-tts-arabic', voice: 'Ahmad-PlayAI' }
+          ]
+        : [
+            { model: 'canopylabs/orpheus-v1-english', voice: 'troy' },
+            { model: 'playai-tts', voice: 'Fritz-PlayAI' }
+          ];
+
+      for (const ga of groqAttempts) {
+        try {
+          const res = await fetchWithTimeout(
+            'https://api.groq.com/openai/v1/audio/speech',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${groqKey}`
+              },
+              body: JSON.stringify({
+                model: ga.model,
+                voice: ga.voice,
+                input: trimmed,
+                response_format: 'wav'
+              })
+            },
+            18000
+          );
+          if (!res.ok) {
+            const errBody = await res.text().catch(() => '');
+            lastError = parseProviderErrorMessage(res.status, errBody, 'Groq TTS');
+            continue;
           }
-          if (inline.mimeType && !inline.mimeType.includes('pcm') && !inline.mimeType.includes('L16')) {
-            return new Blob([bytes], { type: inline.mimeType });
-          }
-          return pcm16ToWavBlob(bytes, 24000);
+          const blob = await res.blob();
+          const dataUrl = await blobToDataUrl(blob);
+          return { dataUrl, sourceLabel: `Groq (${ga.model})` };
+        } catch (err) {
+          lastError = formatFriendlyError(err, 'تعذر تشغيل صوت Groq.');
         }
       }
-    } catch {
-      // Fall through
+    }
+
+    if (pid === 'openai' && openaiKey) {
+      try {
+        const res = await fetchWithTimeout(
+          'https://api.openai.com/v1/audio/speech',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${openaiKey}`
+            },
+            body: JSON.stringify({
+              model: 'gpt-4o-mini-tts',
+              voice: 'alloy',
+              input: trimmed,
+              response_format: 'mp3'
+            })
+          },
+          18000
+        );
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => '');
+          lastError = parseProviderErrorMessage(res.status, errBody, 'OpenAI TTS');
+          continue;
+        }
+        const blob = await res.blob();
+        const dataUrl = await blobToDataUrl(blob);
+        return { dataUrl, sourceLabel: 'OpenAI (gpt-4o-mini-tts)' };
+      } catch (err) {
+        lastError = formatFriendlyError(err, 'تعذر تشغيل صوت OpenAI.');
+      }
     }
   }
 
-  return null;
+  return { errorMessage: lastError };
 }
 
 export async function playAiVoiceTts(
   text: string,
   lang: string,
-  onEnded?: () => void
+  onEnded?: () => void,
+  overrideConfig?: AiExplanationConfig
 ): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-  if (!isAiVoiceTtsEnabled()) return false;
+  if (!overrideConfig && !isAiVoiceTtsEnabled()) return false;
 
   stopAiVoiceTts();
-  const cacheKey = `${lang}|${text.trim().slice(0, 900)}`;
-  let objectUrl = aiVoiceBlobCache.get(cacheKey);
+  const cacheKey = `${lang}|${text.trim().slice(0, 700)}`;
+  let dataUrl = aiVoiceDataUrlCache.get(cacheKey);
 
-  if (!objectUrl) {
-    const blob = await synthesizeAiVoiceBlob(text, lang);
-    if (!blob) return false;
-    objectUrl = URL.createObjectURL(blob);
-    if (aiVoiceBlobCache.size >= 30) {
-      const oldestKey = aiVoiceBlobCache.keys().next().value;
-      if (oldestKey) {
-        const oldUrl = aiVoiceBlobCache.get(oldestKey);
-        if (oldUrl) URL.revokeObjectURL(oldUrl);
-        aiVoiceBlobCache.delete(oldestKey);
-      }
+  if (!dataUrl) {
+    const synth = await synthesizeAiVoiceDataUrl(text, lang, overrideConfig);
+    if (!synth.dataUrl) return false;
+    dataUrl = synth.dataUrl;
+    if (aiVoiceDataUrlCache.size >= 25) {
+      const oldestKey = aiVoiceDataUrlCache.keys().next().value;
+      if (oldestKey) aiVoiceDataUrlCache.delete(oldestKey);
     }
-    aiVoiceBlobCache.set(cacheKey, objectUrl);
+    aiVoiceDataUrlCache.set(cacheKey, dataUrl);
   }
 
   try {
-    const audio = new Audio(objectUrl);
+    const audio = new Audio(dataUrl);
+    audio.preload = 'auto';
     activeAiAudioElement = audio;
     audio.onended = () => {
-      if (activeAiAudioElement === audio) {
-        activeAiAudioElement = null;
-      }
+      if (activeAiAudioElement === audio) activeAiAudioElement = null;
       onEnded?.();
     };
     audio.onerror = () => {
-      if (activeAiAudioElement === audio) {
-        activeAiAudioElement = null;
-      }
+      if (activeAiAudioElement === audio) activeAiAudioElement = null;
       onEnded?.();
     };
     await audio.play();
@@ -1651,17 +1775,47 @@ export async function playAiVoiceTts(
   }
 }
 
+export async function testAiVoiceConnection(
+  config: AiExplanationConfig
+): Promise<AiVoiceTestResult> {
+  const synth = await synthesizeAiVoiceDataUrl(
+    'مرحباً، هذا اختبار لقارئ النصوص الطبي بالذكاء الاصطناعي.',
+    'ar-SA',
+    config
+  );
+  if (!synth.dataUrl) {
+    return {
+      ok: false,
+      message: synth.errorMessage || 'لا يتوفر نموذج صوتي فعّال مع المفاتيح الحالية.'
+    };
+  }
+  try {
+    stopAiVoiceTts();
+    const audio = new Audio(synth.dataUrl);
+    activeAiAudioElement = audio;
+    await audio.play();
+    return {
+      ok: true,
+      message: `القارئ الصوتي يعمل بنجاح (${synth.sourceLabel})`,
+      sourceLabel: synth.sourceLabel
+    };
+  } catch {
+    return {
+      ok: false,
+      message: 'تم توليد الصوت لكن المتصفح منع التشغيل التلقائي. جرّب مرة أخرى.'
+    };
+  }
+}
+
 export async function testAiExplanationConnection(
   config: AiExplanationConfig
 ): Promise<{ ok: boolean; message: string }> {
-  if (!config.apiKey.trim()) {
+  const chain = buildDynamicProviderChain({ ...config, autoFailoverEnabled: false });
+  if (chain.length === 0) {
     return { ok: false, message: 'يرجى إدخال مفتاح API أولاً.' };
   }
   try {
-    const res =
-      config.provider === 'gemini'
-        ? await fetchExplanationViaGemini('anemia', config, 'فقر الدم')
-        : await fetchExplanationViaOpenAiCompatible('anemia', config, 'فقر الدم');
+    const res = await fetchExplanationWithAttempt('anemia', chain[0], 'فقر الدم');
     if (res.definitionEn || res.definitionAr) {
       return {
         ok: true,

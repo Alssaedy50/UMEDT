@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, RotateCw, RotateCcw, X, Check } from 'lucide-react';
 import {
   base64ToUint8Array,
@@ -51,7 +52,6 @@ export async function saveMediaImageToPhone(
     const src = (media.src || '').trim();
     if (!src) return false;
 
-    // 1. Data URL (100% original bytes, zero quality loss)
     if (src.startsWith('data:')) {
       const commaIdx = src.indexOf(',');
       if (commaIdx > 0) {
@@ -85,7 +85,6 @@ export async function saveMediaImageToPhone(
       }
     }
 
-    // 2. Blob URL or HTTP(S) URL: fetch raw original bytes without re-encoding
     try {
       const resp = await fetch(src);
       if (resp.ok) {
@@ -142,10 +141,8 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
-  // Direct mutable transform state (ZERO React re-renders during 60/120fps pinch & pan!)
   const transformRef = useRef({ scale: 1, x: 0, y: 0, rotate: 0 });
   const rafRef = useRef<number | null>(null);
-  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStartRef = useRef<{
     dist: number;
     scale: number;
@@ -164,7 +161,9 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     const el = contentRef.current;
     if (!el) return;
     const { scale, x, y, rotate } = transformRef.current;
-    el.style.transition = withSmoothTransition ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+    el.style.transition = withSmoothTransition
+      ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'none';
     el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale}) rotate(${rotate}deg)`;
   };
 
@@ -181,10 +180,21 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     applyTransformNow(smooth);
   };
 
+  // Lock Android WebView viewport zoom while Lightbox is open so fixed bottom buttons NEVER scale!
   useEffect(() => {
     if (!media) return;
+    const viewportMeta = document.querySelector('meta[name="viewport"]');
+    const prevViewportContent = viewportMeta?.getAttribute('content') || '';
+    if (viewportMeta) {
+      viewportMeta.setAttribute(
+        'content',
+        'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
+      );
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     transformRef.current = { scale: 1, x: 0, y: 0, rotate: 0 };
-    pointersRef.current.clear();
     pinchStartRef.current = null;
     panStartRef.current = null;
     setSavedOk(false);
@@ -195,8 +205,13 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
+
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      if (viewportMeta && prevViewportContent) {
+        viewportMeta.setAttribute('content', prevViewportContent);
+      }
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -204,7 +219,135 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     };
   }, [media, onClose]);
 
-  if (!media) return null;
+  // Native non-passive touch listeners for silky 60/120fps Android WebView pinch & pan
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!media || !stage) return;
+
+    const getCenter = () => {
+      const rect = stage.getBoundingClientRect();
+      return {
+        cx: rect.left + rect.width / 2,
+        cy: rect.top + rect.height / 2
+      };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.max(1, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        const { cx, cy } = getCenter();
+        pinchStartRef.current = {
+          dist,
+          scale: transformRef.current.scale,
+          x: transformRef.current.x,
+          y: transformRef.current.y,
+          midX: (t0.clientX + t1.clientX) / 2 - cx,
+          midY: (t0.clientY + t1.clientY) / 2 - cy
+        };
+        panStartRef.current = null;
+      } else if (e.touches.length === 1) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const now = Date.now();
+        if (now - lastTapRef.current < 270) {
+          lastTapRef.current = 0;
+          if (transformRef.current.scale > 1.15) {
+            transformRef.current = { ...transformRef.current, scale: 1, x: 0, y: 0 };
+          } else {
+            const { cx, cy } = getCenter();
+            const targetScale = 2.6;
+            transformRef.current = {
+              ...transformRef.current,
+              scale: targetScale,
+              x: -(t0.clientX - cx) * (targetScale - 1) * 0.6,
+              y: -(t0.clientY - cy) * (targetScale - 1) * 0.6
+            };
+          }
+          applyTransformNow(true);
+          panStartRef.current = null;
+        } else {
+          lastTapRef.current = now;
+          panStartRef.current = {
+            x: t0.clientX,
+            y: t0.clientY,
+            startX: transformRef.current.x,
+            startY: transformRef.current.y
+          };
+        }
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      e.preventDefault();
+      if (e.touches.length === 2 && pinchStartRef.current) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.max(1, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        const ps = pinchStartRef.current;
+        const nextScale = Math.min(6, Math.max(1, ps.scale * (dist / ps.dist)));
+        const ratio = nextScale / ps.scale;
+        const { cx, cy } = getCenter();
+        const curMidX = (t0.clientX + t1.clientX) / 2 - cx;
+        const curMidY = (t0.clientY + t1.clientY) / 2 - cy;
+
+        transformRef.current = {
+          ...transformRef.current,
+          scale: nextScale,
+          x: nextScale <= 1.01 ? 0 : curMidX - (ps.midX - ps.x) * ratio,
+          y: nextScale <= 1.01 ? 0 : curMidY - (ps.midY - ps.y) * ratio
+        };
+        scheduleTransform();
+      } else if (e.touches.length === 1 && panStartRef.current) {
+        const t0 = e.touches[0];
+        if (transformRef.current.scale > 1.02) {
+          transformRef.current = {
+            ...transformRef.current,
+            x: panStartRef.current.startX + (t0.clientX - panStartRef.current.x),
+            y: panStartRef.current.startY + (t0.clientY - panStartRef.current.y)
+          };
+          scheduleTransform();
+        }
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchStartRef.current = null;
+      }
+      if (e.touches.length === 1) {
+        const t0 = e.touches[0];
+        panStartRef.current = {
+          x: t0.clientX,
+          y: t0.clientY,
+          startX: transformRef.current.x,
+          startY: transformRef.current.y
+        };
+      } else if (e.touches.length === 0) {
+        panStartRef.current = null;
+        if (transformRef.current.scale <= 1.02) {
+          transformRef.current = { ...transformRef.current, scale: 1, x: 0, y: 0 };
+          applyTransformNow(true);
+        }
+      }
+    };
+
+    stage.addEventListener('touchstart', onTouchStart, { passive: false });
+    stage.addEventListener('touchmove', onTouchMove, { passive: false });
+    stage.addEventListener('touchend', onTouchEnd, { passive: false });
+    stage.addEventListener('touchcancel', onTouchEnd, { passive: false });
+
+    return () => {
+      stage.removeEventListener('touchstart', onTouchStart);
+      stage.removeEventListener('touchmove', onTouchMove);
+      stage.removeEventListener('touchend', onTouchEnd);
+      stage.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [media]);
+
+  if (!media || typeof document === 'undefined') return null;
 
   const handleSave = async () => {
     if (isSaving) return;
@@ -220,142 +363,17 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[220] bg-black/95 flex flex-col select-none overflow-hidden"
+      className="fixed inset-0 z-[9999] bg-black/95 flex flex-col select-none overflow-hidden"
+      style={{ touchAction: 'none' }}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Fullscreen Smooth Gesture Stage (60/120fps direct GPU transform) */}
+      {/* Fullscreen Smooth Gesture Stage */}
       <div
         ref={stageRef}
-        className="flex-1 w-full h-full overflow-hidden flex items-center justify-center touch-none cursor-grab active:cursor-grabbing"
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-          if (pointersRef.current.size === 2) {
-            const pts = Array.from(pointersRef.current.values());
-            const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-            const rect = stageRef.current?.getBoundingClientRect();
-            const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-            const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-            const midX = (pts[0].x + pts[1].x) / 2 - centerX;
-            const midY = (pts[0].y + pts[1].y) / 2 - centerY;
-            pinchStartRef.current = {
-              dist,
-              scale: transformRef.current.scale,
-              x: transformRef.current.x,
-              y: transformRef.current.y,
-              midX,
-              midY
-            };
-            panStartRef.current = null;
-          } else if (pointersRef.current.size === 1) {
-            const now = Date.now();
-            if (now - lastTapRef.current < 270) {
-              lastTapRef.current = 0;
-              if (transformRef.current.scale > 1.15) {
-                transformRef.current = {
-                  ...transformRef.current,
-                  scale: 1,
-                  x: 0,
-                  y: 0
-                };
-              } else {
-                const rect = stageRef.current?.getBoundingClientRect();
-                const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-                const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-                const tapX = e.clientX - centerX;
-                const tapY = e.clientY - centerY;
-                const targetScale = 2.6;
-                transformRef.current = {
-                  ...transformRef.current,
-                  scale: targetScale,
-                  x: -tapX * (targetScale - 1) * 0.6,
-                  y: -tapY * (targetScale - 1) * 0.6
-                };
-              }
-              applyTransformNow(true);
-              panStartRef.current = null;
-            } else {
-              lastTapRef.current = now;
-              panStartRef.current = {
-                x: e.clientX,
-                y: e.clientY,
-                startX: transformRef.current.x,
-                startY: transformRef.current.y
-              };
-            }
-          }
-        }}
-        onPointerMove={(e) => {
-          if (!pointersRef.current.has(e.pointerId)) return;
-          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-          if (pointersRef.current.size === 2 && pinchStartRef.current) {
-            const pts = Array.from(pointersRef.current.values());
-            const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-            const ps = pinchStartRef.current;
-            const rawScale = ps.scale * (dist / ps.dist);
-            const nextScale = Math.min(6, Math.max(1, rawScale));
-            const ratio = nextScale / ps.scale;
-
-            const rect = stageRef.current?.getBoundingClientRect();
-            const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-            const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-            const curMidX = (pts[0].x + pts[1].x) / 2 - centerX;
-            const curMidY = (pts[0].y + pts[1].y) / 2 - centerY;
-
-            // Focal-point zoom around the two fingers
-            const nextX = curMidX - (ps.midX - ps.x) * ratio;
-            const nextY = curMidY - (ps.midY - ps.y) * ratio;
-
-            transformRef.current = {
-              ...transformRef.current,
-              scale: nextScale,
-              x: nextScale <= 1.01 ? 0 : nextX,
-              y: nextScale <= 1.01 ? 0 : nextY
-            };
-            scheduleTransform();
-          } else if (pointersRef.current.size === 1 && panStartRef.current) {
-            const dx = e.clientX - panStartRef.current.x;
-            const dy = e.clientY - panStartRef.current.y;
-            if (transformRef.current.scale > 1.02) {
-              transformRef.current = {
-                ...transformRef.current,
-                x: panStartRef.current.startX + dx,
-                y: panStartRef.current.startY + dy
-              };
-              scheduleTransform();
-            }
-          }
-        }}
-        onPointerUp={(e) => {
-          pointersRef.current.delete(e.pointerId);
-          if (pointersRef.current.size < 2) {
-            pinchStartRef.current = null;
-          }
-          if (pointersRef.current.size === 1) {
-            const remaining = Array.from(pointersRef.current.values())[0];
-            panStartRef.current = {
-              x: remaining.x,
-              y: remaining.y,
-              startX: transformRef.current.x,
-              startY: transformRef.current.y
-            };
-          } else {
-            panStartRef.current = null;
-            if (transformRef.current.scale <= 1.02) {
-              transformRef.current = { ...transformRef.current, scale: 1, x: 0, y: 0 };
-              applyTransformNow(true);
-            }
-          }
-        }}
-        onPointerCancel={(e) => {
-          pointersRef.current.delete(e.pointerId);
-          pinchStartRef.current = null;
-          panStartRef.current = null;
-        }}
+        className="flex-1 w-full h-full overflow-hidden flex items-center justify-center cursor-grab active:cursor-grabbing"
+        style={{ touchAction: 'none' }}
         onWheel={(e) => {
           e.preventDefault();
           const delta = e.deltaY < 0 ? 1.18 : 0.85;
@@ -388,22 +406,22 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
               alt={media.caption || 'Preview'}
               draggable={false}
               decoding="async"
-              className="max-w-[100vw] max-h-[88dvh] object-contain pointer-events-none"
+              className="max-w-[100vw] max-h-[86dvh] object-contain pointer-events-none"
             />
           )}
         </div>
       </div>
 
-      {/* Fixed Tiny Bottom Control Bar (No +/- zoom buttons, fixed small size at bottom) */}
+      {/* Fixed Tiny Bottom Control Bar (Locked Size — NEVER Scales with Image!) */}
       <div
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[225] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-white/15 shadow-2xl"
-        style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
+        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[10000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-white/15 shadow-2xl"
+        style={{ touchAction: 'manipulation' }}
       >
         <button
           type="button"
           disabled={isSaving}
           onClick={() => void handleSave()}
-          className="h-8 w-8 rounded-full bg-white/10 hover:bg-emerald-600 text-white inline-flex items-center justify-center transition-colors disabled:opacity-50"
+          className="h-7 w-7 rounded-full bg-white/10 hover:bg-emerald-600 text-white inline-flex items-center justify-center transition-colors disabled:opacity-50"
           title="حفظ الصورة في الهاتف"
           aria-label="Save image to phone"
         >
@@ -419,7 +437,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
             };
             applyTransformNow(true);
           }}
-          className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center transition-colors"
+          className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center transition-colors"
           title="تدوير"
           aria-label="Rotate"
         >
@@ -429,7 +447,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         <button
           type="button"
           onClick={() => resetView(true)}
-          className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center transition-colors"
+          className="h-7 w-7 rounded-full bg-white/10 hover:bg-white/20 text-white inline-flex items-center justify-center transition-colors"
           title="إعادة ضبط"
           aria-label="Reset view"
         >
@@ -439,13 +457,14 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="h-8 w-8 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white inline-flex items-center justify-center transition-colors"
+          className="h-7 w-7 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white inline-flex items-center justify-center transition-colors"
           title="إغلاق"
           aria-label="Close"
         >
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

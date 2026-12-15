@@ -77,7 +77,10 @@ import {
   fetchAvailableAiModels,
   testAiExplanationConnection,
   getCachedExplanationsCount,
-  clearCachedTermExplanations
+  clearCachedTermExplanations,
+  getConfiguredProvidersCount,
+  getAvailableVoiceOptions,
+  testAiVoiceConnection
 } from '../services/termExplanationService';
 import {
   LocalDownloadRecord,
@@ -285,6 +288,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [draftAiSourceMode, setDraftAiSourceMode] = useState<ExplanationSourceMode>(() => loadAiExplanationConfig().sourceMode);
   const [draftAiVoiceEnabled, setDraftAiVoiceEnabled] = useState<boolean>(() => loadAiExplanationConfig().aiVoiceEnabled);
   const [draftAiVoiceModel, setDraftAiVoiceModel] = useState<string>(() => loadAiExplanationConfig().aiVoiceModel);
+  const [draftAiVoiceProvider, setDraftAiVoiceProvider] = useState<AiProviderProfileId | 'auto'>(() => loadAiExplanationConfig().aiVoiceProvider || 'auto');
+  const [draftAutoFailover, setDraftAutoFailover] = useState<boolean>(() => loadAiExplanationConfig().autoFailoverEnabled !== false);
+  const [aiVoiceTesting, setAiVoiceTesting] = useState<boolean>(false);
+  const [aiVoiceFeedback, setAiVoiceFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [showAiApiKey, setShowAiApiKey] = useState<boolean>(false);
   const [aiTesting, setAiTesting] = useState<boolean>(false);
   const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -320,6 +327,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       sourceMode: draftAiSourceMode,
       aiVoiceEnabled: draftAiVoiceEnabled,
       aiVoiceModel: draftAiVoiceModel || prof.ttsModel || activePreset.defaultTtsModel,
+      aiVoiceProvider: draftAiVoiceProvider,
+      autoFailoverEnabled: draftAutoFailover,
       profiles: draftAiProfiles
     };
   };
@@ -839,6 +848,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             setDraftAiSourceMode(latestAi.sourceMode);
             setDraftAiVoiceEnabled(latestAi.aiVoiceEnabled);
             setDraftAiVoiceModel(latestAi.aiVoiceModel);
+            setDraftAiVoiceProvider(latestAi.aiVoiceProvider || 'auto');
+            setDraftAutoFailover(latestAi.autoFailoverEnabled !== false);
+            setAiVoiceFeedback(null);
             setAiFeedback(null);
             setCachedExplanationsCount(getCachedExplanationsCount());
             const cached = getCachedAvailableAiModels({
@@ -2156,30 +2168,136 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Optional AI Voice TTS Toggle */}
+                      {/* Dynamic Multi-Provider Auto-Failover */}
                       <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                            <Volume2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                            <span>القراءة الصوتية بالذكاء الاصطناعي</span>
+                            <RefreshCw className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                            <span>التبديل التلقائي بين المزودين</span>
                           </div>
-                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                            {availableTtsModels.length > 0
-                              ? `يتوفر ${availableTtsModels.length} نموذج صوتي (مع العودة لصوت الجهاز تلقائياً)`
-                              : 'يدعم Groq و Gemini و OpenAI مع العودة لصوت الجهاز عند عدم التوفر'}
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {(() => {
+                              const count = getConfiguredProvidersCount(buildCurrentDraftConfig());
+                              return count > 1
+                                ? `مربوط بـ ${count} مزودين — يبدأ بالأقوى وينتقل تلقائياً للبديل عند الفشل أو انتهاء الحصة`
+                                : 'أضف مفتاحاً لمزود ثانٍ (مثل Groq أو OpenRouter) ليعمل التبديل التلقائي';
+                            })()}
                           </div>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setDraftAiVoiceEnabled((v) => !v)}
+                          onClick={() => setDraftAutoFailover((v) => !v)}
                           className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 transition-colors ${
-                            draftAiVoiceEnabled
-                              ? 'bg-emerald-600 text-white'
+                            draftAutoFailover
+                              ? 'bg-violet-600 text-white'
                               : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                           }`}
                         >
-                          {draftAiVoiceEnabled ? 'مفعّل' : 'معطّل'}
+                          {draftAutoFailover ? 'مفعّل' : 'معطّل'}
                         </button>
+                      </div>
+
+                      {/* AI Voice TTS Selection & Live Test */}
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                              <Volume2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <span>القراءة الصوتية بالذكاء الاصطناعي</span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {(() => {
+                                const opts = getAvailableVoiceOptions(buildCurrentDraftConfig());
+                                return opts.length > 0
+                                  ? `يتوفر ${opts.length} محرك صوتي جاهز (مع انتقال تلقائي بينها وصوت الجهاز)`
+                                  : 'أضف مفتاح Gemini أو Groq أو OpenAI لتفعيل القراءة الصوتية بالذكاء';
+                              })()}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDraftAiVoiceEnabled((v) => !v)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 transition-colors ${
+                              draftAiVoiceEnabled
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {draftAiVoiceEnabled ? 'مفعّل' : 'معطّل'}
+                          </button>
+                        </div>
+
+                        {draftAiVoiceEnabled && (() => {
+                          const voiceOptions = getAvailableVoiceOptions(buildCurrentDraftConfig());
+                          return (
+                            <div className="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDraftAiVoiceProvider('auto');
+                                    setAiVoiceFeedback(null);
+                                  }}
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                                    draftAiVoiceProvider === 'auto'
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  تلقائي (الأفضل)
+                                </button>
+                                {voiceOptions.map((opt) => (
+                                  <button
+                                    key={opt.providerId}
+                                    type="button"
+                                    onClick={() => {
+                                      setDraftAiVoiceProvider(opt.providerId);
+                                      setDraftAiVoiceModel(opt.modelId);
+                                      setAiVoiceFeedback(null);
+                                    }}
+                                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                                      draftAiVoiceProvider === opt.providerId
+                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    {PROVIDER_PRESETS[opt.providerId].label}
+                                  </button>
+                                ))}
+                                <button
+                                  type="button"
+                                  disabled={aiVoiceTesting || voiceOptions.length === 0}
+                                  onClick={async () => {
+                                    setAiVoiceTesting(true);
+                                    setAiVoiceFeedback(null);
+                                    try {
+                                      const res = await testAiVoiceConnection(buildCurrentDraftConfig());
+                                      setAiVoiceFeedback({ ok: res.ok, text: res.message });
+                                    } finally {
+                                      setAiVoiceTesting(false);
+                                    }
+                                  }}
+                                  className="mr-auto px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <Volume2 className={`w-3 h-3 ${aiVoiceTesting ? 'animate-pulse' : ''}`} />
+                                  <span>{aiVoiceTesting ? 'جاري التجربة...' : 'تجربة الصوت'}</span>
+                                </button>
+                              </div>
+                              {aiVoiceFeedback && (
+                                <div
+                                  dir="auto"
+                                  className={`px-2 py-1.5 rounded-lg text-[10px] font-bold ${
+                                    aiVoiceFeedback.ok
+                                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                      : 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                  }`}
+                                >
+                                  {aiVoiceFeedback.text}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </>
                   )}
@@ -2397,6 +2515,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {m.isFree && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400 text-[10px] font-bold">
+                            مجاني
+                          </span>
+                        )}
                         {typeof m.latencyMs === 'number' && (
                           <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono font-bold">
                             {(m.latencyMs / 1000).toFixed(1)}s
