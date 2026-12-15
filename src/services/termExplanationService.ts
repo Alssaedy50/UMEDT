@@ -196,6 +196,7 @@ const inFlightExplanationRequests = new Map<string, Promise<FetchTermExplanation
 const starterSuggestionsRamCache = new Map<string, string[]>();
 const aiVoiceDataUrlCache = new Map<string, string>();
 let activeAiAudioElement: HTMLAudioElement | null = null;
+let aiVoicePlaybackSeq = 0;
 
 export function normalizeExplanationTermKey(term: string): string {
   return term.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -338,6 +339,7 @@ export function saveAiExplanationConfig(config: AiExplanationConfig): AiExplanat
   } catch {
     // ignore
   }
+  aiVoiceDataUrlCache.clear();
   return normalized;
 }
 
@@ -485,7 +487,15 @@ function formatFriendlyError(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function stripThinkBlocks(text: string): string {
+  return (text || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<think>[\s\S]*$/gi, '')
+    .trim();
+}
+
 function cleanReadableAnswer(text: string): string {
+  text = stripThinkBlocks(text);
   return text
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/\*\*(.*?)\*\*/g, '$1')
@@ -509,6 +519,7 @@ async function fetchWithTimeout(
 }
 
 function extractJsonObject(rawText: string): Record<string, unknown> | null {
+  rawText = stripThinkBlocks(rawText);
   const cleaned = rawText
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -814,9 +825,12 @@ export async function fetchAvailableAiModels(
         .filter((m) => m.id && !excluded.test(m.id))
         .map((m) => {
           const id = m.id!.trim();
+          const promptPrice = parseFloat(String(m.pricing?.prompt ?? '1'));
+          const compPrice = parseFloat(String(m.pricing?.completion ?? '1'));
           const isFree =
             id.endsWith(':free') ||
-            (m.pricing?.prompt === '0' && m.pricing?.completion === '0');
+            id === 'openrouter/free' ||
+            (Number.isFinite(promptPrice) && Number.isFinite(compPrice) && promptPrice === 0 && compPrice === 0);
           return {
             id,
             label: (m.name || id).trim(),
@@ -1057,7 +1071,7 @@ async function fetchExplanationWithAttempt(
       body: JSON.stringify({
         model: attempt.model,
         temperature: 0.2,
-        max_tokens: 280,
+        max_tokens: 380,
         messages: [
           {
             role: 'system',
@@ -1186,7 +1200,13 @@ export async function fetchTermExplanation(
           // Dynamically move to the next provider / backup model!
         }
       }
-      return { ok: false, errorMessage: lastError };
+      try {
+        const webFallback = await fetchExplanationViaFreeWeb(cleanTerm, options?.translationAr);
+        saveCachedTermExplanation(webFallback);
+        return { ok: true, explanation: webFallback, fromCache: false };
+      } catch {
+        return { ok: false, errorMessage: lastError };
+      }
     }
 
     try {
@@ -1287,7 +1307,7 @@ export async function fetchTermStarterSuggestions(
             body: JSON.stringify({
               model: attempt.model,
               temperature: 0.4,
-              max_tokens: 110,
+              max_tokens: 180,
               messages: [{ role: 'user', content: prompt }]
             })
           },
@@ -1300,7 +1320,7 @@ export async function fetchTermStarterSuggestions(
         rawText = data?.choices?.[0]?.message?.content || '';
       }
 
-      const suggestions = rawText
+      const suggestions = stripThinkBlocks(rawText)
         .split('\n')
         .map((l) =>
           l
@@ -1425,7 +1445,7 @@ export async function askTermFollowUpQuestion(
             body: JSON.stringify({
               model: attempt.model,
               temperature: 0.3,
-              max_tokens: 380,
+              max_tokens: 520,
               messages
             })
           },
@@ -1494,7 +1514,7 @@ function pcm16ToWavDataUrl(pcmBytes: Uint8Array, sampleRate = 24000): string {
 
   const fullBytes = new Uint8Array(buffer);
   let binary = '';
-  const chunkSize = 0x8000;
+  const chunkSize = 0x2000;
   for (let i = 0; i < fullBytes.length; i += chunkSize) {
     binary += String.fromCharCode(...fullBytes.subarray(i, i + chunkSize));
   }
@@ -1505,7 +1525,7 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   const buf = await blob.arrayBuffer();
   const bytes = new Uint8Array(buf);
   let binary = '';
-  const chunkSize = 0x8000;
+  const chunkSize = 0x2000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
@@ -1514,6 +1534,7 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export function stopAiVoiceTts(): void {
+  aiVoicePlaybackSeq += 1;
   if (activeAiAudioElement) {
     try {
       activeAiAudioElement.pause();
@@ -1741,11 +1762,14 @@ export async function playAiVoiceTts(
   if (!overrideConfig && !isAiVoiceTtsEnabled()) return false;
 
   stopAiVoiceTts();
-  const cacheKey = `${lang}|${text.trim().slice(0, 700)}`;
+  const mySeq = aiVoicePlaybackSeq;
+  const effectiveCfg = overrideConfig || loadAiExplanationConfig();
+  const cacheKey = `${effectiveCfg.aiVoiceProvider || 'auto'}|${lang}|${text.trim().slice(0, 700)}`;
   let dataUrl = aiVoiceDataUrlCache.get(cacheKey);
 
   if (!dataUrl) {
-    const synth = await synthesizeAiVoiceDataUrl(text, lang, overrideConfig);
+    const synth = await synthesizeAiVoiceDataUrl(text, lang, effectiveCfg);
+    if (mySeq !== aiVoicePlaybackSeq) return true;
     if (!synth.dataUrl) return false;
     dataUrl = synth.dataUrl;
     if (aiVoiceDataUrlCache.size >= 25) {
@@ -1754,6 +1778,7 @@ export async function playAiVoiceTts(
     }
     aiVoiceDataUrlCache.set(cacheKey, dataUrl);
   }
+  if (mySeq !== aiVoicePlaybackSeq) return true;
 
   try {
     const audio = new Audio(dataUrl);
@@ -1792,7 +1817,14 @@ export async function testAiVoiceConnection(
   try {
     stopAiVoiceTts();
     const audio = new Audio(synth.dataUrl);
+    audio.preload = 'auto';
     activeAiAudioElement = audio;
+    audio.onended = () => {
+      if (activeAiAudioElement === audio) activeAiAudioElement = null;
+    };
+    audio.onerror = () => {
+      if (activeAiAudioElement === audio) activeAiAudioElement = null;
+    };
     await audio.play();
     return {
       ok: true,

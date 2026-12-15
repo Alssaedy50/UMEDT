@@ -152,7 +152,9 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     midY: number;
   } | null>(null);
   const panStartRef = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
-  const lastTapRef = useRef<number>(0);
+  const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const [isSaving, setIsSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
@@ -188,7 +190,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     if (viewportMeta) {
       viewportMeta.setAttribute(
         'content',
-        'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
+        'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
       );
     }
     const prevOverflow = document.body.style.overflow;
@@ -202,7 +204,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     applyTransformNow(false);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -217,7 +219,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         rafRef.current = null;
       }
     };
-  }, [media, onClose]);
+  }, [media?.src, media?.svgHtml]);
 
   // Native non-passive touch listeners for silky 60/120fps Android WebView pinch & pan
   useEffect(() => {
@@ -228,7 +230,20 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
       const rect = stage.getBoundingClientRect();
       return {
         cx: rect.left + rect.width / 2,
-        cy: rect.top + rect.height / 2
+        cy: rect.top + rect.height / 2,
+        w: rect.width,
+        h: rect.height
+      };
+    };
+
+    const clampPan = (nx: number, ny: number, scale: number) => {
+      if (scale <= 1.01) return { x: 0, y: 0 };
+      const { w, h } = getCenter();
+      const maxX = Math.max(80, (w * (scale - 1)) / 2 + 60);
+      const maxY = Math.max(80, (h * (scale - 1)) / 2 + 60);
+      return {
+        x: Math.min(maxX, Math.max(-maxX, nx)),
+        y: Math.min(maxY, Math.max(-maxY, ny))
       };
     };
 
@@ -252,24 +267,30 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         e.preventDefault();
         const t0 = e.touches[0];
         const now = Date.now();
-        if (now - lastTapRef.current < 270) {
-          lastTapRef.current = 0;
+        const tapDist = Math.hypot(t0.clientX - lastTapRef.current.x, t0.clientY - lastTapRef.current.y);
+        if (now - lastTapRef.current.time < 270 && tapDist < 48) {
+          lastTapRef.current = { time: 0, x: 0, y: 0 };
           if (transformRef.current.scale > 1.15) {
             transformRef.current = { ...transformRef.current, scale: 1, x: 0, y: 0 };
           } else {
             const { cx, cy } = getCenter();
             const targetScale = 2.6;
+            const clamped = clampPan(
+              -(t0.clientX - cx) * (targetScale - 1) * 0.6,
+              -(t0.clientY - cy) * (targetScale - 1) * 0.6,
+              targetScale
+            );
             transformRef.current = {
               ...transformRef.current,
               scale: targetScale,
-              x: -(t0.clientX - cx) * (targetScale - 1) * 0.6,
-              y: -(t0.clientY - cy) * (targetScale - 1) * 0.6
+              x: clamped.x,
+              y: clamped.y
             };
           }
           applyTransformNow(true);
           panStartRef.current = null;
         } else {
-          lastTapRef.current = now;
+          lastTapRef.current = { time: now, x: t0.clientX, y: t0.clientY };
           panStartRef.current = {
             x: t0.clientX,
             y: t0.clientY,
@@ -292,21 +313,31 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         const { cx, cy } = getCenter();
         const curMidX = (t0.clientX + t1.clientX) / 2 - cx;
         const curMidY = (t0.clientY + t1.clientY) / 2 - cy;
+        const clamped = clampPan(
+          curMidX - (ps.midX - ps.x) * ratio,
+          curMidY - (ps.midY - ps.y) * ratio,
+          nextScale
+        );
 
         transformRef.current = {
           ...transformRef.current,
           scale: nextScale,
-          x: nextScale <= 1.01 ? 0 : curMidX - (ps.midX - ps.x) * ratio,
-          y: nextScale <= 1.01 ? 0 : curMidY - (ps.midY - ps.y) * ratio
+          x: clamped.x,
+          y: clamped.y
         };
         scheduleTransform();
       } else if (e.touches.length === 1 && panStartRef.current) {
         const t0 = e.touches[0];
         if (transformRef.current.scale > 1.02) {
+          const clamped = clampPan(
+            panStartRef.current.startX + (t0.clientX - panStartRef.current.x),
+            panStartRef.current.startY + (t0.clientY - panStartRef.current.y),
+            transformRef.current.scale
+          );
           transformRef.current = {
             ...transformRef.current,
-            x: panStartRef.current.startX + (t0.clientX - panStartRef.current.x),
-            y: panStartRef.current.startY + (t0.clientY - panStartRef.current.y)
+            x: clamped.x,
+            y: clamped.y
           };
           scheduleTransform();
         }
@@ -345,7 +376,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
       stage.removeEventListener('touchend', onTouchEnd);
       stage.removeEventListener('touchcancel', onTouchEnd);
     };
-  }, [media]);
+  }, [media?.src, media?.svgHtml]);
 
   if (!media || typeof document === 'undefined') return null;
 

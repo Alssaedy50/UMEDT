@@ -1461,6 +1461,7 @@ export default function App() {
     } catch {
       // ignore
     }
+    speakingKeyRef.current = null;
     setSpeakingKey(null);
   };
 
@@ -1531,8 +1532,11 @@ export default function App() {
 
     // 0. Optional AI Voice TTS (Groq / Gemini / OpenAI) with seamless fallback to device TTS
     if (isAiVoiceTtsEnabled() && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      stopActiveTTS();
+      speakingKeyRef.current = key;
       setSpeakingKey(key);
       void playAiVoiceTts(cleanText, resolvedLang, () => {
+        if (speakingKeyRef.current === key) speakingKeyRef.current = null;
         setSpeakingKey((current) => (current === key ? null : current));
       }).then((played) => {
         if (!played && speakingKeyRef.current === key) {
@@ -1544,6 +1548,11 @@ export default function App() {
           if (fbBridge && typeof fbBridge.speakText === 'function') {
             try {
               fbBridge.speakText(cleanText, resolvedLang, key);
+              ttsTimeoutRef.current = window.setTimeout(() => {
+                if (speakingKeyRef.current === key) speakingKeyRef.current = null;
+                setSpeakingKey((current) => (current === key ? null : current));
+                ttsTimeoutRef.current = null;
+              }, maxDurationMs);
               return;
             } catch {
               // ignore
@@ -1551,16 +1560,24 @@ export default function App() {
           }
           if ('speechSynthesis' in window) {
             try {
+              window.speechSynthesis.cancel();
               const utter = new SpeechSynthesisUtterance(cleanText);
               utter.lang = resolvedLang;
-              utter.onend = () => setSpeakingKey((c) => (c === key ? null : c));
-              utter.onerror = () => setSpeakingKey((c) => (c === key ? null : c));
+              utter.onend = () => {
+                if (speakingKeyRef.current === key) speakingKeyRef.current = null;
+                setSpeakingKey((c) => (c === key ? null : c));
+              };
+              utter.onerror = () => {
+                if (speakingKeyRef.current === key) speakingKeyRef.current = null;
+                setSpeakingKey((c) => (c === key ? null : c));
+              };
               window.speechSynthesis.speak(utter);
               return;
             } catch {
               // ignore
             }
           }
+          if (speakingKeyRef.current === key) speakingKeyRef.current = null;
           setSpeakingKey((current) => (current === key ? null : current));
         }
       });

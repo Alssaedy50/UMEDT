@@ -91,17 +91,21 @@ export const TermMiniChatPopover: React.FC<TermMiniChatPopoverProps> = ({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const startersFetchedTermRef = useRef<string>('');
 
   useEffect(() => {
     setMessages([]);
     setStarterSuggestions([]);
     setErrorText(null);
     setIsSending(false);
+    startersFetchedTermRef.current = '';
   }, [term]);
 
-  // Dynamically generate interactive term-specific starter suggestions via AI when opened
+  // Dynamically generate interactive term-specific starter suggestions via AI once per term
   useEffect(() => {
     if (!open || messages.length > 0 || starterSuggestions.length > 0) return;
+    if (startersFetchedTermRef.current === term) return;
+    startersFetchedTermRef.current = term;
     let cancelled = false;
     setLoadingStarters(true);
     void fetchTermStarterSuggestions(term, translationAr).then((sugg) => {
