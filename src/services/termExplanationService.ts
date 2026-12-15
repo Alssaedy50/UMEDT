@@ -1562,6 +1562,8 @@ export function stopAiVoiceTts(): void {
   aiVoicePlaybackSeq += 1;
   if (activeAiAudioElement) {
     try {
+      activeAiAudioElement.onended = null;
+      activeAiAudioElement.onerror = null;
       activeAiAudioElement.pause();
       activeAiAudioElement.currentTime = 0;
     } catch {
@@ -2012,6 +2014,8 @@ export async function playAiVoiceTts(
 
   try {
     const player = audio || new Audio();
+    player.onended = null;
+    player.onerror = null;
     player.pause();
     player.src = dataUrl;
     player.currentTime = 0;

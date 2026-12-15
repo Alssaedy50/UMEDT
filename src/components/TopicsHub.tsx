@@ -771,6 +771,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   const [offlineDetectedTermsByTopicId, setOfflineDetectedTermsByTopicId] = useState<
     Record<string, DictionaryTerm[]>
   >({});
+  const extractedOfflineTopicIdsRef = useRef<Set<string>>(new Set());
   const [knownOfflineTermKeys, setKnownOfflineTermKeys] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('umedt_known_offline_terms_v1');
@@ -858,14 +859,18 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     };
 
     const run = async () => {
-      if (priorityTopic && !offlineDetectedTermsByTopicId[priorityTopic.id]) {
+      if (priorityTopic && !extractedOfflineTopicIdsRef.current.has(priorityTopic.id)) {
+        extractedOfflineTopicIdsRef.current.add(priorityTopic.id);
         await extractForTopic(priorityTopic);
       }
       if (cancelled || viewMode === 'reader') return;
       // Background extraction for topic list cards so "Terms (N)" includes WHO UMD medical terms
-      const pending = topics.filter((t) => !offlineDetectedTermsByTopicId[t.id]).slice(0, 20);
+      const pending = topics
+        .filter((t) => !extractedOfflineTopicIdsRef.current.has(t.id))
+        .slice(0, 20);
       for (const topic of pending) {
         if (cancelled) break;
+        extractedOfflineTopicIdsRef.current.add(topic.id);
         await extractForTopic(topic);
         await new Promise((r) => setTimeout(r, 40));
       }
@@ -1531,30 +1536,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
   };
 
   const lastDoubleTapTranslateAtRef = useRef<number>(0);
-
-  const extractWordFromTextAtOffset = (text: string, rawOffset: number): string => {
-    if (!text) return '';
-    const isWordChar = (ch: string) => /[A-Za-z0-9\u0600-\u06FF'-]/.test(ch);
-    let idx = Math.max(0, Math.min(rawOffset, text.length - 1));
-    if (!isWordChar(text[idx] || '')) {
-      if (idx > 0 && isWordChar(text[idx - 1] || '')) {
-        idx = idx - 1;
-      } else if (idx + 1 < text.length && isWordChar(text[idx + 1] || '')) {
-        idx = idx + 1;
-      } else if (idx > 1 && isWordChar(text[idx - 2] || '')) {
-        idx = idx - 2;
-      } else if (idx + 2 < text.length && isWordChar(text[idx + 2] || '')) {
-        idx = idx + 2;
-      } else {
-        return '';
-      }
-    }
-    let start = idx;
-    let end = idx + 1;
-    while (start > 0 && isWordChar(text[start - 1])) start -= 1;
-    while (end < text.length && isWordChar(text[end])) end += 1;
-    return text.slice(start, end).trim();
-  };
 
   const resolveTextNodeFromCaret = (node: Node | null, offset: number): { textNode: Text; offset: number } | null => {
     if (!node) return null;
