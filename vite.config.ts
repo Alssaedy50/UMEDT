@@ -32,7 +32,7 @@ export default defineConfig(() => {
       tailwindcss(),
       excludeDevAssetsPlugin(),
       VitePWA({
-        registerType: 'prompt',
+        registerType: 'autoUpdate',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -49,7 +49,7 @@ export default defineConfig(() => {
           globIgnores: ['**/assets/aistudio/**', '**/umd/**', '**/general-dict/**'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
-          skipWaiting: false,
+          skipWaiting: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
