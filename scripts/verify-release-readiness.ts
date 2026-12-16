@@ -4946,10 +4946,10 @@ QUESTION || single_choice || Which vessels unite to form the basilar artery? || 
 
     assertCondition(
       topicsHubSrc25.includes('enrichAllTopicsWithHierarchy(rawTopics, blocks, subjects)') &&
-        topicsHubSrc25.includes('Show All Block Topics') &&
+        topicsHubSrc25.includes('subjects_topics_browser') &&
         topicsHubSrc25.includes('All Blocks') &&
         topicsHubSrc25.includes('showAllTopicsFlat'),
-      'TopicsHub.tsx must self-heal topic hierarchy with blocks/subjects and provide Block -> Subject -> Topic drilldown navigation'
+      'TopicsHub.tsx must self-heal topic hierarchy with blocks/subjects and provide Subjects & Topics accordion navigation'
     );
 
     console.log(
