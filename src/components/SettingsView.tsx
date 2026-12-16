@@ -2166,6 +2166,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             </button>
                           )}
                         </div>
+
+                        {(activeDraftProfile.fallbackModels || []).length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {(activeDraftProfile.fallbackModels || []).map((fm, idx) => (
+                              <span
+                                key={`${fm}-${idx}`}
+                                dir="ltr"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-500/10 border border-violet-500/25 text-[10px] font-mono font-bold text-violet-700 dark:text-violet-300"
+                              >
+                                <span className="px-1 rounded bg-violet-600 text-white text-[9px]">
+                                  #{idx + 2}
+                                </span>
+                                <span className="max-w-[160px] truncate">{fm}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = (activeDraftProfile.fallbackModels || []).filter(
+                                      (x) => x !== fm
+                                    );
+                                    updateActiveDraftProfile({ fallbackModels: next });
+                                  }}
+                                  aria-label={`Remove backup model ${fm}`}
+                                  className="text-violet-500 hover:text-rose-500"
+                                >
+                                  <X className="w-2.5 h-2.5" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {/* Dynamic Multi-Provider Auto-Failover */}
@@ -2179,8 +2209,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             {(() => {
                               const count = getConfiguredProvidersCount(buildCurrentDraftConfig());
                               return count > 1
-                                ? `مربوط بـ ${count} مزودين — يبدأ بالأقوى وينتقل تلقائياً للبديل عند الفشل أو انتهاء الحصة`
-                                : 'أضف مفتاحاً لمزود ثانٍ (مثل Groq أو OpenRouter) ليعمل التبديل التلقائي';
+                                ? `مربوط بـ ${count} مزودين — يرتّب النماذج حسب القوة أولاً ثم السرعة وينتقل للبديل عند الفشل`
+                                : 'يرتّب النماذج حسب القوة ثم السرعة، أو أوقفه لاستخدام نماذجك الثلاثة المختارة بالترتيب';
                             })()}
                           </div>
                         </div>
@@ -2445,19 +2475,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="w-full max-w-md max-h-[78dvh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
           >
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-violet-500" />
-                <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                  النماذج المتاحة ({availableAiModels.length})
-                </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-violet-500 shrink-0" />
+                  <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    النماذج المتاحة ({availableAiModels.length})
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  اختر حتى 3 نماذج بالترتيب (1 أساسي، 2 و3 احتياطيان عند الفشل)
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModelsPopupOpen(false)}
-                className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                aria-label="Close models list"
+                className="px-2.5 py-1 rounded-lg bg-violet-600 text-white text-[11px] font-bold shrink-0"
               >
-                <X className="w-4 h-4" />
+                تم
               </button>
             </div>
 
@@ -2485,15 +2519,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   return m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q);
                 })
                 .map((m) => {
-                  const isSelected = activeDraftProfile.model.trim() === m.id;
+                  const selectedChain = [
+                    activeDraftProfile.model.trim(),
+                    ...(activeDraftProfile.fallbackModels || []).map((x) => x.trim())
+                  ].filter(Boolean);
+                  const selectedIdx = selectedChain.indexOf(m.id);
+                  const isSelected = selectedIdx !== -1;
                   return (
                     <button
                       key={m.id}
                       type="button"
                       onClick={() => {
-                        updateActiveDraftProfile({ model: m.id });
+                        let nextChain: string[];
+                        if (isSelected) {
+                          if (selectedChain.length <= 1) return;
+                          nextChain = selectedChain.filter((x) => x !== m.id);
+                        } else if (selectedChain.length < 3) {
+                          nextChain = [...selectedChain, m.id];
+                        } else {
+                          nextChain = [selectedChain[0], selectedChain[1], m.id];
+                        }
+                        updateActiveDraftProfile({
+                          model: nextChain[0] || m.id,
+                          fallbackModels: nextChain.slice(1, 3)
+                        });
                         setAiFeedback(null);
-                        setModelsPopupOpen(false);
                       }}
                       className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 transition-colors ${
                         isSelected
@@ -2504,9 +2554,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <div className="min-w-0">
                         <div
                           dir="ltr"
-                          className="text-xs font-mono font-bold text-slate-900 dark:text-white truncate"
+                          className="text-xs font-mono font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5"
                         >
-                          {m.id}
+                          {isSelected && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[9px] font-extrabold shrink-0">
+                              #{selectedIdx + 1}
+                            </span>
+                          )}
+                          <span className="truncate">{m.id}</span>
                         </div>
                         {m.label !== m.id && (
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">

@@ -261,7 +261,7 @@ export const TermMiniChatPopover: React.FC<TermMiniChatPopoverProps> = ({
                       disabled={isSending}
                       onClick={() => void sendQuestion(q)}
                       dir="auto"
-                      className="px-2.5 py-1 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-800/70 text-[10.5px] font-medium text-indigo-700 dark:text-indigo-300 text-right leading-snug transition-colors"
+                      className="px-2.5 py-1 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-800/70 text-[10.5px] font-medium text-indigo-700 dark:text-indigo-300 text-left leading-snug transition-colors"
                     >
                       {q}
                     </button>
@@ -296,7 +296,14 @@ export const TermMiniChatPopover: React.FC<TermMiniChatPopoverProps> = ({
                           <button
                             type="button"
                             onClick={() =>
-                              onTriggerTTS(msg.text, `mini-chat-tts-${term}-${idx}`, 'ar-SA')
+                              onTriggerTTS(
+                                msg.text,
+                                `mini-chat-tts-${term}-${idx}`,
+                                (msg.text.match(/[\u0600-\u06FF]/g)?.length || 0) >
+                                  (msg.text.match(/[A-Za-z]/g)?.length || 0)
+                                  ? 'ar-SA'
+                                  : 'en-US'
+                              )
                             }
                             className="h-6 w-6 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60"
                             title="استمع للإجابة"
@@ -333,7 +340,7 @@ export const TermMiniChatPopover: React.FC<TermMiniChatPopoverProps> = ({
                       type="button"
                       onClick={() => void sendQuestion(q)}
                       dir="auto"
-                      className="px-2.5 py-1 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/70 dark:border-indigo-800/70 text-[10.5px] font-medium text-indigo-700 dark:text-indigo-300 text-right leading-snug transition-colors"
+                      className="px-2.5 py-1 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/70 dark:border-indigo-800/70 text-[10.5px] font-medium text-indigo-700 dark:text-indigo-300 text-left leading-snug transition-colors"
                     >
                       {q}
                     </button>

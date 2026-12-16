@@ -5,6 +5,7 @@ export type ExplanationSourceMode = 'ai_then_web' | 'web_only';
 export interface ProviderProfileConfig {
   apiKey: string;
   model: string;
+  fallbackModels?: string[];
   baseUrl: string;
   ttsModel?: string;
 }
@@ -235,6 +236,15 @@ export function loadAiExplanationConfig(): AiExplanationConfig {
               typeof saved.baseUrl === 'string' && saved.baseUrl.trim()
                 ? saved.baseUrl.trim().replace(/\/+$/, '')
                 : PROVIDER_PRESETS[pid].baseUrl,
+            fallbackModels: Array.isArray(saved.fallbackModels)
+              ? Array.from(
+                  new Set(
+                    saved.fallbackModels
+                      .filter((m): m is string => typeof m === 'string' && Boolean(m.trim()))
+                      .map((m) => m.trim())
+                  )
+                ).slice(0, 2)
+              : [],
             ttsModel:
               typeof saved.ttsModel === 'string'
                 ? saved.ttsModel.trim()
@@ -302,6 +312,16 @@ export function saveAiExplanationConfig(config: AiExplanationConfig): AiExplanat
         model: (p.model || '').trim() || PROVIDER_PRESETS[pid].defaultModel,
         baseUrl:
           (p.baseUrl || '').trim().replace(/\/+$/, '') || PROVIDER_PRESETS[pid].baseUrl,
+        fallbackModels: Array.isArray(p.fallbackModels)
+          ? Array.from(
+              new Set(
+                p.fallbackModels
+                  .filter((m): m is string => typeof m === 'string' && Boolean(m.trim()))
+                  .map((m) => m.trim())
+                  .filter((m) => m !== ((p.model || '').trim() || PROVIDER_PRESETS[pid].defaultModel))
+              )
+            ).slice(0, 2)
+          : [],
         ttsModel:
           typeof p.ttsModel === 'string'
             ? p.ttsModel.trim()
@@ -310,9 +330,13 @@ export function saveAiExplanationConfig(config: AiExplanationConfig): AiExplanat
     }
   });
 
+  const activePrimaryModel = (config.model || '').trim() || preset.defaultModel;
   mergedProfiles[activeProfile] = {
     apiKey: (config.apiKey || '').trim(),
-    model: (config.model || '').trim() || preset.defaultModel,
+    model: activePrimaryModel,
+    fallbackModels: (mergedProfiles[activeProfile].fallbackModels || [])
+      .filter((m) => m !== activePrimaryModel)
+      .slice(0, 2),
     baseUrl: (config.baseUrl || '').trim().replace(/\/+$/, '') || preset.baseUrl,
     ttsModel: (config.aiVoiceModel || '').trim() || mergedProfiles[activeProfile].ttsModel
   };
@@ -903,15 +927,8 @@ export async function fetchAvailableAiModels(
       }
 
       // Rank working models by medical reasoning strength first, then speed
-      const strengthRank = (id: string) => {
-        const s = id.toLowerCase();
-        if (/gemini-2\.5-pro|gemini-3/.test(s)) return 0;
-        if (/gemini-2\.5-flash|llama-3\.3-70b|gpt-4o|claude-3\.5|deepseek-r1|qwen3-32b/.test(s)) return 1;
-        if (/flash|70b|32b|mini|haiku/.test(s)) return 2;
-        return 3;
-      };
       working.sort((a, b) => {
-        const sr = strengthRank(a.id) - strengthRank(b.id);
+        const sr = getModelStrengthRank(a.id) - getModelStrengthRank(b.id);
         if (sr !== 0) return sr;
         return (a.latencyMs || 99999) - (b.latencyMs || 99999);
       });
@@ -936,6 +953,20 @@ export async function fetchAvailableAiModels(
 // Dynamic Multi-Provider Priority Chain (Strongest First -> Automatic Failover)
 // =========================================================================
 
+export function getModelStrengthRank(modelId: string): number {
+  const s = (modelId || '').toLowerCase();
+  if (/(gemini-4|gemini-3\.5-pro|gemini-3-pro|gemini-2\.5-pro|gpt-5|gpt-4\.1|claude-4|claude-3\.7|\bo3\b|\bo1\b|deepseek-r1|llama-4-maverick|qwen3-235b)/.test(s)) {
+    return 0;
+  }
+  if (/(gemini-3\.5-flash(?!-lite)|gemini-3-flash|gemini-2\.5-flash(?!-lite)|gpt-4o(?!-mini)|claude-3\.5|llama-3\.3-70b|llama-4-scout|qwen3-32b|deepseek-v3|deepseek-chat|mistral-large)/.test(s)) {
+    return 1;
+  }
+  if (/(flash-lite|flash|70b|32b|27b|24b|mini|haiku|nemotron)/.test(s)) {
+    return 2;
+  }
+  return 3;
+}
+
 interface ResolvedProviderAttempt {
   profileId: AiProviderProfileId;
   provider: AiProviderType;
@@ -943,6 +974,7 @@ interface ResolvedProviderAttempt {
   model: string;
   baseUrl: string;
   label: string;
+  latencyMs?: number;
 }
 
 const textModelCooldownUntil = new Map<string, number>();
@@ -967,7 +999,6 @@ function isTextAttemptCoolingDown(attempt: ResolvedProviderAttempt): boolean {
 }
 
 function buildDynamicProviderChain(config: AiExplanationConfig): ResolvedProviderAttempt[] {
-  // Priority order: active profile first, then Gemini -> Groq -> OpenRouter -> OpenAI -> Custom
   const baseOrder: AiProviderProfileId[] = ['gemini', 'groq', 'openrouter', 'openai', 'custom'];
   const orderedIds: AiProviderProfileId[] = config.autoFailoverEnabled
     ? [config.activeProfile, ...baseOrder.filter((id) => id !== config.activeProfile)]
@@ -980,41 +1011,64 @@ function buildDynamicProviderChain(config: AiExplanationConfig): ResolvedProvide
     if (!key) continue;
     const preset = PROVIDER_PRESETS[pid];
     const baseUrl = (prof.baseUrl || preset.baseUrl).trim();
-    let model = (prof.model || preset.defaultModel).trim();
+    const primaryModel = (prof.model || preset.defaultModel).trim();
+    const userFallbacks = Array.isArray(prof.fallbackModels)
+      ? prof.fallbackModels.map((m) => m.trim()).filter((m) => m && m !== primaryModel)
+      : [];
 
-    // If a cached verified working model list exists and the current model isn't verified, also queue top verified model
     const cached = getCachedAvailableAiModels({
       provider: preset.provider,
       apiKey: key,
       baseUrl
     });
+    const latencyById = new Map<string, number>();
+    for (const cm of cached?.models || []) {
+      if (typeof cm.latencyMs === 'number') latencyById.set(cm.id, cm.latencyMs);
+    }
 
-    chain.push({
-      profileId: pid,
-      provider: preset.provider,
-      apiKey: key,
-      model,
-      baseUrl,
-      label: preset.label
-    });
-
-    // Add a backup verified model within the same provider if different
-    if (cached?.models?.length) {
-      const backup = cached.models.find((m) => m.id !== model);
-      if (backup) {
-        chain.push({
-          profileId: pid,
-          provider: preset.provider,
-          apiKey: key,
-          model: backup.id,
-          baseUrl,
-          label: preset.label
-        });
+    // Build up to 3 models per provider: user's chosen #1, #2, #3 first; fill remaining slots from top verified cached models
+    const providerModels: string[] = Array.from(new Set([primaryModel, ...userFallbacks])).slice(0, 3);
+    if (providerModels.length < 3 && cached?.models?.length) {
+      for (const cm of cached.models) {
+        if (!providerModels.includes(cm.id)) {
+          providerModels.push(cm.id);
+          if (providerModels.length >= 3) break;
+        }
       }
     }
+
+    for (const model of providerModels) {
+      chain.push({
+        profileId: pid,
+        provider: preset.provider,
+        apiKey: key,
+        model,
+        baseUrl,
+        label: preset.label,
+        latencyMs: latencyById.get(model)
+      });
+    }
   }
+
   const ready = chain.filter((a) => !isTextAttemptCoolingDown(a));
   const cooled = chain.filter((a) => isTextAttemptCoolingDown(a));
+
+  if (config.autoFailoverEnabled) {
+    // Dynamic mode: prioritize strongest model first, then fastest measured speed, then active provider tie-breaker
+    const sortDynamic = (a: ResolvedProviderAttempt, b: ResolvedProviderAttempt) => {
+      const sr = getModelStrengthRank(a.model) - getModelStrengthRank(b.model);
+      if (sr !== 0) return sr;
+      const latA = typeof a.latencyMs === 'number' ? a.latencyMs : 99999;
+      const latB = typeof b.latencyMs === 'number' ? b.latencyMs : 99999;
+      if (latA !== latB) return latA - latB;
+      if (a.profileId === config.activeProfile && b.profileId !== config.activeProfile) return -1;
+      if (b.profileId === config.activeProfile && a.profileId !== config.activeProfile) return 1;
+      return 0;
+    };
+    ready.sort(sortDynamic);
+    cooled.sort(sortDynamic);
+  }
+
   return [...ready, ...cooled];
 }
 
@@ -1296,7 +1350,7 @@ export async function fetchTermStarterSuggestions(
   if (chain.length === 0) return [];
 
   const arHint = translationAr?.trim() ? ` (${translationAr.trim()})` : '';
-  const prompt = `للمصطلح الطبي "${term.trim()}"${arHint}، اقترح 3 أسئلة قصيرة جداً ومفيدة لطالب طب بالعربية (سطر لكل سؤال بدون ترقيم أو مقدمات).`;
+  const prompt = `For the medical term "${term.trim()}"${arHint}, suggest 3 very short, high-yield study questions in English for a medical student (one question per line, no numbering or intro).`;
 
   for (const attempt of chain) {
     try {
@@ -1305,7 +1359,7 @@ export async function fetchTermStarterSuggestions(
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
           attempt.model
         )}:generateContent?key=${encodeURIComponent(attempt.apiKey)}`;
-        const genCfg: Record<string, unknown> = { temperature: 0.4, maxOutputTokens: 110 };
+        const genCfg: Record<string, unknown> = { temperature: 0.4, maxOutputTokens: 220 };
         if (shouldDisableGeminiThinking(attempt.model)) {
           genCfg.thinkingConfig = { thinkingBudget: 0 };
         }
@@ -1319,9 +1373,13 @@ export async function fetchTermStarterSuggestions(
         );
         if (!res.ok) continue;
         const data = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
         };
-        rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+        rawText =
+          data?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought)
+            .map((p) => p.text || '')
+            .join('') || '';
       } else {
         const baseUrl = (attempt.baseUrl || DEFAULT_OPENAI_BASE_URL).trim().replace(/\/+$/, '');
         const endpoint = baseUrl.endsWith('/chat/completions')
@@ -1398,11 +1456,18 @@ export async function askTermFollowUpQuestion(
   }
 
   const arHint = options?.translationAr?.trim() ? ` (${options.translationAr.trim()})` : '';
-  const systemPrompt = [
-    `أنت مساعد طبي مختصر لطلاب الطب. المصطلح: "${cleanTerm}"${arHint}.`,
-    `أجب بدقة واختصار بالعربية الواضحة دون مقدمات طويلة.`,
-    `في نهاية إجابتك أضف سطراً يحتوي فقط على ---SUGGESTIONS--- ثم 3 أسئلة متابعة قصيرة جداً ومناسبة للمصطلح (سطر لكل سؤال بدون ترقيم).`
-  ].join('\n');
+  const userWroteArabic = /[\u0600-\u06FF]/.test(cleanQuestion);
+  const systemPrompt = userWroteArabic
+    ? [
+        `You are a concise medical study assistant for medical students. Term: "${cleanTerm}"${arHint}.`,
+        `The student wrote in Arabic, so reply accurately and concisely in clear Arabic (keeping key English medical terms where helpful), with no long intro.`,
+        `At the end of your reply, add a line containing only ---SUGGESTIONS--- followed by 3 very short follow-up questions in English for this term (one per line, no numbering).`
+      ].join('\n')
+    : [
+        `You are a concise medical study assistant for medical students. Term: "${cleanTerm}"${arHint}.`,
+        `Reply accurately and concisely in clear clinical English with no long intro.`,
+        `At the end of your reply, add a line containing only ---SUGGESTIONS--- followed by 3 very short follow-up questions in English for this term (one per line, no numbering).`
+      ].join('\n');
 
   const recentHistory = (options?.history || []).slice(-4);
   let lastError = 'تعذر الحصول على إجابة حالياً.';
@@ -1422,7 +1487,7 @@ export async function askTermFollowUpQuestion(
         ];
         const generationConfig: Record<string, unknown> = {
           temperature: 0.3,
-          maxOutputTokens: 320
+          maxOutputTokens: 512
         };
         if (shouldDisableGeminiThinking(attempt.model)) {
           generationConfig.thinkingConfig = { thinkingBudget: 0 };
@@ -1442,10 +1507,14 @@ export async function askTermFollowUpQuestion(
           continue;
         }
         const data = (await response.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
         };
         const rawText =
-          data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
+          data?.candidates?.[0]?.content?.parts
+            ?.filter((p) => !p.thought)
+            .map((p) => p.text || '')
+            .join('')
+            .trim() || '';
         const { answer, suggestions } = parseAnswerAndSuggestions(rawText);
         if (answer) {
           return {
