@@ -581,7 +581,7 @@ function parseProviderErrorMessage(status: number, bodyText: string, providerNam
 }
 
 function shouldDisableGeminiThinking(model: string): boolean {
-  return /gemini-2\.5-flash/i.test(model);
+  return /gemini-(2\.5|3|4)/i.test(model);
 }
 
 async function callGeminiGenerateContent(
@@ -1041,7 +1041,7 @@ async function fetchExplanationWithAttempt(
     )}:generateContent?key=${encodeURIComponent(attempt.apiKey)}`;
     const generationConfig: Record<string, unknown> = {
       temperature: 0.2,
-      maxOutputTokens: 240,
+      maxOutputTokens: 512,
       responseMimeType: 'application/json'
     };
     if (shouldDisableGeminiThinking(attempt.model)) {
@@ -1060,10 +1060,13 @@ async function fetchExplanationWithAttempt(
       throw new Error(parseProviderErrorMessage(response.status, errBody, attempt.label));
     }
     const data = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
     };
     const rawText =
-      data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      data?.candidates?.[0]?.content?.parts
+        ?.filter((p) => !p.thought)
+        .map((p) => p.text || '')
+        .join('') || '';
     const parsed = extractJsonObject(rawText);
     if (!parsed) throw new Error('استجابة غير متوقعة من النموذج.');
     const definitionEn = typeof parsed.definitionEn === 'string' ? parsed.definitionEn.trim() : '';
@@ -1832,7 +1835,7 @@ async function synthesizeAiVoiceDataUrl(
               }
             })
           },
-          10000
+          15000
         );
         if (!res.ok) {
           const errBody = await res.text().catch(() => '');
@@ -1902,7 +1905,7 @@ async function synthesizeAiVoiceDataUrl(
                   response_format: 'wav'
                 })
               },
-              9000
+              18000
             );
             if (!res.ok) {
               const errBody = await res.text().catch(() => '');
