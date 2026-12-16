@@ -485,8 +485,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       '  4. definitionEn: concise, high-yield English clinical explanation (1-2 sentences)',
       '  5. definitionAr: concise, accurate Arabic clinical explanation (1-2 sentences)',
       '  6. relations.synonyms: verified established synonyms only (or empty array [])',
-      '- Return ONLY one valid UTF-8 JSON object with a single "terms" array, ready to import directly into UMEDT.',
-      '- Do NOT include Markdown fences, preface, commentary, phonetic/IPA, examples, IDs, or hierarchy fields.',
+      '- OUTPUT DELIVERY (UMEDT DIRECT IMPORT):',
+      '  * If your environment supports creating downloadable files, create and provide a ready-to-download UTF-8 file named "umedt-terms.json" (or a ZIP archive named "umedt-terms.zip" containing "terms.json" at its root) matching the exact schema below so it can be imported directly into UMEDT Library -> Terms.',
+      '  * If file download creation is unavailable in your environment, return ONLY the exact valid UTF-8 JSON object directly with zero Markdown fences, preface, or commentary.',
+      '- Do NOT include phonetic/IPA, examples, IDs, or hierarchy fields (blockId, subjectId, topicId, linkedTopicIds).',
       '',
       'EXPECTED JSON STRUCTURE:',
       JSON.stringify(
@@ -1020,6 +1022,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       const topicCorpus = buildTopicCorpusText(topic);
       const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 200, true);
       if (!cancelled) {
+        extractedOfflineTopicIdsRef.current.add(topic.id);
         setOfflineDetectedTermsByTopicId((prev) => ({
           ...prev,
           [topic.id]: resolved
@@ -1029,7 +1032,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
     const run = async () => {
       if (priorityTopic && !extractedOfflineTopicIdsRef.current.has(priorityTopic.id)) {
-        extractedOfflineTopicIdsRef.current.add(priorityTopic.id);
         await extractForTopic(priorityTopic);
       }
       if (cancelled || viewMode === 'reader') return;
@@ -1039,7 +1041,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         .slice(0, 20);
       for (const topic of pending) {
         if (cancelled) break;
-        extractedOfflineTopicIdsRef.current.add(topic.id);
         await extractForTopic(topic);
         await new Promise((r) => setTimeout(r, 40));
       }

@@ -619,7 +619,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         : 'OUTPUT FORMAT — JSON FOR UMEDT:',
       termsOutputFormat === 'zip'
         ? '- Create a UTF-8 ZIP archive named umedt-terms.zip containing terms.json at the archive root. If ZIP creation is unavailable, return the exact valid JSON object instead.'
-        : '- Return exactly one valid UTF-8 JSON object with a single terms array, ready to save as umedt-terms.json.',
+        : '- If file creation is supported, generate and provide a downloadable UTF-8 file named umedt-terms.json containing one valid JSON object with a single terms array. If file creation is unavailable, return ONLY the exact valid UTF-8 JSON object directly.',
       '- Do not include Markdown fences, preface, commentary, or trailing text.',
       '- Omit phonetic, examples, IDs, and hierarchy fields.',
       '',
