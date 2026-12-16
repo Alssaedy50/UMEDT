@@ -546,7 +546,24 @@ const TOPIC_STOP_WORDS = new Set([
   'defined', 'associated', 'related', 'caused', 'causes', 'cause', 'leads', 'lead', 'result',
   'results', 'resulting', 'characterized', 'presents', 'present', 'occurs', 'occur', 'develop',
   'develops', 'involving', 'involve', 'involves', 'affecting', 'affect', 'affects', 'affected',
-  'using', 'used', 'use', 'make', 'makes', 'made', 'take', 'takes', 'give', 'gives', 'given'
+  'using', 'used', 'use', 'make', 'makes', 'made', 'take', 'takes', 'give', 'gives', 'given',
+  'left', 'right', 'upper', 'lower', 'inner', 'outer', 'central', 'middle', 'front', 'back',
+  'white', 'black', 'red', 'blue', 'yellow', 'brown', 'gray', 'grey', 'pale', 'dark', 'pink', 'green',
+  'true', 'false', 'normal', 'abnormal', 'common', 'rare', 'severe', 'mild', 'moderate', 'marked',
+  'multiple', 'single', 'double', 'total', 'partial', 'complete', 'incomplete', 'general', 'local',
+  'visible', 'prominent', 'present', 'absent', 'positive', 'negative', 'active', 'passive',
+  'surface', 'weight', 'thickness', 'length', 'width', 'depth', 'height', 'volume', 'level', 'rate',
+  'appearance', 'feature', 'features', 'finding', 'findings', 'change', 'changes', 'sign', 'signs',
+  'stage', 'stages', 'phase', 'grade', 'degree', 'level', 'range', 'number', 'amount', 'group',
+  'enlarge', 'enlarged', 'heal', 'healed', 'healing', 'complicate', 'complicated', 'complication',
+  'narrow', 'narrowed', 'narrowing', 'thick', 'thickened', 'thin', 'soft', 'hard', 'firm', 'smooth',
+  'rough', 'round', 'flat', 'open', 'closed', 'free', 'fixed', 'clear', 'dense', 'loose',
+  'core', 'cap', 'base', 'apex', 'edge', 'margin', 'border', 'center', 'centre', 'line', 'band',
+  'layer', 'zone', 'region', 'site', 'spot', 'patch', 'area', 'space', 'cavity', 'channel',
+  'gross', 'specimen', 'slide', 'section', 'view', 'image', 'figure', 'table', 'note', 'notes',
+  'patient', 'patients', 'person', 'people', 'adult', 'child', 'male', 'female', 'age', 'year', 'years',
+  'day', 'days', 'week', 'weeks', 'month', 'months', 'hour', 'hours', 'time', 'period', 'course',
+  'clinical', 'medical', 'study', 'test', 'exam', 'history', 'report', 'summary', 'review'
 ]);
 
 function lemmatizeCandidate(word: string): string[] {
@@ -586,7 +603,7 @@ function lemmatizeCandidate(word: string): string[] {
 export async function extractOfflineTermsFromText(
   rawText: string,
   excludeLower: Set<string>,
-  maxResults = 150,
+  maxResults = 1000,
   medicalOnly = true
 ): Promise<DictionaryTerm[]> {
   if (!rawText || !rawText.trim()) return [];

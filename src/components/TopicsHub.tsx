@@ -993,17 +993,29 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       })
     ].join(' ');
 
+  const normalizeBaseTermKey = (raw: string): string => {
+    const low = raw.trim().toLowerCase();
+    const parenIdx = low.indexOf(' (');
+    return (parenIdx !== -1 ? low.slice(0, parenIdx) : low).replace(/\s+/g, ' ').trim();
+  };
+
   const getMergedTopicMedicalTerms = (topicId: string): DictionaryTerm[] => {
     const personal = detectedTermsByTopicId[topicId] || [];
     const offline = offlineDetectedTermsByTopicId[topicId] || [];
     if (offline.length === 0) return personal;
     if (personal.length === 0) return offline;
-    const seen = new Set(personal.map((t) => t.term.trim().toLowerCase()));
+    const seen = new Set<string>();
+    for (const t of personal) {
+      seen.add(t.term.trim().toLowerCase());
+      seen.add(normalizeBaseTermKey(t.term));
+    }
     const combined = [...personal];
     for (const item of offline) {
-      const k = item.term.trim().toLowerCase();
-      if (!seen.has(k)) {
-        seen.add(k);
+      const rawKey = item.term.trim().toLowerCase();
+      const baseKey = normalizeBaseTermKey(item.term);
+      if (!seen.has(rawKey) && !seen.has(baseKey)) {
+        seen.add(rawKey);
+        seen.add(baseKey);
         combined.push(item);
       }
     }
@@ -1018,9 +1030,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
     const extractForTopic = async (topic: TopicArticle) => {
       const existingTerms = detectedTermsByTopicId[topic.id] || [];
-      const excludeLower = new Set(existingTerms.map((t) => t.term.trim().toLowerCase()));
+      const excludeLower = new Set<string>();
+      for (const t of existingTerms) {
+        excludeLower.add(t.term.trim().toLowerCase());
+        excludeLower.add(normalizeBaseTermKey(t.term));
+      }
       const topicCorpus = buildTopicCorpusText(topic);
-      const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 200, true);
+      const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 1000, true);
       if (!cancelled) {
         extractedOfflineTopicIdsRef.current.add(topic.id);
         setOfflineDetectedTermsByTopicId((prev) => ({
@@ -4526,7 +4542,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
             {getMergedTopicMedicalTerms(popupTargetTopic.id).length > 0 ? (
               <div className="space-y-2 max-h-[55dvh] overflow-y-auto pr-1">
-                {getMergedTopicMedicalTerms(popupTargetTopic.id).map((dt) => {
+                {(() => {
+                  const allList = getMergedTopicMedicalTerms(popupTargetTopic.id);
+                  const missingList = allList.filter(isTermMissingClinicalExplanation);
+                  const listToRender =
+                    aiEnrichScope === 'missing' && missingList.length > 0 ? missingList : allList;
+                  return listToRender;
+                })().map((dt) => {
                   const inTarget = studyQueueTermIds.includes(dt.id);
                   return (
                     <div
