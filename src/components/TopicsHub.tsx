@@ -443,8 +443,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const defEn = (dt.definitionEn || '').trim();
     const defAr = (dt.definitionAr || '').trim();
     const trans = (dt.translation || '').trim();
-    const hasEn = defEn.length >= 12;
-    const hasAr = defAr.length >= 12 && defAr !== trans;
+
+    const isBoilerplateEn =
+      defEn.startsWith('Medical term composed of ') ||
+      defEn.startsWith('WHO Unified Medical Dictionary clinical term');
+    const isBoilerplateAr =
+      defAr.startsWith('التحليل الطبي للمصطلح:') ||
+      defAr.startsWith('مصطلح طبي معتمد في القاموس الطبي الموحد');
+    const isTopicSentenceAsDefEn =
+      Boolean(defEn) &&
+      Array.isArray(dt.examples) &&
+      dt.examples.some((ex) => (ex.en || '').trim().toLowerCase() === defEn.toLowerCase());
+
+    const hasEn = defEn.length >= 12 && !isBoilerplateEn && !isTopicSentenceAsDefEn;
+    const hasAr = defAr.length >= 12 && defAr !== trans && !isBoilerplateAr;
     return !hasEn || !hasAr;
   };
 
@@ -2244,7 +2256,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       studyCount: 1,
       ingestedAt: 'Just now',
       definitionAr: editableDefinitionAr.trim(),
-      definitionEn: cleanExEn || '',
+      definitionEn: '',
       examples,
       relations: {
         synonyms: [],
