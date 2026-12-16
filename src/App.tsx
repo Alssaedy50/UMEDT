@@ -2746,10 +2746,19 @@ export default function App() {
     file: File,
     options?: { importTargetType?: 'all' | 'terms' | 'topics' }
   ) => {
-    const lowerName = file.name.toLowerCase();
+    const lowerName = (file.name || '').toLowerCase();
     const importTargetType = options?.importTargetType || 'all';
+    const headBytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const hasZipSignature =
+      headBytes.length >= 4 &&
+      headBytes[0] === 0x50 &&
+      headBytes[1] === 0x4b &&
+      (headBytes[2] === 0x03 || headBytes[2] === 0x05 || headBytes[2] === 0x07);
+    const headText = new TextDecoder().decode(headBytes).trimStart();
+    const isZipFile = lowerName.endsWith('.zip') || hasZipSignature;
+    const isJsonFile = !isZipFile && (lowerName.endsWith('.json') || headText.startsWith('{') || headText.startsWith('['));
 
-    if (!lowerName.endsWith('.json') && !lowerName.endsWith('.zip')) {
+    if (!isJsonFile && !isZipFile) {
       showToast('Unsupported format. Only JSON (.json) and ZIP (.zip) files are accepted.', 'info');
       return;
     }
@@ -2759,7 +2768,7 @@ export default function App() {
     await new Promise((resolve) => setTimeout(resolve, 24));
 
     // If JSON, try universal AI/UMEDT-DATA parser (honoring importTargetType) and legacy unified parser when target is 'all'
-    if (lowerName.endsWith('.json')) {
+    if (isJsonFile) {
       try {
         const parsedFile = await parseUploadedFile(file);
         const text = parsedFile.extractedText.trim();
@@ -2790,7 +2799,7 @@ export default function App() {
     }
 
     // If user explicitly targeted 'terms' or 'topics' in a .zip file, import via universal ZIP importer with target filtering
-    if (lowerName.endsWith('.zip') && importTargetType !== 'all') {
+    if (isZipFile && importTargetType !== 'all') {
       try {
         const zipBytes = new Uint8Array(await file.arrayBuffer());
         const zipReport = await importUniversalZipArchiveBytesAsync(zipBytes, {
@@ -2835,7 +2844,7 @@ export default function App() {
         );
 
       // Fallback: if this is an AI-generated .zip without manifest.json (and NOT a security/rollback rejection), parse via importUniversalZipArchiveBytes
-      if (!isSecurityOrRollbackFailure && lowerName.endsWith('.zip')) {
+      if (!isSecurityOrRollbackFailure && isZipFile) {
         try {
           const zipBytes = new Uint8Array(await file.arrayBuffer());
           const zipReport = await importUniversalZipArchiveBytesAsync(zipBytes, {

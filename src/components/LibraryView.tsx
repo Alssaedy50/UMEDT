@@ -903,9 +903,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     e.target.value = '';
     if (!file) return;
 
-    const lower = file.name.toLowerCase();
-    const isZip = lower.endsWith('.zip');
-    const isJson = lower.endsWith('.json');
+    const lower = (file.name || '').toLowerCase();
+    const headBytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const hasZipSignature =
+      headBytes.length >= 4 &&
+      headBytes[0] === 0x50 &&
+      headBytes[1] === 0x4b &&
+      (headBytes[2] === 0x03 || headBytes[2] === 0x05 || headBytes[2] === 0x07);
+    const headText = new TextDecoder().decode(headBytes).trimStart();
+    const looksLikeJson = headText.startsWith('{') || headText.startsWith('[');
+    const isZip = lower.endsWith('.zip') || hasZipSignature;
+    const isJson = !isZip && (lower.endsWith('.json') || looksLikeJson);
 
     if (!isZip && !isJson) {
       setOfflineFeedback({
@@ -2419,7 +2427,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".json,.zip"
+                accept=".json,.zip,application/json,application/zip,application/x-zip-compressed,application/octet-stream,*/*"
                 onChange={handleFileUpload}
                 className="hidden"
               />

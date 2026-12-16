@@ -706,7 +706,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,.zip"
+        accept=".json,.zip,application/json,application/zip,application/x-zip-compressed,application/octet-stream,*/*"
         onChange={handleFileChange}
         className="hidden"
       />
