@@ -575,15 +575,15 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       'MEDICAL-ONLY MODEL — STRICT:',
       '- Every record MUST be a Medical term with category "Medical".',
       '- Do NOT generate general everyday English words (UMEDT already includes 56,813 general English words offline).',
-      '- Every medical term MUST include: the English term, accurate Arabic translation, category "Medical", and a concise English clinical explanation (definitionEn).',
-      '- NEVER include phonetic/IPA transcription, Arabic definitions (definitionAr), morphology breakdowns, or example sentences (UMEDT provides audio TTS, automatic compound-term morphology, and automatic topic examples).'
+      '- Every medical term MUST include: the English term, accurate Arabic translation, category "Medical", a concise English clinical explanation (definitionEn), AND a concise Arabic clinical explanation (definitionAr).',
+      '- NEVER include phonetic/IPA transcription, morphology breakdowns, or example sentences (UMEDT provides audio TTS, automatic compound-term morphology, and automatic topic examples).'
     ];
     const sharedRules = [
       'QUALITY & DEDUPLICATION:',
       '- Do not repeat a term within the output. Normalize case, whitespace, and hyphens when checking duplicates.',
       '- Each term must be a concise established clinical/medical word or compound phrase (up to 12 words). Never use a full sentence as a term.',
       '- Keep Arabic translations natural, medically accurate, concise, and free of dictionary symbols or numbering.',
-      '- Do not include blockId, subjectId, topicId, linkedBlockIds, linkedSubjectIds, linkedTopicIds, phonetic, definitionAr, exampleEn, specialty, or topic linkage fields.',
+      '- Do not include blockId, subjectId, topicId, linkedBlockIds, linkedSubjectIds, linkedTopicIds, phonetic, exampleEn, specialty, or topic linkage fields.',
       '- Do not generate blocks, subjects, topics, sentences, questions, or any other record type.',
       includeTermSynonyms
         ? '- Include verified synonyms in relations.synonyms only when genuinely established.'
@@ -608,6 +608,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       category: 'Medical',
       vocabCategory: 'Medical',
       definitionEn: 'Irreversible injury and necrosis of cardiac muscle caused by prolonged ischemia.',
+      definitionAr: 'تلف غير عكوس ونخر في عضلة القلب ناتج عن نقص التروية التاجية لفترة طويلة.',
       ...(includeTermSynonyms ? { relations: { synonyms: ['Heart attack'], broader: [], related: [] } } : {})
     };
     return [
@@ -620,7 +621,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         ? '- Create a UTF-8 ZIP archive named umedt-terms.zip containing terms.json at the archive root. If ZIP creation is unavailable, return the exact valid JSON object instead.'
         : '- Return exactly one valid UTF-8 JSON object with a single terms array, ready to save as umedt-terms.json.',
       '- Do not include Markdown fences, preface, commentary, or trailing text.',
-      '- Omit phonetic, definitionAr, examples, IDs, and hierarchy fields.',
+      '- Omit phonetic, examples, IDs, and hierarchy fields.',
       '',
       ...sharedRules,
       '',

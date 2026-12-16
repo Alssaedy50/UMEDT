@@ -4,43 +4,43 @@
   "nameAr": "المعجم الطبي الموحّد (منظمة الصحة العالمية)",
   "source": "ArabTerm (forzagreen/arabterm)",
   "license": "CC BY 4.0",
-  "totalEntries": 132975,
+  "totalEntries": 133052,
   "shards": {
     "a": {
-      "count": 12257,
-      "bytes": 993517
+      "count": 12270,
+      "bytes": 994373
     },
     "b": {
-      "count": 5173,
-      "bytes": 429051
+      "count": 5178,
+      "bytes": 429358
     },
     "c": {
-      "count": 12677,
-      "bytes": 1017917
+      "count": 12689,
+      "bytes": 1018675
     },
     "d": {
-      "count": 5798,
-      "bytes": 457986
+      "count": 5801,
+      "bytes": 458186
     },
     "e": {
-      "count": 5891,
-      "bytes": 468148
+      "count": 5893,
+      "bytes": 468279
     },
     "f": {
-      "count": 4649,
-      "bytes": 394644
+      "count": 4650,
+      "bytes": 394688
     },
     "g": {
-      "count": 3970,
-      "bytes": 321870
+      "count": 3972,
+      "bytes": 321999
     },
     "h": {
-      "count": 6685,
-      "bytes": 524140
+      "count": 6694,
+      "bytes": 524862
     },
     "i": {
-      "count": 5586,
-      "bytes": 464692
+      "count": 5590,
+      "bytes": 464952
     },
     "j": {
       "count": 487,
@@ -51,52 +51,52 @@
       "bytes": 90248
     },
     "l": {
-      "count": 5531,
-      "bytes": 481899
+      "count": 5533,
+      "bytes": 482023
     },
     "m": {
-      "count": 9015,
-      "bytes": 753853
+      "count": 9017,
+      "bytes": 754017
     },
     "n": {
-      "count": 4097,
-      "bytes": 349475
+      "count": 4099,
+      "bytes": 349651
     },
     "o": {
-      "count": 4209,
-      "bytes": 323900
+      "count": 4211,
+      "bytes": 324013
     },
     "other": {
       "count": 188,
       "bytes": 12655
     },
     "p": {
-      "count": 15365,
-      "bytes": 1260828
+      "count": 15371,
+      "bytes": 1261223
     },
     "q": {
       "count": 297,
       "bytes": 23017
     },
     "r": {
-      "count": 5162,
-      "bytes": 477267
+      "count": 5166,
+      "bytes": 477522
     },
     "s": {
-      "count": 11858,
-      "bytes": 971435
+      "count": 11861,
+      "bytes": 971669
     },
     "t": {
-      "count": 6578,
-      "bytes": 534351
+      "count": 6581,
+      "bytes": 534579
     },
     "u": {
-      "count": 1486,
-      "bytes": 111745
+      "count": 1487,
+      "bytes": 111813
     },
     "v": {
-      "count": 3081,
-      "bytes": 257931
+      "count": 3082,
+      "bytes": 257973
     },
     "w": {
       "count": 1049,

@@ -207,7 +207,8 @@ type HubPopupModal =
   | 'subjects_manager'
   | 'saved_terms'
   | 'recent_activity'
-  | 'new_topic_setup';
+  | 'new_topic_setup'
+  | 'subjects_topics_browser';
 
 const CATEGORY_ICON_MAP: Record<
   TopicCategory | 'All',
@@ -435,6 +436,71 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
 
   // Popup Cards for Specific Topic (Terms Preview & Quick Actions Menu)
   const [termsPopupTopicId, setTermsPopupTopicId] = useState<string | null>(null);
+  const [expandedBrowserSubjectIds, setExpandedBrowserSubjectIds] = useState<Record<string, boolean>>({});
+  const [aiEnrichScope, setAiEnrichScope] = useState<'missing' | 'all'>('missing');
+
+  const isTermMissingClinicalExplanation = (dt: DictionaryTerm): boolean => {
+    const defEn = (dt.definitionEn || '').trim();
+    const defAr = (dt.definitionAr || '').trim();
+    const trans = (dt.translation || '').trim();
+    const hasEn = defEn.length >= 12;
+    const hasAr = defAr.length >= 12 && defAr !== trans;
+    return !hasEn || !hasAr;
+  };
+
+  const buildTopicTermsAiEnrichmentPrompt = (
+    topic: TopicArticle,
+    targetTerms: DictionaryTerm[]
+  ): string => {
+    const topicLabel = [topic.titleEn || topic.title, topic.titleAr || topic.subtitle]
+      .filter(Boolean)
+      .join(' — ');
+    const termLines = targetTerms.map(
+      (t, idx) => `${idx + 1}. ${t.term}${t.translation ? ` (${t.translation})` : ''}`
+    );
+    return [
+      'You are a medical lexicographer enriching UMEDT medical terminology records with concise clinical explanations in BOTH English and Arabic.',
+      '',
+      `TOPIC CONTEXT: ${topicLabel}`,
+      `TOTAL TERMS TO EXPLAIN: ${targetTerms.length}`,
+      '',
+      'STRICT RULES:',
+      '- Explain EVERY term in the list below — do not skip any term and do not add unrelated general English words.',
+      '- Every record MUST include:',
+      '  1. term: exact English medical term',
+      '  2. translation: accurate, concise Arabic medical translation',
+      '  3. category: "Medical" and vocabCategory: "Medical"',
+      '  4. definitionEn: concise, high-yield English clinical explanation (1-2 sentences)',
+      '  5. definitionAr: concise, accurate Arabic clinical explanation (1-2 sentences)',
+      '  6. relations.synonyms: verified established synonyms only (or empty array [])',
+      '- Return ONLY one valid UTF-8 JSON object with a single "terms" array, ready to import directly into UMEDT.',
+      '- Do NOT include Markdown fences, preface, commentary, phonetic/IPA, examples, IDs, or hierarchy fields.',
+      '',
+      'EXPECTED JSON STRUCTURE:',
+      JSON.stringify(
+        {
+          terms: [
+            {
+              term: 'Myocardial infarction',
+              translation: 'احتشاء عضلة القلب',
+              category: 'Medical',
+              vocabCategory: 'Medical',
+              definitionEn:
+                'Irreversible injury and coagulative necrosis of cardiac muscle caused by prolonged coronary ischemia.',
+              definitionAr:
+                'تلف غير عكوس ونخر تخثري في عضلة القلب ناتج عن نقص التروية التاجية لفترة طويلة.',
+              relations: { synonyms: ['Heart attack'], broader: [], related: [] }
+            }
+          ]
+        },
+        null,
+        2
+      ),
+      '',
+      'TERMS LIST:',
+      ...termLines
+    ].join('\n');
+  };
   const [actionMenuTopicId, setActionMenuTopicId] = useState<string | null>(null);
 
   // Reader Popup Cards
@@ -940,7 +1006,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       const existingTerms = detectedTermsByTopicId[topic.id] || [];
       const excludeLower = new Set(existingTerms.map((t) => t.term.trim().toLowerCase()));
       const topicCorpus = buildTopicCorpusText(topic);
-      const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 120, true);
+      const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 200, true);
       if (!cancelled) {
         setOfflineDetectedTermsByTopicId((prev) => ({
           ...prev,
@@ -4064,6 +4130,237 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         </div>
       )}
 
+      {/* POPUP CARD 5b: Quick Subjects & Topics Accordion Popup */}
+      {activePopup === 'subjects_topics_browser' && (() => {
+        const activeBlock =
+          activeBlockFilter !== 'ALL' ? blockMap.get(activeBlockFilter) : undefined;
+        const scopedSubjects =
+          activeBlockFilter !== 'ALL'
+            ? subjects.filter((s) => s.blockId === activeBlockFilter)
+            : subjects;
+        const unassignedTopics = topics.filter(
+          (t) =>
+            (activeBlockFilter === 'ALL' || t.blockId === activeBlockFilter) &&
+            (!t.subjectId || !subjectMap.has(t.subjectId))
+        );
+        const allExpanded =
+          scopedSubjects.length > 0 &&
+          scopedSubjects.every((s) => Boolean(expandedBrowserSubjectIds[s.id]));
+
+        return (
+          <div
+            onClick={() => setActivePopup(null)}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              dir="rtl"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg max-h-[85dvh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            >
+              {/* Sticky Header */}
+              <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <BookOpen className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                      {activeBlock ? getShortBlockNameAr(activeBlock) : 'جميع المواد والمواضيع'}
+                    </h3>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    اضغط على أي مادة لإظهار أو إخفاء مواضيعها ({scopedSubjects.length} مادة)
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {scopedSubjects.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (allExpanded) {
+                          setExpandedBrowserSubjectIds({});
+                        } else {
+                          const next: Record<string, boolean> = {};
+                          scopedSubjects.forEach((s) => {
+                            next[s.id] = true;
+                          });
+                          setExpandedBrowserSubjectIds(next);
+                        }
+                      }}
+                      className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-[10px] font-extrabold text-slate-700 dark:text-slate-200 transition-colors"
+                    >
+                      {allExpanded ? 'إخفاء الكل' : 'إظهار الكل'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActivePopup(null)}
+                    aria-label="إغلاق"
+                    className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable Subjects Accordion List */}
+              <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
+                {scopedSubjects.length === 0 && unassignedTopics.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                    لا توجد مواد أو مواضيع في هذا البلوك بعد.
+                  </div>
+                ) : (
+                  <>
+                    {scopedSubjects.map((sub) => {
+                      const subTopics = topics.filter((t) => t.subjectId === sub.id);
+                      const isExpanded = Boolean(expandedBrowserSubjectIds[sub.id]);
+                      const parentBlk = !activeBlock && sub.blockId ? blockMap.get(sub.blockId) : undefined;
+                      return (
+                        <div
+                          key={sub.id}
+                          className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 overflow-hidden transition-colors"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedBrowserSubjectIds((prev) => ({
+                                ...prev,
+                                [sub.id]: !prev[sub.id]
+                              }))
+                            }
+                            className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-right hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white break-words">
+                                  {getShortSubjectNameAr(sub)}
+                                </span>
+                                {sub.code && (
+                                  <span dir="ltr" className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+                                    {sub.code}
+                                  </span>
+                                )}
+                              </div>
+                              {parentBlk && (
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {getShortBlockNameAr(parentBlk)}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
+                                {subTopics.length} {subTopics.length === 1 ? 'موضوع' : 'مواضيع'}
+                              </span>
+                              <ChevronDown
+                                className={`w-4 h-4 text-emerald-600 dark:text-emerald-400 transition-transform duration-200 ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </div>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="px-3 pb-3 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-1.5 bg-white/70 dark:bg-slate-900/50">
+                              {subTopics.length === 0 ? (
+                                <p className="text-[11px] text-slate-400 py-2 text-center">
+                                  لا توجد مواضيع داخل هذه المادة بعد.
+                                </p>
+                              ) : (
+                                subTopics.map((topic) => (
+                                  <button
+                                    key={topic.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setActivePopup(null);
+                                      handleOpenTopicInReader(topic);
+                                    }}
+                                    className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 flex items-center justify-between gap-2 text-right transition-colors"
+                                  >
+                                    <div className="min-w-0 flex-1 space-y-0.5">
+                                      <div dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white break-words">
+                                        {topic.titleEn || topic.title}
+                                      </div>
+                                      {(topic.titleAr || topic.subtitle) && (
+                                        <div dir="auto" className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 break-words">
+                                          {topic.titleAr || topic.subtitle}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <span className="text-[10px] font-bold text-slate-400 shrink-0">
+                                      {topic.sections.length} أقسام
+                                    </span>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {unassignedTopics.length > 0 && (
+                      <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedBrowserSubjectIds((prev) => ({
+                              ...prev,
+                              __unassigned__: !prev.__unassigned__
+                            }))
+                          }
+                          className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-right hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors"
+                        >
+                          <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                            مواضيع عامة (غير مصنفة بمادة)
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-extrabold text-slate-600 dark:text-slate-300">
+                              {unassignedTopics.length}
+                            </span>
+                            <ChevronDown
+                              className={`w-4 h-4 text-emerald-600 dark:text-emerald-400 transition-transform duration-200 ${
+                                expandedBrowserSubjectIds.__unassigned__ ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </div>
+                        </button>
+                        {expandedBrowserSubjectIds.__unassigned__ && (
+                          <div className="px-3 pb-3 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-1.5 bg-white/70 dark:bg-slate-900/50">
+                            {unassignedTopics.map((topic) => (
+                              <button
+                                key={topic.id}
+                                type="button"
+                                onClick={() => {
+                                  setActivePopup(null);
+                                  handleOpenTopicInReader(topic);
+                                }}
+                                className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-emerald-500 flex items-center justify-between gap-2 text-right transition-colors"
+                              >
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div dir="auto" className="text-xs font-extrabold text-slate-900 dark:text-white break-words">
+                                    {topic.titleEn || topic.title}
+                                  </div>
+                                  {(topic.titleAr || topic.subtitle) && (
+                                    <div dir="auto" className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 break-words">
+                                      {topic.titleAr || topic.subtitle}
+                                    </div>
+                                  )}
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-400 shrink-0">
+                                  {topic.sections.length} أقسام
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* POPUP CARD 6: Topic Terms Quick Preview Popup (From Topic Card) */}
       {termsPopupTopicId && popupTargetTopic && (
         <div
@@ -4113,6 +4410,106 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 </button>
               </div>
             </div>
+
+            {getMergedTopicMedicalTerms(popupTargetTopic.id).length > 0 && (() => {
+              const allTerms = getMergedTopicMedicalTerms(popupTargetTopic.id);
+              const missingTerms = allTerms.filter(isTermMissingClinicalExplanation);
+              const effectiveScope: 'missing' | 'all' =
+                aiEnrichScope === 'missing' && missingTerms.length > 0 ? 'missing' : 'all';
+              const selectedForAi = effectiveScope === 'missing' ? missingTerms : allTerms;
+              return (
+                <div
+                  dir="rtl"
+                  className="p-3 rounded-2xl bg-violet-500/8 dark:bg-violet-500/12 border border-violet-500/25 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                      <span className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                        توليد الشرح العربي والإنجليزي بالذكاء
+                      </span>
+                    </div>
+                    {missingTerms.length > 0 && missingTerms.length < allTerms.length && (
+                      <div className="inline-flex items-center rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 p-0.5 text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setAiEnrichScope('missing')}
+                          className={`px-2 py-0.5 rounded-md transition-colors ${
+                            effectiveScope === 'missing'
+                              ? 'bg-violet-600 text-white'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          الناقصة ({missingTerms.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAiEnrichScope('all')}
+                          className={`px-2 py-0.5 rounded-md transition-colors ${
+                            effectiveScope === 'all'
+                              ? 'bg-violet-600 text-white'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          الكل ({allTerms.length})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const promptText = buildTopicTermsAiEnrichmentPrompt(
+                          popupTargetTopic,
+                          selectedForAi
+                        );
+                        try {
+                          await navigator.clipboard.writeText(promptText);
+                          showToast(
+                            `تم نسخ أمر شرح ${selectedForAi.length} مصطلحاً — الصقه في أي نموذج ذكاء اصطناعي ثم استورد الرد`,
+                            'success'
+                          );
+                        } catch {
+                          showToast('تعذر النسخ التلقائي — استخدم زر تصدير الملف بدلاً منه', 'info');
+                        }
+                      }}
+                      className="flex-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Copy className="w-3.5 h-3.5 shrink-0" />
+                      <span>نسخ الأمر ({selectedForAi.length} مصطلح)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const promptText = buildTopicTermsAiEnrichmentPrompt(
+                          popupTargetTopic,
+                          selectedForAi
+                        );
+                        const safeSlug = (popupTargetTopic.titleEn || popupTargetTopic.title || 'topic')
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/^-+|-+$/g, '')
+                          .slice(0, 36) || 'topic';
+                        await prepareAndDownloadFile({
+                          content: promptText,
+                          filename: `umedt-ai-terms-${safeSlug}.txt`,
+                          mime: 'text/plain;charset=utf-8'
+                        });
+                        showToast(
+                          `تم تصدير ملف شرح ${selectedForAi.length} مصطلحاً للذكاء الاصطناعي`,
+                          'success'
+                        );
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-violet-500/30 hover:border-violet-500 text-violet-700 dark:text-violet-300 text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>تصدير ملف</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {getMergedTopicMedicalTerms(popupTargetTopic.id).length > 0 ? (
               <div className="space-y-2 max-h-[55dvh] overflow-y-auto pr-1">
@@ -6637,6 +7034,16 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              onClick={() => setActivePopup('subjects_topics_browser')}
+              className="h-8 px-2.5 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              title="المواد والمواضيع"
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span>المواد ({visibleSubjects.length})</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActivePopup('blocks_manager')}
               className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
               title="Blocks & Subjects"
@@ -6780,76 +7187,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Hierarchy Breadcrumb & Drilldown: Blocks -> Subjects -> Topics */}
-      {(activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL') && (
-        <div className="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveBlockFilter('ALL');
-                setActiveSubjectFilter('ALL');
-                setShowAllTopicsFlat(false);
-              }}
-              className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 font-extrabold transition-colors"
-            >
-              All Blocks
-            </button>
-            {activeBlockFilter !== 'ALL' && (() => {
-              const blk = blockMap.get(activeBlockFilter);
-              if (!blk) return null;
-              return (
-                <>
-                  <span className="text-slate-400">/</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveSubjectFilter('ALL');
-                      setShowAllTopicsFlat(false);
-                    }}
-                    className={`px-2 py-1 rounded-lg font-extrabold text-left whitespace-normal break-words [overflow-wrap:anywhere] transition-colors ${
-                      activeSubjectFilter === 'ALL'
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <span dir="ltr" className="font-mono">
-                      {blk.code}
-                    </span>{' '}
-                    · <span dir="auto">{getShortBlockNameAr(blk)}</span>
-                  </button>
-                </>
-              );
-            })()}
-            {activeSubjectFilter !== 'ALL' && (() => {
-              const sub = subjectMap.get(activeSubjectFilter);
-              if (!sub) return null;
-              return (
-                <>
-                  <span className="text-slate-400">/</span>
-                  <span className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold whitespace-normal break-words [overflow-wrap:anywhere]">
-                    <span dir="ltr" className="font-mono">
-                      {sub.code}
-                    </span>{' '}
-                    · <span dir="auto">{getShortSubjectNameAr(sub)}</span>
-                  </span>
-                </>
-              );
-            })()}
-          </div>
-
-          {activeBlockFilter !== 'ALL' && activeSubjectFilter === 'ALL' && filteredTopics.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowAllTopicsFlat((prev) => !prev)}
-              className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 transition-colors shrink-0"
-            >
-              {showAllTopicsFlat ? 'Show Subjects Only' : `Show All Block Topics (${filteredTopics.length})`}
-            </button>
-          )}
-        </div>
-      )}
 
       {/* Compact 1-Line Recent Topic Resume Bar */}
       {lastReadTopic && !searchQuery && activeBlockFilter === 'ALL' && activeSubjectFilter === 'ALL' && !onlyFavoriteTopics && (

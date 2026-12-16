@@ -2,7 +2,7 @@ import type { DictionaryTerm, VocabularyCategory } from '../types/lexicon';
 import { deriveCompoundTermMorphology } from '../engine/hybridTranslator';
 import { getCachedTermExplanation } from './termExplanationService';
 
-export const OFFLINE_MEDICAL_COUNT = 132975;
+export const OFFLINE_MEDICAL_COUNT = 133052;
 export const OFFLINE_GENERAL_COUNT = 56813;
 export const OFFLINE_TOTAL_COUNT = OFFLINE_MEDICAL_COUNT + OFFLINE_GENERAL_COUNT;
 
@@ -552,7 +552,23 @@ const TOPIC_STOP_WORDS = new Set([
 function lemmatizeCandidate(word: string): string[] {
   const out = [word];
   if (word.length > 4 && word.endsWith('ies')) out.push(`${word.slice(0, -3)}y`);
-  if (word.length > 4 && word.endsWith('es')) out.push(word.slice(0, -2));
+  if (word.length > 5 && word.endsWith('ices')) {
+    out.push(`${word.slice(0, -4)}ex`);
+    out.push(`${word.slice(0, -4)}ix`);
+  }
+  if (word.length > 5 && word.endsWith('ata')) out.push(`${word.slice(0, -2)}`);
+  if (word.length > 4 && word.endsWith('ae')) out.push(`${word.slice(0, -1)}`);
+  if (word.length > 4 && word.endsWith('es')) {
+    out.push(word.slice(0, -2));
+    out.push(`${word.slice(0, -2)}is`);
+  }
+  if (word.length > 3 && word.endsWith('i') && !word.endsWith('ii')) {
+    out.push(`${word.slice(0, -1)}us`);
+  }
+  if (word.length > 4 && word.endsWith('a') && !word.endsWith('ia') && !word.endsWith('ma')) {
+    out.push(`${word.slice(0, -1)}um`);
+    out.push(`${word.slice(0, -1)}on`);
+  }
   if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') && !word.endsWith('is') && !word.endsWith('us')) {
     out.push(word.slice(0, -1));
   }
@@ -565,21 +581,24 @@ function lemmatizeCandidate(word: string): string[] {
 
 /**
  * Extracts and resolves medical & academic terms present in a topic's text
- * directly from the built-in 189k offline dictionaries (WHO UMD prioritized, then General).
+ * directly from the built-in 189k+ offline dictionaries (single, 2-word, and 3-word compound terms).
  */
 export async function extractOfflineTermsFromText(
   rawText: string,
   excludeLower: Set<string>,
-  maxResults = 80,
+  maxResults = 150,
   medicalOnly = true
 ): Promise<DictionaryTerm[]> {
   if (!rawText || !rawText.trim()) return [];
 
-  const tokens = rawText.toLowerCase().match(/[a-z][a-z'-]{2,}/g) || [];
+  const tokens = rawText.toLowerCase().match(/[a-z][a-z'-]{1,}/g) || [];
   if (tokens.length === 0) return [];
 
   const wordFreq = new Map<string, number>();
   const bigramFreq = new Map<string, number>();
+  const trigramFreq = new Map<string, number>();
+
+  const BRIDGE_WORDS = new Set(['of', 'in', 'the', 'to', 'on', 'by']);
 
   for (let i = 0; i < tokens.length; i += 1) {
     const w = tokens[i].replace(/^['-]+|['-]+$/g, '');
@@ -591,6 +610,20 @@ export async function extractOfflineTermsFromText(
       if (next.length >= 3 && !TOPIC_STOP_WORDS.has(next)) {
         const bg = `${w} ${next}`;
         bigramFreq.set(bg, (bigramFreq.get(bg) || 0) + 1);
+
+        if (i + 2 < tokens.length) {
+          const third = tokens[i + 2].replace(/^['-]+|['-]+$/g, '');
+          if (third.length >= 3 && !TOPIC_STOP_WORDS.has(third)) {
+            const tg = `${w} ${next} ${third}`;
+            trigramFreq.set(tg, (trigramFreq.get(tg) || 0) + 1);
+          }
+        }
+      } else if (BRIDGE_WORDS.has(next) && i + 2 < tokens.length) {
+        const third = tokens[i + 2].replace(/^['-]+|['-]+$/g, '');
+        if (third.length >= 3 && !TOPIC_STOP_WORDS.has(third)) {
+          const tg = `${w} ${next} ${third}`;
+          trigramFreq.set(tg, (trigramFreq.get(tg) || 0) + 1);
+        }
       }
     }
   }
@@ -609,11 +642,29 @@ export async function extractOfflineTermsFromText(
   }
   const candidateBigramMap = new Map<string, number>();
   for (const [bg, freq] of bigramFreq.entries()) {
-    if (!excludeLower.has(bg)) {
-      candidateBigramMap.set(bg, freq);
-      const key = shardKeyForWord(bg);
-      if (key !== 'other') neededShards.add(key);
+    const parts = bg.split(' ');
+    const lastLemmas = parts.length === 2 ? lemmatizeCandidate(parts[1]) : [parts[1]];
+    for (const tail of lastLemmas) {
+      const cand = `${parts[0]} ${tail}`;
+      if (!excludeLower.has(cand)) {
+        candidateBigramMap.set(cand, Math.max(candidateBigramMap.get(cand) || 0, freq));
+      }
     }
+    const key = shardKeyForWord(bg);
+    if (key !== 'other') neededShards.add(key);
+  }
+  const candidateTrigramMap = new Map<string, number>();
+  for (const [tg, freq] of trigramFreq.entries()) {
+    const parts = tg.split(' ');
+    const lastLemmas = parts.length === 3 ? lemmatizeCandidate(parts[2]) : [parts[2]];
+    for (const tail of lastLemmas) {
+      const cand = `${parts[0]} ${parts[1]} ${tail}`;
+      if (!excludeLower.has(cand)) {
+        candidateTrigramMap.set(cand, Math.max(candidateTrigramMap.get(cand) || 0, freq));
+      }
+    }
+    const key = shardKeyForWord(tg);
+    if (key !== 'other') neededShards.add(key);
   }
 
   const shardKeys = Array.from(neededShards);
@@ -633,6 +684,19 @@ export async function extractOfflineTermsFromText(
       const enLow = en.toLowerCase().trim();
       const baseLow = enLow.includes(' (') ? enLow.slice(0, enLow.indexOf(' (')).trim() : enLow;
       if (excludeLower.has(baseLow)) continue;
+
+      const tgFreq = candidateTrigramMap.get(baseLow);
+      if (tgFreq) {
+        const score = 2800 + tgFreq * 30 + Math.min(50, baseLow.length);
+        const prev = matched.get(baseLow);
+        if (!prev || score > prev.score) {
+          matched.set(baseLow, {
+            entry: { term: en, translation: ar, source: 'who_umd', vocabCategory: 'Medical' },
+            score
+          });
+        }
+        continue;
+      }
 
       const bgFreq = candidateBigramMap.get(baseLow);
       if (bgFreq) {
