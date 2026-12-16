@@ -1002,7 +1002,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl max-h-[86dvh] overflow-y-auto"
+            className={
+              activeModal === 'ai_explanation'
+                ? 'w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden'
+                : 'w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl max-h-[86dvh] overflow-y-auto'
+            }
           >
             {/* Modal A: Typography (Font Size up to 125%, Font Family & Font Color) */}
             {activeModal === 'typography' && (
@@ -1979,38 +1983,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* Modal 3b: AI & Medical Term Explanations */}
             {activeModal === 'ai_explanation' && (
-              <>
-                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-violet-500" />
-                    <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      AI & Term Explanations
-                    </span>
+              <div dir="rtl" className="flex flex-col max-h-[88dvh] overflow-hidden">
+                {/* Sticky Header */}
+                <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-slate-900">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        إعدادات الذكاء الاصطناعي والنماذج
+                      </h3>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                        {(() => {
+                          const cnt = getConfiguredProvidersCount(buildCurrentDraftConfig());
+                          return cnt > 0
+                            ? `مربوط بـ ${cnt} ${cnt === 1 ? 'مزود' : cnt === 2 ? 'مزودين' : 'مزودين'} • المفاتيح محفوظة محلياً`
+                            : 'أضف مفتاح مزود واحد على الأقل لتفعيل الشرح الذكي';
+                        })()}
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveModal(null)}
-                    aria-label="Close"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    aria-label="إغلاق"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white shrink-0 transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="space-y-3 pt-1 text-xs">
-                  {/* Source Mode */}
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                {/* Scrollable Body */}
+                <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 text-xs">
+                  {/* Section 1: Source Mode */}
+                  <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-2">
+                    <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
                       مصدر شرح المصطلحات
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setDraftAiSourceMode('ai_then_web')}
-                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                        className={`min-h-[38px] px-2.5 py-2 rounded-xl border text-[11px] font-extrabold transition-colors ${
                           draftAiSourceMode === 'ai_then_web'
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         الذكاء الاصطناعي
@@ -2018,10 +2036,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setDraftAiSourceMode('web_only')}
-                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                        className={`min-h-[38px] px-2.5 py-2 rounded-xl border text-[11px] font-extrabold transition-colors ${
                           draftAiSourceMode === 'web_only'
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         مصادر طبية مجانية فقط
@@ -2031,127 +2049,163 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   {draftAiSourceMode === 'ai_then_web' && (
                     <>
-                      {/* Multi-Provider Profiles (Each saves its own API Key!) */}
-                      <div className="space-y-1.5">
-                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
-                          المشغّل (يحفظ كل مشغّل مفتاحه بشكل مستقل)
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(['gemini', 'groq', 'openrouter', 'openai', 'custom'] as AiProviderProfileId[]).map((pid) => {
-                            const hasKey = Boolean(draftAiProfiles[pid]?.apiKey?.trim());
-                            const isSelected = draftAiProfile === pid;
-                            return (
+                      {/* Section 2: Provider & API Key */}
+                      <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                              المشغّل
+                            </span>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                              يحفظ كل مشغّل مفتاحه ونماذجه بشكل مستقل
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(['gemini', 'groq', 'openrouter', 'openai', 'custom'] as AiProviderProfileId[]).map((pid) => {
+                              const hasKey = Boolean(draftAiProfiles[pid]?.apiKey?.trim());
+                              const isSelected = draftAiProfile === pid;
+                              return (
+                                <button
+                                  key={pid}
+                                  type="button"
+                                  onClick={() => {
+                                    setDraftAiProfile(pid);
+                                    setAiFeedback(null);
+                                    const nextProf = draftAiProfiles[pid];
+                                    const nextPreset = PROVIDER_PRESETS[pid];
+                                    const cached = getCachedAvailableAiModels({
+                                      provider: nextPreset.provider,
+                                      apiKey: nextProf.apiKey,
+                                      baseUrl: nextProf.baseUrl || nextPreset.baseUrl
+                                    });
+                                    setAvailableAiModels(cached?.models || []);
+                                    setAvailableTtsModels(cached?.ttsModels || []);
+                                  }}
+                                  className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
+                                    isSelected
+                                      ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <span>{PROVIDER_PRESETS[pid].label}</span>
+                                  {hasKey && (
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        isSelected ? 'bg-emerald-300' : 'bg-emerald-500'
+                                      }`}
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* API Key Input */}
+                        <div className="space-y-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/60">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                              <Key className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                              <span>مفتاح {activePreset.label}</span>
+                            </label>
+                            {activeDraftProfile.apiKey.trim() ? (
                               <button
-                                key={pid}
                                 type="button"
                                 onClick={() => {
-                                  setDraftAiProfile(pid);
-                                  setAiFeedback(null);
-                                  const nextProf = draftAiProfiles[pid];
-                                  const nextPreset = PROVIDER_PRESETS[pid];
-                                  const cached = getCachedAvailableAiModels({
-                                    provider: nextPreset.provider,
-                                    apiKey: nextProf.apiKey,
-                                    baseUrl: nextProf.baseUrl || nextPreset.baseUrl
+                                  const nextProfiles = {
+                                    ...draftAiProfiles,
+                                    [draftAiProfile]: { ...activeDraftProfile, apiKey: '' }
+                                  };
+                                  setDraftAiProfiles(nextProfiles);
+                                  setAvailableAiModels([]);
+                                  const saved = saveAiExplanationConfig({
+                                    ...buildCurrentDraftConfig(),
+                                    apiKey: '',
+                                    profiles: nextProfiles
                                   });
-                                  setAvailableAiModels(cached?.models || []);
-                                  setAvailableTtsModels(cached?.ttsModels || []);
+                                  setAiConfig(saved);
+                                  setAiFeedback({ ok: true, text: `تم مسح مفتاح ${activePreset.label}.` });
                                 }}
-                                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
-                                  isSelected
-                                    ? 'bg-violet-600 text-white border-violet-600'
-                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                                }`}
+                                className="text-[10px] font-bold text-rose-500 hover:text-rose-600 transition-colors"
                               >
-                                <span>{PROVIDER_PRESETS[pid].label}</span>
-                                {hasKey && (
-                                  <span
-                                    className={`w-1.5 h-1.5 rounded-full ${
-                                      isSelected ? 'bg-emerald-300' : 'bg-emerald-500'
-                                    }`}
-                                  />
-                                )}
+                                مسح المفتاح
                               </button>
-                            );
-                          })}
+                            ) : (
+                              <span className="text-[10px] text-slate-400">يُحفظ على جهازك فقط</span>
+                            )}
+                          </div>
+                          <div className="relative flex items-center">
+                            <MobileSafeInput
+                              type={showAiApiKey ? 'text' : 'password'}
+                              value={activeDraftProfile.apiKey}
+                              onValueChange={(val) => updateActiveDraftProfile({ apiKey: val })}
+                              placeholder={activePreset.placeholderKey}
+                              dir="ltr"
+                              className="w-full pl-3 pr-10 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowAiApiKey((v) => !v)}
+                              aria-label={showAiApiKey ? 'إخفاء المفتاح' : 'إظهار المفتاح'}
+                              className="absolute right-2 p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                            >
+                              {showAiApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
                         </div>
+
+                        {/* Custom Base URL (only for custom profile) */}
+                        {draftAiProfile === 'custom' && (
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+                              رابط الخادم (Base URL)
+                            </label>
+                            <MobileSafeInput
+                              type="text"
+                              value={activeDraftProfile.baseUrl}
+                              onValueChange={(val) => updateActiveDraftProfile({ baseUrl: val })}
+                              placeholder={activePreset.baseUrl}
+                              dir="ltr"
+                              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+                            />
+                          </div>
+                        )}
                       </div>
 
-                      {/* API Key Input */}
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                          <Key className="w-3 h-3" />
-                          <span>مفتاح {activePreset.label} (يُحفظ على جهازك فقط)</span>
-                        </label>
-                        <div className="relative flex items-center">
-                          <MobileSafeInput
-                            type={showAiApiKey ? 'text' : 'password'}
-                            value={activeDraftProfile.apiKey}
-                            onValueChange={(val) => updateActiveDraftProfile({ apiKey: val })}
-                            placeholder={activePreset.placeholderKey}
-                            dir="ltr"
-                            className="w-full pl-3 pr-9 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowAiApiKey((v) => !v)}
-                            aria-label={showAiApiKey ? 'Hide key' : 'Show key'}
-                            className="absolute right-2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                          >
-                            {showAiApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Custom Base URL (only for custom profile) */}
-                      {draftAiProfile === 'custom' && (
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
-                            رابط الخادم (Base URL)
-                          </label>
-                          <MobileSafeInput
-                            type="text"
-                            value={activeDraftProfile.baseUrl}
-                            onValueChange={(val) => updateActiveDraftProfile({ baseUrl: val })}
-                            placeholder={activePreset.baseUrl}
-                            dir="ltr"
-                            className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
-                          />
-                        </div>
-                      )}
-
-                      {/* Model Name + Live Verified Working Models Prober */}
-                      <div className="space-y-1.5">
+                      {/* Section 3: Model Chain (Primary + up to 2 Backups) */}
+                      <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                          <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                            النموذج المختار
-                          </label>
+                          <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                            النماذج المختارة (حتى 3)
+                          </span>
                           <button
                             type="button"
                             disabled={isLoadingModels || !activeDraftProfile.apiKey.trim()}
                             onClick={() => void handleLoadVerifiedModels(true, true)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-500/10 hover:bg-violet-500/20 disabled:opacity-45 text-[10px] font-bold text-violet-700 dark:text-violet-300 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 disabled:opacity-45 text-[10px] font-extrabold text-violet-700 dark:text-violet-300 transition-colors"
                           >
-                            <RefreshCw className={`w-3 h-3 ${isLoadingModels ? 'animate-spin' : ''}`} />
+                            <RefreshCw className={`w-3 h-3 shrink-0 ${isLoadingModels ? 'animate-spin' : ''}`} />
                             <span>
                               {isLoadingModels && modelsProbeProgress
                                 ? `فحص ${modelsProbeProgress.checked}/${modelsProbeProgress.total} (يعمل ${modelsProbeProgress.working})`
                                 : isLoadingModels
-                                ? 'جاري فحص النماذج الفعّالة...'
-                                : 'فحص النماذج التي تعمل فقط'}
+                                ? 'جاري فحص النماذج...'
+                                : 'فحص النماذج الفعّالة'}
                             </span>
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
-                          <MobileSafeInput
-                            type="text"
-                            value={activeDraftProfile.model}
-                            onValueChange={(val) => updateActiveDraftProfile({ model: val })}
-                            placeholder={activePreset.defaultModel}
-                            dir="ltr"
-                            className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
-                          />
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex-1 min-w-0">
+                            <MobileSafeInput
+                              type="text"
+                              value={activeDraftProfile.model}
+                              onValueChange={(val) => updateActiveDraftProfile({ model: val })}
+                              placeholder={activePreset.defaultModel}
+                              dir="ltr"
+                              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+                            />
+                          </div>
                           {availableAiModels.length > 0 && (
                             <button
                               type="button"
@@ -2159,7 +2213,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 setModelSearchQuery('');
                                 setModelsPopupOpen(true);
                               }}
-                              className="h-9 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 text-[11px] font-bold shrink-0"
+                              className="h-9 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 text-[11px] font-extrabold shrink-0 transition-colors"
                             >
                               <span>{availableAiModels.length}</span>
                               <ChevronDown className="w-3.5 h-3.5" />
@@ -2167,18 +2221,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           )}
                         </div>
 
-                        {(activeDraftProfile.fallbackModels || []).length > 0 && (
+                        {(activeDraftProfile.fallbackModels || []).length > 0 ? (
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                             {(activeDraftProfile.fallbackModels || []).map((fm, idx) => (
                               <span
                                 key={`${fm}-${idx}`}
                                 dir="ltr"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-500/10 border border-violet-500/25 text-[10px] font-mono font-bold text-violet-700 dark:text-violet-300"
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-violet-500/10 border border-violet-500/25 text-[10px] font-mono font-bold text-violet-700 dark:text-violet-300"
                               >
-                                <span className="px-1 rounded bg-violet-600 text-white text-[9px]">
+                                <span className="px-1 py-0.5 rounded bg-violet-600 text-white text-[9px] leading-none">
                                   #{idx + 2}
                                 </span>
-                                <span className="max-w-[160px] truncate">{fm}</span>
+                                <span className="max-w-[165px] truncate">{fm}</span>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -2187,223 +2241,160 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     );
                                     updateActiveDraftProfile({ fallbackModels: next });
                                   }}
-                                  aria-label={`Remove backup model ${fm}`}
-                                  className="text-violet-500 hover:text-rose-500"
+                                  aria-label={`إزالة النموذج الاحتياطي ${fm}`}
+                                  className="text-violet-500 hover:text-rose-500 transition-colors"
                                 >
-                                  <X className="w-2.5 h-2.5" />
+                                  <X className="w-3 h-3" />
                                 </button>
                               </span>
                             ))}
                           </div>
+                        ) : (
+                          <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                            اضغط على قائمة النماذج لاختيار نموذج أساسي + نموذجين احتياطيين بالترتيب.
+                          </p>
                         )}
                       </div>
 
-                      {/* Dynamic Multi-Provider Auto-Failover */}
-                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                            <RefreshCw className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                            <span>التبديل التلقائي بين المزودين</span>
-                          </div>
-                          <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            {(() => {
-                              const count = getConfiguredProvidersCount(buildCurrentDraftConfig());
-                              return count > 1
-                                ? `مربوط بـ ${count} مزودين — يرتّب النماذج حسب القوة أولاً ثم السرعة وينتقل للبديل عند الفشل`
-                                : 'يرتّب النماذج حسب القوة ثم السرعة، أو أوقفه لاستخدام نماذجك الثلاثة المختارة بالترتيب';
-                            })()}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setDraftAutoFailover((v) => !v)}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 transition-colors ${
-                            draftAutoFailover
-                              ? 'bg-violet-600 text-white'
-                              : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                          }`}
-                        >
-                          {draftAutoFailover ? 'مفعّل' : 'معطّل'}
-                        </button>
-                      </div>
-
-                      {/* AI Voice TTS Selection & Live Test */}
-                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                              <Volume2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                              <span>القراءة الصوتية بالذكاء الاصطناعي</span>
+                      {/* Section 4: Smart Failover & AI Voice */}
+                      <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                        {/* Auto-Failover Row */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                              <RefreshCw className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                              <span>التبديل التلقائي الذكي</span>
                             </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
                               {(() => {
-                                const opts = getAvailableVoiceOptions(buildCurrentDraftConfig());
-                                return opts.length > 0
-                                  ? `يتوفر ${opts.length} محرك صوتي جاهز (مع انتقال تلقائي بينها وصوت الجهاز)`
-                                  : 'أضف مفتاح Gemini أو Groq أو OpenAI لتفعيل القراءة الصوتية بالذكاء';
+                                const count = getConfiguredProvidersCount(buildCurrentDraftConfig());
+                                return count > 1
+                                  ? `مربوط بـ ${count} مزودين — يرتّب النماذج حسب القوة أولاً ثم السرعة وينتقل للبديل عند الفشل.`
+                                  : 'يرتّب النماذج حسب القوة ثم السرعة، أو أوقفه لاستخدام نماذجك الثلاثة المختارة بالترتيب.';
                               })()}
-                            </div>
+                            </p>
                           </div>
                           <button
                             type="button"
-                            onClick={() => setDraftAiVoiceEnabled((v) => !v)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 transition-colors ${
-                              draftAiVoiceEnabled
-                                ? 'bg-emerald-600 text-white'
+                            onClick={() => setDraftAutoFailover((v) => !v)}
+                            className={`min-h-[30px] px-3 py-1 rounded-xl text-[10px] font-extrabold shrink-0 transition-colors ${
+                              draftAutoFailover
+                                ? 'bg-violet-600 text-white'
                                 : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                             }`}
                           >
-                            {draftAiVoiceEnabled ? 'مفعّل' : 'معطّل'}
+                            {draftAutoFailover ? 'مفعّل' : 'معطّل'}
                           </button>
                         </div>
 
-                        {draftAiVoiceEnabled && (() => {
-                          const voiceOptions = getAvailableVoiceOptions(buildCurrentDraftConfig());
-                          return (
-                            <div className="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDraftAiVoiceProvider('auto');
-                                    setAiVoiceFeedback(null);
-                                  }}
-                                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                                    draftAiVoiceProvider === 'auto'
-                                      ? 'bg-emerald-600 text-white border-emerald-600'
-                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                                  }`}
-                                >
-                                  تلقائي (الأفضل)
-                                </button>
-                                {voiceOptions.map((opt) => (
+                        {/* AI Voice Row */}
+                        <div className="pt-3 border-t border-slate-200/70 dark:border-slate-700/60 space-y-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                                <Volume2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                <span>القراءة الصوتية بالذكاء الاصطناعي</span>
+                              </div>
+                              <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                                {(() => {
+                                  const opts = getAvailableVoiceOptions(buildCurrentDraftConfig());
+                                  return opts.length > 0
+                                    ? `يتوفر ${opts.length} محرك صوتي جاهز مع انتقال تلقائي لصوت الجهاز عند الحاجة.`
+                                    : 'أضف مفتاح Gemini أو Groq أو OpenAI لتفعيل القراءة الصوتية بالذكاء.';
+                                })()}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setDraftAiVoiceEnabled((v) => !v)}
+                              className={`min-h-[30px] px-3 py-1 rounded-xl text-[10px] font-extrabold shrink-0 transition-colors ${
+                                draftAiVoiceEnabled
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {draftAiVoiceEnabled ? 'مفعّل' : 'معطّل'}
+                            </button>
+                          </div>
+
+                          {draftAiVoiceEnabled && (() => {
+                            const voiceOptions = getAvailableVoiceOptions(buildCurrentDraftConfig());
+                            return (
+                              <div className="space-y-2 pt-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <button
-                                    key={opt.providerId}
                                     type="button"
                                     onClick={() => {
-                                      setDraftAiVoiceProvider(opt.providerId);
-                                      setDraftAiVoiceModel(opt.modelId);
+                                      setDraftAiVoiceProvider('auto');
                                       setAiVoiceFeedback(null);
                                     }}
-                                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                                      draftAiVoiceProvider === opt.providerId
+                                    className={`min-h-[30px] px-2.5 py-1 rounded-xl text-[10px] font-bold border transition-colors ${
+                                      draftAiVoiceProvider === 'auto'
                                         ? 'bg-emerald-600 text-white border-emerald-600'
                                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                                     }`}
                                   >
-                                    {PROVIDER_PRESETS[opt.providerId].label}
+                                    تلقائي (الأفضل)
                                   </button>
-                                ))}
-                                <button
-                                  type="button"
-                                  disabled={aiVoiceTesting || voiceOptions.length === 0}
-                                  onClick={async () => {
-                                    setAiVoiceTesting(true);
-                                    setAiVoiceFeedback(null);
-                                    try {
-                                      const res = await testAiVoiceConnection(buildCurrentDraftConfig());
-                                      setAiVoiceFeedback({ ok: res.ok, text: res.message });
-                                    } finally {
-                                      setAiVoiceTesting(false);
-                                    }
-                                  }}
-                                  className="mr-auto px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors"
-                                >
-                                  <Volume2 className={`w-3 h-3 ${aiVoiceTesting ? 'animate-pulse' : ''}`} />
-                                  <span>{aiVoiceTesting ? 'جاري التجربة...' : 'تجربة الصوت'}</span>
-                                </button>
-                              </div>
-                              {aiVoiceFeedback && (
-                                <div
-                                  dir="auto"
-                                  className={`px-2 py-1.5 rounded-lg text-[10px] font-bold ${
-                                    aiVoiceFeedback.ok
-                                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                      : 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                  }`}
-                                >
-                                  {aiVoiceFeedback.text}
+                                  {voiceOptions.map((opt) => (
+                                    <button
+                                      key={opt.providerId}
+                                      type="button"
+                                      onClick={() => {
+                                        setDraftAiVoiceProvider(opt.providerId);
+                                        setDraftAiVoiceModel(opt.modelId);
+                                        setAiVoiceFeedback(null);
+                                      }}
+                                      className={`min-h-[30px] px-2.5 py-1 rounded-xl text-[10px] font-bold border transition-colors ${
+                                        draftAiVoiceProvider === opt.providerId
+                                          ? 'bg-emerald-600 text-white border-emerald-600'
+                                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                      }`}
+                                    >
+                                      {PROVIDER_PRESETS[opt.providerId].label}
+                                    </button>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    disabled={aiVoiceTesting || voiceOptions.length === 0}
+                                    onClick={async () => {
+                                      setAiVoiceTesting(true);
+                                      setAiVoiceFeedback(null);
+                                      try {
+                                        const res = await testAiVoiceConnection(buildCurrentDraftConfig());
+                                        setAiVoiceFeedback({ ok: res.ok, text: res.message });
+                                      } finally {
+                                        setAiVoiceTesting(false);
+                                      }
+                                    }}
+                                    className="min-h-[30px] px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                                  >
+                                    <Volume2 className={`w-3 h-3 shrink-0 ${aiVoiceTesting ? 'animate-pulse' : ''}`} />
+                                    <span>{aiVoiceTesting ? 'جاري التجربة...' : 'تجربة الصوت'}</span>
+                                  </button>
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })()}
+                                {aiVoiceFeedback && (
+                                  <div
+                                    dir="rtl"
+                                    className={`px-2.5 py-2 rounded-xl text-[10px] leading-relaxed font-bold break-words ${
+                                      aiVoiceFeedback.ok
+                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
+                                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20'
+                                    }`}
+                                  >
+                                    {aiVoiceFeedback.text}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </div>
                       </div>
                     </>
                   )}
 
-                  {aiFeedback && (
-                    <div
-                      dir="auto"
-                      className={`p-2.5 rounded-xl text-[11px] font-bold ${
-                        aiFeedback.ok
-                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                          : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30'
-                      }`}
-                    >
-                      {aiFeedback.text}
-                    </div>
-                  )}
-
-                  {/* Save / Test / Clear Buttons */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const saved = saveAiExplanationConfig(buildCurrentDraftConfig());
-                        setAiConfig(saved);
-                        setAiFeedback({ ok: true, text: 'تم حفظ جميع الإعدادات والمفاتيح بنجاح.' });
-                      }}
-                      className="flex-1 min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold"
-                    >
-                      حفظ
-                    </button>
-
-                    {draftAiSourceMode === 'ai_then_web' && (
-                      <button
-                        type="button"
-                        disabled={aiTesting}
-                        onClick={async () => {
-                          setAiTesting(true);
-                          setAiFeedback(null);
-                          const res = await testAiExplanationConnection(buildCurrentDraftConfig());
-                          setAiFeedback({ ok: res.ok, text: res.message });
-                          setAiTesting(false);
-                        }}
-                        className="min-h-[36px] px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-bold"
-                      >
-                        {aiTesting ? 'جاري الفحص...' : 'اختبار'}
-                      </button>
-                    )}
-
-                    {activeDraftProfile.apiKey.trim() && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextProfiles = {
-                            ...draftAiProfiles,
-                            [draftAiProfile]: { ...activeDraftProfile, apiKey: '' }
-                          };
-                          setDraftAiProfiles(nextProfiles);
-                          setAvailableAiModels([]);
-                          const saved = saveAiExplanationConfig({
-                            ...buildCurrentDraftConfig(),
-                            apiKey: '',
-                            profiles: nextProfiles
-                          });
-                          setAiConfig(saved);
-                          setAiFeedback({ ok: true, text: `تم مسح مفتاح ${activePreset.label}.` });
-                        }}
-                        className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 font-bold"
-                        title="مسح المفتاح"
-                      >
-                        مسح
-                      </button>
-                    )}
-                  </div>
-
                   {/* Offline Cached Explanations Counter */}
-                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="px-3 py-2 rounded-xl bg-slate-50/70 dark:bg-slate-800/30 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                     <span>الشروحات المحفوظة أوفلاين: {cachedExplanationsCount}</span>
                     {cachedExplanationsCount > 0 && (
                       <button
@@ -2420,7 +2411,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     )}
                   </div>
                 </div>
-              </>
+
+                {/* Sticky Footer: Feedback + Primary Action Buttons */}
+                <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 shrink-0">
+                  {aiFeedback && (
+                    <div
+                      dir="rtl"
+                      className={`px-3 py-2 rounded-xl text-[11px] leading-relaxed font-bold break-words ${
+                        aiFeedback.ok
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                          : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30'
+                      }`}
+                    >
+                      {aiFeedback.text}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const saved = saveAiExplanationConfig(buildCurrentDraftConfig());
+                        setAiConfig(saved);
+                        setAiFeedback({ ok: true, text: 'تم حفظ جميع الإعدادات والمفاتيح بنجاح.' });
+                      }}
+                      className="flex-1 min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition-colors"
+                    >
+                      حفظ الإعدادات
+                    </button>
+
+                    {draftAiSourceMode === 'ai_then_web' && (
+                      <button
+                        type="button"
+                        disabled={aiTesting}
+                        onClick={async () => {
+                          setAiTesting(true);
+                          setAiFeedback(null);
+                          const res = await testAiExplanationConnection(buildCurrentDraftConfig());
+                          setAiFeedback({ ok: res.ok, text: res.message });
+                          setAiTesting(false);
+                        }}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-extrabold shrink-0 transition-colors"
+                      >
+                        {aiTesting ? 'جاري الفحص...' : 'اختبار الاتصال'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
 
             {/* Modal 4: Reset Confirmation */}
@@ -2474,7 +2512,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md max-h-[78dvh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
           >
-            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div dir="rtl" className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-violet-500 shrink-0" />

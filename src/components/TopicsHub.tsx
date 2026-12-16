@@ -633,10 +633,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     [topics, selectedTopicId]
   );
 
+  const [topicMediaSettledId, setTopicMediaSettledId] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     setFailedMediaIds({});
-    if (!activeTopic) return;
+    if (!activeTopic) {
+      setTopicMediaSettledId(null);
+      return;
+    }
     const linked = mediaAssets.filter(
       (ma) =>
         ma.topicId === activeTopic.id ||
@@ -657,10 +662,19 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     );
     if (linked.length === 0 && linkedQuestionsWithImages.length === 0) {
       setTopicOfflineMediaUrls({});
+      setTopicMediaSettledId(activeTopic.id);
       return;
     }
     void (async () => {
       const nextMap: Record<string, string> = {};
+      const missingRemoteImages: Array<{
+        targetId: string;
+        href: string;
+        key: string;
+        fileName: string;
+        mimeType?: string;
+      }> = [];
+
       for (const ma of linked) {
         const href = (ma.rawUrl || ma.url || '').trim();
         const key =
@@ -668,13 +682,40 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           (href.startsWith('idb://')
             ? href.slice(6).trim()
             : href.startsWith('http://') || href.startsWith('https://')
-            ? `idb-${computeDeterministicFastHashHex(href).slice(0, 16)}`
+            ? `topic-img-${activeTopic.id}-${computeDeterministicFastHashHex(href).slice(0, 16)}`
             : '');
+        const legacyKey =
+          href.startsWith('http://') || href.startsWith('https://')
+            ? `idb-${computeDeterministicFastHashHex(href).slice(0, 16)}`
+            : '';
+        let found = false;
         if (key) {
-          const rec = await getLocalMediaRecord(key);
+          const rec = (await getLocalMediaRecord(key)) || (legacyKey ? await getLocalMediaRecord(legacyKey) : null);
           if (rec?.dataUrl) {
             nextMap[ma.id] = rec.dataUrl;
+            found = true;
           }
+        }
+        const detectedKind = detectExternalMediaKind(href, ma.mimeType, ma.fileName);
+        const isImg =
+          ma.kind === 'image' ||
+          detectedKind.kind === 'image' ||
+          (ma.mimeType || '').startsWith('image/');
+        if (
+          !found &&
+          isImg &&
+          key &&
+          /^https?:\/\//i.test(href) &&
+          typeof navigator !== 'undefined' &&
+          navigator.onLine !== false
+        ) {
+          missingRemoteImages.push({
+            targetId: ma.id,
+            href,
+            key,
+            fileName: ma.fileName || ma.titleEn || `${ma.id}.png`,
+            mimeType: ma.mimeType || 'image/png'
+          });
         }
       }
       for (const q of linkedQuestionsWithImages) {
@@ -682,17 +723,67 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         const key = imgUrl.startsWith('idb://')
           ? imgUrl.slice(6).trim()
           : /^https?:\/\//i.test(imgUrl)
+          ? `topic-img-${activeTopic.id}-${computeDeterministicFastHashHex(imgUrl).slice(0, 16)}`
+          : '';
+        const legacyKey = /^https?:\/\//i.test(imgUrl)
           ? `idb-${computeDeterministicFastHashHex(imgUrl).slice(0, 16)}`
           : '';
+        let found = false;
         if (key) {
-          const rec = await getLocalMediaRecord(key);
+          const rec = (await getLocalMediaRecord(key)) || (legacyKey ? await getLocalMediaRecord(legacyKey) : null);
           if (rec?.dataUrl) {
             nextMap[q.id] = rec.dataUrl;
+            found = true;
           }
         }
+        if (
+          !found &&
+          key &&
+          /^https?:\/\//i.test(imgUrl) &&
+          typeof navigator !== 'undefined' &&
+          navigator.onLine !== false
+        ) {
+          missingRemoteImages.push({
+            targetId: q.id,
+            href: imgUrl,
+            key,
+            fileName: `quiz-${q.id}.png`,
+            mimeType: 'image/png'
+          });
+        }
       }
+
       if (!cancelled) {
         setTopicOfflineMediaUrls(nextMap);
+      }
+
+      // One-time permanent save to IndexedDB for remote topic images (deleted only when topic is deleted)
+      if (!cancelled && missingRemoteImages.length > 0) {
+        await Promise.all(
+          missingRemoteImages.map(async (item) => {
+            try {
+              const res = await downloadRemoteMediaToOfflineCache({
+                url: item.href,
+                id: item.key,
+                topicId: activeTopic.id,
+                fileName: item.fileName,
+                preferredMimeType: item.mimeType
+              });
+              if (!cancelled && res.success && res.dataUrl) {
+                setTopicOfflineMediaUrls((prev) => ({
+                  ...prev,
+                  [item.targetId]: res.dataUrl
+                }));
+              }
+            } catch {
+              // ignore network/CORS failure; falls back to direct URL
+            }
+          })
+        );
+      }
+
+      if (!cancelled) {
+        setTopicMediaSettledId(activeTopic.id);
       }
     })();
     return () => {
@@ -5106,7 +5197,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                               </span>
                             </div>
 
-                            {isImageOrSvg && resolvedSrc && !hasImageError ? (
+                            {isImageOrSvg && resolvedSrc && !offlineHref && /^https?:\/\//i.test(resolvedSrc) && topicMediaSettledId !== activeTopic.id ? (
+                              <div className="w-full h-36 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse flex items-center justify-center text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                جاري حفظ الصورة محلياً...
+                              </div>
+                            ) : isImageOrSvg && resolvedSrc && !hasImageError ? (
                               <img
                                 src={resolvedSrc}
                                 alt={ma.titleEn || ma.captionEn || ma.fileName || ma.id}

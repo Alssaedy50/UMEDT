@@ -425,6 +425,9 @@ export default function App() {
     }
 
     const resolvedFont = resolveAppFontCss(fontFamily);
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __umedtLoadSelectedFont?: (f: string) => void }).__umedtLoadSelectedFont?.(fontFamily);
+    }
     root.lang = 'en';
     root.dir = 'ltr';
     root.style.setProperty('--app-font-family', resolvedFont);
@@ -1023,13 +1026,23 @@ export default function App() {
   // Sync simulatedOffline flag with Unified Cloud Library Sync Engine (NEVER auto-download remote data)
   useEffect(() => {
     setCloudSyncSimulatedOffline(simulatedOffline);
-    if (!simulatedOffline) {
+    const isNativeCapacitor =
+      typeof window !== 'undefined' &&
+      (window.location.protocol === 'capacitor:' ||
+        Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()));
+    if (!simulatedOffline && !isNativeCapacitor) {
       void processCloudSyncQueue();
     }
   }, [simulatedOffline]);
 
-  // Flush outgoing user upload queue on connectivity restoration (no automatic cloud data download)
+  // Flush outgoing user upload queue on connectivity restoration (no automatic cloud data download; skipped in native offline APK)
   useEffect(() => {
+    const isNativeCapacitor =
+      typeof window !== 'undefined' &&
+      (window.location.protocol === 'capacitor:' ||
+        Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()));
+    if (isNativeCapacitor) return;
+
     const flushUploadQueueIfOnline = () => {
       if (simulatedOffline) return;
       void processCloudSyncQueue();
@@ -1043,7 +1056,7 @@ export default function App() {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (simulatedOffline) return;
       void processCloudSyncQueue();
-    }, 30 * 1000);
+    }, 60 * 1000);
 
     return () => {
       if (typeof window !== 'undefined') {
