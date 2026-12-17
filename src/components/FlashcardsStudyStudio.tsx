@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   ArrowLeft,
   Volume2,
@@ -433,6 +434,26 @@ export const FlashcardsStudyStudio: React.FC<FlashcardsStudyStudioProps> = React
 
     // MCQ & Spelling state
     const [selectedMcqId, setSelectedMcqId] = useState<string | null>(null);
+
+  useAndroidBackHandler(
+    Boolean(targetTermsModal || isOptionsOpen || isPickerOpen),
+    () => {
+      if (targetTermsModal) {
+        setTargetTermsModal(null);
+        return true;
+      }
+      if (isOptionsOpen) {
+        setIsOptionsOpen(false);
+        return true;
+      }
+      if (isPickerOpen) {
+        setIsPickerOpen(false);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.MODAL
+  );
     const [spellingInput, setSpellingInput] = useState<string>('');
     const [spellingResult, setSpellingResult] = useState<'idle' | 'correct' | 'wrong'>('idle');
     const [hintLevel, setHintLevel] = useState<number>(0);

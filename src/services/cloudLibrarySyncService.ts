@@ -1456,7 +1456,11 @@ export async function processCloudSyncQueue(options?: {
       typeof window !== 'undefined' &&
       typeof window.location?.protocol === 'string' &&
       /^https?:$/i.test(window.location.protocol) &&
-      typeof globalThis.fetch === 'function'
+      typeof globalThis.fetch === 'function' &&
+      !Boolean(
+        (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean }; UMEDAndroidBridge?: unknown }).Capacitor?.isNativePlatform?.() ||
+          (window as unknown as { UMEDAndroidBridge?: unknown }).UMEDAndroidBridge
+      )
     ) {
       try {
         const res = await globalThis.fetch('/api/cloud-library', {

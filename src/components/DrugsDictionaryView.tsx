@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   Search,
   ScanBarcode,
@@ -133,6 +134,24 @@ export const DrugsDictionaryView: React.FC<DrugsDictionaryViewProps> = ({
   const [groupExportBusy, setGroupExportBusy] = useState<string | null>(null);
 
   const [selectedDrugId, setSelectedDrugId] = useState<string | null>(initialSelectedDrugId);
+
+  useAndroidBackHandler(
+    isDrawerOpen,
+    () => {
+      setIsDrawerOpen(false);
+      return true;
+    },
+    BACK_PRIORITY.POPUP
+  );
+
+  useAndroidBackHandler(
+    Boolean(selectedDrugId),
+    () => {
+      setSelectedDrugId(null);
+      return true;
+    },
+    BACK_PRIORITY.SUBPAGE
+  );
 
   useEffect(() => {
     if (initialSelectedDrugId) {

@@ -521,8 +521,12 @@ export async function runSafeIndexedDbMigration(): Promise<IndexedDbMigrationRep
       report.counts.preservedFavorites = allIdbTerms.filter((t) => t.favorite).length;
       report.counts.preservedSrsRecords = allIdbTerms.filter((t) => Boolean(t.srsData)).length;
 
-      // Mark migration completed
-      window.localStorage.setItem('umedt_idb_migrated_v2', 'true');
+      // Mark migration completed safely (never fail verification on localStorage quota errors)
+      try {
+        window.localStorage.setItem('umedt_idb_migrated_v2', 'true');
+      } catch {
+        // ignore storage quota errors
+      }
     } else {
       report.error = 'Verification failed: record count mismatch after writing to IndexedDB.';
     }

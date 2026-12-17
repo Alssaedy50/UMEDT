@@ -32,7 +32,9 @@ import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -93,6 +95,8 @@ public class MainActivity extends BridgeActivity {
     private SpeechRecognizer nativeSpeechRecognizer;
     private volatile String pendingVoiceLang = null;
     private volatile boolean voiceRecognizerActive = false;
+    private long lastRootBackPressAtMs = 0L;
+    private Toast backExitToast = null;
 
     @Override
     protected void load() {
@@ -135,6 +139,7 @@ public class MainActivity extends BridgeActivity {
         );
         applySafeSystemBarInsets();
         attachNativeDownloadBridge();
+        registerAndroidBackNavigationHandler();
 
         // Defer TTS engine binding and clipboard foreground monitor so WebView first paint is never delayed.
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -166,7 +171,59 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {
         }
+        try {
+            if (backExitToast != null) {
+                backExitToast.cancel();
+                backExitToast = null;
+            }
+        } catch (Exception ignored) {
+        }
         super.onDestroy();
+    }
+
+
+    private void registerAndroidBackNavigationHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                try {
+                    WebView webView = (bridge != null) ? bridge.getWebView() : null;
+                    if (webView == null) {
+                        handleRootBackExit();
+                        return;
+                    }
+                    webView.evaluateJavascript(
+                            "(function(){try{return Boolean(window.__umedtHandleAndroidBack && window.__umedtHandleAndroidBack());}catch(e){return false;}})();",
+                            value -> {
+                                boolean handled = "true".equals(value);
+                                if (!handled) {
+                                    handleRootBackExit();
+                                }
+                            }
+                    );
+                } catch (Exception ignored) {
+                    handleRootBackExit();
+                }
+            }
+        });
+    }
+
+    private void handleRootBackExit() {
+        long now = System.currentTimeMillis();
+        if (now - lastRootBackPressAtMs < 2000L) {
+            if (backExitToast != null) {
+                backExitToast.cancel();
+                backExitToast = null;
+            }
+            finish();
+        } else {
+            lastRootBackPressAtMs = now;
+            if (backExitToast != null) {
+                backExitToast.cancel();
+            }
+            backExitToast = Toast.makeText(MainActivity.this, "اضغط مرة أخرى للخروج", Toast.LENGTH_SHORT);
+            backExitToast.show();
+        }
     }
 
     private void initNativeTts(final boolean forceGoogleEngine) {

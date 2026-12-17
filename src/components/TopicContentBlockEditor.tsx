@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   ArrowUp,
   ArrowDown,
@@ -54,31 +55,12 @@ import {
   normalizeMediaMimeType
 } from '../services/mediaStorageService';
 import { loadAcademicBooks, loadAcademicExams } from '../services/learningHierarchyService';
-import { computeDeterministicFastHashHex } from '../services/cloudLibrarySyncService';
 import {
   prepareAndDownloadFile,
   base64ToUint8Array
 } from '../utils/downloadHelper';
 import { MobileSafeInput, MobileSafeTextarea } from './MobileSafeInput';
 import { SmoothImageLightbox, saveMediaImageToPhone } from './SmoothImageLightbox';
-
-const failedRemoteImageCacheUrls = new Set<string>();
-const inFlightRemoteImageCachePromises = new Map<string, Promise<string | null>>();
-
-function getDeterministicBlockMediaKey(
-  topicId: string | undefined,
-  blk: TopicContentBlock,
-  remoteUrl: string
-): string {
-  const rawUrl = (blk.mediaUrl || '').trim();
-  if (rawUrl.startsWith('idb://')) return rawUrl.slice(6).trim();
-  if (blk.mediaIdbKey) return blk.mediaIdbKey;
-  if (remoteUrl && /^https?:\/\//i.test(remoteUrl)) {
-    const scope = topicId || 'shared';
-    return `topic-img-${scope}-${computeDeterministicFastHashHex(remoteUrl).slice(0, 16)}`;
-  }
-  return '';
-}
 
 const TableBlockEditorFields: React.FC<{
   blk: TopicContentBlock;
@@ -484,9 +466,6 @@ export const SectionContentBlocksRenderer: React.FC<
   const [resolvedMediaUrls, setResolvedMediaUrls] = useState<
     Record<string, string>
   >({});
-  const [mediaLookupSettled, setMediaLookupSettled] = useState<
-    Record<string, boolean>
-  >({});
   const [downloadingBlockId, setDownloadingBlockId] = useState<string | null>(
     null
   );
@@ -509,6 +488,26 @@ export const SectionContentBlocksRenderer: React.FC<
     fileName: string;
     mimeType: string;
   } | null>(null);
+
+  useAndroidBackHandler(
+    Boolean(zoomedImage || inlinePdfModal || inlineTextModal),
+    () => {
+      if (zoomedImage) {
+        setZoomedImage(null);
+        return true;
+      }
+      if (inlinePdfModal) {
+        setInlinePdfModal(null);
+        return true;
+      }
+      if (inlineTextModal) {
+        setInlineTextModal(null);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.LIGHTBOX
+  );
   const [failedBlockImages, setFailedBlockImages] = useState<
     Record<string, boolean>
   >({});
@@ -519,21 +518,11 @@ export const SectionContentBlocksRenderer: React.FC<
     let cancelled = false;
     const resolveStoredMedia = async () => {
       const nextMap: Record<string, string> = {};
-      const settledIds: Record<string, boolean> = {};
-      const pendingRemoteImages: Array<{
-        blk: TopicContentBlock;
-        remoteUrl: string;
-        storageKey: string;
-      }> = [];
-
       for (const blk of blocks) {
-        const remoteUrl = (
-          blk.externalUrl ||
-          (blk.mediaUrl && /^https?:\/\//i.test(blk.mediaUrl) ? blk.mediaUrl : '')
-        ).trim();
-        const idbKey = getDeterministicBlockMediaKey(topicId, blk, remoteUrl);
-        let foundInIdb = false;
-
+        const rawUrl = blk.mediaUrl || '';
+        const idbKey = rawUrl.startsWith('idb://')
+          ? rawUrl.slice(6)
+          : blk.mediaIdbKey || '';
         if (idbKey) {
           const rec = await getLocalMediaRecord(idbKey);
           if (rec?.dataUrl && !cancelled) {
@@ -558,79 +547,19 @@ export const SectionContentBlocksRenderer: React.FC<
               await deleteLocalMediaRecord(idbKey);
             } else {
               nextMap[blk.id] = rec.dataUrl;
-              foundInIdb = true;
             }
           }
         }
-
-        const isImageOrDiagram = blk.type === 'image' || blk.type === 'diagram';
-        if (
-          !foundInIdb &&
-          isImageOrDiagram &&
-          remoteUrl &&
-          /^https?:\/\//i.test(remoteUrl) &&
-          !failedRemoteImageCacheUrls.has(remoteUrl) &&
-          idbKey &&
-          typeof navigator !== 'undefined' &&
-          navigator.onLine !== false
-        ) {
-          pendingRemoteImages.push({ blk, remoteUrl, storageKey: idbKey });
-        } else {
-          settledIds[blk.id] = true;
-        }
       }
-
       if (!cancelled && Object.keys(nextMap).length > 0) {
         setResolvedMediaUrls((prev) => ({ ...prev, ...nextMap }));
-      }
-      if (!cancelled && Object.keys(settledIds).length > 0) {
-        setMediaLookupSettled((prev) => ({ ...prev, ...settledIds }));
-      }
-
-      // One-time permanent download & save to IndexedDB for remote topic images (never re-downloaded; deleted only on topic delete)
-      if (!cancelled && pendingRemoteImages.length > 0) {
-        await Promise.all(
-          pendingRemoteImages.map(async ({ blk, remoteUrl, storageKey }) => {
-            try {
-              let task = inFlightRemoteImageCachePromises.get(storageKey);
-              if (!task) {
-                task = downloadRemoteMediaToOfflineCache({
-                  remoteUrl,
-                  id: storageKey,
-                  topicId,
-                  sectionId,
-                  blockId: blk.id,
-                  preferredFileName: blk.mediaFileName || blk.titleEn || `image-${blk.id}.png`,
-                  preferredMimeType: blk.mediaMimeType || 'image/png'
-                })
-                  .then((res) => (res.success && res.dataUrl ? res.dataUrl : null))
-                  .catch(() => null)
-                  .finally(() => {
-                    inFlightRemoteImageCachePromises.delete(storageKey);
-                  });
-                inFlightRemoteImageCachePromises.set(storageKey, task);
-              }
-              const cachedDataUrl = await task;
-              if (cancelled) return;
-              if (cachedDataUrl) {
-                setResolvedMediaUrls((prev) => ({ ...prev, [blk.id]: cachedDataUrl }));
-              } else {
-                failedRemoteImageCacheUrls.add(remoteUrl);
-              }
-            } finally {
-              if (!cancelled) {
-                setMediaLookupSettled((prev) => ({ ...prev, [blk.id]: true }));
-              }
-            }
-          })
-        );
       }
     };
     void resolveStoredMedia();
     return () => {
       cancelled = true;
     };
-  }, [blocks, topicId, sectionId]);
+  }, [blocks]);
 
   const handleCacheExternalMediaOffline = async (
     blk: TopicContentBlock,
@@ -642,10 +571,8 @@ export const SectionContentBlocksRenderer: React.FC<
     }
     setDownloadingBlockId(blk.id);
     try {
-      const deterministicId = getDeterministicBlockMediaKey(topicId, blk, externalUrl);
       const res = await downloadRemoteMediaToOfflineCache({
         remoteUrl: externalUrl,
-        id: deterministicId || undefined,
         topicId,
         sectionId,
         blockId: blk.id,
@@ -998,14 +925,7 @@ export const SectionContentBlocksRenderer: React.FC<
               key={blk.id}
               className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 my-2 max-w-full"
             >
-              {!isCachedLocally && remoteUrl && !mediaLookupSettled[blk.id] ? (
-                <div className="min-h-[160px] flex flex-col items-center justify-center gap-2 bg-slate-100 dark:bg-slate-900 animate-pulse p-6">
-                  <ImageIcon className="w-7 h-7 text-slate-400" />
-                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    جاري حفظ الصورة محلياً...
-                  </span>
-                </div>
-              ) : !hasImageError ? (
+              {!hasImageError ? (
                 <img
                   src={imgSrc}
                   alt={blk.captionEn || blk.captionAr || 'Medical diagram'}
@@ -1559,13 +1479,6 @@ export const SectionContentBlocksRenderer: React.FC<
                   className="p-1.5 bg-white dark:bg-slate-950 flex justify-center overflow-x-auto cursor-zoom-in [&>svg]:w-full [&>svg]:max-w-full [&>svg]:h-auto"
                   dangerouslySetInnerHTML={{ __html: rawSvg }}
                 />
-              ) : !isCachedLocally && remoteUrl && !mediaLookupSettled[blk.id] ? (
-                <div className="min-h-[140px] flex flex-col items-center justify-center gap-2 bg-slate-100 dark:bg-slate-900 animate-pulse p-5">
-                  <ImageIcon className="w-6 h-6 text-slate-400" />
-                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                    جاري حفظ المخطط محلياً...
-                  </span>
-                </div>
               ) : imgSrc && !failedBlockImages[blk.id] ? (
                 <img
                   src={imgSrc}

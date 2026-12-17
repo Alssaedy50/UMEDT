@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   PenTool,
   Highlighter,
@@ -368,6 +369,50 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
     color: string;
   } | null>(null);
   const [isCanvasTextFontPickerOpen, setIsCanvasTextFontPickerOpen] = useState<boolean>(false);
+
+  useAndroidBackHandler(
+    Boolean(
+      editingCanvasTextModal ||
+        isCanvasTextFontPickerOpen ||
+        isFontPopoverOpen ||
+        activePopoverId ||
+        editingNoteEntryId ||
+        isNoteHubOpen ||
+        isMemosSidebarOpen
+    ),
+    () => {
+      if (isCanvasTextFontPickerOpen) {
+        setIsCanvasTextFontPickerOpen(false);
+        return true;
+      }
+      if (editingCanvasTextModal) {
+        setEditingCanvasTextModal(null);
+        return true;
+      }
+      if (isFontPopoverOpen) {
+        setIsFontPopoverOpen(false);
+        return true;
+      }
+      if (activePopoverId) {
+        setActivePopoverId(null);
+        return true;
+      }
+      if (editingNoteEntryId) {
+        setEditingNoteEntryId(null);
+        return true;
+      }
+      if (isNoteHubOpen) {
+        setIsNoteHubOpen(false);
+        return true;
+      }
+      if (isMemosSidebarOpen) {
+        setIsMemosSidebarOpen(false);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.POPUP
+  );
 
   // Note Hub Conversation & Composer State
   const [writingDraftTitle, setWritingDraftTitle] = useState<string>(activeDoc?.title || '');

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   MessageCircle,
   Send,
@@ -84,6 +85,8 @@ export const TermMiniChatPopover: React.FC<TermMiniChatPopoverProps> = ({
   onTriggerTTS,
   showToast
 }) => {
+  useAndroidBackHandler(true, () => { onClose(); return true; }, BACK_PRIORITY.LIGHTBOX);
+
   const [messages, setMessages] = useState<TermChatMessage[]>([]);
   const [starterSuggestions, setStarterSuggestions] = useState<string[]>([]);
   const [loadingStarters, setLoadingStarters] = useState<boolean>(false);

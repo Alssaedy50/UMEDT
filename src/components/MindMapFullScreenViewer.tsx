@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   ChevronDown,
   ChevronUp,
@@ -183,6 +184,31 @@ export const MindMapFullScreenViewer: React.FC<MindMapFullScreenViewerProps> = (
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [activeRelationshipId, setActiveRelationshipId] = useState<string | null>(null);
+
+  useAndroidBackHandler(
+    true,
+    () => {
+      if (showToolsMenu) {
+        setShowToolsMenu(false);
+        return true;
+      }
+      if (activeRelationshipId) {
+        setActiveRelationshipId(null);
+        return true;
+      }
+      if (selectedEdgeId) {
+        setSelectedEdgeId(null);
+        return true;
+      }
+      if (selectedNodeId) {
+        setSelectedNodeId(null);
+        return true;
+      }
+      requestClose();
+      return true;
+    },
+    BACK_PRIORITY.POPUP
+  );
   const selectedNodeIdRef = useRef<string | null>(null);
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;

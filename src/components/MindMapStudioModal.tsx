@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   X,
   Plus,
@@ -225,7 +226,9 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       onCloseRef.current();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !overlayWindow.__umedtMindMapViewerOpen) requestClose();
+      if (event.key === 'Escape' && !overlayWindow.__umedtMindMapViewerOpen) {
+        onCloseRef.current();
+      }
     };
     window.addEventListener('popstate', handlePopState);
     window.addEventListener('keydown', handleKeyDown);
@@ -234,7 +237,41 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       overlayWindow.__umedtMindMapStudioOpen = false;
     };
-  }, [isOpen, isStandalonePage, requestClose]);
+  }, [isOpen, isStandalonePage]);
+
+  useAndroidBackHandler(
+    Boolean(isOpen && (isAiGuideOpen || confirmDeleteMapId)),
+    () => {
+      if (isAiGuideOpen) {
+        setIsAiGuideOpen(false);
+        return true;
+      }
+      if (confirmDeleteMapId) {
+        setConfirmDeleteMapId(null);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.POPUP
+  );
+
+  useAndroidBackHandler(
+    Boolean(isOpen && !isStandalonePage),
+    () => {
+      onCloseRef.current();
+      return true;
+    },
+    BACK_PRIORITY.MODAL
+  );
+
+  useAndroidBackHandler(
+    Boolean(isOpen && isStandalonePage && studioMode !== 'list'),
+    () => {
+      setStudioMode('list');
+      return true;
+    },
+    BACK_PRIORITY.SUBPAGE
+  );
 
   // Sync with storage changes on open or initial topic/map change
   useEffect(() => {

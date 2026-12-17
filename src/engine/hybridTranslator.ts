@@ -1528,8 +1528,14 @@ export async function translateWithGeminiAI(
   const safeFallbackL3 = fallbackLayer3Ar || maskedText;
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
-  // 1. Try Server Proxy (/api/translate-clinical) ONLY if it returns valid JSON (guards against APK index.html `<!doctype`)
-  if (isOnline) {
+  // 1. Try Server Proxy (/api/translate-clinical) ONLY on web/server runtime (skip on native Android APK where no /api route exists)
+  const isNativeAndroid =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean }; UMEDAndroidBridge?: unknown }).Capacitor?.isNativePlatform?.() ||
+        (window as unknown as { UMEDAndroidBridge?: unknown }).UMEDAndroidBridge
+    );
+  if (isOnline && !isNativeAndroid) {
     try {
       const response = await fetch('/api/translate-clinical', {
         method: 'POST',

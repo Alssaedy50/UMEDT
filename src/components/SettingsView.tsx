@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   Sun,
   Moon,
@@ -440,6 +441,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
   const [previewDownloadedFile, setPreviewDownloadedFile] =
     useState<LocalDownloadRecord | null>(null);
+
+  useAndroidBackHandler(
+    Boolean(modelsPopupOpen || previewDownloadedFile),
+    () => {
+      if (modelsPopupOpen) {
+        setModelsPopupOpen(false);
+        return true;
+      }
+      if (previewDownloadedFile) {
+        setPreviewDownloadedFile(null);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.POPUP
+  );
+
+  useAndroidBackHandler(
+    Boolean(activeModal),
+    () => {
+      setActiveModal(null);
+      return true;
+    },
+    BACK_PRIORITY.MODAL
+  );
 
   const isAutoFontScale = fontSizeScale === 'auto';
   const effectiveScalePercent = clampFontScalePercent(

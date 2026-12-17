@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   Search,
   Plus,
@@ -966,6 +967,103 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     });
   };
   const [readerZoom, setReaderZoom] = useState<number>(1);
+
+  useAndroidBackHandler(
+    Boolean(
+      selectionMiniChatOpen ||
+        termsPopupTopicId ||
+        actionMenuTopicId ||
+        isReaderTermsPopupOpen ||
+        isTocSheetOpen ||
+        isReaderOptionsPopupOpen ||
+        isDrugLinkPopupOpen ||
+        isNotesPanelOpen ||
+        setupPickerMode
+    ),
+    () => {
+      if (selectionMiniChatOpen) {
+        setSelectionMiniChatOpen(false);
+        return true;
+      }
+      if (setupPickerMode) {
+        setSetupPickerMode(null);
+        return true;
+      }
+      if (actionMenuTopicId) {
+        setActionMenuTopicId(null);
+        return true;
+      }
+      if (termsPopupTopicId) {
+        setTermsPopupTopicId(null);
+        return true;
+      }
+      if (isReaderTermsPopupOpen) {
+        setIsReaderTermsPopupOpen(false);
+        return true;
+      }
+      if (isTocSheetOpen) {
+        setIsTocSheetOpen(false);
+        return true;
+      }
+      if (isReaderOptionsPopupOpen) {
+        setIsReaderOptionsPopupOpen(false);
+        return true;
+      }
+      if (isDrugLinkPopupOpen) {
+        setIsDrugLinkPopupOpen(false);
+        return true;
+      }
+      if (isNotesPanelOpen) {
+        setIsNotesPanelOpen(false);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.POPUP
+  );
+
+  useAndroidBackHandler(
+    Boolean(
+      hierarchyModalMode ||
+        activePopup ||
+        isQuizModalOpen ||
+        isExportModalOpen ||
+        isMindMapStudioOpen
+    ),
+    () => {
+      if (hierarchyModalMode) {
+        setHierarchyModalMode(null);
+        return true;
+      }
+      if (isQuizModalOpen) {
+        setIsQuizModalOpen(false);
+        return true;
+      }
+      if (isExportModalOpen) {
+        setIsExportModalOpen(false);
+        return true;
+      }
+      if (isMindMapStudioOpen) {
+        setIsMindMapStudioOpen(false);
+        return true;
+      }
+      if (activePopup) {
+        setActivePopup(null);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.MODAL
+  );
+
+  useAndroidBackHandler(
+    viewMode === 'reader' || viewMode === 'editor',
+    () => {
+      setViewMode('list');
+      return true;
+    },
+    BACK_PRIORITY.SUBPAGE
+  );
   const readerPinchStartDistRef = useRef<number>(0);
   const readerLastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const readerPinchStartZoomRef = useRef<number>(1);

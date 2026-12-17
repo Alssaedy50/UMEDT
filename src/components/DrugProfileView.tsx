@@ -1,4 +1,5 @@
 import { SmoothImageLightbox } from './SmoothImageLightbox';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -251,6 +252,39 @@ export const DrugProfileView: React.FC<DrugProfileViewProps> = ({
   const [isTopicLinkModalOpen, setIsTopicLinkModalOpen] = useState(false);
   const [topicLinkQuery, setTopicLinkQuery] = useState('');
   const [showShareMenu, setShowShareMenu] = useState(false);
+
+  useAndroidBackHandler(
+    Boolean(lightboxMedia),
+    () => {
+      setLightboxMedia(null);
+      return true;
+    },
+    BACK_PRIORITY.LIGHTBOX
+  );
+
+  useAndroidBackHandler(
+    Boolean(confirmDelete || isTopicLinkModalOpen || isProfileDrawerOpen || showShareMenu),
+    () => {
+      if (confirmDelete) {
+        setConfirmDelete(false);
+        return true;
+      }
+      if (isTopicLinkModalOpen) {
+        setIsTopicLinkModalOpen(false);
+        return true;
+      }
+      if (isProfileDrawerOpen) {
+        setIsProfileDrawerOpen(false);
+        return true;
+      }
+      if (showShareMenu) {
+        setShowShareMenu(false);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.POPUP
+  );
   const [exportBusy, setExportBusy] = useState<string | null>(null);
 
   const mediaUploadInputRef = useRef<HTMLInputElement | null>(null);

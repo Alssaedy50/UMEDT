@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   Star,
   Volume2,
@@ -171,6 +172,30 @@ export const TermDetailSheet: React.FC<TermDetailSheetProps> = ({
 
   // Comprehensive Quick Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
+
+  useAndroidBackHandler(
+    Boolean(isEditModalOpen || isConfirmingDelete || miniChatOpen || concordanceOpen),
+    () => {
+      if (isEditModalOpen) {
+        setIsEditModalOpen(false);
+        return true;
+      }
+      if (isConfirmingDelete) {
+        setIsConfirmingDelete(false);
+        return true;
+      }
+      if (miniChatOpen) {
+        setMiniChatOpen(false);
+        return true;
+      }
+      if (concordanceOpen) {
+        setConcordanceOpen(false);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.POPUP
+  );
   const [editDraft, setEditDraft] = useState<{
     term: string;
     translation: string;

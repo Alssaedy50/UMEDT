@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { createPortal } from 'react-dom';
 import {
   Download,
@@ -44,6 +45,14 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
   } = usePWAInstall();
   const browserOnline = useOnlineStatus();
   const [showInstallModal, setShowInstallModal] = useState(false);
+  useAndroidBackHandler(
+    showInstallModal,
+    () => {
+      setShowInstallModal(false);
+      return true;
+    },
+    BACK_PRIORITY.MODAL
+  );
   const [copiedLink, setCopiedLink] = useState(false);
 
   const effectiveOnline = browserOnline && !simulatedOffline;

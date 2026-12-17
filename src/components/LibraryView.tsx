@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
   Bookmark,
   Layers,
@@ -366,6 +367,58 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   >(null);
   const [isDrugImportModalOpen, setIsDrugImportModalOpen] = useState(false);
   const [isDrugPromptModalOpen, setIsDrugPromptModalOpen] = useState(false);
+
+  useAndroidBackHandler(
+    Boolean(bookPdfPreview),
+    () => {
+      setBookPdfPreview(null);
+      return true;
+    },
+    BACK_PRIORITY.LIGHTBOX
+  );
+
+  useAndroidBackHandler(
+    Boolean(
+      isAiGuideOpen ||
+        activeExamModal ||
+        activeIngestModal ||
+        isDrugImportModalOpen ||
+        isDrugPromptModalOpen
+    ),
+    () => {
+      if (isAiGuideOpen) {
+        setIsAiGuideOpen(false);
+        return true;
+      }
+      if (activeExamModal) {
+        setActiveExamModal(null);
+        return true;
+      }
+      if (isDrugImportModalOpen) {
+        setIsDrugImportModalOpen(false);
+        return true;
+      }
+      if (isDrugPromptModalOpen) {
+        setIsDrugPromptModalOpen(false);
+        return true;
+      }
+      if (activeIngestModal) {
+        setActiveIngestModal(null);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.MODAL
+  );
+
+  useAndroidBackHandler(
+    libraryMode !== 'hub',
+    () => {
+      setLibraryMode('hub');
+      return true;
+    },
+    BACK_PRIORITY.SUBPAGE
+  );
   const [showImportCapabilities, setShowImportCapabilities] = useState(false);
 
   useEffect(() => {

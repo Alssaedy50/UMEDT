@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from './utils/androidBackManager';
 import {
   Search,
   Star,
@@ -706,6 +707,82 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [openMenu, previewTerm, detailTermId, detailHistory, activeTab]);
+
+  const tabHistoryRef = useRef<MainTab[]>([]);
+  const prevActiveTabRef = useRef<MainTab>(activeTab);
+  const navigatingBackTabRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const prevTab = prevActiveTabRef.current;
+    if (prevTab !== activeTab) {
+      if (navigatingBackTabRef.current) {
+        navigatingBackTabRef.current = false;
+      } else {
+        const nextHistory = tabHistoryRef.current.filter((t, idx) =>
+          idx < tabHistoryRef.current.length - 1 || t !== prevTab
+        );
+        nextHistory.push(prevTab);
+        if (nextHistory.length > 15) {
+          nextHistory.splice(0, nextHistory.length - 15);
+        }
+        tabHistoryRef.current = nextHistory;
+      }
+      prevActiveTabRef.current = activeTab;
+    }
+  }, [activeTab]);
+
+  useAndroidBackHandler(
+    Boolean(openMenu || previewTerm),
+    () => {
+      if (openMenu) {
+        setOpenMenu(null);
+        return true;
+      }
+      if (previewTerm) {
+        setPreviewTerm(null);
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.MODAL
+  );
+
+  useAndroidBackHandler(
+    Boolean(detailTermId),
+    () => {
+      if (detailHistory.length > 1) {
+        const nextHistory = detailHistory.slice(0, -1);
+        setDetailHistory(nextHistory);
+        setDetailTermId(nextHistory[nextHistory.length - 1]);
+      } else {
+        setDetailTermId(null);
+        setDetailHistory([]);
+      }
+      return true;
+    },
+    BACK_PRIORITY.SUBPAGE
+  );
+
+  useAndroidBackHandler(
+    true,
+    () => {
+      while (tabHistoryRef.current.length > 0) {
+        const previousTab = tabHistoryRef.current.pop();
+        if (previousTab && previousTab !== activeTab) {
+          navigatingBackTabRef.current = true;
+          setActiveTab(previousTab);
+          return true;
+        }
+      }
+      if (activeTab !== 'home') {
+        navigatingBackTabRef.current = true;
+        setActiveTab('home');
+        return true;
+      }
+      return false;
+    },
+    BACK_PRIORITY.TAB
+  );
 
   const showToast = (message: string, type = 'success') => {
     setToast({ message, type });

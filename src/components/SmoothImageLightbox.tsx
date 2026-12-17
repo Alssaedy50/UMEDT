@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { createPortal } from 'react-dom';
 import { Download, RotateCw, RotateCcw, X, Check } from 'lucide-react';
 import {
@@ -138,6 +139,8 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
   onClose,
   showToast
 }) => {
+  useAndroidBackHandler(Boolean(media), () => { onClose(); return true; }, BACK_PRIORITY.LIGHTBOX);
+
   const stageRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
