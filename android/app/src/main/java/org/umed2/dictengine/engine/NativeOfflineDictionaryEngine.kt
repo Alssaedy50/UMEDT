@@ -12,8 +12,8 @@ import kotlin.math.max
 
 /**
  * Native Kotlin offline dictionary indexing and search engine.
- * Reads bundled WHO Unified Medical Dictionary shards (assets/public/umd/*.json)
- * and General English shards (assets/public/general-dict/*.json) directly in ART,
+ * Reads bundled WHO Unified Medical Dictionary shards (assets/public/umd/<shard>.json)
+ * and General English shards (assets/public/general-dict/<shard>.json) directly in ART,
  * caching normalized shards lazily for fast English and Arabic search.
  */
 class NativeOfflineDictionaryEngine(private val context: Context) {
