@@ -336,7 +336,11 @@ async function main() {
     path.join('nativebridge', 'KeystoreCryptoManager.kt'),
     path.join('nativebridge', 'NativeFileManager.kt'),
     path.join('nativebridge', 'NativeNetworkBridge.kt'),
-    path.join('nativebridge', 'NativeSpeechTtsManager.kt')
+    path.join('nativebridge', 'NativeSpeechTtsManager.kt'),
+    path.join('engine', 'TermIdentityEngine.kt'),
+    path.join('engine', 'NativeOfflineDictionaryEngine.kt'),
+    path.join('storage', 'NativeUmedtDatabase.kt'),
+    path.join('storage', 'NativeUmedPackageVerifier.kt')
   ];
   assertCondition(
     gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.android'"),
@@ -356,7 +360,13 @@ async function main() {
   const combinedNativeKotlinSource = requiredKotlinFiles
     .map((f) => fs.readFileSync(path.join(kotlinDir, f), 'utf8'))
     .join('\n');
-  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Kotlin Modules & Bundled Local Web Assets Synced`);
+  assertCondition(
+    combinedNativeKotlinSource.includes('searchOfflineDictionaryNative') &&
+      combinedNativeKotlinSource.includes('nativeDbPut') &&
+      combinedNativeKotlinSource.includes('verifyUmedPackageBase64Native'),
+    'Phase 2 Kotlin modules must expose offline dictionary, SQLite storage, and UMED package verification bridges'
+  );
+  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Phase 1-2 Kotlin Modules & Bundled Local Web Assets Synced`);
 
   // 3b. Verify the two-path AI generator and local-only hierarchy/import contract.
   const aiGeneratorPath = path.join(ROOT_DIR, 'src', 'components', 'AiContentGuideModal.tsx');

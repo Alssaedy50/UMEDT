@@ -155,6 +155,40 @@ function scoreMatch(termLower: string, queryLower: string): number {
  * Searches the offline WHO Unified Medical Dictionary (132,975 terms) and/or
  * the offline General English pack (56,813 refined words) lazily by shard.
  */
+function trySearchOfflineDictionariesNative(
+  q: string,
+  scope: 'all' | 'Medical' | 'General',
+  limit: number
+): OfflineDictionaryEntry[] | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as unknown as {
+    UMEDAndroidBridge?: {
+      searchOfflineDictionaryNative?: (query: string, scope: string, limit: number) => string;
+    };
+  }).UMEDAndroidBridge;
+  if (!bridge || typeof bridge.searchOfflineDictionaryNative !== 'function') {
+    return null;
+  }
+  try {
+    const raw = bridge.searchOfflineDictionaryNative(q, scope, limit);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .filter(
+        (item): item is OfflineDictionaryEntry =>
+          Boolean(item) &&
+          typeof item.term === 'string' &&
+          typeof item.translation === 'string' &&
+          (item.source === 'who_umd' || item.source === 'general_pack') &&
+          (item.vocabCategory === 'Medical' || item.vocabCategory === 'General')
+      )
+      .slice(0, limit);
+  } catch {
+    return null;
+  }
+}
+
 export async function searchOfflineDictionaries(
   rawQuery: string,
   scope: 'all' | 'Medical' | 'General' = 'all',
@@ -163,6 +197,11 @@ export async function searchOfflineDictionaries(
 ): Promise<OfflineDictionaryEntry[]> {
   const q = rawQuery.trim();
   if (q.length < 2) return [];
+
+  const nativeHits = trySearchOfflineDictionariesNative(q, scope, limit);
+  if (nativeHits !== null) {
+    return shouldCancel?.() ? [] : nativeHits;
+  }
   const qLower = q.toLowerCase();
   const isLatin = /^[a-z]/i.test(qLower);
 

@@ -98,6 +98,10 @@ jobs:
         working-directory: android
         run: chmod +x gradlew
 
+      - name: Run Native Kotlin Unit Tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build Installable Debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace

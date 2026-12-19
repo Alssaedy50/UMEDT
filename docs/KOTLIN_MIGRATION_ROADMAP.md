@@ -5,26 +5,28 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 ## Core Invariants (Must Never Break)
 - **Application ID & Release Signing:** `org.umed2.dictengine` with V1+V2+V3 release signing preserved so every update installs cleanly over existing user devices.
 - **Zero Feature Loss:** Every feature (189K medical lexicon, hybrid translator, topics/blocks/subjects hierarchy, drugs dictionary, interactive mind maps, flashcards, quiz center, PDF reader/export, voice notes, medical drawing, Telegram backup, cloud library sync, UMED packages) remains 100% functional at every commit.
-- **Automated Verification:** `npm run lint`, `npm test`, `assembleDebug`, and signed `assembleRelease` must pass on every stage.
+- **Automated Verification:** `npm run lint`, `npm test`, `./gradlew testDebugUnitTest`, `assembleDebug`, and signed `assembleRelease` must pass on every stage.
 
 ## Migration Phases
 
-### Phase 1 — Kotlin Build Toolchain & Native Android Bridge Layer (Completed)
+### Phase 1 — Kotlin Build Toolchain & Native Android Bridge Layer (Completed — Build #803)
 - Enabled `org.jetbrains.kotlin.android` (Kotlin `2.1.20`, JVM 21) and `androidx.core:core-ktx` in `android/build.gradle` and `android/app/build.gradle`.
-- Migrated the entire 1,629-line `MainActivity.java` into modular, idiomatic Kotlin:
-  - `MainActivity.kt` — Capacitor `BridgeActivity` host, safe system-bar insets, Android back-press handler, WebView JS interface registration (`UMEDNativeDownloader` & `UMEDAndroidBridge`), clipboard bridge, and `getNativeRuntimeInfo()` capability probe.
-  - `nativebridge/KeystoreCryptoManager.kt` — Hardware-backed Android Keystore `AES/GCM/NoPadding` (`aks_v1:`) secret encryption/decryption.
-  - `nativebridge/NativeFileManager.kt` — `Download/UMEDT` MediaStore/legacy storage persistence, mirror verification, `FileProvider` open/share, and external URL/data intent routing.
-  - `nativebridge/NativeNetworkBridge.kt` — CORS-free remote base64 fetcher (with redirect hopping and 25 MB cap) and chunked multipart/form-data uploader.
-  - `nativebridge/NativeSpeechTtsManager.kt` — Native `TextToSpeech` (with Google TTS fallback) and `SpeechRecognizer` (with `RecognizerIntent` fallback).
-- Updated `scripts/verify-release-readiness.ts` to validate all Kotlin native modules.
+- Migrated `MainActivity.java` into modular, idiomatic Kotlin:
+  - `MainActivity.kt`
+  - `nativebridge/KeystoreCryptoManager.kt`
+  - `nativebridge/NativeFileManager.kt`
+  - `nativebridge/NativeNetworkBridge.kt`
+  - `nativebridge/NativeSpeechTtsManager.kt`
 
-### Phase 2 — Native Kotlin Storage, UMED Package & Offline Lexicon Engine (Next)
-- Introduce Kotlin Coroutines + Room/SQLite storage layer alongside existing WebView storage with bidirectional JSON/ZIP snapshot compatibility.
-- Migrate offline dictionary indexing, fast prefix/fuzzy search, and `.json`/`.zip` UMED package verification into native Kotlin services exposed via `UMEDAndroidBridge`.
+### Phase 2 — Native Kotlin Storage, UMED Package Verifier & Offline Lexicon Engine (Completed)
+- Built `engine/TermIdentityEngine.kt` with 1:1 parity for canonical medical term normalization (`NFKC`, apostrophe/dash unification, Arabic diacritic/letter normalization) and English/Arabic match scoring.
+- Built `engine/NativeOfflineDictionaryEngine.kt` reading bundled WHO UMD and General English shards directly from APK assets with thread-safe `ConcurrentHashMap` caching and native ART search acceleration wired seamlessly into `src/services/offlineDictionaryService.ts` (with automatic fallback on Web/Node).
+- Built `storage/NativeUmedtDatabase.kt` (`SQLiteOpenHelper` `umedt_native_v2.db`) providing durable native KV snapshots and a verified installed-package registry.
+- Built `storage/NativeUmedPackageVerifier.kt` providing native SHA-256 verification, SQLite binary magic-header rejection, zip-slip path traversal protection, and `schema_version == 2` manifest inspection.
+- Added JUnit unit tests (`Phase2KotlinEngineTest.kt`) and wired `./gradlew testDebugUnitTest` into `.github/workflows/android-apk-release.yml`.
 
-### Phase 3 — Native Kotlin Medical Morphology, Translation & Knowledge Linker
-- Port `medicalMorphologyAffixes`, `hybridTranslator`, `knowledgeLinker`, and `pharmacologyLinkService` to pure Kotlin modules with unit tests.
+### Phase 3 — Native Kotlin Medical Morphology, Translation & Knowledge Linker (Next)
+- Port `medicalMorphologyAffixes`, `hybridTranslator`, `knowledgeLinker`, and `pharmacologyLinkService` to pure Kotlin modules with JUnit unit tests and native JS bridge acceleration.
 
 ### Phase 4 — Jetpack Compose UI Shell & Progressive Screen Migration
 - Enable Jetpack Compose in `android/app/build.gradle` and introduce a hybrid host allowing individual tabs/screens to switch to native Compose while unmigrated screens stay on WebView:

@@ -28,11 +28,16 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
+import org.json.JSONArray
 import org.json.JSONObject
+import org.umed2.dictengine.engine.NativeOfflineDictionaryEngine
+import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
 import org.umed2.dictengine.nativebridge.NativeFileManager
 import org.umed2.dictengine.nativebridge.NativeNetworkBridge
 import org.umed2.dictengine.nativebridge.NativeSpeechTtsManager
+import org.umed2.dictengine.storage.NativeUmedPackageVerifier
+import org.umed2.dictengine.storage.NativeUmedtDatabase
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -51,6 +56,8 @@ class MainActivity : BridgeActivity() {
     private var nativeBridgeAttached: Boolean = false
     private var voiceSearchLauncher: ActivityResultLauncher<Intent>? = null
     private lateinit var speechTtsManager: NativeSpeechTtsManager
+    private lateinit var offlineDictionaryEngine: NativeOfflineDictionaryEngine
+    private lateinit var nativeDatabase: NativeUmedtDatabase
     private var lastRootBackPressAtMs: Long = 0L
     private var backExitToast: Toast? = null
 
@@ -71,6 +78,20 @@ class MainActivity : BridgeActivity() {
             )
         }
         return speechTtsManager
+    }
+
+    private fun ensureOfflineDictionaryEngine(): NativeOfflineDictionaryEngine {
+        if (!::offlineDictionaryEngine.isInitialized) {
+            offlineDictionaryEngine = NativeOfflineDictionaryEngine(applicationContext)
+        }
+        return offlineDictionaryEngine
+    }
+
+    private fun ensureNativeDatabase(): NativeUmedtDatabase {
+        if (!::nativeDatabase.isInitialized) {
+            nativeDatabase = NativeUmedtDatabase(applicationContext)
+        }
+        return nativeDatabase
     }
 
     override fun load() {
@@ -139,6 +160,12 @@ class MainActivity : BridgeActivity() {
     override fun onDestroy() {
         if (::speechTtsManager.isInitialized) {
             speechTtsManager.shutdown()
+        }
+        if (::nativeDatabase.isInitialized) {
+            try {
+                nativeDatabase.close()
+            } catch (_: Exception) {
+            }
         }
         try {
             backExitToast?.cancel()
@@ -346,10 +373,75 @@ class MainActivity : BridgeActivity() {
         fun getNativeRuntimeInfo(): String {
             return JSONObject().apply {
                 put("language", "kotlin")
-                put("migrationPhase", 1)
+                put("migrationPhase", 2)
                 put("appId", packageName)
+                put(
+                    "capabilities",
+                    JSONArray(
+                        listOf(
+                            "keystore",
+                            "files",
+                            "network",
+                            "speech_tts",
+                            "offline_dictionary",
+                            "sqlite_storage",
+                            "umed_package_verifier",
+                            "term_identity"
+                        )
+                    )
+                )
             }.toString()
         }
+
+        // --- Phase 2: Native Kotlin Offline Dictionary, Term Identity, SQLite Storage & UMED Package Verifier ---
+
+        @JavascriptInterface
+        fun searchOfflineDictionaryNative(query: String?, scope: String?, limit: Int): String {
+            return try {
+                ensureOfflineDictionaryEngine().searchOfflineDictionariesJson(query, scope, limit)
+            } catch (_: Exception) {
+                "[]"
+            }
+        }
+
+        @JavascriptInterface
+        fun getOfflineDictionaryStatsNative(): String {
+            return try {
+                ensureOfflineDictionaryEngine().getStatsJson()
+            } catch (_: Exception) {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun normalizeMedicalTermKeyNative(value: String?): String =
+            TermIdentityEngine.normalizeMedicalTermKey(value)
+
+        @JavascriptInterface
+        fun nativeDbPut(key: String?, valueJson: String?): Boolean =
+            ensureNativeDatabase().putItem(key, valueJson)
+
+        @JavascriptInterface
+        fun nativeDbGet(key: String?): String =
+            ensureNativeDatabase().getItem(key) ?: ""
+
+        @JavascriptInterface
+        fun nativeDbRemove(key: String?): Boolean =
+            ensureNativeDatabase().removeItem(key)
+
+        @JavascriptInterface
+        fun nativeDbStats(): String =
+            ensureNativeDatabase().getStatsJson()
+
+        @JavascriptInterface
+        fun verifyUmedPackageBase64Native(base64Payload: String?): String =
+            NativeUmedPackageVerifier.inspectUmedPackageBase64(base64Payload)
+
+        @JavascriptInterface
+        fun computeSha256HexNative(base64Payload: String?): String =
+            NativeUmedPackageVerifier.computeSha256HexFromBase64(base64Payload)
+
+        // --- Phase 1: Native System, Audio, Files, Network, Keystore & Clipboard Bridges ---
 
         @JavascriptInterface
         fun getSystemFontScale(): Float {
