@@ -329,42 +329,34 @@ async function main() {
     'The app UI must not expose removed UMEDT keyboard controls'
   );
 
-  // Verify all Native Android Java files have required imports and balanced braces
-  const javaDir = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'java', 'org.umed2.dictengine'.replace(/\./g, path.sep));
-  const requiredJavaFiles = [
-    'MainActivity.java'
+  // Verify all Native Android Kotlin files exist and have required imports
+  const kotlinDir = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'java', 'org.umed2.dictengine'.replace(/\./g, path.sep));
+  const requiredKotlinFiles = [
+    'MainActivity.kt',
+    path.join('nativebridge', 'KeystoreCryptoManager.kt'),
+    path.join('nativebridge', 'NativeFileManager.kt'),
+    path.join('nativebridge', 'NativeNetworkBridge.kt'),
+    path.join('nativebridge', 'NativeSpeechTtsManager.kt')
   ];
-  for (const javaFile of requiredJavaFiles) {
-    const fullJavaPath = path.join(javaDir, javaFile);
-    assertCondition(fs.existsSync(fullJavaPath), `Missing required Android Java file: ${javaFile}`);
-    const javaSource = fs.readFileSync(fullJavaPath, 'utf8');
-    // Verify every unqualified Android class used in the file is imported
-    if (/\bContext\./.test(javaSource)) {
+  assertCondition(
+    gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.android'"),
+    'android/app/build.gradle must apply org.jetbrains.kotlin.android plugin'
+  );
+  for (const ktFile of requiredKotlinFiles) {
+    const fullKtPath = path.join(kotlinDir, ktFile);
+    assertCondition(fs.existsSync(fullKtPath), `Missing required Android Kotlin file: ${ktFile}`);
+    const ktSource = fs.readFileSync(fullKtPath, 'utf8');
+    if (/\bContext\./.test(ktSource)) {
       assertCondition(
-        javaSource.includes('import android.content.Context;'),
-        `${javaFile} uses Context.* without importing android.content.Context;`
-      );
-    }
-    if (/\bSettings\./.test(javaSource)) {
-      assertCondition(
-        javaSource.includes('import android.provider.Settings;'),
-        `${javaFile} uses Settings.* without importing android.provider.Settings;`
-      );
-    }
-    if (/\bInputMethodManager\b/.test(javaSource)) {
-      assertCondition(
-        javaSource.includes('import android.view.inputmethod.InputMethodManager;'),
-        `${javaFile} uses InputMethodManager without importing android.view.inputmethod.InputMethodManager;`
-      );
-    }
-    if (/\bInputMethodInfo\b/.test(javaSource)) {
-      assertCondition(
-        javaSource.includes('import android.view.inputmethod.InputMethodInfo;'),
-        `${javaFile} uses InputMethodInfo without importing android.view.inputmethod.InputMethodInfo;`
+        ktSource.includes('import android.content.Context'),
+        `${ktFile} uses Context.* without importing android.content.Context`
       );
     }
   }
-  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Java Imports & Bundled Local Web Assets Synced`);
+  const combinedNativeKotlinSource = requiredKotlinFiles
+    .map((f) => fs.readFileSync(path.join(kotlinDir, f), 'utf8'))
+    .join('\n');
+  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Kotlin Modules & Bundled Local Web Assets Synced`);
 
   // 3b. Verify the two-path AI generator and local-only hierarchy/import contract.
   const aiGeneratorPath = path.join(ROOT_DIR, 'src', 'components', 'AiContentGuideModal.tsx');
@@ -1215,10 +1207,10 @@ async function main() {
     'org',
     'umed2',
     'dictengine',
-    'MainActivity.java'
+    'MainActivity.kt'
   );
-  assertCondition(fs.existsSync(mainActivityPath), 'MainActivity.java must exist');
-  const mainActivityJava = fs.readFileSync(mainActivityPath, 'utf8');
+  assertCondition(fs.existsSync(mainActivityPath), 'MainActivity.kt must exist');
+  const mainActivityJava = combinedNativeKotlinSource;
   assertCondition(
     mainActivityJava.includes('UMEDNativeDownloader') &&
       mainActivityJava.includes('saveBase64FileToDownloads') &&
@@ -1914,13 +1906,7 @@ async function main() {
     'redactBotTokenFromText() must scrub any bot token pattern from logs and export strings'
   );
 
-  const mainActivityJavaSource = fs.readFileSync(
-    path.join(
-      ROOT_DIR,
-      'android/app/src/main/java/org/umed2/dictengine/MainActivity.java'
-    ),
-    'utf-8'
-  );
+  const mainActivityJavaSource = combinedNativeKotlinSource;
   assertCondition(
     mainActivityJavaSource.includes('AndroidKeyStore') &&
       mainActivityJavaSource.includes('AES/GCM/NoPadding') &&
@@ -3847,10 +3833,7 @@ async function main() {
     path.join(process.cwd(), 'src/components/TopicContentBlockEditor.tsx'),
     'utf8'
   );
-  const mainActivitySrc = fs.readFileSync(
-    path.join(process.cwd(), 'android/app/src/main/java/org/umed2/dictengine/MainActivity.java'),
-    'utf8'
-  );
+  const mainActivitySrc = combinedNativeKotlinSource;
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
   assertCondition(
     !editorSrc.includes("target.style.display = 'none'") &&

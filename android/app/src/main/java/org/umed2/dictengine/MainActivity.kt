@@ -1,0 +1,600 @@
+package org.umed2.dictengine
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognizerIntent
+import android.util.Base64
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.URLUtil
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.getcapacitor.BridgeActivity
+import org.json.JSONObject
+import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
+import org.umed2.dictengine.nativebridge.NativeFileManager
+import org.umed2.dictengine.nativebridge.NativeNetworkBridge
+import org.umed2.dictengine.nativebridge.NativeSpeechTtsManager
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class MainActivity : BridgeActivity() {
+
+    companion object {
+        private const val REQ_RECORD_AUDIO_CODE = 7101
+        private const val REQ_VOICE_SEARCH_CODE = 7102
+    }
+
+    @Volatile
+    private var nativeBridgeAttached: Boolean = false
+    private var voiceSearchLauncher: ActivityResultLauncher<Intent>? = null
+    private lateinit var speechTtsManager: NativeSpeechTtsManager
+    private var lastRootBackPressAtMs: Long = 0L
+    private var backExitToast: Toast? = null
+
+    private fun ensureSpeechTtsManager(): NativeSpeechTtsManager {
+        if (!::speechTtsManager.isInitialized) {
+            speechTtsManager = NativeSpeechTtsManager(
+                activity = this,
+                dispatchJsEvent = { eventName, detailJson -> dispatchJsEvent(eventName, detailJson) },
+                launchFallbackIntent = { intent ->
+                    val launcher = voiceSearchLauncher
+                    if (launcher != null) {
+                        launcher.launch(intent)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_VOICE_SEARCH_CODE)
+                    }
+                }
+            )
+        }
+        return speechTtsManager
+    }
+
+    override fun load() {
+        // CRITICAL: Register JS interfaces BEFORE super.load() invokes webView.loadUrl()
+        // so Android WebView injects window.UMEDAndroidBridge and window.UMEDNativeDownloader
+        // into the initial JavaScript context on first launch (without needing a reload).
+        try {
+            val rawView = findViewById<View>(com.getcapacitor.android.R.id.webview)
+            if (rawView is WebView) {
+                attachNativeBridgeToWebView(rawView)
+            }
+        } catch (_: Exception) {
+        }
+        super.load()
+        attachNativeDownloadBridge()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ensureSpeechTtsManager()
+
+        voiceSearchLauncher = registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            ensureSpeechTtsManager().voiceRecognizerActive = false
+            try {
+                val data = result.data
+                if (result.resultCode == RESULT_OK && data != null) {
+                    val matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    val spokenText = matches?.firstOrNull()?.trim()
+                    if (!spokenText.isNullOrEmpty()) {
+                        dispatchJsEvent(
+                            "umed-voice-search-result",
+                            "{\"text\":${JSONObject.quote(spokenText)}}"
+                        )
+                        return@registerForActivityResult
+                    }
+                }
+                dispatchJsEvent("umed-voice-search-error", "{\"code\":\"cancelled\"}")
+            } catch (_: Exception) {
+                dispatchJsEvent(
+                    "umed-voice-search-error",
+                    "{\"code\":\"error\",\"message\":${JSONObject.quote("تعذر معالجة الصوت الملتقط. حاول مرة أخرى.")}}"
+                )
+            }
+        }
+
+        applySafeSystemBarInsets()
+        attachNativeDownloadBridge()
+        registerAndroidBackNavigationHandler()
+
+        // Defer TTS engine binding so WebView first paint is never delayed.
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (isFinishing || isDestroyed) {
+                return@postDelayed
+            }
+            ensureSpeechTtsManager().initNativeTts(false)
+        }, 650)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        attachNativeDownloadBridge()
+    }
+
+    override fun onDestroy() {
+        if (::speechTtsManager.isInitialized) {
+            speechTtsManager.shutdown()
+        }
+        try {
+            backExitToast?.cancel()
+            backExitToast = null
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
+    }
+
+    private fun registerAndroidBackNavigationHandler() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                try {
+                    val webView = bridge?.webView
+                    if (webView == null) {
+                        handleRootBackExit()
+                        return
+                    }
+                    webView.evaluateJavascript(
+                        "(function(){try{return Boolean(window.__umedtHandleAndroidBack && window.__umedtHandleAndroidBack());}catch(e){return false;}})();"
+                    ) { value ->
+                        if (value != "true") {
+                            handleRootBackExit()
+                        }
+                    }
+                } catch (_: Exception) {
+                    handleRootBackExit()
+                }
+            }
+        })
+    }
+
+    private fun handleRootBackExit() {
+        val now = System.currentTimeMillis()
+        if (now - lastRootBackPressAtMs < 2000L) {
+            backExitToast?.cancel()
+            backExitToast = null
+            finish()
+        } else {
+            lastRootBackPressAtMs = now
+            backExitToast?.cancel()
+            backExitToast = Toast.makeText(this, "اضغط مرة أخرى للخروج", Toast.LENGTH_SHORT).also {
+                it.show()
+            }
+        }
+    }
+
+    private fun dispatchJsEvent(eventName: String, detailJson: String) {
+        runOnUiThread {
+            try {
+                val webView = bridge?.webView ?: return@runOnUiThread
+                val script = "window.dispatchEvent(new CustomEvent(${JSONObject.quote(eventName)}, { detail: $detailJson }));"
+                webView.evaluateJavascript(script, null)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RECORD_AUDIO_CODE) {
+            val manager = ensureSpeechTtsManager()
+            val langToResume = manager.pendingVoiceLang
+            manager.pendingVoiceLang = null
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (langToResume != null) {
+                if (granted) {
+                    manager.launchNativeVoiceSearchOnUi(langToResume)
+                } else {
+                    dispatchJsEvent(
+                        "umed-voice-search-error",
+                        "{\"code\":\"permission_denied\",\"message\":${JSONObject.quote("تم رفض صلاحية الميكروفون. فعّل إذن الميكروفون من إعدادات التطبيق لاستخدام البحث الصوتي.")}}"
+                    )
+                }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VOICE_SEARCH_CODE) {
+            ensureSpeechTtsManager().voiceRecognizerActive = false
+            try {
+                if (resultCode == RESULT_OK && data != null) {
+                    val matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    val spokenText = matches?.firstOrNull()?.trim()
+                    if (!spokenText.isNullOrEmpty()) {
+                        dispatchJsEvent(
+                            "umed-voice-search-result",
+                            "{\"text\":${JSONObject.quote(spokenText)}}"
+                        )
+                        return
+                    }
+                }
+                dispatchJsEvent("umed-voice-search-error", "{\"code\":\"cancelled\"}")
+            } catch (_: Exception) {
+                dispatchJsEvent("umed-voice-search-error", "{\"code\":\"error\"}")
+            }
+        }
+    }
+
+    private fun applySafeSystemBarInsets() {
+        try {
+            WindowCompat.setDecorFitsSystemWindows(window, true)
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.parseColor("#020617")
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.parseColor("#020617")
+            WindowCompat.getInsetsController(window, window.decorView)?.apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+            val contentView = findViewById<View>(android.R.id.content)
+            if (contentView != null) {
+                contentView.setBackgroundColor(Color.parseColor("#020617"))
+                ViewCompat.setOnApplyWindowInsetsListener(contentView) { v, windowInsets ->
+                    val sysBars = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() or
+                            WindowInsetsCompat.Type.displayCutout() or
+                            WindowInsetsCompat.Type.ime()
+                    )
+                    v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
+                    WindowInsetsCompat.CONSUMED
+                }
+                ViewCompat.requestApplyInsets(contentView)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun attachNativeBridgeToWebView(webView: WebView?) {
+        if (webView == null) return
+        try {
+            webView.settings.apply {
+                javaScriptEnabled = true
+                allowFileAccess = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                mediaPlaybackRequiresUserGesture = false
+            }
+            webView.isFocusable = true
+            webView.isFocusableInTouchMode = true
+
+            if (!nativeBridgeAttached) {
+                val bridgeInstance = UMEDNativeDownloader()
+                webView.addJavascriptInterface(bridgeInstance, "UMEDNativeDownloader")
+                webView.addJavascriptInterface(bridgeInstance, "UMEDAndroidBridge")
+                nativeBridgeAttached = true
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun attachNativeDownloadBridge() {
+        try {
+            val webView = bridge?.webView ?: return
+            attachNativeBridgeToWebView(webView)
+
+            webView.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
+                try {
+                    if (url != null && url.startsWith("data:")) {
+                        val commaIndex = url.indexOf(',')
+                        if (commaIndex != -1) {
+                            val header = url.substring(5, commaIndex)
+                            val dataPart = url.substring(commaIndex + 1)
+                            var resolvedMime = if (!mimetype.isNullOrEmpty()) mimetype else "application/octet-stream"
+                            if (header.contains(";")) {
+                                resolvedMime = header.substring(0, header.indexOf(';'))
+                            }
+                            val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
+                            val base64Payload = if (header.contains("base64")) {
+                                Uri.decode(dataPart)
+                            } else {
+                                val rawBytes = Uri.decode(dataPart).toByteArray(StandardCharsets.UTF_8)
+                                Base64.encodeToString(rawBytes, Base64.NO_WRAP)
+                            }
+                            NativeFileManager.saveBase64FileToDownloads(
+                                this@MainActivity,
+                                fileName,
+                                base64Payload,
+                                resolvedMime
+                            )
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    inner class UMEDNativeDownloader {
+
+        @JavascriptInterface
+        fun isAvailable(): Boolean = true
+
+        @JavascriptInterface
+        fun getNativeRuntimeInfo(): String {
+            return JSONObject().apply {
+                put("language", "kotlin")
+                put("migrationPhase", 1)
+                put("appId", packageName)
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun getSystemFontScale(): Float {
+            return try {
+                this@MainActivity.resources.configuration.fontScale
+            } catch (_: Exception) {
+                1.0f
+            }
+        }
+
+        @JavascriptInterface
+        fun setUseSystemFontScale(useSystemFont: Boolean) {
+            try {
+                this@MainActivity.runOnUiThread {
+                    try {
+                        val settings = this@MainActivity.bridge?.webView?.settings ?: return@runOnUiThread
+                        if (useSystemFont) {
+                            val sysScale = this@MainActivity.resources.configuration.fontScale
+                            val zoom = max(75, min(130, (sysScale * 100f).roundToInt()))
+                            settings.textZoom = zoom
+                        } else {
+                            settings.textZoom = 100
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun hasMicrophonePermission(): Boolean {
+            return ContextCompat.checkSelfPermission(
+                this@MainActivity,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+
+        @JavascriptInterface
+        fun requestMicrophonePermission(): Boolean {
+            if (hasMicrophonePermission()) {
+                return true
+            }
+            ActivityCompat.requestPermissions(
+                this@MainActivity,
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                REQ_RECORD_AUDIO_CODE
+            )
+            return false
+        }
+
+        @JavascriptInterface
+        fun isTtsAvailable(): Boolean = ensureSpeechTtsManager().isTtsAvailable()
+
+        @JavascriptInterface
+        fun speakText(text: String?, lang: String?, key: String?): String =
+            ensureSpeechTtsManager().speakText(text, lang, key)
+
+        @JavascriptInterface
+        fun stopSpeaking() {
+            ensureSpeechTtsManager().stopSpeaking()
+        }
+
+        @JavascriptInterface
+        fun isVoiceSearchAvailable(): Boolean = ensureSpeechTtsManager().isVoiceSearchAvailable()
+
+        @JavascriptInterface
+        fun startVoiceSearch(lang: String?): String {
+            val res = JSONObject()
+            try {
+                val resolvedLang = if (!lang.isNullOrBlank()) lang.trim() else "en-US"
+                if (!hasMicrophonePermission()) {
+                    ensureSpeechTtsManager().pendingVoiceLang = resolvedLang
+                    this@MainActivity.runOnUiThread {
+                        ActivityCompat.requestPermissions(
+                            this@MainActivity,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            REQ_RECORD_AUDIO_CODE
+                        )
+                    }
+                    res.put("ok", false)
+                    res.put("permissionRequested", true)
+                    res.put("message", "يرجى الموافقة على صلاحية الميكروفون لبدء البحث الصوتي...")
+                    return res.toString()
+                }
+
+                ensureSpeechTtsManager().launchNativeVoiceSearchOnUi(resolvedLang)
+                res.put("ok", true)
+            } catch (e: Exception) {
+                try {
+                    res.put("ok", false)
+                    res.put("error", e.message ?: "تعذر بدء الإدخال الصوتي")
+                } catch (_: Exception) {
+                }
+            }
+            return res.toString()
+        }
+
+        @JavascriptInterface
+        fun stopVoiceSearch() {
+            val manager = ensureSpeechTtsManager()
+            manager.pendingVoiceLang = null
+            this@MainActivity.runOnUiThread { manager.destroyNativeSpeechRecognizer() }
+        }
+
+        @JavascriptInterface
+        fun saveBase64FileToDownloads(filename: String?, base64Data: String?, mimeType: String?): String =
+            NativeFileManager.saveBase64FileToDownloads(this@MainActivity, filename, base64Data, mimeType)
+
+        @JavascriptInterface
+        fun openDownloadedFile(filename: String?, mimeType: String?): String =
+            NativeFileManager.openDownloadedFile(this@MainActivity, filename, mimeType)
+
+        @JavascriptInterface
+        fun shareDownloadedFile(filename: String?, mimeType: String?, title: String?): String =
+            NativeFileManager.shareDownloadedFile(this@MainActivity, filename, mimeType, title)
+
+        @JavascriptInterface
+        fun fetchRemoteUrlBase64(urlString: String?): String =
+            NativeNetworkBridge.fetchRemoteUrlBase64(urlString)
+
+        @JavascriptInterface
+        fun fetchRemoteUrlBase64Async(urlString: String?, callbackId: String?) {
+            Thread({
+                val resultJson = fetchRemoteUrlBase64(urlString)
+                runOnUiThread {
+                    try {
+                        val wv = bridge?.webView ?: return@runOnUiThread
+                        val js = "window.__umedtResolveNativeFetch && window.__umedtResolveNativeFetch(" +
+                            "${JSONObject.quote(callbackId ?: "")},${JSONObject.quote(resultJson)});"
+                        wv.evaluateJavascript(js, null)
+                    } catch (_: Exception) {
+                    }
+                }
+            }, "umedt-remote-fetch").start()
+        }
+
+        @JavascriptInterface
+        fun uploadMultipartDocument(
+            urlString: String?,
+            chatId: String?,
+            caption: String?,
+            filename: String?,
+            mimeType: String?,
+            base64Payload: String?
+        ): String = NativeNetworkBridge.uploadMultipartDocument(
+            urlString,
+            chatId,
+            caption,
+            filename,
+            mimeType,
+            base64Payload
+        )
+
+        @JavascriptInterface
+        fun listDownloadedFiles(): String =
+            NativeFileManager.listDownloadedFiles(this@MainActivity)
+
+        @JavascriptInterface
+        fun encryptSecretWithKeystore(plainText: String?): String =
+            KeystoreCryptoManager.encryptSecretWithKeystore(plainText)
+
+        @JavascriptInterface
+        fun decryptSecretWithKeystore(encryptedPayload: String?): String =
+            KeystoreCryptoManager.decryptSecretWithKeystore(encryptedPayload)
+
+        @JavascriptInterface
+        fun openExternalUrl(urlString: String?, mimeType: String?): String =
+            NativeFileManager.openExternalUrl(this@MainActivity, urlString, mimeType)
+
+        private fun readClipboardTextOnMainThread(): String {
+            return try {
+                val cm = this@MainActivity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                if (cm == null || !cm.hasPrimaryClip()) return ""
+                val clip = cm.primaryClip ?: return ""
+                if (clip.itemCount == 0) return ""
+                val sb = StringBuilder()
+                for (i in 0 until clip.itemCount) {
+                    val item = clip.getItemAt(i) ?: continue
+                    var raw: CharSequence? = item.text
+                    if (raw.isNullOrEmpty()) {
+                        raw = item.coerceToText(this@MainActivity)
+                    }
+                    if (!raw.isNullOrEmpty()) {
+                        if (sb.isNotEmpty()) sb.append('\n')
+                        sb.append(raw)
+                    }
+                }
+                sb.toString()
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun readClipboardText(): String {
+            return try {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    return readClipboardTextOnMainThread()
+                }
+                val resultHolder = arrayOf("")
+                val latch = CountDownLatch(1)
+                this@MainActivity.runOnUiThread {
+                    try {
+                        resultHolder[0] = readClipboardTextOnMainThread()
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+                latch.await(1500, TimeUnit.MILLISECONDS)
+                resultHolder[0]
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun writeClipboardText(text: String?): Boolean {
+            return try {
+                val safeText = text ?: ""
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    val cm = this@MainActivity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        ?: return false
+                    cm.setPrimaryClip(ClipData.newPlainText("UMEDT", safeText))
+                    return true
+                }
+                val okHolder = booleanArrayOf(false)
+                val latch = CountDownLatch(1)
+                this@MainActivity.runOnUiThread {
+                    try {
+                        val cm = this@MainActivity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        if (cm != null) {
+                            cm.setPrimaryClip(ClipData.newPlainText("UMEDT", safeText))
+                            okHolder[0] = true
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+                latch.await(1500, TimeUnit.MILLISECONDS)
+                okHolder[0]
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+}
