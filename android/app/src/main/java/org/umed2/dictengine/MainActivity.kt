@@ -30,7 +30,10 @@ import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
 import org.json.JSONArray
 import org.json.JSONObject
+import org.umed2.dictengine.engine.MedicalMorphologyEngine
+import org.umed2.dictengine.engine.NativeKnowledgeLinker
 import org.umed2.dictengine.engine.NativeOfflineDictionaryEngine
+import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
 import org.umed2.dictengine.nativebridge.NativeFileManager
@@ -373,7 +376,7 @@ class MainActivity : BridgeActivity() {
         fun getNativeRuntimeInfo(): String {
             return JSONObject().apply {
                 put("language", "kotlin")
-                put("migrationPhase", 2)
+                put("migrationPhase", 3)
                 put("appId", packageName)
                 put(
                     "capabilities",
@@ -386,11 +389,79 @@ class MainActivity : BridgeActivity() {
                             "offline_dictionary",
                             "sqlite_storage",
                             "umed_package_verifier",
-                            "term_identity"
+                            "term_identity",
+                            "medical_morphology",
+                            "knowledge_linker",
+                            "pharmacology_linker"
                         )
                     )
                 )
             }.toString()
+        }
+
+        // --- Phase 3: Native Kotlin Medical Morphology, Knowledge Linker & Pharmacology Linker ---
+
+        @JavascriptInterface
+        fun decomposeMedicalWordNative(rawWord: String?): String {
+            return try {
+                MedicalMorphologyEngine.decomposeMedicalWordJson(rawWord)
+            } catch (_: Exception) {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun deriveCompoundTermMorphologyNative(termText: String?): String {
+            return try {
+                MedicalMorphologyEngine.deriveCompoundTermMorphologyJson(termText)
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun buildEnglishInflectionCandidatesNative(rawWord: String?): String {
+            return try {
+                MedicalMorphologyEngine.buildEnglishInflectionCandidatesJson(rawWord)
+            } catch (_: Exception) {
+                "[]"
+            }
+        }
+
+        @JavascriptInterface
+        fun extractInlineBilingualPairsNative(text: String?): String {
+            return try {
+                MedicalMorphologyEngine.extractInlineBilingualPairsJson(text)
+            } catch (_: Exception) {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun detectTermsInTextNative(text: String?, termsJson: String?): String {
+            return try {
+                NativeKnowledgeLinker.detectTermsInTextJson(text, termsJson)
+            } catch (_: Exception) {
+                "[]"
+            }
+        }
+
+        @JavascriptInterface
+        fun reconcileDrugTopicLinksNative(drugsJson: String?, topicsJson: String?): String {
+            return try {
+                NativePharmacologyLinker.reconcileBidirectionalDrugTopicLinksJson(drugsJson, topicsJson)
+            } catch (_: Exception) {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun resolveSuggestedTopicsForDrugNative(drugJson: String?, topicsJson: String?): String {
+            return try {
+                NativePharmacologyLinker.resolveSuggestedTopicIdsForDrugJson(drugJson, topicsJson)
+            } catch (_: Exception) {
+                "[]"
+            }
         }
 
         // --- Phase 2: Native Kotlin Offline Dictionary, Term Identity, SQLite Storage & UMED Package Verifier ---

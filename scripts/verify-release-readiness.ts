@@ -339,6 +339,10 @@ async function main() {
     path.join('nativebridge', 'NativeSpeechTtsManager.kt'),
     path.join('engine', 'TermIdentityEngine.kt'),
     path.join('engine', 'NativeOfflineDictionaryEngine.kt'),
+    path.join('engine', 'MedicalMorphologyAffixes.kt'),
+    path.join('engine', 'MedicalMorphologyEngine.kt'),
+    path.join('engine', 'NativeKnowledgeLinker.kt'),
+    path.join('engine', 'NativePharmacologyLinker.kt'),
     path.join('storage', 'NativeUmedtDatabase.kt'),
     path.join('storage', 'NativeUmedPackageVerifier.kt')
   ];
@@ -366,7 +370,13 @@ async function main() {
       combinedNativeKotlinSource.includes('verifyUmedPackageBase64Native'),
     'Phase 2 Kotlin modules must expose offline dictionary, SQLite storage, and UMED package verification bridges'
   );
-  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Phase 1-2 Kotlin Modules & Bundled Local Web Assets Synced`);
+  assertCondition(
+    combinedNativeKotlinSource.includes('decomposeMedicalWordNative') &&
+      combinedNativeKotlinSource.includes('detectTermsInTextNative') &&
+      combinedNativeKotlinSource.includes('reconcileDrugTopicLinksNative'),
+    'Phase 3 Kotlin modules must expose medical morphology, knowledge linker, and pharmacology linker bridges'
+  );
+  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Phase 1-3 Kotlin Modules & Bundled Local Web Assets Synced`);
 
   // 3b. Verify the two-path AI generator and local-only hierarchy/import contract.
   const aiGeneratorPath = path.join(ROOT_DIR, 'src', 'components', 'AiContentGuideModal.tsx');

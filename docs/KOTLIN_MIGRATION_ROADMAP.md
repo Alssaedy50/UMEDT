@@ -18,17 +18,21 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
   - `nativebridge/NativeNetworkBridge.kt`
   - `nativebridge/NativeSpeechTtsManager.kt`
 
-### Phase 2 — Native Kotlin Storage, UMED Package Verifier & Offline Lexicon Engine (Completed)
+### Phase 2 — Native Kotlin Storage, UMED Package Verifier & Offline Lexicon Engine (Completed — Build #805)
 - Built `engine/TermIdentityEngine.kt` with 1:1 parity for canonical medical term normalization (`NFKC`, apostrophe/dash unification, Arabic diacritic/letter normalization) and English/Arabic match scoring.
 - Built `engine/NativeOfflineDictionaryEngine.kt` reading bundled WHO UMD and General English shards directly from APK assets with thread-safe `ConcurrentHashMap` caching and native ART search acceleration wired seamlessly into `src/services/offlineDictionaryService.ts` (with automatic fallback on Web/Node).
 - Built `storage/NativeUmedtDatabase.kt` (`SQLiteOpenHelper` `umedt_native_v2.db`) providing durable native KV snapshots and a verified installed-package registry.
 - Built `storage/NativeUmedPackageVerifier.kt` providing native SHA-256 verification, SQLite binary magic-header rejection, zip-slip path traversal protection, and `schema_version == 2` manifest inspection.
 - Added JUnit unit tests (`Phase2KotlinEngineTest.kt`) and wired `./gradlew testDebugUnitTest` into `.github/workflows/android-apk-release.yml`.
 
-### Phase 3 — Native Kotlin Medical Morphology, Translation & Knowledge Linker (Next)
-- Port `medicalMorphologyAffixes`, `hybridTranslator`, `knowledgeLinker`, and `pharmacologyLinkService` to pure Kotlin modules with JUnit unit tests and native JS bridge acceleration.
+### Phase 3 — Native Kotlin Medical Morphology, Translation & Knowledge Linker (Completed)
+- Built `engine/MedicalMorphologyAffixes.kt` (220 built-in Greek/Latin prefixes, roots, and suffixes) and `engine/MedicalMorphologyEngine.kt` (`decomposeMedicalWord`, `deriveCompoundTermMorphology`, `buildEnglishInflectionCandidates`, `extractInlineBilingualPairsFromText`) with native JS bridge acceleration in `src/engine/hybridTranslator.ts` (seamless fallback on Web/Node).
+- Built `engine/NativeKnowledgeLinker.kt` (`detectTermsInTextJson`) with rarest English token & rarest 3-char Arabic anchor indexing.
+- Built `engine/NativePharmacologyLinker.kt` (`normalizeToken`, `hasWholePhraseMatch`, `reconcileBidirectionalDrugTopicLinksJson`, `resolveSuggestedTopicIdsForDrugJson`).
+- Exposed all Phase 3 native bridges in `MainActivity.kt` (`migrationPhase = 3`) and added JUnit unit tests in `Phase3KotlinEngineTest.kt`.
 
-### Phase 4 — Jetpack Compose UI Shell & Progressive Screen Migration
+### Phase 4 — Jetpack Compose UI Shell & Progressive Screen Migration (Next)
+
 - Enable Jetpack Compose in `android/app/build.gradle` and introduce a hybrid host allowing individual tabs/screens to switch to native Compose while unmigrated screens stay on WebView:
   1. Settings & Import Groups
   2. Dictionary & Term Detail Sheet

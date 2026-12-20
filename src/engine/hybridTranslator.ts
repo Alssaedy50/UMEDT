@@ -2221,6 +2221,26 @@ export function deriveCompoundTermMorphology(
 ): TermMorphology | null {
   const raw = (termText || '').trim();
   if (!raw) return null;
+
+  // Phase 3 Kotlin native morphology acceleration on Android (zero-overhead fallback on Web/Node)
+  if (customAffixes.length === 0 && typeof window !== 'undefined') {
+    try {
+      const bridge = (window as unknown as {
+        UMEDAndroidBridge?: { deriveCompoundTermMorphologyNative?: (text: string) => string };
+      }).UMEDAndroidBridge;
+      if (typeof bridge?.deriveCompoundTermMorphologyNative === 'function') {
+        const nativeJson = bridge.deriveCompoundTermMorphologyNative(raw);
+        if (nativeJson && nativeJson.trim().startsWith('{')) {
+          const parsed = JSON.parse(nativeJson) as TermMorphology;
+          if (parsed && Array.isArray(parsed.parts) && parsed.parts.length >= 2) {
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      // Fall through cleanly to TypeScript implementation
+    }
+  }
   // Analyze single word or the longest Latin/medical token in a multi-word phrase
   const tokens = raw
     .replace(/\([^)]*\)/g, ' ')
