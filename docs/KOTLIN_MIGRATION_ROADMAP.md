@@ -44,10 +44,14 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Wired automatic SQLite mirroring of user drugs in `src/services/drugStorageService.ts` and added Android-only Drugs Compose launcher in `src/components/SettingsView.tsx` and `NativeKotlinHubScreen.kt`.
 - Enabled R8 code & resource shrinking (`minifyEnabled true`, `shrinkResources true`) in `android/app/build.gradle` with safe Capacitor & `@JavascriptInterface` keep rules in `android/app/proguard-rules.pro`.
 
-### Phase 4c — Progressive Migration of Remaining Screens to Jetpack Compose (Next)
+### Phase 4c — Native Topics Hub, Academic Blocks & Content Block Reader (Completed)
+- Built `engine/NativeTopicsRepository.kt` (1:1 schema parity for `TopicArticle`, `MedicalBlock`, `MedicalSubject`, `TopicSection`, `TopicContentBlock`, `TopicLinkItem`, and `TopicAttachmentItem`) and `ui/screens/NativeTopicsHubScreen.kt` (Continue Reading card, Block & Subject hierarchy filters, full-text search across headings/paragraphs/blocks, and full Topic Article Reader with High-Yield/Clinical/Warning/Exam-Trap callouts, structured tables, links, attachments, TTS & clipboard).
+- Kept existing WebView Topics Hub, storage, media, and backup services 100% untouched; added on-demand SQLite mirroring on Android launcher tap in `SettingsView.tsx` and `NativeKotlinHubScreen.kt`.
+- Expanded `Phase4ComposeStateTest.kt` and `verify-release-readiness.ts`.
+
+### Phase 4d — Progressive Migration of Remaining Screens to Jetpack Compose (Next)
 - Incrementally migrate remaining tabs into native Compose screens while keeping WebView parity:
-  1. Topics Hub & Content Block Reader/Editor
-  3. Flashcards & Quiz Center
-  4. Interactive Mind Maps, PDF Reader & Medical Drawing
-  5. Library, Cloud Sync & Telegram Backup
+  1. Flashcards & Quiz Center
+  2. Interactive Mind Maps, PDF Reader & Medical Drawing
+  3. Library, Cloud Sync & Telegram Backup
 - Remove the Capacitor WebView dependency only after 100% functional parity and data migration are verified.

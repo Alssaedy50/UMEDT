@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.umed2.dictengine.engine.NativeDrugRepository
+import org.umed2.dictengine.engine.NativeTopicsRepository
 import org.umed2.dictengine.ui.NativeComposeRouterState
 import org.umed2.dictengine.ui.NativeComposeScreen
 
@@ -16,6 +17,8 @@ class Phase4ComposeStateTest {
         assertEquals(NativeComposeScreen.DICTIONARY, NativeComposeScreen.fromRoute("morphology"))
         assertEquals(NativeComposeScreen.DRUGS, NativeComposeScreen.fromRoute("drugs"))
         assertEquals(NativeComposeScreen.DRUGS, NativeComposeScreen.fromRoute("pharmacology"))
+        assertEquals(NativeComposeScreen.TOPICS, NativeComposeScreen.fromRoute("topics"))
+        assertEquals(NativeComposeScreen.TOPICS, NativeComposeScreen.fromRoute("blocks"))
         assertEquals(NativeComposeScreen.HUB, NativeComposeScreen.fromRoute("hub"))
         assertEquals(NativeComposeScreen.HUB, NativeComposeScreen.fromRoute("settings"))
         assertEquals(NativeComposeScreen.NONE, NativeComposeScreen.fromRoute("unknown-route"))
@@ -78,5 +81,51 @@ class Phase4ComposeStateTest {
         assertEquals(1, NativeDrugRepository.searchDrugs(drugs, "(01)06281001001012(17)270101", "all", false).size)
         assertEquals(1, NativeDrugRepository.searchDrugs(drugs, "", "Aminopenicillin", true).size)
         assertEquals(0, NativeDrugRepository.searchDrugs(drugs, "Metformin", "all", false).size)
+    }
+
+    @Test
+    fun nativeTopicsRepository_parsesHierarchyFiltersAndFindsContinueReading() {
+        val blocksJson = """[{"id":"blk-cardio","code":"CARD","titleEn":"Cardiology","titleAr":"أمراض القلب","order":1}]"""
+        val subjectsJson = """[{"id":"sub-arr","code":"ARR","blockId":"blk-cardio","titleEn":"Arrhythmias","titleAr":"اضطرابات النظم","order":1}]"""
+        val topicsJson = """
+            [
+              {
+                "id": "top-afib",
+                "title": "Atrial Fibrillation",
+                "titleEn": "Atrial Fibrillation",
+                "titleAr": "الرجفان الأذيني",
+                "subtitle": "Irregularly irregular rhythm",
+                "category": "Medical",
+                "blockId": "blk-cardio",
+                "subjectId": "sub-arr",
+                "readingTimeMinutes": 8,
+                "favorite": true,
+                "lastOpenedAt": "2026-12-20T12:00:00Z",
+                "sections": [
+                  {
+                    "id": "s1",
+                    "headingAr": "التشخيص",
+                    "paragraphs": ["غياب موجات P على تخطيط القلب"],
+                    "contentBlocks": [
+                      {"id": "b1", "type": "note", "order": 0, "noteSeverity": "high-yield", "textAr": "تقييم CHA2DS2-VASc"}
+                    ]
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val blocks = NativeTopicsRepository.parseBlocksJson(blocksJson)
+        val subjects = NativeTopicsRepository.parseSubjectsJson(subjectsJson)
+        val topics = NativeTopicsRepository.parseTopicsJson(topicsJson)
+
+        assertEquals(1, blocks.size)
+        assertEquals(1, subjects.size)
+        assertEquals(1, topics.size)
+        assertEquals("الرجفان الأذيني", NativeTopicsRepository.resolveDisplayTitle(topics[0]))
+        assertEquals("top-afib", NativeTopicsRepository.findContinueReadingTopic(topics)?.id)
+
+        assertEquals(1, NativeTopicsRepository.searchTopics(topics, blocks, subjects, "CHA2DS2", "blk-cardio", "sub-arr", true).size)
+        assertEquals(0, NativeTopicsRepository.searchTopics(topics, blocks, subjects, "Nephrology", "all", "all", false).size)
     }
 }

@@ -780,7 +780,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Phase 4
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -814,6 +814,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="px-2.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition-colors"
               >
                 الأدوية
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const bridge = (window as unknown as {
+                      UMEDAndroidBridge?: {
+                        nativeDbPut?: (k: string, v: string) => boolean;
+                        openNativeComposeScreen?: (screen: string) => boolean;
+                      };
+                    }).UMEDAndroidBridge;
+                    const syncKeys = [
+                      'dictengine_umd_topics_v2',
+                      'dictengine_umd_blocks_v2',
+                      'dictengine_umd_subjects_v2'
+                    ];
+                    if (typeof bridge?.nativeDbPut === 'function') {
+                      for (const key of syncKeys) {
+                        const rawVal = window.localStorage?.getItem(key);
+                        if (rawVal) bridge.nativeDbPut(key, rawVal);
+                      }
+                    }
+                    bridge?.openNativeComposeScreen?.('topics');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="px-2.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition-colors"
+              >
+                المواضيع
               </button>
               <button
                 type="button"
