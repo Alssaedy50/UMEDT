@@ -136,12 +136,24 @@ object MedicalMorphologyEngine {
                 }
             }
 
-            val rootAtStart = sortedRoots.firstOrNull { cursor.startsWith(it.cleanKey) }
+            val suffixInitialVowel = matchedSuffix?.cleanKey?.firstOrNull()?.takeIf { it in "aeiou" }
+            val directRootAtStart = sortedRoots.firstOrNull { cursor.startsWith(it.cleanKey) }
+            val elidedRootMatch = if (directRootAtStart == null && suffixInitialVowel != null) {
+                val restored = cursor + suffixInitialVowel
+                sortedRoots.firstOrNull { it.cleanKey == restored }
+            } else {
+                null
+            }
+            val rootAtStart = directRootAtStart ?: elidedRootMatch
             if (rootAtStart != null) {
                 if (matchedRoots.none { it.cleanKey == rootAtStart.cleanKey }) {
                     matchedRoots.add(rootAtStart)
                 }
-                cursor = cursor.substring(rootAtStart.cleanKey.length)
+                cursor = if (elidedRootMatch != null) {
+                    ""
+                } else {
+                    cursor.substring(rootAtStart.cleanKey.length)
+                }
                 if (cursor.startsWith("o") || cursor.startsWith("i")) {
                     cursor = cursor.substring(1)
                 }
