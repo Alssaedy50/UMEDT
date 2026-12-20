@@ -266,10 +266,22 @@ object NativeMindMapsLibraryRepository {
             }
         }
 
+        val hiddenDescendants = HashSet<String>()
+        fun markHidden(nodeId: String) {
+            for (child in childrenByParent[nodeId].orEmpty()) {
+                if (hiddenDescendants.add(child.id)) {
+                    markHidden(child.id)
+                }
+            }
+        }
+        for (cid in collapsedNodeIds) {
+            markHidden(cid)
+        }
+
         val root = nodeById[doc.rootNodeId] ?: doc.nodes.first()
         dfs(root, 0)
         for (node in doc.nodes.sortedBy { it.order }) {
-            if (node.id !in visited) {
+            if (node.id !in visited && node.id !in hiddenDescendants) {
                 dfs(node, 0)
             }
         }
