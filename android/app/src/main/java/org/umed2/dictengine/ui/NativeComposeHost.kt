@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import org.umed2.dictengine.engine.NativeOfflineDictionaryEngine
 import org.umed2.dictengine.storage.NativeUmedtDatabase
 import org.umed2.dictengine.ui.screens.NativeDictionaryQuickScreen
+import org.umed2.dictengine.ui.screens.NativeDrugsDictionaryScreen
 import org.umed2.dictengine.ui.screens.NativeKotlinHubScreen
 import org.umed2.dictengine.ui.theme.UmedtTheme
 
@@ -73,12 +74,22 @@ class NativeComposeHost(
                                 onClose = { closeScreen() }
                             )
                         }
+                        NativeComposeScreen.DRUGS -> {
+                            NativeDrugsDictionaryScreen(
+                                nativeDatabase = databaseProvider(),
+                                onSpeak = onSpeak,
+                                onCopy = onCopy,
+                                onOpenHub = { activeScreen.value = NativeComposeScreen.HUB },
+                                onClose = { closeScreen() }
+                            )
+                        }
                         NativeComposeScreen.HUB -> {
                             NativeKotlinHubScreen(
                                 packageName = activity.packageName,
                                 offlineEngine = offlineEngineProvider(),
                                 nativeDatabase = databaseProvider(),
                                 onOpenDictionary = { activeScreen.value = NativeComposeScreen.DICTIONARY },
+                                onOpenDrugs = { activeScreen.value = NativeComposeScreen.DRUGS },
                                 onClose = { closeScreen() }
                             )
                         }

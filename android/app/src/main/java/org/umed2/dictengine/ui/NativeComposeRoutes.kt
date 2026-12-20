@@ -5,6 +5,7 @@ import java.util.Locale
 enum class NativeComposeScreen(val routeKey: String) {
     NONE("none"),
     DICTIONARY("dictionary"),
+    DRUGS("drugs"),
     HUB("hub");
 
     companion object {
@@ -12,6 +13,7 @@ enum class NativeComposeScreen(val routeKey: String) {
             val normalized = (route ?: "").trim().lowercase(Locale.ROOT)
             return when (normalized) {
                 "dictionary", "dict", "search", "morphology" -> DICTIONARY
+                "drugs", "drug", "pharmacology", "medications" -> DRUGS
                 "hub", "settings", "kotlin", "runtime", "status" -> HUB
                 else -> NONE
             }

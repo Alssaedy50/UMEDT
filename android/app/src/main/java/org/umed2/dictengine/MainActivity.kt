@@ -422,6 +422,7 @@ class MainActivity : BridgeActivity() {
                             "pharmacology_linker",
                             "jetpack_compose_ui",
                             "native_dictionary_compose",
+                            "native_drugs_compose",
                             "native_settings_compose"
                         )
                     )

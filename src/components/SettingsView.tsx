@@ -780,7 +780,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Phase 4
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -788,9 +788,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     UMEDAndroidBridge?: { openNativeComposeScreen?: (screen: string) => boolean };
                   }).UMEDAndroidBridge?.openNativeComposeScreen?.('dictionary')
                 }
-                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+                className="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
               >
-                القاموس الأصلي
+                القاموس
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const bridge = (window as unknown as {
+                      UMEDAndroidBridge?: {
+                        nativeDbPut?: (k: string, v: string) => boolean;
+                        openNativeComposeScreen?: (screen: string) => boolean;
+                      };
+                    }).UMEDAndroidBridge;
+                    const rawDrugs = window.localStorage?.getItem('umedt_drugs_database_v1');
+                    if (rawDrugs && typeof bridge?.nativeDbPut === 'function') {
+                      bridge.nativeDbPut('umedt_drugs_database_v1', rawDrugs);
+                    }
+                    bridge?.openNativeComposeScreen?.('drugs');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="px-2.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition-colors"
+              >
+                الأدوية
               </button>
               <button
                 type="button"
@@ -799,9 +822,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     UMEDAndroidBridge?: { openNativeComposeScreen?: (screen: string) => boolean };
                   }).UMEDAndroidBridge?.openNativeComposeScreen?.('hub')
                 }
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold border border-slate-700 transition-colors"
+                className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold border border-slate-700 transition-colors"
               >
-                مركز المحرك
+                المحرك
               </button>
             </div>
           </div>

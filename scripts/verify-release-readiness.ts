@@ -343,12 +343,14 @@ async function main() {
     path.join('engine', 'MedicalMorphologyEngine.kt'),
     path.join('engine', 'NativeKnowledgeLinker.kt'),
     path.join('engine', 'NativePharmacologyLinker.kt'),
+    path.join('engine', 'NativeDrugRepository.kt'),
     path.join('storage', 'NativeUmedtDatabase.kt'),
     path.join('storage', 'NativeUmedPackageVerifier.kt'),
     path.join('ui', 'theme', 'UmedtTheme.kt'),
     path.join('ui', 'NativeComposeRoutes.kt'),
     path.join('ui', 'NativeComposeHost.kt'),
     path.join('ui', 'screens', 'NativeDictionaryQuickScreen.kt'),
+    path.join('ui', 'screens', 'NativeDrugsDictionaryScreen.kt'),
     path.join('ui', 'screens', 'NativeKotlinHubScreen.kt')
   ];
   assertCondition(
@@ -386,7 +388,8 @@ async function main() {
   assertCondition(
     combinedNativeKotlinSource.includes('isNativeComposeAvailable') &&
       combinedNativeKotlinSource.includes('openNativeComposeScreen') &&
-      combinedNativeKotlinSource.includes('NativeDictionaryQuickScreen'),
+      combinedNativeKotlinSource.includes('NativeDictionaryQuickScreen') &&
+      combinedNativeKotlinSource.includes('NativeDrugsDictionaryScreen'),
     'Phase 4 Jetpack Compose modules must expose hybrid Compose host and native dictionary/hub screens'
   );
   console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Phase 1-4 Kotlin + Jetpack Compose Modules & Bundled Local Web Assets Synced`);

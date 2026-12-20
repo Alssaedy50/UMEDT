@@ -58,6 +58,7 @@ fun NativeKotlinHubScreen(
     offlineEngine: NativeOfflineDictionaryEngine,
     nativeDatabase: NativeUmedtDatabase,
     onOpenDictionary: () -> Unit,
+    onOpenDrugs: () -> Unit,
     onClose: () -> Unit
 ) {
     val dbStats = remember {
@@ -228,6 +229,20 @@ fun NativeKotlinHubScreen(
                     Spacer(modifier = Modifier.padding(horizontal = 4.dp))
                     Text(
                         text = "فتح القاموس والتحليل الصرفي الأصلي (Compose)",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Button(
+                    onClick = onOpenDrugs,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = UmedtCyan500)
+                ) {
+                    Text(
+                        text = "فتح قاموس الأدوية وملف الدواء (Compose)",
                         fontWeight = FontWeight.Bold
                     )
                 }

@@ -39,10 +39,14 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
   - `ui/screens/NativeKotlinHubScreen.kt` (live Kotlin runtime status, SQLite stats, offline dictionary cache stats, capabilities overview, and launcher).
 - Exposed `isNativeComposeAvailable`, `openNativeComposeScreen`, and `closeNativeComposeScreen` in `MainActivity.kt` (`migrationPhase = 4`), added Android-only launcher card in `src/components/SettingsView.tsx`, and added `Phase4ComposeStateTest.kt`.
 
-### Phase 4b — Progressive Migration of Remaining Screens to Jetpack Compose (Next)
+### Phase 4b — Native Drugs Dictionary, Full Drug Profile & R8 Shrinking (Completed)
+- Built `engine/NativeDrugRepository.kt` (full `DrugRecord` parser, GS1/EAN/Arabic-digit barcode normalization, offline multi-field search) and `ui/screens/NativeDrugsDictionaryScreen.kt` (full Drugs list, class/favorites filter chips, and complete clinical Drug Profile monograph with Boxed Warning, ADME, dosage, interactions, special populations, toxicity/antidote, TTS & clipboard).
+- Wired automatic SQLite mirroring of user drugs in `src/services/drugStorageService.ts` and added Android-only Drugs Compose launcher in `src/components/SettingsView.tsx` and `NativeKotlinHubScreen.kt`.
+- Enabled R8 code & resource shrinking (`minifyEnabled true`, `shrinkResources true`) in `android/app/build.gradle` with safe Capacitor & `@JavascriptInterface` keep rules in `android/app/proguard-rules.pro`.
+
+### Phase 4c — Progressive Migration of Remaining Screens to Jetpack Compose (Next)
 - Incrementally migrate remaining tabs into native Compose screens while keeping WebView parity:
-  1. Drugs Dictionary & Drug Profile
-  2. Topics Hub & Content Block Reader/Editor
+  1. Topics Hub & Content Block Reader/Editor
   3. Flashcards & Quiz Center
   4. Interactive Mind Maps, PDF Reader & Medical Drawing
   5. Library, Cloud Sync & Telegram Backup
