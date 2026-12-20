@@ -25,20 +25,25 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Built `storage/NativeUmedPackageVerifier.kt` providing native SHA-256 verification, SQLite binary magic-header rejection, zip-slip path traversal protection, and `schema_version == 2` manifest inspection.
 - Added JUnit unit tests (`Phase2KotlinEngineTest.kt`) and wired `./gradlew testDebugUnitTest` into `.github/workflows/android-apk-release.yml`.
 
-### Phase 3 — Native Kotlin Medical Morphology, Translation & Knowledge Linker (Completed)
-- Built `engine/MedicalMorphologyAffixes.kt` (220 built-in Greek/Latin prefixes, roots, and suffixes) and `engine/MedicalMorphologyEngine.kt` (`decomposeMedicalWord`, `deriveCompoundTermMorphology`, `buildEnglishInflectionCandidates`, `extractInlineBilingualPairsFromText`) with native JS bridge acceleration in `src/engine/hybridTranslator.ts` (seamless fallback on Web/Node).
+### Phase 3 — Native Kotlin Medical Morphology, Translation & Knowledge Linker (Completed — Build #807)
+- Built `engine/MedicalMorphologyAffixes.kt` (220 built-in Greek/Latin prefixes, roots, and suffixes) and `engine/MedicalMorphologyEngine.kt` (`decomposeMedicalWord` with elided-vowel recovery, `deriveCompoundTermMorphology`, `buildEnglishInflectionCandidates`, `extractInlineBilingualPairsFromText`) with native JS bridge acceleration in `src/engine/hybridTranslator.ts` (seamless fallback on Web/Node).
 - Built `engine/NativeKnowledgeLinker.kt` (`detectTermsInTextJson`) with rarest English token & rarest 3-char Arabic anchor indexing.
 - Built `engine/NativePharmacologyLinker.kt` (`normalizeToken`, `hasWholePhraseMatch`, `reconcileBidirectionalDrugTopicLinksJson`, `resolveSuggestedTopicIdsForDrugJson`).
 - Exposed all Phase 3 native bridges in `MainActivity.kt` (`migrationPhase = 3`) and added JUnit unit tests in `Phase3KotlinEngineTest.kt`.
 
-### Phase 4 — Jetpack Compose UI Shell & Progressive Screen Migration (Next)
+### Phase 4a — Jetpack Compose UI Shell, Hybrid Host & First Native Screens (Completed)
+- Enabled Jetpack Compose (`org.jetbrains.kotlin.plugin.compose:2.1.20`, Compose BOM `2025.02.00`, Material 3) in `android/build.gradle` and `android/app/build.gradle`.
+- Built `ui/theme/UmedtTheme.kt`, `ui/NativeComposeRoutes.kt`, and `ui/NativeComposeHost.kt` (non-intrusive `ComposeView` hybrid overlay attached cleanly to `MainActivity` with native Android Back button support).
+- Built first two native Jetpack Compose screens:
+  - `ui/screens/NativeDictionaryQuickScreen.kt` (instant offline 189K search + live Medical Morphology Breakdown + native TTS pronunciation & clipboard copy).
+  - `ui/screens/NativeKotlinHubScreen.kt` (live Kotlin runtime status, SQLite stats, offline dictionary cache stats, capabilities overview, and launcher).
+- Exposed `isNativeComposeAvailable`, `openNativeComposeScreen`, and `closeNativeComposeScreen` in `MainActivity.kt` (`migrationPhase = 4`), added Android-only launcher card in `src/components/SettingsView.tsx`, and added `Phase4ComposeStateTest.kt`.
 
-- Enable Jetpack Compose in `android/app/build.gradle` and introduce a hybrid host allowing individual tabs/screens to switch to native Compose while unmigrated screens stay on WebView:
-  1. Settings & Import Groups
-  2. Dictionary & Term Detail Sheet
-  3. Drugs Dictionary & Drug Profile
-  4. Topics Hub & Content Block Reader/Editor
-  5. Flashcards & Quiz Center
-  6. Interactive Mind Maps, PDF Reader & Medical Drawing
-  7. Library, Cloud Sync & Telegram Backup
+### Phase 4b — Progressive Migration of Remaining Screens to Jetpack Compose (Next)
+- Incrementally migrate remaining tabs into native Compose screens while keeping WebView parity:
+  1. Drugs Dictionary & Drug Profile
+  2. Topics Hub & Content Block Reader/Editor
+  3. Flashcards & Quiz Center
+  4. Interactive Mind Maps, PDF Reader & Medical Drawing
+  5. Library, Cloud Sync & Telegram Backup
 - Remove the Capacitor WebView dependency only after 100% functional parity and data migration are verified.

@@ -755,6 +755,58 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
 
+      {/* Native Kotlin + Jetpack Compose Launcher (Android Only) */}
+      {typeof window !== 'undefined' &&
+        typeof (window as unknown as {
+          UMEDAndroidBridge?: {
+            isNativeComposeAvailable?: () => boolean;
+            openNativeComposeScreen?: (screen: string) => boolean;
+          };
+        }).UMEDAndroidBridge?.isNativeComposeAvailable === 'function' &&
+        (window as unknown as {
+          UMEDAndroidBridge?: { isNativeComposeAvailable?: () => boolean };
+        }).UMEDAndroidBridge?.isNativeComposeAvailable?.() && (
+          <div className="rounded-2xl bg-slate-900 border border-emerald-500/30 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-emerald-400">
+                  Kotlin Native UI · Jetpack Compose
+                </div>
+                <div className="text-[11px] text-slate-300 mt-0.5">
+                  شاشات Kotlin الأصلية السريعة (القاموس الصرفي ومركز المحرك)
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 text-[10px] font-bold shrink-0">
+                Phase 4
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  (window as unknown as {
+                    UMEDAndroidBridge?: { openNativeComposeScreen?: (screen: string) => boolean };
+                  }).UMEDAndroidBridge?.openNativeComposeScreen?.('dictionary')
+                }
+                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+              >
+                القاموس الأصلي
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  (window as unknown as {
+                    UMEDAndroidBridge?: { openNativeComposeScreen?: (screen: string) => boolean };
+                  }).UMEDAndroidBridge?.openNativeComposeScreen?.('hub')
+                }
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold border border-slate-700 transition-colors"
+              >
+                مركز المحرك
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Compact Settings List Card */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
         {/* 1. Dark / Light Appearance */}

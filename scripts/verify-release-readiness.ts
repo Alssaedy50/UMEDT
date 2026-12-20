@@ -344,11 +344,18 @@ async function main() {
     path.join('engine', 'NativeKnowledgeLinker.kt'),
     path.join('engine', 'NativePharmacologyLinker.kt'),
     path.join('storage', 'NativeUmedtDatabase.kt'),
-    path.join('storage', 'NativeUmedPackageVerifier.kt')
+    path.join('storage', 'NativeUmedPackageVerifier.kt'),
+    path.join('ui', 'theme', 'UmedtTheme.kt'),
+    path.join('ui', 'NativeComposeRoutes.kt'),
+    path.join('ui', 'NativeComposeHost.kt'),
+    path.join('ui', 'screens', 'NativeDictionaryQuickScreen.kt'),
+    path.join('ui', 'screens', 'NativeKotlinHubScreen.kt')
   ];
   assertCondition(
-    gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.android'"),
-    'android/app/build.gradle must apply org.jetbrains.kotlin.android plugin'
+    gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.android'") &&
+      gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.plugin.compose'") &&
+      gradleContent.includes('compose = true'),
+    'android/app/build.gradle must apply Kotlin Android and Jetpack Compose plugins'
   );
   for (const ktFile of requiredKotlinFiles) {
     const fullKtPath = path.join(kotlinDir, ktFile);
@@ -376,7 +383,13 @@ async function main() {
       combinedNativeKotlinSource.includes('reconcileDrugTopicLinksNative'),
     'Phase 3 Kotlin modules must expose medical morphology, knowledge linker, and pharmacology linker bridges'
   );
-  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Phase 1-3 Kotlin Modules & Bundled Local Web Assets Synced`);
+  assertCondition(
+    combinedNativeKotlinSource.includes('isNativeComposeAvailable') &&
+      combinedNativeKotlinSource.includes('openNativeComposeScreen') &&
+      combinedNativeKotlinSource.includes('NativeDictionaryQuickScreen'),
+    'Phase 4 Jetpack Compose modules must expose hybrid Compose host and native dictionary/hub screens'
+  );
+  console.log(`[PASS] 3. Capacitor Native Android Project (v${APP_VERSION}), Phase 1-4 Kotlin + Jetpack Compose Modules & Bundled Local Web Assets Synced`);
 
   // 3b. Verify the two-path AI generator and local-only hierarchy/import contract.
   const aiGeneratorPath = path.join(ROOT_DIR, 'src', 'components', 'AiContentGuideModal.tsx');
