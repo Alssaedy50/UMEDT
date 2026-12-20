@@ -60,6 +60,7 @@ fun NativeKotlinHubScreen(
     onOpenDictionary: () -> Unit,
     onOpenDrugs: () -> Unit,
     onOpenTopics: () -> Unit,
+    onOpenStudy: () -> Unit,
     onClose: () -> Unit
 ) {
     val dbStats = remember {
@@ -258,6 +259,20 @@ fun NativeKotlinHubScreen(
                 ) {
                     Text(
                         text = "فتح مركز المواضيع وقارئ البلوكات (Compose)",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Button(
+                    onClick = onOpenStudy,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = UmedtCyan500)
+                ) {
+                    Text(
+                        text = "فتح البطاقات التعليمية ومركز الاختبارات (Compose)",
                         fontWeight = FontWeight.Bold
                     )
                 }

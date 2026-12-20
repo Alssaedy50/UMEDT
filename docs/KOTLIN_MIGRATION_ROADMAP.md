@@ -49,9 +49,13 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Kept existing WebView Topics Hub, storage, media, and backup services 100% untouched; added on-demand SQLite mirroring on Android launcher tap in `SettingsView.tsx` and `NativeKotlinHubScreen.kt`.
 - Expanded `Phase4ComposeStateTest.kt` and `verify-release-readiness.ts`.
 
-### Phase 4d — Progressive Migration of Remaining Screens to Jetpack Compose (Next)
+### Phase 4d — Native Flashcards & Quiz Center (Completed)
+- Built `engine/NativeStudyQuizRepository.kt` (1:1 schema parity for `DictionaryTerm` flashcards, `UnifiedQuizQuestion`, and `QuizAttempt`, with accurate answer evaluation across `single_choice`, `multiple_select`, `true_false`, `image_based`, `fill_blank`, and `short_answer`) and `ui/screens/NativeStudyQuizScreen.kt` (interactive flip flashcards with live morphology breakdown + TTS, and full Quiz Center runner with difficulty filters, instant explanations, and score summary).
+- Kept all existing WebView Flashcards, Quiz Center, and storage code 100% untouched; added on-demand SQLite mirroring on Android launcher tap in `SettingsView.tsx` and `NativeKotlinHubScreen.kt`.
+- Expanded `Phase4ComposeStateTest.kt` and `verify-release-readiness.ts`.
+
+### Phase 4e — Progressive Migration of Remaining Screens to Jetpack Compose (Next)
 - Incrementally migrate remaining tabs into native Compose screens while keeping WebView parity:
-  1. Flashcards & Quiz Center
-  2. Interactive Mind Maps, PDF Reader & Medical Drawing
-  3. Library, Cloud Sync & Telegram Backup
+  1. Interactive Mind Maps, PDF Reader & Medical Drawing
+  2. Library, Cloud Sync & Telegram Backup
 - Remove the Capacitor WebView dependency only after 100% functional parity and data migration are verified.

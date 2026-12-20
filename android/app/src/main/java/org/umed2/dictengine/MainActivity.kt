@@ -424,6 +424,7 @@ class MainActivity : BridgeActivity() {
                             "native_dictionary_compose",
                             "native_drugs_compose",
                             "native_topics_compose",
+                            "native_study_quiz_compose",
                             "native_settings_compose"
                         )
                     )

@@ -847,14 +847,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  try {
+                    const bridge = (window as unknown as {
+                      UMEDAndroidBridge?: {
+                        nativeDbPut?: (k: string, v: string) => boolean;
+                        openNativeComposeScreen?: (screen: string) => boolean;
+                      };
+                    }).UMEDAndroidBridge;
+                    const syncKeys = [
+                      'dictengine_umd_terms_v2',
+                      'dictengine_umd_quiz_questions_v2',
+                      'dictengine_umd_quiz_attempts_v2'
+                    ];
+                    if (typeof bridge?.nativeDbPut === 'function') {
+                      for (const key of syncKeys) {
+                        const rawVal = window.localStorage?.getItem(key);
+                        if (rawVal) bridge.nativeDbPut(key, rawVal);
+                      }
+                    }
+                    bridge?.openNativeComposeScreen?.('study');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors"
+              >
+                البطاقات والاختبارات
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   (window as unknown as {
                     UMEDAndroidBridge?: { openNativeComposeScreen?: (screen: string) => boolean };
                   }).UMEDAndroidBridge?.openNativeComposeScreen?.('hub')
                 }
-                className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold border border-slate-700 transition-colors"
+                className="col-span-2 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold border border-slate-700 transition-colors"
               >
-                المحرك
+                مركز المحرك الأصلي (Kotlin Hub)
               </button>
             </div>
           </div>
