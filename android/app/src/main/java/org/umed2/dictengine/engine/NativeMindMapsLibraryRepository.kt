@@ -134,22 +134,22 @@ object NativeMindMapsLibraryRepository {
     const val KEY_TELEGRAM_CONFIG = "umed_telegram_backup_config_v1"
 
     fun loadMindMaps(db: NativeUmedtDatabase): List<NativeMindMapDocument> =
-        parseMindMapsJson(db.getKv(KEY_MIND_MAPS))
+        parseMindMapsJson(db.getItem(KEY_MIND_MAPS))
 
     fun loadBooks(db: NativeUmedtDatabase): List<NativeAcademicBook> =
-        parseBooksJson(db.getKv(KEY_BOOKS))
+        parseBooksJson(db.getItem(KEY_BOOKS))
 
     fun loadExams(db: NativeUmedtDatabase): List<NativeAcademicExam> =
-        parseExamsJson(db.getKv(KEY_EXAMS))
+        parseExamsJson(db.getItem(KEY_EXAMS))
 
     fun loadCloudSyncSummary(db: NativeUmedtDatabase): NativeCloudSyncSummary =
         parseCloudSyncSummary(
-            queueRaw = db.getKv(KEY_SYNC_QUEUE),
-            lastSyncedAt = db.getKv(KEY_LAST_SYNCED_AT)
+            queueRaw = db.getItem(KEY_SYNC_QUEUE),
+            lastSyncedAt = db.getItem(KEY_LAST_SYNCED_AT)
         )
 
     fun loadTelegramBackupStatus(db: NativeUmedtDatabase): NativeTelegramBackupStatus =
-        parseTelegramBackupStatus(db.getKv(KEY_TELEGRAM_CONFIG))
+        parseTelegramBackupStatus(db.getItem(KEY_TELEGRAM_CONFIG))
 
     fun parseMindMapsJson(raw: String?): List<NativeMindMapDocument> {
         if (raw.isNullOrBlank()) return emptyList()
