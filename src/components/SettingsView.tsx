@@ -877,6 +877,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  try {
+                    const bridge = (window as unknown as {
+                      UMEDAndroidBridge?: {
+                        nativeDbPut?: (k: string, v: string) => boolean;
+                        openNativeComposeScreen?: (screen: string) => boolean;
+                      };
+                    }).UMEDAndroidBridge;
+                    const syncKeys = [
+                      'dictengine_umd_mind_maps_v1',
+                      'dictengine_umd_books_v2',
+                      'dictengine_umd_exams_v2',
+                      'umed_cloud_sync_queue_v1',
+                      'umed_cloud_last_synced_at_v1'
+                    ];
+                    if (typeof bridge?.nativeDbPut === 'function') {
+                      for (const key of syncKeys) {
+                        const rawVal = window.localStorage?.getItem(key);
+                        if (rawVal) bridge.nativeDbPut(key, rawVal);
+                      }
+                      const rawTg = window.localStorage?.getItem('umed_telegram_backup_config_v1');
+                      if (rawTg) {
+                        try {
+                          const parsedTg = JSON.parse(rawTg) as Record<string, unknown>;
+                          const safeTg = {
+                            ...parsedTg,
+                            hasBotToken: Boolean(parsedTg.botToken || parsedTg.encryptedBotToken),
+                            botToken: '',
+                            encryptedBotToken: ''
+                          };
+                          bridge.nativeDbPut('umed_telegram_backup_config_v1', JSON.stringify(safeTg));
+                        } catch {
+                          // ignore malformed config
+                        }
+                      }
+                    }
+                    bridge?.openNativeComposeScreen?.('library');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="col-span-2 px-2.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-colors"
+              >
+                الخرائط الذهنية والمكتبة والمزامنة
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   (window as unknown as {
                     UMEDAndroidBridge?: { openNativeComposeScreen?: (screen: string) => boolean };

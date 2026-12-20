@@ -8,6 +8,7 @@ enum class NativeComposeScreen(val routeKey: String) {
     DRUGS("drugs"),
     TOPICS("topics"),
     STUDY("study"),
+    LIBRARY("library"),
     HUB("hub");
 
     companion object {
@@ -18,6 +19,7 @@ enum class NativeComposeScreen(val routeKey: String) {
                 "drugs", "drug", "pharmacology", "medications" -> DRUGS
                 "topics", "topic", "articles", "blocks", "subjects" -> TOPICS
                 "study", "quiz", "flashcards", "exam" -> STUDY
+                "library", "mindmaps", "mindmap", "sync", "backup", "telegram" -> LIBRARY
                 "hub", "settings", "kotlin", "runtime", "status" -> HUB
                 else -> NONE
             }

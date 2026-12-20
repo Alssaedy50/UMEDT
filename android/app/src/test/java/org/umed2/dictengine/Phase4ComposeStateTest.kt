@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.umed2.dictengine.engine.NativeDrugRepository
+import org.umed2.dictengine.engine.NativeMindMapsLibraryRepository
 import org.umed2.dictengine.engine.NativeStudyQuizRepository
 import org.umed2.dictengine.engine.NativeTopicsRepository
 import org.umed2.dictengine.ui.NativeComposeRouterState
@@ -22,6 +23,9 @@ class Phase4ComposeStateTest {
         assertEquals(NativeComposeScreen.TOPICS, NativeComposeScreen.fromRoute("blocks"))
         assertEquals(NativeComposeScreen.STUDY, NativeComposeScreen.fromRoute("study"))
         assertEquals(NativeComposeScreen.STUDY, NativeComposeScreen.fromRoute("quiz"))
+        assertEquals(NativeComposeScreen.LIBRARY, NativeComposeScreen.fromRoute("library"))
+        assertEquals(NativeComposeScreen.LIBRARY, NativeComposeScreen.fromRoute("mindmaps"))
+        assertEquals(NativeComposeScreen.LIBRARY, NativeComposeScreen.fromRoute("telegram"))
         assertEquals(NativeComposeScreen.HUB, NativeComposeScreen.fromRoute("hub"))
         assertEquals(NativeComposeScreen.HUB, NativeComposeScreen.fromRoute("settings"))
         assertEquals(NativeComposeScreen.NONE, NativeComposeScreen.fromRoute("unknown-route"))
@@ -40,6 +44,9 @@ class Phase4ComposeStateTest {
 
         assertTrue(router.open("drugs"))
         assertEquals(NativeComposeScreen.DRUGS, router.currentScreen)
+
+        assertTrue(router.open("library"))
+        assertEquals(NativeComposeScreen.LIBRARY, router.currentScreen)
 
         assertTrue(router.open("hub"))
         assertEquals(NativeComposeScreen.HUB, router.currentScreen)
@@ -176,5 +183,79 @@ class Phase4ComposeStateTest {
         assertFalse(NativeStudyQuizRepository.evaluateQuizAnswer(questions[0], setOf("B"), ""))
         assertTrue(NativeStudyQuizRepository.evaluateQuizAnswer(questions[1], emptySet(), "nac"))
         assertFalse(NativeStudyQuizRepository.evaluateQuizAnswer(questions[1], emptySet(), "naloxone"))
+    }
+
+    @Test
+    fun nativeMindMapsLibraryRepository_parsesMindMapsBooksSyncAndRedactsTelegram() {
+        val mapsJson = """
+            [
+              {
+                "id": "mm-sepsis",
+                "title": "خوارزمية الإنتان",
+                "style": "medical_flow",
+                "rootNodeId": "n1",
+                "nodes": [
+                  {"id":"n1","label":"Sepsis","parentId":null,"role":"root","order":0},
+                  {"id":"n2","label":"qSOFA >= 2","parentId":"n1","role":"diagnosis","order":1},
+                  {"id":"n3","label":"IV Broad-Spectrum Antibiotics","parentId":"n2","role":"treatment","order":2}
+                ],
+                "edges": [
+                  {"id":"e1","sourceId":"n2","targetId":"n3","label":"Within 1 hour","directed":true}
+                ],
+                "tags": ["ICU", "Emergency"]
+              }
+            ]
+        """.trimIndent()
+
+        val maps = NativeMindMapsLibraryRepository.parseMindMapsJson(mapsJson)
+        assertEquals(1, maps.size)
+        val outline = NativeMindMapsLibraryRepository.buildMindMapTreeOutline(maps[0])
+        assertEquals(3, outline.size)
+        assertEquals(0, outline[0].depth)
+        assertEquals(1, outline[1].depth)
+        assertEquals(2, outline[2].depth)
+
+        val collapsedOutline = NativeMindMapsLibraryRepository.buildMindMapTreeOutline(maps[0], setOf("n2"))
+        assertEquals(2, collapsedOutline.size)
+        assertEquals(1, NativeMindMapsLibraryRepository.searchMindMaps(maps, "qSOFA").size)
+
+        val booksJson = """
+            [
+              {"id":"bk1","titleEn":"Harrison's Internal Medicine","titleAr":"هاريسون للطب الباطني","authors":["Kasper"],"edition":"21st","year":2022,"favorite":true,"readingProgressPercent":45}
+            ]
+        """.trimIndent()
+        val books = NativeMindMapsLibraryRepository.parseBooksJson(booksJson)
+        assertEquals(1, books.size)
+        assertEquals(1, NativeMindMapsLibraryRepository.searchBooks(books, "هاريسون", true).size)
+
+        val queueJson = """
+            [
+              {"id":"sq1","entityType":"topic","entityId":"t1","title":"AFib","status":"pending","attempts":1,"sizeBytes":2048},
+              {"id":"sq2","entityType":"term","entityId":"tr1","title":"Edema","status":"synced","attempts":1,"sizeBytes":512}
+            ]
+        """.trimIndent()
+        val syncSummary = NativeMindMapsLibraryRepository.parseCloudSyncSummary(queueJson, "2026-12-20T15:00:00Z")
+        assertEquals(1, syncSummary.pendingCount)
+        assertEquals(1, syncSummary.syncedCount)
+        assertEquals(0, syncSummary.failedCount)
+
+        val telegramJson = """
+            {
+              "enabled": true,
+              "botToken": "123456:SECRET_TOKEN",
+              "chatId": "-100987654321",
+              "schedule": "daily",
+              "backupFileFormat": "zip",
+              "lastBackupAt": "2026-12-20T14:30:00Z",
+              "lastBackupFileName": "UMEDT_backup.zip",
+              "lastBackupSummary": {"termsCount": 120, "topicsCount": 18, "drugsCount": 42, "mindMapsCount": 6}
+            }
+        """.trimIndent()
+        val tgStatus = NativeMindMapsLibraryRepository.parseTelegramBackupStatus(telegramJson)
+        assertTrue(tgStatus.enabled)
+        assertTrue(tgStatus.hasBotToken)
+        assertEquals("-1***321", tgStatus.chatIdMasked)
+        assertEquals(120, tgStatus.termsCount)
+        assertEquals(6, tgStatus.mindMapsCount)
     }
 }

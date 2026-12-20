@@ -425,6 +425,7 @@ class MainActivity : BridgeActivity() {
                             "native_drugs_compose",
                             "native_topics_compose",
                             "native_study_quiz_compose",
+                            "native_mindmaps_library_compose",
                             "native_settings_compose"
                         )
                     )

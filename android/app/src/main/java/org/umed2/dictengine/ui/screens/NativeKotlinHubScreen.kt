@@ -61,6 +61,7 @@ fun NativeKotlinHubScreen(
     onOpenDrugs: () -> Unit,
     onOpenTopics: () -> Unit,
     onOpenStudy: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onClose: () -> Unit
 ) {
     val dbStats = remember {
@@ -82,12 +83,13 @@ fun NativeKotlinHubScreen(
             "Jetpack Compose UI",
             "Offline Dictionary (189K)",
             "Medical Morphology (220 Affixes)",
-            "Knowledge Linker",
-            "Pharmacology Linker",
+            "Drugs & Monograph",
+            "Topics & Blocks Reader",
+            "Flashcards & Quiz Center",
+            "Mind Maps & Library",
+            "Cloud Sync & Telegram Status",
             "Native SQLite Storage",
-            "UMED Package Verifier",
-            "Android Keystore Crypto",
-            "Native Speech & TTS"
+            "Android Keystore Crypto"
         )
     }
 
@@ -162,7 +164,7 @@ fun NativeKotlinHubScreen(
                             fontSize = 12.sp
                         )
                         Text(
-                            text = "المرحلة الحالية: المرحلة 4 (Jetpack Compose + محركات Kotlin الأصلية)",
+                            text = "المرحلة الحالية: المرحلة 4e (Jetpack Compose + محركات Kotlin الكاملة)",
                             color = UmedtCyan500,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -273,6 +275,20 @@ fun NativeKotlinHubScreen(
                 ) {
                     Text(
                         text = "فتح البطاقات التعليمية ومركز الاختبارات (Compose)",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Button(
+                    onClick = onOpenLibrary,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = UmedtEmerald500)
+                ) {
+                    Text(
+                        text = "فتح الخرائط الذهنية والمكتبة والمزامنة (Compose)",
                         fontWeight = FontWeight.Bold
                     )
                 }

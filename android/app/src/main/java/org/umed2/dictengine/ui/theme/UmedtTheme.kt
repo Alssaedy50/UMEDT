@@ -15,6 +15,7 @@ val UmedtEmerald500 = Color(0xFF10B981)
 val UmedtEmerald400 = Color(0xFF34D399)
 val UmedtCyan500 = Color(0xFF06B6D4)
 val UmedtAmber400 = Color(0xFFFBBF24)
+val UmedtRose400 = Color(0xFFFB7185)
 
 private val UmedtDarkColorScheme = darkColorScheme(
     primary = UmedtEmerald500,
