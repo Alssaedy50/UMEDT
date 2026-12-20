@@ -39,23 +39,8 @@ function readRawStorage(key: string): string | null {
   return memoryDrugsCache.get(key) ?? null;
 }
 
-function mirrorDrugsToNativeDb(key: string, value: string): void {
-  if (key !== DRUGS_STORAGE_KEY || typeof window === 'undefined') return;
-  try {
-    const bridge = (window as unknown as {
-      UMEDAndroidBridge?: { nativeDbPut?: (k: string, v: string) => boolean };
-    }).UMEDAndroidBridge;
-    if (typeof bridge?.nativeDbPut === 'function') {
-      bridge.nativeDbPut(DRUGS_STORAGE_KEY, value);
-    }
-  } catch {
-    // Silent fallback on Web/Node
-  }
-}
-
 function writeRawStorage(key: string, value: string): boolean {
   memoryDrugsCache.set(key, value);
-  mirrorDrugsToNativeDb(key, value);
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
     window.localStorage.setItem(key, value);

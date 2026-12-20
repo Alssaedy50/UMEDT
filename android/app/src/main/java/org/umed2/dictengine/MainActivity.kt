@@ -41,7 +41,6 @@ import org.umed2.dictengine.nativebridge.NativeNetworkBridge
 import org.umed2.dictengine.nativebridge.NativeSpeechTtsManager
 import org.umed2.dictengine.storage.NativeUmedPackageVerifier
 import org.umed2.dictengine.storage.NativeUmedtDatabase
-import org.umed2.dictengine.ui.NativeComposeHost
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -62,7 +61,6 @@ class MainActivity : BridgeActivity() {
     private lateinit var speechTtsManager: NativeSpeechTtsManager
     private lateinit var offlineDictionaryEngine: NativeOfflineDictionaryEngine
     private lateinit var nativeDatabase: NativeUmedtDatabase
-    private lateinit var nativeComposeHost: NativeComposeHost
     private var lastRootBackPressAtMs: Long = 0L
     private var backExitToast: Toast? = null
 
@@ -97,28 +95,6 @@ class MainActivity : BridgeActivity() {
             nativeDatabase = NativeUmedtDatabase(applicationContext)
         }
         return nativeDatabase
-    }
-
-    private fun ensureNativeComposeHost(): NativeComposeHost {
-        if (!::nativeComposeHost.isInitialized) {
-            nativeComposeHost = NativeComposeHost(
-                activity = this,
-                offlineEngineProvider = { ensureOfflineDictionaryEngine() },
-                databaseProvider = { ensureNativeDatabase() },
-                onSpeak = { text ->
-                    ensureSpeechTtsManager().speakText(text, "en-US", "compose-tts")
-                },
-                onCopy = { text ->
-                    try {
-                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("UMEDT", text))
-                        Toast.makeText(this, "تم النسخ إلى الحافظة", Toast.LENGTH_SHORT).show()
-                    } catch (_: Exception) {
-                    }
-                }
-            )
-        }
-        return nativeComposeHost
     }
 
     override fun load() {
@@ -205,9 +181,6 @@ class MainActivity : BridgeActivity() {
     private fun registerAndroidBackNavigationHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (::nativeComposeHost.isInitialized && nativeComposeHost.handleBackPress()) {
-                    return
-                }
                 try {
                     val webView = bridge?.webView
                     if (webView == null) {
@@ -403,7 +376,7 @@ class MainActivity : BridgeActivity() {
         fun getNativeRuntimeInfo(): String {
             return JSONObject().apply {
                 put("language", "kotlin")
-                put("migrationPhase", 4)
+                put("migrationPhase", 3)
                 put("appId", packageName)
                 put(
                     "capabilities",
@@ -419,42 +392,11 @@ class MainActivity : BridgeActivity() {
                             "term_identity",
                             "medical_morphology",
                             "knowledge_linker",
-                            "pharmacology_linker",
-                            "jetpack_compose_ui",
-                            "native_dictionary_compose",
-                            "native_drugs_compose",
-                            "native_topics_compose",
-                            "native_study_quiz_compose",
-                            "native_mindmaps_library_compose",
-                            "native_settings_compose"
+                            "pharmacology_linker"
                         )
                     )
                 )
             }.toString()
-        }
-
-        // --- Phase 4: Native Jetpack Compose Hybrid UI Host ---
-
-        @JavascriptInterface
-        fun isNativeComposeAvailable(): Boolean = true
-
-        @JavascriptInterface
-        fun openNativeComposeScreen(screen: String?): Boolean {
-            return try {
-                ensureNativeComposeHost().openScreen(screen)
-            } catch (_: Exception) {
-                false
-            }
-        }
-
-        @JavascriptInterface
-        fun closeNativeComposeScreen() {
-            try {
-                if (::nativeComposeHost.isInitialized) {
-                    nativeComposeHost.closeScreen()
-                }
-            } catch (_: Exception) {
-            }
         }
 
         // --- Phase 3: Native Kotlin Medical Morphology, Knowledge Linker & Pharmacology Linker ---
