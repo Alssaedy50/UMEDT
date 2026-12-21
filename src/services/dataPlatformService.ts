@@ -227,7 +227,39 @@ const VALID_ABBR_CATEGORIES = new Set<AbbreviationCategory>([
  * Compares two semantic version strings (e.g. "2.1.0" vs "2.0.0").
  * Returns -1 if a < b, 0 if a == b, 1 if a > b.
  */
+interface UmedNativeDataPlatformBridge {
+  compareSemverNative?: (a: string, b: string) => number;
+  compareDataVersionsNative?: (a: string, b: string) => number;
+  checkManifestCompatibilityNative?: (
+    manifestJson: string,
+    appVersion: string,
+    dbSchemaVersion: number
+  ) => string;
+  validateSafeZipEntryPathNative?: (rawFileName: string, maxPathDepth: number) => string;
+  normalizePemStringNative?: (rawPem: string, preferredLabel: string) => string;
+  normalizeManifestUrlNative?: (inputUrl: string) => string;
+}
+
+function getNativeDataPlatformBridge(): UmedNativeDataPlatformBridge | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeDataPlatformBridge })
+      .UMEDAndroidBridge;
+    return bridge || null;
+  } catch {
+    return null;
+  }
+}
+
 export function compareSemver(a: string, b: string): number {
+  try {
+    const bridge = getNativeDataPlatformBridge();
+    if (typeof bridge?.compareSemverNative === 'function') {
+      return Number(bridge.compareSemverNative(String(a || ''), String(b || '')));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const cleanA = a
     .replace(/^v/i, '')
     .split(/[+-]/)[0]
@@ -253,6 +285,14 @@ export function compareSemver(a: string, b: string): number {
  * Returns 1 if a > b, -1 if a < b, 0 if equal.
  */
 export function compareDataVersions(a: string, b: string): number {
+  try {
+    const bridge = getNativeDataPlatformBridge();
+    if (typeof bridge?.compareDataVersionsNative === 'function') {
+      return Number(bridge.compareDataVersionsNative(String(a || ''), String(b || '')));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const normA = a.trim().replace(/^v/i, '');
   const normB = b.trim().replace(/^v/i, '');
   if (normA === normB) return 0;
@@ -268,6 +308,25 @@ export function checkManifestCompatibility(manifest: Partial<DataPackageManifest
   compatible: boolean;
   reason?: string;
 } {
+  try {
+    const bridge = getNativeDataPlatformBridge();
+    if (typeof bridge?.checkManifestCompatibilityNative === 'function') {
+      const parsed = JSON.parse(
+        bridge.checkManifestCompatibilityNative(
+          JSON.stringify(manifest || {}),
+          APP_VERSION,
+          DB_SCHEMA_VERSION
+        )
+      );
+      if (parsed && typeof parsed.compatible === 'boolean') {
+        return parsed.reason
+          ? { compatible: parsed.compatible, reason: String(parsed.reason) }
+          : { compatible: parsed.compatible };
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   if (typeof manifest.schemaVersion === 'number' && manifest.schemaVersion !== DB_SCHEMA_VERSION) {
     return {
       compatible: false,
@@ -1254,6 +1313,19 @@ export function validateSafeZipEntryPath(
   violationCode?: ZipSecurityViolationCode;
   reason?: string;
 } {
+  try {
+    const bridge = getNativeDataPlatformBridge();
+    if (typeof bridge?.validateSafeZipEntryPathNative === 'function') {
+      const parsed = JSON.parse(
+        bridge.validateSafeZipEntryPathNative(String(rawFileName || ''), maxPathDepth)
+      );
+      if (parsed && typeof parsed.safe === 'boolean') {
+        return parsed;
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   if (!rawFileName || rawFileName.includes('\0')) {
     return {
       safe: false,
@@ -2688,6 +2760,14 @@ export function normalizePemString(
   rawPem: string,
   preferredLabel?: 'PUBLIC KEY' | 'PRIVATE KEY'
 ): string {
+  try {
+    const bridge = getNativeDataPlatformBridge();
+    if (typeof bridge?.normalizePemStringNative === 'function') {
+      return bridge.normalizePemStringNative(String(rawPem || ''), preferredLabel || '');
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const cleaned = (rawPem || '').replace(/\\n/g, '\n').trim();
   if (!cleaned) return '';
   if (cleaned.includes('-----BEGIN') && cleaned.includes('-----END')) {
@@ -3301,6 +3381,14 @@ function resolveDownloadUrl(manifestUrl: string, downloadUrl?: string): string |
  * automatically into the raw direct manifest JSON URL.
  */
 export function normalizeManifestUrl(inputUrl: string): string {
+  try {
+    const bridge = getNativeDataPlatformBridge();
+    if (typeof bridge?.normalizeManifestUrlNative === 'function') {
+      return bridge.normalizeManifestUrlNative(String(inputUrl || ''));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   let url = (inputUrl || '').trim();
   if (!url) return '';
 

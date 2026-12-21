@@ -36,6 +36,7 @@ import org.umed2.dictengine.engine.NativeOfflineDictionaryEngine
 import org.umed2.dictengine.engine.NativeDrugEngine
 import org.umed2.dictengine.engine.NativeQuizEngine
 import org.umed2.dictengine.engine.NativeLearningHierarchyEngine
+import org.umed2.dictengine.engine.NativeDataPlatformEngine
 import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
@@ -791,6 +792,49 @@ class MainActivity : BridgeActivity() {
         @JavascriptInterface
         fun normalizeMediaAssetRecordNative(rawJson: String?): String {
             return NativeLearningHierarchyEngine.normalizeMediaAssetRecordJson(rawJson)
+        }
+
+        @JavascriptInterface
+        fun compareSemverNative(a: String?, b: String?): Int {
+            return NativeDataPlatformEngine.compareSemver(a, b)
+        }
+
+        @JavascriptInterface
+        fun compareDataVersionsNative(a: String?, b: String?): Int {
+            return NativeDataPlatformEngine.compareDataVersions(a, b)
+        }
+
+        @JavascriptInterface
+        fun checkManifestCompatibilityNative(
+            manifestJson: String?,
+            appVersion: String?,
+            dbSchemaVersion: Int
+        ): String {
+            return NativeDataPlatformEngine.checkManifestCompatibilityJson(
+                manifestJson,
+                appVersion,
+                dbSchemaVersion
+            )
+        }
+
+        @JavascriptInterface
+        fun validateSafeZipEntryPathNative(rawFileName: String?, maxPathDepth: Int): String {
+            return NativeDataPlatformEngine.validateSafeZipEntryPathJson(rawFileName, maxPathDepth)
+        }
+
+        @JavascriptInterface
+        fun normalizePemStringNative(rawPem: String?, preferredLabel: String?): String {
+            return NativeDataPlatformEngine.normalizePemString(rawPem, preferredLabel)
+        }
+
+        @JavascriptInterface
+        fun normalizeManifestUrlNative(inputUrl: String?): String {
+            return NativeDataPlatformEngine.normalizeManifestUrl(inputUrl)
+        }
+
+        @JavascriptInterface
+        fun computeSha256HexFromBase64Native(base64Payload: String?): String {
+            return NativeDataPlatformEngine.computeSha256HexFromBase64(base64Payload)
         }
 
         @JavascriptInterface

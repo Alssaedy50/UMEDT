@@ -44,3 +44,8 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Built `engine/NativeLearningHierarchyEngine.kt` with 1:1 parity for topic hierarchy resolution/healing (`resolveEffectiveTopicHierarchy`), bilingual heading splitting (`splitBilingualHeading`), and normalization of academic books, exam packages, and media asset records.
 - Exposed all 5 native bridge methods in `MainActivity.kt` and wired `src/services/learningHierarchyService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
 - Added unit tests in `NativeLearningHierarchyEngineTest.kt`.
+
+### Phase 7 — Native Kotlin Data Platform Security & Versioning Engine (Completed)
+- Built `engine/NativeDataPlatformEngine.kt` with 1:1 parity for SemVer/CalVer comparison, manifest schema/minAppVersion compatibility checks, Zip Slip & dangerous archive extension guarding, PEM key normalization, GitHub/CDN manifest URL normalization, and native SHA-256 hashing.
+- Exposed all 7 native bridge methods in `MainActivity.kt` and wired `src/services/dataPlatformService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
+- Added unit tests in `NativeDataPlatformEngineTest.kt`.
