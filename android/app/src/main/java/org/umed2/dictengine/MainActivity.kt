@@ -34,6 +34,7 @@ import org.umed2.dictengine.engine.MedicalMorphologyEngine
 import org.umed2.dictengine.engine.NativeKnowledgeLinker
 import org.umed2.dictengine.engine.NativeOfflineDictionaryEngine
 import org.umed2.dictengine.engine.NativeDrugEngine
+import org.umed2.dictengine.engine.NativeQuizEngine
 import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
@@ -727,6 +728,37 @@ class MainActivity : BridgeActivity() {
             favoritesOnly: Boolean
         ): String {
             return NativeDrugEngine.searchDrugIds(drugsJson, query, drugClass, favoritesOnly)
+        }
+
+        @JavascriptInterface
+        fun evaluateQuizQuestionAnswerNative(
+            questionJson: String?,
+            userResponseJson: String?
+        ): Boolean {
+            return NativeQuizEngine.evaluateQuizQuestionAnswer(questionJson, userResponseJson)
+        }
+
+        @JavascriptInterface
+        fun normalizeQuestionStemKeyNative(raw: String?): String {
+            return NativeQuizEngine.normalizeQuestionStemKey(raw)
+        }
+
+        @JavascriptInterface
+        fun computeQuestionIdentityFingerprintNative(questionJson: String?): String {
+            return NativeQuizEngine.computeQuestionIdentityFingerprint(questionJson)
+        }
+
+        @JavascriptInterface
+        fun isQuestionContentEquivalentNative(
+            existingJson: String?,
+            incomingJson: String?
+        ): Boolean {
+            return NativeQuizEngine.isQuestionContentEquivalent(existingJson, incomingJson)
+        }
+
+        @JavascriptInterface
+        fun scoreQuizAttemptNative(totalQuestions: Int, answersJson: String?): String {
+            return NativeQuizEngine.scoreQuizAttemptJson(totalQuestions, answersJson)
         }
 
         @JavascriptInterface

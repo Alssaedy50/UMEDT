@@ -1,6 +1,6 @@
 # UMEDT Gradual Kotlin Migration Roadmap
 
-This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`org.umed2.dictengine`) from the Capacitor/TypeScript WebView architecture to native **Kotlin + Jetpack Compose** without losing any existing feature, user data, or release signing compatibility.
+This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`org.umed2.dictengine`) from the Capacitor/TypeScript WebView architecture to native **Kotlin Gradle DSL & Kotlin backend engines** behind the exact existing React/Tailwind UI without losing any existing feature, user data, or release signing compatibility.
 
 ## Core Invariants (Must Never Break)
 - **Application ID & Release Signing:** `org.umed2.dictengine` with V1+V2+V3 release signing preserved so every update installs cleanly over existing user devices.
@@ -31,19 +31,11 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Built `engine/NativePharmacologyLinker.kt` (`normalizeToken`, `hasWholePhraseMatch`, `reconcileBidirectionalDrugTopicLinksJson`, `resolveSuggestedTopicIdsForDrugJson`).
 - Exposed all Phase 3 native bridges in `MainActivity.kt` (`migrationPhase = 3`) and added JUnit unit tests in `Phase3KotlinEngineTest.kt`.
 
-### Phase 4 — Jetpack Compose UI Shell & Progressive Screen Migration (Next)
-
-- Enable Jetpack Compose in `android/app/build.gradle` and introduce a hybrid host allowing individual tabs/screens to switch to native Compose while unmigrated screens stay on WebView:
-  1. Settings & Import Groups
-  2. Dictionary & Term Detail Sheet
-  3. Drugs Dictionary & Drug Profile
-  4. Topics Hub & Content Block Reader/Editor
-  5. Flashcards & Quiz Center
-  6. Interactive Mind Maps, PDF Reader & Medical Drawing
-  7. Library, Cloud Sync & Telegram Backup
-- Remove the Capacitor WebView dependency only after 100% functional parity and data migration are verified.
-
-
 ### Phase 4 — Gradle Kotlin DSL & Native Drugs/Barcode Engine (Completed)
 - Migrated Android Gradle build scripts from Groovy (`settings.gradle`, `build.gradle`, `app/build.gradle`) to Kotlin DSL (`settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`).
 - Built `engine/NativeDrugEngine.kt` (1:1 parity for barcode normalization, GTIN-13/GTIN-14 lookup, and 12-tier offline drug search) and wired `drugStorageService.ts` directly to Kotlin on Android behind the exact existing UI.
+
+### Phase 5 — Native Kotlin Quiz Engine & Evaluation (Completed)
+- Built `engine/NativeQuizEngine.kt` with 1:1 parity for all 7 quiz question types (`single_choice`, `true_false`, `image_based`, `multiple_select`, `matching`, `fill_blank`, `short_answer`), stem key normalization, deterministic identity fingerprinting, content equivalence checks, and attempt scoring.
+- Exposed `evaluateQuizQuestionAnswerNative`, `normalizeQuestionStemKeyNative`, `computeQuestionIdentityFingerprintNative`, `isQuestionContentEquivalentNative`, and `scoreQuizAttemptNative` in `MainActivity.kt` and wired `src/services/quizEngineService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
+- Added unit tests in `NativeQuizEngineTest.kt`.

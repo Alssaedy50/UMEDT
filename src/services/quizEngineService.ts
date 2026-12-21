@@ -935,6 +935,24 @@ export function parseAndValidateQuestionsJsonOrCsv(
   return parseAndValidateBulkQuestionsText(content, defaults);
 }
 
+interface UmedNativeQuizBridge {
+  evaluateQuizQuestionAnswerNative?: (questionJson: string, userResponseJson: string) => boolean;
+  normalizeQuestionStemKeyNative?: (raw: string) => string;
+  computeQuestionIdentityFingerprintNative?: (questionJson: string) => string;
+  isQuestionContentEquivalentNative?: (existingJson: string, incomingJson: string) => boolean;
+  scoreQuizAttemptNative?: (totalQuestions: number, answersJson: string) => string;
+}
+
+function getNativeQuizBridge(): UmedNativeQuizBridge | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeQuizBridge }).UMEDAndroidBridge;
+    return bridge || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Evaluates a user's answer for any of the 7 supported question types.
  */
@@ -946,6 +964,19 @@ export function evaluateQuizQuestionAnswer(
     matchingMap?: Record<string, string>;
   }
 ): boolean {
+  try {
+    const bridge = getNativeQuizBridge();
+    if (typeof bridge?.evaluateQuizQuestionAnswerNative === 'function') {
+      return Boolean(
+        bridge.evaluateQuizQuestionAnswerNative(
+          JSON.stringify(question),
+          JSON.stringify(userResponse || {})
+        )
+      );
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   if (
     question.type === 'single_choice' ||
     question.type === 'true_false' ||
@@ -1025,6 +1056,14 @@ function normalizeTextToken(raw?: string): string {
 }
 
 export function normalizeQuestionStemKey(raw?: string): string {
+  try {
+    const bridge = getNativeQuizBridge();
+    if (typeof bridge?.normalizeQuestionStemKeyNative === 'function') {
+      return bridge.normalizeQuestionStemKeyNative(String(raw || ''));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const withoutPrefix = String(raw || '')
     .trim()
     .replace(/^(?:q\s*\d+|\d+)\s*[.):\-–—]+\s*/i, '')
@@ -1042,6 +1081,14 @@ export function computeQuestionIdentityFingerprint(
     'type' | 'questionEn' | 'options' | 'acceptableAnswers' | 'matchingPairs'
   >
 ): string {
+  try {
+    const bridge = getNativeQuizBridge();
+    if (typeof bridge?.computeQuestionIdentityFingerprintNative === 'function') {
+      return bridge.computeQuestionIdentityFingerprintNative(JSON.stringify(q));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const stemKey = normalizeQuestionStemKey(q.questionEn);
   const typeKey = String(q.type || 'single_choice').toLowerCase();
   if (!stemKey) return '';
@@ -1080,6 +1127,19 @@ export function isQuestionContentEquivalent(
   existing: UnifiedQuizQuestion,
   incoming: UnifiedQuizQuestion
 ): boolean {
+  try {
+    const bridge = getNativeQuizBridge();
+    if (typeof bridge?.isQuestionContentEquivalentNative === 'function') {
+      return Boolean(
+        bridge.isQuestionContentEquivalentNative(
+          JSON.stringify(existing),
+          JSON.stringify(incoming)
+        )
+      );
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   if (existing.type !== incoming.type) return false;
   if (normalizeQuestionStemKey(existing.questionEn) !== normalizeQuestionStemKey(incoming.questionEn)) {
     return false;
@@ -1595,11 +1655,28 @@ export function buildQuizAttemptRecord(params: {
   answers: QuizAttemptAnswer[];
   durationSeconds: number;
 }): QuizAttemptRecord {
-  const totalQuestions = params.questions.length;
-  const correctCount = params.answers.filter((a) => a.isCorrect).length;
-  const wrongCount = Math.max(0, totalQuestions - correctCount);
-  const scorePercent =
+  let totalQuestions = params.questions.length;
+  let correctCount = params.answers.filter((a) => a.isCorrect).length;
+  let wrongCount = Math.max(0, totalQuestions - correctCount);
+  let scorePercent =
     totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+
+  try {
+    const bridge = getNativeQuizBridge();
+    if (typeof bridge?.scoreQuizAttemptNative === 'function') {
+      const scored = JSON.parse(
+        bridge.scoreQuizAttemptNative(totalQuestions, JSON.stringify(params.answers || []))
+      );
+      if (scored && typeof scored.scorePercent === 'number') {
+        totalQuestions = scored.totalQuestions;
+        correctCount = scored.correctCount;
+        wrongCount = scored.wrongCount;
+        scorePercent = scored.scorePercent;
+      }
+    }
+  } catch {
+    // keep JS fallback scoring
+  }
 
   return {
     id: `attempt-${Date.now()}`,
