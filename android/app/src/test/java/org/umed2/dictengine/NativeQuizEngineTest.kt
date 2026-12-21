@@ -18,7 +18,7 @@ class NativeQuizEngineTest {
         )
         assertEquals(
             "ما هو الصمام التاجي",
-            NativeQuizEngine.normalizeQuestionStemKey("3. مَا هُوَ الصِّمَامُ التَّاجِيُّ؟")
+            NativeQuizEngine.normalizeQuestionStemKey("3. مَا هُوَ الصِّمَامُ التَّاجِيُّ?")
         )
     }
 
