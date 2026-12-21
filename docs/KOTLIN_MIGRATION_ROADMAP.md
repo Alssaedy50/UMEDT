@@ -49,3 +49,8 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Built `engine/NativeDataPlatformEngine.kt` with 1:1 parity for SemVer/CalVer comparison, manifest schema/minAppVersion compatibility checks, Zip Slip & dangerous archive extension guarding, PEM key normalization, GitHub/CDN manifest URL normalization, and native SHA-256 hashing.
 - Exposed all 7 native bridge methods in `MainActivity.kt` and wired `src/services/dataPlatformService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
 - Added unit tests in `NativeDataPlatformEngineTest.kt`.
+
+### Phase 8 — Native Kotlin Telegram Backup Sanitization & Schedule Engine (Completed)
+- Built `engine/NativeTelegramBackupEngine.kt` with 1:1 parity for bot token masking/redaction, inline binary media stripping for topics and books prior to backup packaging, and scheduled backup due-time evaluation.
+- Exposed all 5 native bridge methods in `MainActivity.kt` and wired `src/services/telegramBackupService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
+- Added unit tests in `NativeTelegramBackupEngineTest.kt`.

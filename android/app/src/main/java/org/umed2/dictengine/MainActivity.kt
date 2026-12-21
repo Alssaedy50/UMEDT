@@ -37,6 +37,7 @@ import org.umed2.dictengine.engine.NativeDrugEngine
 import org.umed2.dictengine.engine.NativeQuizEngine
 import org.umed2.dictengine.engine.NativeLearningHierarchyEngine
 import org.umed2.dictengine.engine.NativeDataPlatformEngine
+import org.umed2.dictengine.engine.NativeTelegramBackupEngine
 import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
@@ -835,6 +836,39 @@ class MainActivity : BridgeActivity() {
         @JavascriptInterface
         fun computeSha256HexFromBase64Native(base64Payload: String?): String {
             return NativeDataPlatformEngine.computeSha256HexFromBase64(base64Payload)
+        }
+
+        @JavascriptInterface
+        fun maskBotTokenForDisplayNative(token: String?): String {
+            return NativeTelegramBackupEngine.maskBotTokenForDisplay(token)
+        }
+
+        @JavascriptInterface
+        fun redactBotTokenFromTextNative(text: String?, token: String?): String {
+            return NativeTelegramBackupEngine.redactBotTokenFromText(text, token)
+        }
+
+        @JavascriptInterface
+        fun stripBinaryMediaFromTopicsForBackupNative(topicsJson: String?): String {
+            return NativeTelegramBackupEngine.stripBinaryMediaFromTopicsForBackupJson(topicsJson)
+        }
+
+        @JavascriptInterface
+        fun stripBinaryMediaFromBooksForBackupNative(booksJson: String?): String {
+            return NativeTelegramBackupEngine.stripBinaryMediaFromBooksForBackupJson(booksJson)
+        }
+
+        @JavascriptInterface
+        fun isTelegramScheduleDueByElapsedHoursNative(
+            schedule: String?,
+            customIntervalHours: Double,
+            elapsedHours: Double
+        ): Boolean {
+            return NativeTelegramBackupEngine.isScheduleDueByElapsedHours(
+                schedule,
+                customIntervalHours,
+                elapsedHours
+            )
         }
 
         @JavascriptInterface

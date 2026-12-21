@@ -294,7 +294,38 @@ export function decryptBotTokenFromStorage(storedPayload: string): string {
 /**
  * Masks the Bot Token for safe UI display without exposing the secret.
  */
+interface UmedNativeTelegramBackupBridge {
+  maskBotTokenForDisplayNative?: (token: string) => string;
+  redactBotTokenFromTextNative?: (text: string, token: string) => string;
+  stripBinaryMediaFromTopicsForBackupNative?: (topicsJson: string) => string;
+  stripBinaryMediaFromBooksForBackupNative?: (booksJson: string) => string;
+  isTelegramScheduleDueByElapsedHoursNative?: (
+    schedule: string,
+    customIntervalHours: number,
+    elapsedHours: number
+  ) => boolean;
+}
+
+function getNativeTelegramBackupBridge(): UmedNativeTelegramBackupBridge | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeTelegramBackupBridge })
+      .UMEDAndroidBridge;
+    return bridge || null;
+  } catch {
+    return null;
+  }
+}
+
 export function maskBotTokenForDisplay(token: string): string {
+  try {
+    const bridge = getNativeTelegramBackupBridge();
+    if (typeof bridge?.maskBotTokenForDisplayNative === 'function') {
+      return bridge.maskBotTokenForDisplayNative(String(token || ''));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const clean = sanitizeTelegramInput(token);
   if (!clean) return '';
   if (clean.length <= 8) return '••••••••';
@@ -305,6 +336,15 @@ export function maskBotTokenForDisplay(token: string): string {
  * Ensures a Bot Token never leaks in error messages or logs.
  */
 export function redactBotTokenFromText(text: string, token?: string): string {
+  try {
+    const bridge = getNativeTelegramBackupBridge();
+    if (typeof bridge?.redactBotTokenFromTextNative === 'function') {
+      const resolvedToken = token || memoryTelegramConfig?.botToken || '';
+      return bridge.redactBotTokenFromTextNative(String(text || ''), String(resolvedToken));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   let output = String(text || '');
   const cleanToken = sanitizeTelegramInput(token || memoryTelegramConfig?.botToken || '');
   if (cleanToken && cleanToken.length >= 6) {
@@ -670,6 +710,19 @@ function extractMimeFromDataUrl(dataUrl: string, fallback = 'application/octet-s
  * filenames, MIME types, sizes, captions, and metadata.
  */
 export function stripBinaryMediaFromTopicsForBackup(topics: TopicArticle[]): TopicArticle[] {
+  try {
+    const bridge = getNativeTelegramBackupBridge();
+    if (typeof bridge?.stripBinaryMediaFromTopicsForBackupNative === 'function') {
+      const parsed = JSON.parse(
+        bridge.stripBinaryMediaFromTopicsForBackupNative(JSON.stringify(topics || []))
+      );
+      if (Array.isArray(parsed)) {
+        return parsed as TopicArticle[];
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   return (topics || []).map((topic) => {
     const cleanImages: TopicImageItem[] = (topic.images || []).map((img) => {
       if (isInlineBinaryDataUrl(img.url)) {
@@ -765,6 +818,19 @@ export interface FullUnifiedBackupPayload {
 }
 
 export function stripBinaryMediaFromBooksForBackup(books: AcademicBookResource[]): AcademicBookResource[] {
+  try {
+    const bridge = getNativeTelegramBackupBridge();
+    if (typeof bridge?.stripBinaryMediaFromBooksForBackupNative === 'function') {
+      const parsed = JSON.parse(
+        bridge.stripBinaryMediaFromBooksForBackupNative(JSON.stringify(books || []))
+      );
+      if (Array.isArray(parsed)) {
+        return parsed as AcademicBookResource[];
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   return (books || []).map((rawBk) => {
     const bk = normalizeAcademicBookResource(
       rawBk as Partial<AcademicBookResource> & Record<string, unknown>
@@ -2697,6 +2763,20 @@ export function isTelegramScheduledBackupDue(
   if (Number.isNaN(lastMs)) return false;
 
   const elapsedHours = (Date.now() - lastMs) / (1000 * 60 * 60);
+  try {
+    const bridge = getNativeTelegramBackupBridge();
+    if (typeof bridge?.isTelegramScheduleDueByElapsedHoursNative === 'function') {
+      return Boolean(
+        bridge.isTelegramScheduleDueByElapsedHoursNative(
+          String(config.schedule || ''),
+          Number(config.customIntervalHours || 0),
+          elapsedHours
+        )
+      );
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   if (config.schedule === '1h') return elapsedHours >= 1;
   if (config.schedule === '6h') return elapsedHours >= 6;
   if (config.schedule === '12h') return elapsedHours >= 12;
