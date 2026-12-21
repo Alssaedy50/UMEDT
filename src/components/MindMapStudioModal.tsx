@@ -15,7 +15,10 @@ import {
   Edit3,
   ExternalLink,
   Save,
-  PenTool
+  PenTool,
+  Search,
+  MoreVertical,
+  Copy
 } from 'lucide-react';
 import { DictionaryTerm, TopicArticle } from '../types/lexicon';
 import { MindMapColorMode, MindMapDocument, MindMapStyle } from '../types/mindMap';
@@ -102,6 +105,8 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [contentTypeTab, setContentTypeTab] = useState<'mindmaps' | 'drawing'>('mindmaps');
   const [confirmDeleteMapId, setConfirmDeleteMapId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<'updated' | 'created' | 'name'>('updated');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [openMenuMapId, setOpenMenuMapId] = useState<string | null>(null);
   const [creationTitle, setCreationTitle] = useState(
     initialTopic?.titleEn || initialTopic?.title || initialCreateDraft.title
   );
@@ -246,6 +251,10 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
         setIsAiGuideOpen(false);
         return true;
       }
+      if (openMenuMapId) {
+        setOpenMenuMapId(null);
+        return true;
+      }
       if (confirmDeleteMapId) {
         setConfirmDeleteMapId(null);
         return true;
@@ -326,10 +335,15 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   );
 
   const visibleMaps = useMemo(() => {
-    const filtered =
-      scopeTopicId === 'ALL'
-        ? [...allMaps]
-        : allMaps.filter((m) => m.linkedTopicId === scopeTopicId);
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = allMaps.filter((m) => {
+      if (scopeTopicId !== 'ALL' && m.linkedTopicId !== scopeTopicId) return false;
+      if (!q) return true;
+      if ((m.title || '').toLowerCase().includes(q)) return true;
+      const linked = topics.find((t) => t.id === m.linkedTopicId);
+      const topicText = `${linked?.titleEn || ''} ${linked?.title || ''} ${linked?.titleAr || ''}`.toLowerCase();
+      return topicText.includes(q);
+    });
     return filtered.sort((a, b) => {
       if (sortMode === 'name') {
         return a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
@@ -338,7 +352,29 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
       const bTime = Date.parse(sortMode === 'created' ? b.createdAt : b.updatedAt) || 0;
       return bTime - aTime;
     });
-  }, [allMaps, scopeTopicId, sortMode]);
+  }, [allMaps, scopeTopicId, sortMode, searchQuery, topics]);
+
+  const handleDuplicateMapFromList = (map: MindMapDocument) => {
+    const nowIso = new Date().toISOString();
+    const copy: MindMapDocument = {
+      ...map,
+      id: `mm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: `${map.title} (Copy)`,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    const updated = upsertMindMap(copy);
+    setAllMaps(updated);
+    setOpenMenuMapId(null);
+    showToast('Mind map duplicated.');
+  };
+
+  const formatCompactDate = (iso?: string) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
   const activeMap = useMemo(
     () =>
@@ -500,10 +536,13 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
 
   const studioContent = (
     <div
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (openMenuMapId) setOpenMenuMapId(null);
+      }}
       className={
         isStandalonePage
-          ? 'w-full flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden'
+          ? 'w-full flex flex-col'
           : 'w-full max-w-6xl max-h-[94dvh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden'
       }
     >
@@ -515,112 +554,85 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
         className="hidden"
       />
 
-      {/* Studio Header */}
-      <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/60">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <Network className="w-5 h-5" />
+      {/* Studio Header — compact when on standalone list view, full header on sub-modes or modal */}
+      {(!isStandalonePage || studioMode !== 'list') && (
+        <div className="px-4 sm:px-6 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 bg-slate-50/70 dark:bg-slate-950/60 rounded-t-2xl">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Network className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                {studioMode === 'canvas'
+                  ? 'Mind Map Editor'
+                  : studioMode === 'create'
+                    ? 'Create New Mind Map'
+                    : studioMode === 'import'
+                      ? 'Import Mind Map'
+                      : 'Interactive Mind Maps'}
+              </h2>
+              {scopedTopic && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate" dir="auto">
+                  {`Topic: ${scopedTopic.titleEn || scopedTopic.title}`}
+                </p>
+              )}
+            </div>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-              {studioMode === 'canvas'
-                ? 'Mind Map Editor'
-                : studioMode === 'create'
-                  ? 'Create New Mind Map'
-                  : studioMode === 'import'
-                    ? 'Import Mind Map'
-                    : 'Interactive Mind Maps'}
-            </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate" dir="auto">
-              {scopedTopic
-                ? `Topic: ${scopedTopic.titleEn || scopedTopic.title}`
-                : `Saved (${allMaps.length})`}
-            </p>
-          </div>
-        </div>
 
-        {studioMode === 'list' ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {contentTypeTab === 'mindmaps' && (
-              <>
+          {studioMode === 'list' ? (
+            <div className="flex items-center gap-1.5">
+              {!isStandalonePage && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setCreationTopicId(scopeTopicId === 'ALL' ? creationTopicId : scopeTopicId);
-                    if (!creationTitle.trim() && scopedTopic) {
-                      setCreationTitle(scopedTopic.titleEn || scopedTopic.title || '');
-                    }
-                    setStudioMode('create');
-                  }}
-                  className="min-h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+                  onClick={requestClose}
+                  className="min-h-9 min-w-9 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                  aria-label={backLabel || 'Back'}
+                  title={backLabel || 'Back'}
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Create Map</span>
+                  <X className="w-4 h-4" />
                 </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {studioMode === 'canvas' && activeMap && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setImportLinkedTopicId(scopeTopicId === 'ALL' ? importLinkedTopicId : scopeTopicId);
-                    setStudioMode('import');
-                  }}
-                  className="min-h-10 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5"
+                  onClick={handleSaveActiveMap}
+                  className="min-h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
                 >
-                  <Upload className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Import Map</span>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save Map</span>
                 </button>
-              </>
-            )}
-            {!isStandalonePage && (
+              )}
               <button
                 type="button"
-                onClick={requestClose}
-                className="min-h-10 min-w-10 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
-                aria-label={backLabel || 'Back'}
-                title={backLabel || 'Back'}
+                onClick={() => setStudioMode('list')}
+                className="min-h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1"
               >
-                <X className="w-4 h-4" />
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Maps</span>
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {studioMode === 'canvas' && activeMap && (
-              <button
-                type="button"
-                onClick={handleSaveActiveMap}
-                className="min-h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Save Map</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setStudioMode('list')}
-              className="min-h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Maps</span>
-            </button>
-            {!isStandalonePage && (
-              <button
-                type="button"
-                onClick={requestClose}
-                className="min-h-10 min-w-10 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
-                aria-label={backLabel || 'Back'}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+              {!isStandalonePage && (
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="min-h-9 min-w-9 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                  aria-label={backLabel || 'Back'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Body */}
-      <div className={isStandalonePage ? 'p-3.5 sm:p-5 space-y-4' : 'flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4'}>
-        {/* Unified Content Type Switcher inside the Mind Maps Page */}
+      <div className={isStandalonePage ? 'space-y-3' : 'flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5'}>
+        {/* Unified Content Type Switcher */}
         {studioMode === 'list' && (
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setContentTypeTab('mindmaps')}
@@ -631,7 +643,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               }`}
             >
               <Network className="w-4 h-4 shrink-0" />
-              <span className="truncate">Mind Maps</span>
+              <span className="truncate">{`Mind Maps (${allMaps.length})`}</span>
             </button>
             <button
               type="button"
@@ -656,61 +668,112 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             showToast={(msg) => showToast(msg)}
           />
         ) : studioMode === 'list' ? (
-          <section className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h3 className="text-base font-black">My Mind Maps ({allMaps.length})</h3>
+          <section className="space-y-3">
+            {/* Compact Primary Actions Row */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreationTopicId(scopeTopicId === 'ALL' ? creationTopicId : scopeTopicId);
+                  if (!creationTitle.trim() && scopedTopic) {
+                    setCreationTitle(scopedTopic.titleEn || scopedTopic.title || '');
+                  }
+                  setStudioMode('create');
+                }}
+                className="min-h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Create Map</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportLinkedTopicId(scopeTopicId === 'ALL' ? importLinkedTopicId : scopeTopicId);
+                  setStudioMode('import');
+                }}
+                className="min-h-10 px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>Import Map</span>
+              </button>
+            </div>
+
+            {/* Instant Search + Side-by-Side Sort & Topic Filters */}
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  dir="auto"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search mind maps or topics..."
+                  className="w-full min-h-10 pl-9 pr-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <label className="text-[10px] font-bold text-slate-500">
-                  Sort by
-                  <select
-                    value={sortMode}
-                    onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
-                    className="mt-1 block min-h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold"
-                  >
-                    <option value="updated">Last Updated</option>
-                    <option value="created">Date Created</option>
-                    <option value="name">Name</option>
-                  </select>
-                </label>
-                <label className="text-[10px] font-bold text-slate-500">
-                  Topic
-                  <select
-                    value={scopeTopicId}
-                    onChange={(e) => setScopeTopicId(e.target.value)}
-                    className="mt-1 block min-h-9 max-w-[190px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold"
-                  >
-                    <option value="ALL">All Topics ({allMaps.length})</option>
-                    {topics.map((topic) => (
-                      <option key={topic.id} value={topic.id}>
-                        {topic.titleEn || topic.title || topic.titleAr}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  aria-label="Sort mind maps"
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
+                  className="w-full min-h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200"
+                >
+                  <option value="updated">Sort: Last Updated</option>
+                  <option value="created">Sort: Date Created</option>
+                  <option value="name">Sort: Name</option>
+                </select>
+                <select
+                  aria-label="Filter by topic"
+                  value={scopeTopicId}
+                  onChange={(e) => setScopeTopicId(e.target.value)}
+                  className="w-full min-h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 truncate"
+                >
+                  <option value="ALL">All Topics</option>
+                  {topics.map((topic) => (
+                    <option key={topic.id} value={topic.id}>
+                      {topic.titleEn || topic.title || topic.titleAr}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
             {visibleMaps.length === 0 ? (
-              <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-8 text-center">
-                <Network className="mx-auto mb-3 h-10 w-10 text-emerald-500/60" />
-                <h4 className="text-sm font-black">
-                  {scopeTopicId === 'ALL'
-                    ? 'No saved mind maps yet'
-                    : 'No mind maps linked to this topic'}
+              <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-8 text-center">
+                <Network className="mx-auto mb-2.5 h-9 w-9 text-emerald-500/60" />
+                <h4 className="text-sm font-black text-slate-800 dark:text-slate-100">
+                  {searchQuery.trim()
+                    ? 'No matching mind maps'
+                    : scopeTopicId === 'ALL'
+                      ? 'No saved mind maps yet'
+                      : 'No mind maps linked to this topic'}
                 </h4>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                 {visibleMaps.map((map) => {
                   const linkedTopic = topics.find((topic) => topic.id === map.linkedTopicId);
                   const mapTitleIsLatin = isLatinLeadText(map.title || '');
                   const isConfirmingDelete = confirmDeleteMapId === map.id;
+                  const isMenuOpen = openMenuMapId === map.id;
+                  const createdDate = formatCompactDate(map.createdAt);
+                  const updatedDate = formatCompactDate(map.updatedAt || map.createdAt);
+
                   return (
                     <div
                       key={map.id}
-                      className="group flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3.5 text-left shadow-sm transition hover:border-emerald-500/70"
+                      className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 p-3.5 text-left shadow-xs transition hover:border-emerald-500/70"
                     >
                       <button
                         type="button"
@@ -720,45 +783,53 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                         }}
                         className="w-full text-left"
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0 flex-1">
                             <h4
                               dir="auto"
                               style={{ unicodeBidi: 'isolate' }}
-                              className={`truncate text-sm font-black group-hover:text-emerald-600 ${
+                              className={`truncate text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 ${
                                 mapTitleIsLatin ? 'text-left' : 'text-right'
                               }`}
                             >
                               {map.title}
                             </h4>
-                            <p
-                              className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
-                            >
-                              {`${map.nodes.length} nodes · ${map.edges.length} links`}
-                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              <span>{`${map.nodes.length} nodes · ${map.edges.length} links`}</span>
+                              {updatedDate && (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500">
+                                  <Clock3 className="h-3 w-3 shrink-0" />
+                                  <span>{updatedDate}</span>
+                                </span>
+                              )}
+                              {createdDate && createdDate !== updatedDate && (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500">
+                                  <CalendarClock className="h-3 w-3 shrink-0" />
+                                  <span>{createdDate}</span>
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <Network className="h-4 w-4 shrink-0 text-emerald-500 mt-0.5" />
+                          <div className="w-8 h-8 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                            <Network className="h-4 w-4" />
+                          </div>
                         </div>
 
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
-                          {linkedTopic ? (
-                            <span dir="auto" style={{ unicodeBidi: 'isolate' }} className="truncate max-w-full font-bold text-emerald-700 dark:text-emerald-400">
+                        {linkedTopic && (
+                          <div className="mt-2">
+                            <span
+                              dir="auto"
+                              style={{ unicodeBidi: 'isolate' }}
+                              className="inline-flex items-center max-w-full truncate rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                            >
                               {linkedTopic.titleEn || linkedTopic.title || linkedTopic.titleAr}
                             </span>
-                          ) : null}
-                          <span className="inline-flex items-center gap-1">
-                            <CalendarClock className="h-3 w-3 shrink-0" />
-                            <span>{new Date(map.createdAt).toLocaleDateString('en-US')}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock3 className="h-3 w-3 shrink-0" />
-                            <span>{new Date(map.updatedAt).toLocaleDateString('en-US')}</span>
-                          </span>
-                        </div>
+                          </div>
+                        )}
                       </button>
 
-                      {/* Actions: Open Viewer, Edit Setup, and Exclusive Delete */}
-                      <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                      {/* Actions: Open, Edit, and Safe Overflow Menu (Duplicate / Delete) */}
+                      <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
                         {isConfirmingDelete ? (
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-extrabold text-rose-600 dark:text-rose-400">
@@ -782,14 +853,14 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                             </div>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 relative">
                             <button
                               type="button"
                               onClick={() => {
                                 setActiveMapId(map.id);
                                 setStudioMode('viewer');
                               }}
-                              className="flex-1 min-h-9 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center justify-center gap-1"
+                              className="flex-1 min-h-9 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                               <span>Open</span>
@@ -800,21 +871,51 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                                 setActiveMapId(map.id);
                                 setStudioMode('canvas');
                               }}
-                              className="flex-1 min-h-9 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-200 text-[11px] font-extrabold flex items-center justify-center gap-1"
+                              className="flex-1 min-h-9 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-200 text-xs font-extrabold flex items-center justify-center gap-1.5"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Edit</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteMapId(map.id)}
-                              className="min-h-9 px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-[11px] font-extrabold flex items-center justify-center gap-1"
-                              aria-label="Delete mind map"
-                              title="Delete mind map"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Delete</span>
-                            </button>
+                            <div className="relative">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMenuMapId(isMenuOpen ? null : map.id);
+                                }}
+                                className="min-h-9 min-w-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                                aria-label="More map actions"
+                                title="More actions"
+                              >
+                                <MoreVertical className="w-4 h-4" />
+                              </button>
+                              {isMenuOpen && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute right-0 bottom-11 z-20 w-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-1 space-y-0.5"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDuplicateMapFromList(map)}
+                                    className="w-full min-h-9 px-2.5 rounded-lg text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                                  >
+                                    <Copy className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                    <span>Duplicate</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuMapId(null);
+                                      setConfirmDeleteMapId(map.id);
+                                    }}
+                                    className="w-full min-h-9 px-2.5 rounded-lg text-left text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-2"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Delete</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>

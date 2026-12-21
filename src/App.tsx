@@ -4034,14 +4034,14 @@ export default function App() {
                   onClick={() => handleSelectMainTab(item.id)}
                   aria-label={item.ariaLabel}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
+                  className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
                     isActive
                       ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
                   }`}
                 >
                   <IconComp className="w-[18px] h-[18px] sm:w-5 sm:h-5 shrink-0" />
-                  <span className="text-[11px] sm:text-xs font-extrabold leading-none truncate max-w-full">
+                  <span className="text-[10px] sm:text-xs font-extrabold leading-none tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </button>
