@@ -233,7 +233,7 @@ object NativeDataPlatformEngine {
     }
 
     private fun decodeBase64Bytes(input: String): ByteArray {
-        val clean = input.replace(Regex("\s+"), "")
+        val clean = input.replace(Regex("\\s+"), "")
         if (clean.isEmpty()) return ByteArray(0)
         val table = IntArray(128) { -1 }
         val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
