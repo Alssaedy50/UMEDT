@@ -59,10 +59,44 @@ function buildSubjectBlockLookup(subjects?: MedicalSubject[]): Map<string, strin
  */
 const CURATED_TOPIC_ENGLISH_TITLES: Record<string, { titleEn?: string; titleAr?: string }> = {};
 
+interface UmedNativeHierarchyBridge {
+  resolveEffectiveTopicHierarchyNative?: (topicJson: string, availableSubjectsJson: string) => string;
+  splitBilingualHeadingNative?: (rawHeading: string) => string;
+  normalizeAcademicBookResourceNative?: (rawJson: string) => string;
+  normalizeAcademicExamPackageNative?: (rawJson: string) => string;
+  normalizeMediaAssetRecordNative?: (rawJson: string) => string;
+}
+
+function getNativeHierarchyBridge(): UmedNativeHierarchyBridge | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeHierarchyBridge }).UMEDAndroidBridge;
+    return bridge || null;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveEffectiveTopicHierarchy(
   topic: TopicArticle,
   availableSubjects?: MedicalSubject[]
 ): { blockId: string; subjectId: string } {
+  try {
+    const bridge = getNativeHierarchyBridge();
+    if (typeof bridge?.resolveEffectiveTopicHierarchyNative === 'function') {
+      const parsed = JSON.parse(
+        bridge.resolveEffectiveTopicHierarchyNative(
+          JSON.stringify(topic || {}),
+          JSON.stringify(availableSubjects || [])
+        )
+      );
+      if (parsed && typeof parsed.blockId === 'string' && typeof parsed.subjectId === 'string') {
+        return { blockId: parsed.blockId, subjectId: parsed.subjectId };
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const subjectBlockMap = buildSubjectBlockLookup(availableSubjects);
   const rawSubjectId = (topic.subjectId || '').trim();
   const rawBlockId = (topic.blockId || '').trim();
@@ -137,6 +171,17 @@ function inferBlockAndSubjectForTopic(
 }
 
 function splitBilingualHeading(rawHeading?: string): { headingEn: string; headingAr: string } {
+  try {
+    const bridge = getNativeHierarchyBridge();
+    if (typeof bridge?.splitBilingualHeadingNative === 'function') {
+      const parsed = JSON.parse(bridge.splitBilingualHeadingNative(String(rawHeading || '')));
+      if (parsed && typeof parsed.headingEn === 'string' && typeof parsed.headingAr === 'string') {
+        return { headingEn: parsed.headingEn, headingAr: parsed.headingAr };
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const clean = (rawHeading || '').trim();
   if (!clean) {
     return { headingEn: 'Section Overview', headingAr: 'Section Overview' };
@@ -794,6 +839,17 @@ export function saveMedicalSubjects(subjects: MedicalSubject[]): void {
 export function normalizeAcademicBookResource(
   raw: Partial<AcademicBookResource> & Record<string, unknown>
 ): AcademicBookResource {
+  try {
+    const bridge = getNativeHierarchyBridge();
+    if (typeof bridge?.normalizeAcademicBookResourceNative === 'function') {
+      const parsed = JSON.parse(bridge.normalizeAcademicBookResourceNative(JSON.stringify(raw || {})));
+      if (parsed && typeof parsed.id === 'string') {
+        return parsed as AcademicBookResource;
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const downloadUrl =
     (raw.downloadUrl as string | undefined) ||
     (raw.pdfUrl as string | undefined) ||
@@ -834,6 +890,17 @@ export function normalizeAcademicBookResource(
 export function normalizeAcademicExamPackage(
   raw: Partial<AcademicExamPackage> & Record<string, unknown>
 ): AcademicExamPackage {
+  try {
+    const bridge = getNativeHierarchyBridge();
+    if (typeof bridge?.normalizeAcademicExamPackageNative === 'function') {
+      const parsed = JSON.parse(bridge.normalizeAcademicExamPackageNative(JSON.stringify(raw || {})));
+      if (parsed && typeof parsed.id === 'string') {
+        return parsed as AcademicExamPackage;
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const passing =
     typeof raw.passingScorePercent === 'number'
       ? raw.passingScorePercent
@@ -853,6 +920,17 @@ export function normalizeAcademicExamPackage(
 export function normalizeMediaAssetRecord(
   raw: Partial<MediaAssetRecord> & Record<string, unknown>
 ): MediaAssetRecord {
+  try {
+    const bridge = getNativeHierarchyBridge();
+    if (typeof bridge?.normalizeMediaAssetRecordNative === 'function') {
+      const parsed = JSON.parse(bridge.normalizeMediaAssetRecordNative(JSON.stringify(raw || {})));
+      if (parsed && typeof parsed.id === 'string') {
+        return parsed as MediaAssetRecord;
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const resolvedUrl =
     (raw.url as string | undefined) ||
     (raw.rawUrl as string | undefined) ||

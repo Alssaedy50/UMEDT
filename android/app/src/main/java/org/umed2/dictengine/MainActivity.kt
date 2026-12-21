@@ -35,6 +35,7 @@ import org.umed2.dictengine.engine.NativeKnowledgeLinker
 import org.umed2.dictengine.engine.NativeOfflineDictionaryEngine
 import org.umed2.dictengine.engine.NativeDrugEngine
 import org.umed2.dictengine.engine.NativeQuizEngine
+import org.umed2.dictengine.engine.NativeLearningHierarchyEngine
 import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
@@ -759,6 +760,37 @@ class MainActivity : BridgeActivity() {
         @JavascriptInterface
         fun scoreQuizAttemptNative(totalQuestions: Int, answersJson: String?): String {
             return NativeQuizEngine.scoreQuizAttemptJson(totalQuestions, answersJson)
+        }
+
+        @JavascriptInterface
+        fun resolveEffectiveTopicHierarchyNative(
+            topicJson: String?,
+            availableSubjectsJson: String?
+        ): String {
+            return NativeLearningHierarchyEngine.resolveEffectiveTopicHierarchyJson(
+                topicJson,
+                availableSubjectsJson
+            )
+        }
+
+        @JavascriptInterface
+        fun splitBilingualHeadingNative(rawHeading: String?): String {
+            return NativeLearningHierarchyEngine.splitBilingualHeadingJson(rawHeading)
+        }
+
+        @JavascriptInterface
+        fun normalizeAcademicBookResourceNative(rawJson: String?): String {
+            return NativeLearningHierarchyEngine.normalizeAcademicBookResourceJson(rawJson)
+        }
+
+        @JavascriptInterface
+        fun normalizeAcademicExamPackageNative(rawJson: String?): String {
+            return NativeLearningHierarchyEngine.normalizeAcademicExamPackageJson(rawJson)
+        }
+
+        @JavascriptInterface
+        fun normalizeMediaAssetRecordNative(rawJson: String?): String {
+            return NativeLearningHierarchyEngine.normalizeMediaAssetRecordJson(rawJson)
         }
 
         @JavascriptInterface

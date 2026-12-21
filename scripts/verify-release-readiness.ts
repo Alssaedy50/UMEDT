@@ -345,6 +345,7 @@ async function main() {
     path.join('engine', 'NativePharmacologyLinker.kt'),
     path.join('engine', 'NativeDrugEngine.kt'),
     path.join('engine', 'NativeQuizEngine.kt'),
+    path.join('engine', 'NativeLearningHierarchyEngine.kt'),
     path.join('storage', 'NativeUmedtDatabase.kt'),
     path.join('storage', 'NativeUmedPackageVerifier.kt')
   ];

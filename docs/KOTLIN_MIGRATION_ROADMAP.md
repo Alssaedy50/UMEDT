@@ -39,3 +39,8 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Built `engine/NativeQuizEngine.kt` with 1:1 parity for all 7 quiz question types (`single_choice`, `true_false`, `image_based`, `multiple_select`, `matching`, `fill_blank`, `short_answer`), stem key normalization, deterministic identity fingerprinting, content equivalence checks, and attempt scoring.
 - Exposed `evaluateQuizQuestionAnswerNative`, `normalizeQuestionStemKeyNative`, `computeQuestionIdentityFingerprintNative`, `isQuestionContentEquivalentNative`, and `scoreQuizAttemptNative` in `MainActivity.kt` and wired `src/services/quizEngineService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
 - Added unit tests in `NativeQuizEngineTest.kt`.
+
+### Phase 6 — Native Kotlin Learning Hierarchy & Resource Normalization Engine (Completed)
+- Built `engine/NativeLearningHierarchyEngine.kt` with 1:1 parity for topic hierarchy resolution/healing (`resolveEffectiveTopicHierarchy`), bilingual heading splitting (`splitBilingualHeading`), and normalization of academic books, exam packages, and media asset records.
+- Exposed all 5 native bridge methods in `MainActivity.kt` and wired `src/services/learningHierarchyService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
+- Added unit tests in `NativeLearningHierarchyEngineTest.kt`.
