@@ -26,7 +26,7 @@ jobs:
       - name: Resolve UMEDT Version Metadata
         run: |
           APP_VERSION=$(node -p "require('./package.json').version")
-          VERSION_CODE=$(grep -E "versionCode\s+[0-9]+" android/app/build.gradle | head -n 1 | grep -oE "[0-9]+")
+          VERSION_CODE=$(grep -E "versionCode\s*=?\s*[0-9]+" android/app/build.gradle.kts | head -n 1 | grep -oE "[0-9]+")
           echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
           echo "VERSION_CODE=$VERSION_CODE" >> $GITHUB_ENV
           echo "Resolved UMEDT v$APP_VERSION (versionCode=$VERSION_CODE, run=${{ github.run_number }})" 

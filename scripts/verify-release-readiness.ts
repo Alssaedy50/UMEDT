@@ -232,7 +232,7 @@ async function main() {
 
   // 3. Verify Capacitor Android Native Project & APK GitHub Actions Workflow
   const capConfigPath = path.join(ROOT_DIR, 'capacitor.config.ts');
-  const androidBuildGradlePath = path.join(ROOT_DIR, 'android', 'app', 'build.gradle');
+  const androidBuildGradlePath = path.join(ROOT_DIR, 'android', 'app', 'build.gradle.kts');
   const androidManifestPath = path.join(
     ROOT_DIR,
     'android',
@@ -254,7 +254,7 @@ async function main() {
   const apkWorkflowPath = path.join(ROOT_DIR, '.github', 'workflows', 'android-apk-release.yml');
 
   assertCondition(fs.existsSync(capConfigPath), 'capacitor.config.ts must exist');
-  assertCondition(fs.existsSync(androidBuildGradlePath), 'android/app/build.gradle must exist');
+  assertCondition(fs.existsSync(androidBuildGradlePath), 'android/app/build.gradle.kts must exist');
   assertCondition(fs.existsSync(androidManifestPath), 'AndroidManifest.xml must exist');
   assertCondition(
     fs.existsSync(androidBundledIndexPath),
@@ -291,11 +291,11 @@ async function main() {
   assertCondition(
     gradleContent.includes('org.umed2.dictengine') &&
       !gradleContent.includes('applicationIdSuffix ".umedt"') &&
-      gradleContent.includes(`versionCode ${APP_VERSION.split('.').reduce((n, part, i) => n + Number(part) * [10000, 100, 1][i], 0)}`) &&
-      gradleContent.includes(`versionName "${APP_VERSION}"`) &&
+      (gradleContent.includes(`versionCode = ${APP_VERSION.split('.').reduce((n, part, i) => n + Number(part) * [10000, 100, 1][i], 0)}`) || gradleContent.includes(`versionCode ${APP_VERSION.split('.').reduce((n, part, i) => n + Number(part) * [10000, 100, 1][i], 0)}`)) &&
+      (gradleContent.includes(`versionName = "${APP_VERSION}"`) || gradleContent.includes(`versionName "${APP_VERSION}"`)) &&
       gradleContent.includes('signingConfigs') &&
-      gradleContent.includes('v1SigningEnabled true') &&
-      gradleContent.includes('v2SigningEnabled true') &&
+      (gradleContent.includes('enableV1Signing = true') || gradleContent.includes('v1SigningEnabled true')) &&
+      (gradleContent.includes('enableV2Signing = true') || gradleContent.includes('v2SigningEnabled true')) &&
       gradleContent.includes('enableV3Signing = true') &&
       gradleContent.includes('useLegacyPackaging = true') &&
       variablesGradleContent.includes('targetSdkVersion = 34'),
@@ -343,11 +343,12 @@ async function main() {
     path.join('engine', 'MedicalMorphologyEngine.kt'),
     path.join('engine', 'NativeKnowledgeLinker.kt'),
     path.join('engine', 'NativePharmacologyLinker.kt'),
+    path.join('engine', 'NativeDrugEngine.kt'),
     path.join('storage', 'NativeUmedtDatabase.kt'),
     path.join('storage', 'NativeUmedPackageVerifier.kt')
   ];
   assertCondition(
-    gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.android'"),
+    (gradleContent.includes('id("org.jetbrains.kotlin.android")') || gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.android'")),
     'android/app/build.gradle must apply org.jetbrains.kotlin.android plugin'
   );
   for (const ktFile of requiredKotlinFiles) {
@@ -1033,7 +1034,7 @@ async function main() {
     path.join(ROOT_DIR, 'src', 'components', 'LibraryView.tsx'),
     path.join(ROOT_DIR, 'src', 'services', 'storageService.ts'),
     path.join(ROOT_DIR, 'src', 'services', 'dataPlatformService.ts'),
-    path.join(ROOT_DIR, 'android', 'app', 'build.gradle'),
+    path.join(ROOT_DIR, 'android', 'app', 'build.gradle.kts'),
     path.join(ROOT_DIR, 'wrangler.toml'),
     path.join(ROOT_DIR, '.env.example')
   ];

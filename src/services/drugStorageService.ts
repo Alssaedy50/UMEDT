@@ -74,8 +74,33 @@ export function normalizeDrugToken(value: string | undefined | null): string {
  * - Extracts the 14-digit GTIN if wrapped in GS1 AI `(01)` format.
  * - Strips spaces, hyphens, and control characters.
  */
+
+interface UmedNativeDrugBridge {
+  normalizeDrugBarcodeNative?: (raw: string) => string;
+  lookupDrugIdsByBarcodeNative?: (drugsJson: string, rawBarcode: string) => string;
+  searchDrugIdsNative?: (drugsJson: string, query: string, drugClass: string, favoritesOnly: boolean) => string;
+}
+
+function getNativeDrugBridge(): UmedNativeDrugBridge | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeDrugBridge }).UMEDAndroidBridge;
+    return bridge || null;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeBarcode(raw: string | undefined | null): string {
   if (!raw) return '';
+  try {
+    const bridge = getNativeDrugBridge();
+    if (typeof bridge?.normalizeDrugBarcodeNative === 'function') {
+      return bridge.normalizeDrugBarcodeNative(String(raw));
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   let text = String(raw).trim();
   // Convert Arabic-Indic and Eastern Arabic digits to ASCII
   text = text.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
@@ -519,6 +544,29 @@ export interface DrugSearchOptions {
  * therapeutic category, strengths, dosage forms, manufacturers, indications, ATC code, and barcodes.
  */
 export function searchDrugs(drugs: DrugRecord[], options: DrugSearchOptions = {}): DrugRecord[] {
+  try {
+    const bridge = getNativeDrugBridge();
+    if (drugs.length > 0 && typeof bridge?.searchDrugIdsNative === 'function') {
+      const idsJson = bridge.searchDrugIdsNative(
+        JSON.stringify(drugs),
+        options.query || '',
+        options.drugClass || '',
+        Boolean(options.favoritesOnly)
+      );
+      const parsedIds = JSON.parse(idsJson);
+      if (Array.isArray(parsedIds)) {
+        const byId = new Map(drugs.map((d) => [d.id, d]));
+        const matched: DrugRecord[] = [];
+        for (const id of parsedIds) {
+          const item = byId.get(String(id));
+          if (item) matched.push(item);
+        }
+        return matched;
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const q = normalizeDrugToken(options.query || '');
   const barcodeQ = normalizeBarcode(options.query || '');
   const classFilter = (options.drugClass || '').trim();
@@ -646,6 +694,32 @@ export function lookupDrugByBarcode(
   drugs: DrugRecord[],
   rawBarcode: string
 ): DrugBarcodeLookupResult {
+  try {
+    const bridge = getNativeDrugBridge();
+    if (drugs.length > 0 && typeof bridge?.lookupDrugIdsByBarcodeNative === 'function') {
+      const resJson = bridge.lookupDrugIdsByBarcodeNative(JSON.stringify(drugs), rawBarcode || '');
+      const parsed = JSON.parse(resJson) as {
+        matched?: boolean;
+        normalizedBarcode?: string;
+        drugIds?: string[];
+      };
+      if (parsed && Array.isArray(parsed.drugIds)) {
+        const byId = new Map(drugs.map((d) => [d.id, d]));
+        const matches = parsed.drugIds
+          .map((id) => byId.get(String(id)))
+          .filter((d): d is DrugRecord => Boolean(d));
+        return {
+          matched: matches.length > 0,
+          rawBarcode,
+          normalizedBarcode: String(parsed.normalizedBarcode || ''),
+          drug: matches[0],
+          matches
+        };
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const normalized = normalizeBarcode(rawBarcode);
   if (!normalized || normalized.length < 4) {
     return {

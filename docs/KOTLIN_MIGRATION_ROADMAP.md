@@ -42,3 +42,8 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
   6. Interactive Mind Maps, PDF Reader & Medical Drawing
   7. Library, Cloud Sync & Telegram Backup
 - Remove the Capacitor WebView dependency only after 100% functional parity and data migration are verified.
+
+
+### Phase 4 — Gradle Kotlin DSL & Native Drugs/Barcode Engine (Completed)
+- Migrated Android Gradle build scripts from Groovy (`settings.gradle`, `build.gradle`, `app/build.gradle`) to Kotlin DSL (`settings.gradle.kts`, `build.gradle.kts`, `app/build.gradle.kts`).
+- Built `engine/NativeDrugEngine.kt` (1:1 parity for barcode normalization, GTIN-13/GTIN-14 lookup, and 12-tier offline drug search) and wired `drugStorageService.ts` directly to Kotlin on Android behind the exact existing UI.
