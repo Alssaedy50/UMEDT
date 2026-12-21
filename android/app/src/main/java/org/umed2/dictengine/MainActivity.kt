@@ -38,6 +38,8 @@ import org.umed2.dictengine.engine.NativeQuizEngine
 import org.umed2.dictengine.engine.NativeLearningHierarchyEngine
 import org.umed2.dictengine.engine.NativeDataPlatformEngine
 import org.umed2.dictengine.engine.NativeTelegramBackupEngine
+import org.umed2.dictengine.engine.NativeCloudSyncEngine
+import org.umed2.dictengine.engine.NativeMediaStorageEngine
 import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
@@ -868,6 +870,65 @@ class MainActivity : BridgeActivity() {
                 schedule,
                 customIntervalHours,
                 elapsedHours
+            )
+        }
+
+        @JavascriptInterface
+        fun canonicalizeForHashNative(entityType: String?, entityJson: String?): String {
+            return NativeCloudSyncEngine.canonicalizeForHash(entityType, entityJson)
+        }
+
+        @JavascriptInterface
+        fun computeDeterministicFastHashHexNative(canonicalText: String?): String {
+            return NativeCloudSyncEngine.computeDeterministicFastHashHex(canonicalText)
+        }
+
+        @JavascriptInterface
+        fun computeEntitySha256HexNative(entityType: String?, entityJson: String?): String {
+            return NativeCloudSyncEngine.computeEntitySha256Hex(entityType, entityJson)
+        }
+
+        @JavascriptInterface
+        fun deduplicateTopicMediaAndAttachmentsNative(topicJson: String?): String {
+            return NativeCloudSyncEngine.deduplicateTopicMediaAndAttachmentsJson(topicJson)
+        }
+
+        @JavascriptInterface
+        fun normalizeMediaMimeTypeNative(
+            explicitMime: String?,
+            fileName: String?,
+            urlOrContent: String?
+        ): String {
+            return NativeMediaStorageEngine.normalizeMediaMimeType(
+                explicitMime,
+                fileName,
+                urlOrContent
+            )
+        }
+
+        @JavascriptInterface
+        fun detectExternalMediaKindNative(
+            rawUrl: String?,
+            explicitMime: String?,
+            explicitFileName: String?
+        ): String {
+            return NativeMediaStorageEngine.detectExternalMediaKindJson(
+                rawUrl,
+                explicitMime,
+                explicitFileName
+            )
+        }
+
+        @JavascriptInterface
+        fun isDownloadableMediaUrlNative(
+            rawUrl: String?,
+            explicitMime: String?,
+            explicitFileName: String?
+        ): Boolean {
+            return NativeMediaStorageEngine.isDownloadableMediaUrl(
+                rawUrl,
+                explicitMime,
+                explicitFileName
             )
         }
 

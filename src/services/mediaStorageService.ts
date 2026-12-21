@@ -336,11 +336,53 @@ export interface DetectedMediaMeta {
   suggestedFileName: string;
 }
 
+interface UmedNativeMediaStorageBridge {
+  normalizeMediaMimeTypeNative?: (
+    explicitMime: string,
+    fileName: string,
+    urlOrContent: string
+  ) => string;
+  detectExternalMediaKindNative?: (
+    rawUrl: string,
+    explicitMime: string,
+    explicitFileName: string
+  ) => string;
+  isDownloadableMediaUrlNative?: (
+    rawUrl: string,
+    explicitMime: string,
+    explicitFileName: string
+  ) => boolean;
+}
+
+function getNativeMediaStorageBridge(): UmedNativeMediaStorageBridge | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeMediaStorageBridge })
+      .UMEDAndroidBridge;
+    return bridge || null;
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeMediaMimeType(
   explicitMime?: string,
   fileName?: string,
   urlOrContent?: string
 ): string {
+  try {
+    const bridge = getNativeMediaStorageBridge();
+    if (typeof bridge?.normalizeMediaMimeTypeNative === 'function') {
+      const nativeMime = bridge.normalizeMediaMimeTypeNative(
+        String(explicitMime || ''),
+        String(fileName || ''),
+        String(urlOrContent || '')
+      );
+      if (nativeMime) return nativeMime;
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const trimmedUrl = (urlOrContent || '').trim();
   if (trimmedUrl.startsWith('data:')) {
     const commaIdx = trimmedUrl.indexOf(',');
@@ -401,6 +443,20 @@ export function isDownloadableMediaUrl(
   explicitMime?: string,
   explicitFileName?: string
 ): boolean {
+  try {
+    const bridge = getNativeMediaStorageBridge();
+    if (typeof bridge?.isDownloadableMediaUrlNative === 'function') {
+      return Boolean(
+        bridge.isDownloadableMediaUrlNative(
+          String(rawUrl || ''),
+          String(explicitMime || ''),
+          String(explicitFileName || '')
+        )
+      );
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const cleanUrl = (rawUrl || '').trim();
   if (!cleanUrl) return false;
   if (cleanUrl.startsWith('data:')) {
@@ -439,6 +495,23 @@ export function detectExternalMediaKind(
   explicitMime?: string,
   explicitFileName?: string
 ): DetectedMediaMeta {
+  try {
+    const bridge = getNativeMediaStorageBridge();
+    if (typeof bridge?.detectExternalMediaKindNative === 'function') {
+      const parsed = JSON.parse(
+        bridge.detectExternalMediaKindNative(
+          String(rawUrl || ''),
+          String(explicitMime || ''),
+          String(explicitFileName || '')
+        )
+      );
+      if (parsed && typeof parsed.kind === 'string' && typeof parsed.mimeType === 'string') {
+        return parsed as DetectedMediaMeta;
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const url = (rawUrl || '').trim();
   const lower = url.toLowerCase().split('?')[0].split('#')[0];
   const mimeLower = (explicitMime || '').toLowerCase();

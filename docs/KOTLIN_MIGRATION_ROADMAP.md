@@ -54,3 +54,8 @@ This roadmap tracks the incremental **Strangler-Fig** migration of **UMEDT** (`o
 - Built `engine/NativeTelegramBackupEngine.kt` with 1:1 parity for bot token masking/redaction, inline binary media stripping for topics and books prior to backup packaging, and scheduled backup due-time evaluation.
 - Exposed all 5 native bridge methods in `MainActivity.kt` and wired `src/services/telegramBackupService.ts` directly to Kotlin on Android behind the exact existing UI (with seamless Web/Node fallback).
 - Added unit tests in `NativeTelegramBackupEngineTest.kt`.
+
+### Phase 9 — Native Kotlin Cloud Library Sync & Media Classification Engines (Completed — Final Backend Milestone)
+- Built `engine/NativeCloudSyncEngine.kt` with 1:1 parity for canonical JSON serialization, fast deterministic hashing, cryptographic SHA-256 entity digests, and topic media/attachment deduplication (`src/services/cloudLibrarySyncService.ts`).
+- Built `engine/NativeMediaStorageEngine.kt` with 1:1 parity for MIME normalization, external media kind/embed detection (YouTube/Vimeo/Google Drive/direct media), and downloadable URL validation (`src/services/mediaStorageService.ts`).
+- Exposed all 7 native bridge methods in `MainActivity.kt`, added JUnit tests in `NativeCloudSyncEngineTest.kt` and `NativeMediaStorageEngineTest.kt`, and closed the Kotlin backend engine migration while preserving 100% of the exact original React + Tailwind UI.

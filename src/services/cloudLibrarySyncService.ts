@@ -382,7 +382,40 @@ const TRANSIENT_HASH_KEYS = new Set([
   'localCachedPath'
 ]);
 
+interface UmedNativeCloudSyncBridge {
+  canonicalizeForHashNative?: (entityType: string, entityJson: string) => string;
+  computeDeterministicFastHashHexNative?: (canonicalText: string) => string;
+  computeEntitySha256HexNative?: (entityType: string, entityJson: string) => string;
+  deduplicateTopicMediaAndAttachmentsNative?: (topicJson: string) => string;
+}
+
+function getNativeCloudSyncBridge(): UmedNativeCloudSyncBridge | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeCloudSyncBridge })
+      .UMEDAndroidBridge;
+    return bridge || null;
+  } catch {
+    return null;
+  }
+}
+
 export function canonicalizeForHash(entityType: CloudEntityType, entity: unknown): string {
+  if (!entity || typeof entity !== 'object') {
+    return String(entity ?? '');
+  }
+  try {
+    const bridge = getNativeCloudSyncBridge();
+    if (typeof bridge?.canonicalizeForHashNative === 'function') {
+      const nativeResult = bridge.canonicalizeForHashNative(
+        String(entityType || ''),
+        JSON.stringify(entity)
+      );
+      if (nativeResult) return nativeResult;
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   if (!entity || typeof entity !== 'object') {
     return String(entity ?? '');
   }
@@ -411,6 +444,15 @@ export function canonicalizeForHash(entityType: CloudEntityType, entity: unknown
  * when synchronous catalog rendering is needed.
  */
 export function computeDeterministicFastHashHex(canonicalText: string): string {
+  try {
+    const bridge = getNativeCloudSyncBridge();
+    if (typeof bridge?.computeDeterministicFastHashHexNative === 'function') {
+      const nativeHash = bridge.computeDeterministicFastHashHexNative(String(canonicalText || ''));
+      if (nativeHash && nativeHash.length === 64) return nativeHash;
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   let h1 = 0xdeadbeef ^ canonicalText.length;
   let h2 = 0x41c6ce57 ^ canonicalText.length;
   let h3 = 0x9e3779b9 ^ canonicalText.length;
@@ -442,6 +484,18 @@ export async function computeEntitySha256(
   entityType: CloudEntityType,
   entity: unknown
 ): Promise<string> {
+  try {
+    const bridge = getNativeCloudSyncBridge();
+    if (typeof bridge?.computeEntitySha256HexNative === 'function' && entity && typeof entity === 'object') {
+      const nativeSha = bridge.computeEntitySha256HexNative(
+        String(entityType || ''),
+        JSON.stringify(entity)
+      );
+      if (nativeSha && nativeSha.length === 64) return nativeSha;
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const canonical = canonicalizeForHash(entityType, entity);
   const bytes = new TextEncoder().encode(canonical);
   return computeSha256Hex(bytes);
@@ -452,6 +506,19 @@ export async function computeEntitySha256(
  * so duplicate images or attachments are never stored or uploaded twice.
  */
 export function deduplicateTopicMediaAndAttachments(topic: TopicArticle): TopicArticle {
+  try {
+    const bridge = getNativeCloudSyncBridge();
+    if (typeof bridge?.deduplicateTopicMediaAndAttachmentsNative === 'function') {
+      const parsed = JSON.parse(
+        bridge.deduplicateTopicMediaAndAttachmentsNative(JSON.stringify(topic || {}))
+      );
+      if (parsed && typeof parsed === 'object') {
+        return parsed as TopicArticle;
+      }
+    }
+  } catch {
+    // fall back to JS implementation
+  }
   const seenImageHashes = new Set<string>();
   const dedupedImages: TopicImageItem[] = [];
   for (const img of topic.images || []) {
