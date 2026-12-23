@@ -371,15 +371,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     );
   };
 
+  const rawTopicsRef = useRef(rawTopics);
+  const termsRef = useRef(terms);
+  const didHydrateRefs = useRef(false);
+  rawTopicsRef.current = rawTopics;
+  termsRef.current = terms;
+
   useEffect(() => {
-    setBlocks(loadMedicalBlocks());
-    setSubjects(loadMedicalSubjects());
+    // Initial state is already loaded synchronously in useState(() => ...);
+    // avoid double-reading all stores on mount which stalls Android WebView first paint.
+    if (!didHydrateRefs.current) {
+      didHydrateRefs.current = true;
+      return;
+    }
     setQuizQuestions(loadQuizQuestions(rawTopics, terms));
-    setQuizAttempts(loadQuizAttempts());
-    setMediaAssets(loadMediaAssetsIndex());
-    setAcademicExams(loadAcademicExams());
-    setUserNotes(loadUserStudyNotes());
-    setMindMaps(loadMindMaps());
   }, [rawTopics, terms]);
 
   useEffect(() => {
@@ -388,7 +393,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       setSubjects(loadMedicalSubjects());
       setMediaAssets(loadMediaAssetsIndex());
       setAcademicExams(loadAcademicExams());
-      setQuizQuestions(loadQuizQuestions(rawTopics, terms));
+      setUserNotes(loadUserStudyNotes());
+      setQuizAttempts(loadQuizAttempts());
+      setQuizQuestions(loadQuizQuestions(rawTopicsRef.current, termsRef.current));
       setMindMaps(loadMindMaps());
     };
     const refreshMindMapsOnly = () => {
@@ -412,7 +419,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       window.removeEventListener(MIND_MAPS_UPDATED_EVENT, refreshMindMapsOnly);
       window.removeEventListener(DRUGS_UPDATED_EVENT, refreshDrugs);
     };
-  }, [rawTopics, terms]);
+  }, []);
 
   const [drugs, setDrugs] = useState<DrugRecord[]>(() => loadDrugs());
   const [isDrugLinkPopupOpen, setIsDrugLinkPopupOpen] = useState<boolean>(false);
@@ -1124,45 +1131,38 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     const priorityTopic =
       (viewMode === 'reader' && activeTopic) ||
       (termsPopupTopicId ? topics.find((t) => t.id === termsPopupTopicId) || null : null);
-    let cancelled = false;
+    if (!priorityTopic || extractedOfflineTopicIdsRef.current.has(priorityTopic.id)) {
+      return;
+    }
 
-    const extractForTopic = async (topic: TopicArticle) => {
-      const existingTerms = detectedTermsByTopicId[topic.id] || [];
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      const topicCorpus = buildTopicCorpusText(priorityTopic);
+      const englishWords = topicCorpus.match(/[A-Za-z]{3,}/g) || [];
+      if (englishWords.length < 3) {
+        extractedOfflineTopicIdsRef.current.add(priorityTopic.id);
+        return;
+      }
+      const existingTerms = detectedTermsByTopicId[priorityTopic.id] || [];
       const excludeLower = new Set<string>();
       for (const t of existingTerms) {
         excludeLower.add(t.term.trim().toLowerCase());
         excludeLower.add(normalizeBaseTermKey(t.term));
       }
-      const topicCorpus = buildTopicCorpusText(topic);
-      const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 1000, true);
+      const resolved = await extractOfflineTermsFromText(topicCorpus, excludeLower, 250, true);
       if (!cancelled) {
-        extractedOfflineTopicIdsRef.current.add(topic.id);
+        extractedOfflineTopicIdsRef.current.add(priorityTopic.id);
         setOfflineDetectedTermsByTopicId((prev) => ({
           ...prev,
-          [topic.id]: resolved
+          [priorityTopic.id]: resolved
         }));
       }
-    };
+    }, 180);
 
-    const run = async () => {
-      if (priorityTopic && !extractedOfflineTopicIdsRef.current.has(priorityTopic.id)) {
-        await extractForTopic(priorityTopic);
-      }
-      if (cancelled || viewMode === 'reader') return;
-      // Background extraction for topic list cards so "Terms (N)" includes WHO UMD medical terms
-      const pending = topics
-        .filter((t) => !extractedOfflineTopicIdsRef.current.has(t.id))
-        .slice(0, 20);
-      for (const topic of pending) {
-        if (cancelled) break;
-        await extractForTopic(topic);
-        await new Promise((r) => setTimeout(r, 40));
-      }
-    };
-
-    void run();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [viewMode, activeTopic, termsPopupTopicId, topics, detectedTermsByTopicId]);
 
@@ -1240,20 +1240,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     subjectMap
   ]);
 
-  const standaloneTopicsCount = useMemo(() => {
-    return topics.filter((t) => {
-      const linkedSubject = t.subjectId ? subjectMap.get(t.subjectId) : undefined;
-      return (
-        !t.blockId ||
-        !blockMap.has(t.blockId) ||
-        !t.subjectId ||
-        !linkedSubject ||
-        linkedSubject.blockId !== t.blockId
-      );
-    }).length;
-  }, [topics, blockMap, subjectMap]);
 
-  const hiddenTopicsCount = Math.max(0, topics.length - filteredTopics.length);
 
   // Saved & Topic-Linked Terms
   const topicLinkedAndStudiedTerms = useMemo(() => {
@@ -7183,9 +7170,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               Topics
             </h1>
             <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
-              {filteredTopics.length !== topics.length
-                ? `${filteredTopics.length} / ${topics.length}`
-                : topics.length}
+              {filteredTopics.length}
             </span>
           </div>
 
@@ -7304,12 +7289,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 : (() => {
                     const blk = blockMap.get(activeBlockFilter);
                     return blk ? (
-                      <>
-                        <span dir="ltr" className="font-mono">
-                          {blk.code}
-                        </span>{' '}
-                        · <span dir="auto">{getShortBlockNameAr(blk)}</span>
-                      </>
+                      <span dir="auto">{getShortBlockNameAr(blk)}</span>
                     ) : (
                       'Selected Block'
                     );
@@ -7333,12 +7313,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 : (() => {
                     const sub = subjectMap.get(activeSubjectFilter);
                     return sub ? (
-                      <>
-                        <span dir="ltr" className="font-mono">
-                          {sub.code}
-                        </span>{' '}
-                        · <span dir="auto">{getShortSubjectNameAr(sub)}</span>
-                      </>
+                      <span dir="auto">{getShortSubjectNameAr(sub)}</span>
                     ) : (
                       'Selected Subject'
                     );
@@ -7349,31 +7324,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         </div>
       </div>
 
-      {/* Instant Visibility Banner for Hidden / Standalone Imported Topics */}
-      {!searchQuery.trim() && (activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL') && hiddenTopicsCount > 0 && (
-        <div
-          dir="auto"
-          className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs"
-        >
-          <span className="text-amber-800 dark:text-amber-200 font-bold leading-snug min-w-0">
-            {standaloneTopicsCount > 0
-              ? `يوجد ${hiddenTopicsCount} موضوع خارج هذا الفلتر (منها ${standaloneTopicsCount} مستوردة/غير مرتبطة ببلوك)`
-              : `يوجد ${hiddenTopicsCount} موضوع إضافي خارج الفلتر الحالي`}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveBlockFilter('ALL');
-              setActiveSubjectFilter('ALL');
-              setOnlyFavoriteTopics(false);
-              setShowAllTopicsFlat(true);
-            }}
-            className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 font-extrabold whitespace-nowrap shrink-0 transition-colors"
-          >
-            عرض الكل ({topics.length})
-          </button>
-        </div>
-      )}
+
 
       {/* Compact 1-Line Recent Topic Resume Bar */}
       {lastReadTopic && !searchQuery && activeBlockFilter === 'ALL' && activeSubjectFilter === 'ALL' && !onlyFavoriteTopics && (
