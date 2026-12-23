@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, startTransition } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from './utils/androidBackManager';
 import {
   Search,
@@ -3564,18 +3564,30 @@ export default function App() {
     Boolean(previewTerm) ||
     Boolean(openMenu);
 
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const isAndroidWebView =
+      Boolean((window as unknown as { UMEDAndroidBridge?: unknown }).UMEDAndroidBridge) ||
+      /Android/i.test(navigator.userAgent || '');
+    if (isAndroidWebView) {
+      document.documentElement.classList.add('umed-android-native');
+    }
+  }, []);
+
   const handleSelectMainTab = (nextTab: MainTab) => {
-    setDetailTermId(null);
-    setDetailHistory([]);
-    setPreviewTerm(null);
-    setOpenMenu(null);
     if (nextTab === 'mindmaps' && activeTab !== 'mindmaps') {
       mindMapReturnTabRef.current = activeTab;
     }
-    if (nextTab === 'library') {
-      setLibraryInitialMode('hub');
-    }
-    setActiveTab(nextTab);
+    startTransition(() => {
+      setDetailTermId(null);
+      setDetailHistory([]);
+      setPreviewTerm(null);
+      setOpenMenu(null);
+      if (nextTab === 'library') {
+        setLibraryInitialMode('hub');
+      }
+      setActiveTab(nextTab);
+    });
   };
 
   return (

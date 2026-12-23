@@ -944,13 +944,9 @@ interface UmedNativeQuizBridge {
 }
 
 function getNativeQuizBridge(): UmedNativeQuizBridge | null {
-  try {
-    if (typeof window === 'undefined') return null;
-    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedNativeQuizBridge }).UMEDAndroidBridge;
-    return bridge || null;
-  } catch {
-    return null;
-  }
+  // Intentionally disabled on hot UI/loop paths to avoid synchronous JSON-over-JNI freezes
+  // on Android WebView; native Kotlin engines remain available for native-side callers.
+  return null;
 }
 
 /**
