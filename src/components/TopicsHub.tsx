@@ -1194,8 +1194,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       if (selectedCategory !== 'All' && topic.category !== selectedCategory) {
         return false;
       }
-      if (activeBlockFilter !== 'ALL' && topic.blockId !== activeBlockFilter) {
-        return false;
+      if (activeBlockFilter !== 'ALL') {
+        const linkedSubj = topic.subjectId ? subjectMap.get(topic.subjectId) : undefined;
+        const belongsToBlock =
+          topic.blockId === activeBlockFilter ||
+          (linkedSubj && linkedSubj.blockId === activeBlockFilter);
+        if (!belongsToBlock) {
+          return false;
+        }
       }
       if (
         activeSubjectFilter !== 'ALL' &&
@@ -1230,8 +1236,24 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
     activeBlockFilter,
     activeSubjectFilter,
     searchQuery,
-    detectedTermsByTopicId
+    detectedTermsByTopicId,
+    subjectMap
   ]);
+
+  const standaloneTopicsCount = useMemo(() => {
+    return topics.filter((t) => {
+      const linkedSubject = t.subjectId ? subjectMap.get(t.subjectId) : undefined;
+      return (
+        !t.blockId ||
+        !blockMap.has(t.blockId) ||
+        !t.subjectId ||
+        !linkedSubject ||
+        linkedSubject.blockId !== t.blockId
+      );
+    }).length;
+  }, [topics, blockMap, subjectMap]);
+
+  const hiddenTopicsCount = Math.max(0, topics.length - filteredTopics.length);
 
   // Saved & Topic-Linked Terms
   const topicLinkedAndStudiedTerms = useMemo(() => {
@@ -7152,39 +7174,22 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
         <Plus className="w-5 h-5 stroke-[2.5]" />
       </button>
 
-      {/* Compact Control Surface: Title + Action Chips + Search + Popup Card Filters */}
-      <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 space-y-2">
+      {/* Compact Control Surface: Clean 2-Row Collision-Free Header + Search + Aligned Filter Triggers */}
+      <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 space-y-2.5">
+        {/* Row 1: Title + Total/Filtered Count Badge + Compact Quiz & Tools */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
               Topics
             </h1>
-            <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-              {filteredTopics.length}
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
+              {filteredTopics.length !== topics.length
+                ? `${filteredTopics.length} / ${topics.length}`
+                : topics.length}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setActivePopup('subjects_topics_browser')}
-              className="h-8 px-2.5 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              title="المواد والمواضيع"
-            >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>المواد ({visibleSubjects.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActivePopup('blocks_manager')}
-              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              title="Blocks & Subjects"
-            >
-              <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>Blocks</span>
-            </button>
-
             <button
               type="button"
               onClick={() =>
@@ -7198,17 +7203,17 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                   tab: 'runner'
                 })
               }
-              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              className="h-8 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               title="Quizzes"
             >
               <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>{quizQuestions.length}</span>
+              <span className="tabular-nums">{quizQuestions.length}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActivePopup('tools_hub')}
-              className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center transition-colors"
+              className="h-8 w-8 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center transition-colors"
               title="More Tools"
               aria-label="More Tools"
             >
@@ -7217,7 +7222,30 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </div>
         </div>
 
-        {/* Search Input + Compact Favorites Toggle */}
+        {/* Row 2: Dedicated Quick Navigation Row (Subjects & Blocks — Zero Overlap) */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActivePopup('subjects_topics_browser')}
+            className="h-9 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+            title="المواد والمواضيع"
+          >
+            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">المواد ({visibleSubjects.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActivePopup('blocks_manager')}
+            className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+            title="Blocks & Subjects"
+          >
+            <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span className="truncate">Blocks ({blocks.length})</span>
+          </button>
+        </div>
+
+        {/* Row 3: Search Input + Compact Favorites Toggle */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -7227,7 +7255,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
               value={searchQuery}
               onValueChange={setSearchQuery}
               placeholder="Search topics or terms..."
-              className="w-full min-h-[40px] pl-9 pr-9 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:border-emerald-500"
+              className="w-full h-10 pl-9 pr-9 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:border-emerald-500"
             />
             {searchQuery && (
               <button
@@ -7243,7 +7271,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <button
             type="button"
             onClick={() => setOnlyFavoriteTopics((prev) => !prev)}
-            className={`min-h-[40px] px-3 py-2 rounded-2xl border text-xs font-extrabold flex items-center gap-1 shrink-0 transition-colors ${
+            className={`h-10 px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1 shrink-0 transition-colors ${
               onlyFavoriteTopics
                 ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300'
                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
@@ -7255,22 +7283,22 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 onlyFavoriteTopics ? 'fill-amber-400 text-amber-400' : 'text-slate-400'
               }`}
             />
-            <span>{favoriteTopicsCount}</span>
+            <span className="tabular-nums">{favoriteTopicsCount}</span>
           </button>
         </div>
 
-        {/* Popup Card Filter Triggers */}
-        <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
+        {/* Row 4: Equal-Height Single-Line Popup Card Filter Triggers */}
+        <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
           <button
             type="button"
             onClick={() => setActivePopup('block_picker')}
-            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 text-left transition-colors ${
+            className={`h-10 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-1.5 text-left transition-colors min-w-0 ${
               activeBlockFilter !== 'ALL'
                 ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
             }`}
           >
-            <span className="min-w-0 flex-1 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
+            <span className="min-w-0 flex-1 truncate">
               {activeBlockFilter === 'ALL'
                 ? `Block: All (${blocks.length})`
                 : (() => {
@@ -7293,13 +7321,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           <button
             type="button"
             onClick={() => setActivePopup('subject_picker')}
-            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 text-left transition-colors ${
+            className={`h-10 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-1.5 text-left transition-colors min-w-0 ${
               activeSubjectFilter !== 'ALL'
                 ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
             }`}
           >
-            <span className="min-w-0 flex-1 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
+            <span className="min-w-0 flex-1 truncate">
               {activeSubjectFilter === 'ALL'
                 ? `Subject: All (${visibleSubjects.length})`
                 : (() => {
@@ -7320,6 +7348,32 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Instant Visibility Banner for Hidden / Standalone Imported Topics */}
+      {!searchQuery.trim() && (activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL') && hiddenTopicsCount > 0 && (
+        <div
+          dir="auto"
+          className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs"
+        >
+          <span className="text-amber-800 dark:text-amber-200 font-bold leading-snug min-w-0">
+            {standaloneTopicsCount > 0
+              ? `يوجد ${hiddenTopicsCount} موضوع خارج هذا الفلتر (منها ${standaloneTopicsCount} مستوردة/غير مرتبطة ببلوك)`
+              : `يوجد ${hiddenTopicsCount} موضوع إضافي خارج الفلتر الحالي`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveBlockFilter('ALL');
+              setActiveSubjectFilter('ALL');
+              setOnlyFavoriteTopics(false);
+              setShowAllTopicsFlat(true);
+            }}
+            className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 font-extrabold whitespace-nowrap shrink-0 transition-colors"
+          >
+            عرض الكل ({topics.length})
+          </button>
+        </div>
+      )}
 
       {/* Compact 1-Line Recent Topic Resume Bar */}
       {lastReadTopic && !searchQuery && activeBlockFilter === 'ALL' && activeSubjectFilter === 'ALL' && !onlyFavoriteTopics && (
@@ -7367,6 +7421,64 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
           });
           return (
             <div className="space-y-4">
+              {orphanTopics.length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="text-xs sm:text-sm font-extrabold text-amber-700 dark:text-amber-300 px-1 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    <span>Standalone & Recently Imported Topics ({orphanTopics.length})</span>
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {orphanTopics.map((topic) => {
+                      const detected = getMergedTopicMedicalTerms(topic.id);
+                      const tQuestions = quizQuestions.filter((q) => q.topicId === topic.id);
+                      const primaryTitle = (topic.titleEn || topic.title || '').trim();
+                      const secondaryTitle = (topic.titleAr || topic.subtitle || '').trim();
+                      return (
+                        <article
+                          key={topic.id}
+                          onClick={() => handleOpenTopicInReader(topic)}
+                          className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="space-y-1.5">
+                            <h2 dir="auto" className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
+                              {primaryTitle}
+                            </h2>
+                            {secondaryTitle && secondaryTitle !== primaryTitle && (
+                              <div dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words">
+                                {secondaryTitle}
+                              </div>
+                            )}
+                          </div>
+                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
+                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                              <span>{detected.length} terms · {tQuestions.length} quizzes</span>
+                              <button
+                                type="button"
+                                onClick={(e) => openEditTopicEditor(topic, e)}
+                                className="min-h-[28px] px-2 py-0.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold inline-flex items-center gap-1"
+                                title="Link topic to a block & subject or create a new structure"
+                              >
+                                <FolderKanban className="w-3 h-3" />
+                                <span>Assign Block & Subject</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openMindMapStudio({ topic })}
+                                className="min-h-[28px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1"
+                              >
+                                <Network className="w-3 h-3 text-emerald-500" />
+                                <span>Map</span>
+                              </button>
+                            </div>
+                            <span>{topic.sections.length} sections</span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-2 px-1">
                 <h2 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                   <FolderKanban className="w-4 h-4 text-emerald-500" />
@@ -7442,62 +7554,6 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
                 })}
               </div>
 
-              {orphanTopics.length > 0 && (
-                <div className="space-y-2.5 pt-2">
-                  <h3 className="text-xs font-extrabold text-slate-500 px-1">
-                    Standalone Topics ({orphanTopics.length})
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {orphanTopics.map((topic) => {
-                      const detected = getMergedTopicMedicalTerms(topic.id);
-                      const tQuestions = quizQuestions.filter((q) => q.topicId === topic.id);
-                      const primaryTitle = (topic.titleEn || topic.title || '').trim();
-                      const secondaryTitle = (topic.titleAr || topic.subtitle || '').trim();
-                      return (
-                        <article
-                          key={topic.id}
-                          onClick={() => handleOpenTopicInReader(topic)}
-                          className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
-                        >
-                          <div className="space-y-1.5">
-                            <h2 dir="auto" className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
-                              {primaryTitle}
-                            </h2>
-                            {secondaryTitle && secondaryTitle !== primaryTitle && (
-                              <div dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words">
-                                {secondaryTitle}
-                              </div>
-                            )}
-                          </div>
-                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
-                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                              <span>{detected.length} terms · {tQuestions.length} quizzes</span>
-                              <button
-                                type="button"
-                                onClick={(e) => openEditTopicEditor(topic, e)}
-                                className="min-h-[28px] px-2 py-0.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold inline-flex items-center gap-1"
-                                title="Link topic to a block & subject or create a new structure"
-                              >
-                                <FolderKanban className="w-3 h-3" />
-                                <span>Assign Block & Subject</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openMindMapStudio({ topic })}
-                                className="min-h-[28px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1"
-                              >
-                                <Network className="w-3 h-3 text-emerald-500" />
-                                <span>Map</span>
-                              </button>
-                            </div>
-                            <span>{topic.sections.length} sections</span>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
           );
         }

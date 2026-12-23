@@ -737,13 +737,26 @@ export function ensurePostInstallLocalTopicsAndBlocksCleaned(): void {
     if (store.getItem(POST_INSTALL_CLEAN_FLAG_KEY) === 'done') {
       return;
     }
-    store.setItem(LEARNING_STORAGE_KEYS.BLOCKS, '[]');
-    store.setItem(LEARNING_STORAGE_KEYS.SUBJECTS, '[]');
-    store.setItem(LEARNING_STORAGE_KEYS.QUIZ_QUESTIONS, '[]');
-    store.setItem(LEARNING_STORAGE_KEYS.BOOKS, '[]');
-    store.setItem(LEARNING_STORAGE_KEYS.EXAMS, '[]');
-    store.setItem('dictengine_umd_topics_v2', '[]');
-    store.setItem('umed_unified_cloud_mirror_v1', '');
+    // Never wipe user/imported topics if topics already exist in storage
+    const existingTopicsRaw = store.getItem('dictengine_umd_topics_v2');
+    let hasExistingTopics = false;
+    if (existingTopicsRaw) {
+      try {
+        const parsedTopics = JSON.parse(existingTopicsRaw);
+        hasExistingTopics = Array.isArray(parsedTopics) && parsedTopics.length > 0;
+      } catch {
+        hasExistingTopics = false;
+      }
+    }
+    if (!hasExistingTopics) {
+      store.setItem(LEARNING_STORAGE_KEYS.BLOCKS, '[]');
+      store.setItem(LEARNING_STORAGE_KEYS.SUBJECTS, '[]');
+      store.setItem(LEARNING_STORAGE_KEYS.QUIZ_QUESTIONS, '[]');
+      store.setItem(LEARNING_STORAGE_KEYS.BOOKS, '[]');
+      store.setItem(LEARNING_STORAGE_KEYS.EXAMS, '[]');
+      store.setItem('dictengine_umd_topics_v2', '[]');
+      store.setItem('umed_unified_cloud_mirror_v1', '');
+    }
     store.setItem(POST_INSTALL_CLEAN_FLAG_KEY, 'done');
   } catch {
     // ignore storage errors

@@ -2338,6 +2338,25 @@ export default function App() {
       });
       if (typeof window !== 'undefined') window.dispatchEvent(new Event('umed:import-groups-updated'));
     }
+    // Clear any previously locally-removed cloud IDs for re-imported topics so they are not filtered out on reload
+    try {
+      const removedRaw = window.localStorage.getItem('umed_locally_removed_cloud_ids_v1');
+      if (removedRaw) {
+        const parsedRemoved = JSON.parse(removedRaw);
+        if (parsedRemoved && Array.isArray(parsedRemoved.topics) && parsedRemoved.topics.length > 0) {
+          const incomingIds = new Set(incomingTopics.map((tp) => tp?.id).filter(Boolean));
+          const filteredRemovedTopics = parsedRemoved.topics.filter((id: string) => !incomingIds.has(id));
+          if (filteredRemovedTopics.length !== parsedRemoved.topics.length) {
+            window.localStorage.setItem(
+              'umed_locally_removed_cloud_ids_v1',
+              JSON.stringify({ ...parsedRemoved, topics: filteredRemovedTopics })
+            );
+          }
+        }
+      }
+    } catch {
+      // ignore storage access errors
+    }
     let importedCount = 0;
     setTopics((prev) => {
       const next = [...prev];

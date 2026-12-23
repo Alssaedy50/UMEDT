@@ -635,7 +635,17 @@ function setStorageRawItem(key: string, value: string): void {
           }
         }
       } catch {
-        // Ignore secondary quota error; memoryFallbackStore already holds the value
+        // Secondary QuotaExceededError recovery: evict rebuildable cloud mirror cache
+        // before retrying critical user data writes (topics, terms, sentences, hierarchy).
+        try {
+          if (key !== 'umed_unified_cloud_mirror_v1') {
+            window.localStorage.removeItem('umed_unified_cloud_mirror_v1');
+            window.localStorage.setItem(key, value);
+            return;
+          }
+        } catch {
+          // Ignore tertiary quota error; memoryFallbackStore already holds the value
+        }
       }
     }
   }
@@ -1510,6 +1520,7 @@ export function loadAppState(): PersistedAppState {
 
     removeStorageRawItem('umed_unified_cloud_mirror_v1');
     setStorageRawItem('umed_post_install_clean_topics_blocks_v2', 'done');
+    setStorageRawItem('umed_post_install_clean_topics_blocks_v3', 'done');
     setStorageRawItem('umed_post_install_zero_bundled_data_v3', 'done');
   } else if (getStorageRawItem('umed_post_install_clean_topics_blocks_v2') !== 'done') {
     setStorageRawItem(STORAGE_KEYS.TOPICS, '[]');
@@ -1517,6 +1528,7 @@ export function loadAppState(): PersistedAppState {
     setStorageRawItem('dictengine_umd_subjects_v2', '[]');
     setStorageRawItem('dictengine_umd_quiz_questions_v2', '[]');
     setStorageRawItem('umed_post_install_clean_topics_blocks_v2', 'done');
+    setStorageRawItem('umed_post_install_clean_topics_blocks_v3', 'done');
   }
 
   const storedTerms = safeReadJson<DictionaryTerm[] | null>(STORAGE_KEYS.TERMS, null);
@@ -1730,7 +1742,32 @@ export function saveTopics(topics: TopicArticle[]): boolean {
         : undefined
     }))
   }));
-  return safeWriteJson(STORAGE_KEYS.TOPICS, compactedForLocalStorage);
+  if (safeWriteJson(STORAGE_KEYS.TOPICS, compactedForLocalStorage)) {
+    return true;
+  }
+  // Emergency quota fallback: strip oversized unindexed inline data URLs (>64KB)
+  // so imported topics text, sections, and hierarchy are never silently lost on reload.
+  const emergencyCompacted = compactedForLocalStorage.map((tp) => ({
+    ...tp,
+    images: tp.images
+      ? tp.images.map((img) =>
+          img.url && img.url.startsWith('data:') && img.url.length > 65536
+            ? { ...img, url: img.mediaIdbKey ? `idb://${img.mediaIdbKey}` : '' }
+            : img
+        )
+      : tp.images,
+    sections: (tp.sections || []).map((sec) => ({
+      ...sec,
+      contentBlocks: sec.contentBlocks
+        ? sec.contentBlocks.map((blk) =>
+            blk.mediaUrl && blk.mediaUrl.startsWith('data:') && blk.mediaUrl.length > 65536
+              ? { ...blk, mediaUrl: blk.mediaIdbKey ? `idb://${blk.mediaIdbKey}` : '' }
+              : blk
+          )
+        : undefined
+    }))
+  }));
+  return safeWriteJson(STORAGE_KEYS.TOPICS, emergencyCompacted);
 }
 
 export function saveCustomAffixes(affixes: MorphologicalAffix[]): boolean {
@@ -3788,6 +3825,7 @@ export function resetToDefaults(): PersistedAppState {
     setStorageRawItem('dictengine_umd_books_v2', '[]');
     setStorageRawItem('dictengine_umd_exams_v2', '[]');
     setStorageRawItem('umed_post_install_clean_topics_blocks_v2', 'done');
+    setStorageRawItem('umed_post_install_clean_topics_blocks_v3', 'done');
     setStorageRawItem('umed_post_install_zero_bundled_data_v3', 'done');
   } catch (err) {
     console.warn('[StorageService] Error clearing localStorage:', err);
