@@ -1,3 +1,4 @@
+import { StorageAndReleaseCard } from './StorageAndReleaseCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
@@ -1014,6 +1015,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <ChevronRight className="w-4 h-4 text-rose-400" />
         </button>
       </div>
+
+      <StorageAndReleaseCard />
 
       {/* ====================================================================
           POP-UP MODALS FOR MULTI-OPTION SETTINGS

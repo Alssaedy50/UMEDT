@@ -321,6 +321,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
   const [inlinePdfPreviewIds, setInlinePdfPreviewIds] = useState<Record<string, boolean>>({});
   const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
   const [showAllTopicsFlat, setShowAllTopicsFlat] = useState<boolean>(false);
+  const [visibleTopicsLimit, setVisibleTopicsLimit] = useState<number>(40);
   const [newNoteTitle, setNewNoteTitle] = useState<string>('');
   const [newNoteContent, setNewNoteContent] = useState<string>('');
   const [isNotesPanelOpen, setIsNotesPanelOpen] = useState<boolean>(false);
@@ -7388,7 +7389,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                         <article
                           key={topic.id}
                           onClick={() => handleOpenTopicInReader(topic)}
-                          className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
+                          className="umed-virtual-card group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
                         >
                           <div className="space-y-1.5">
                             <h2 dir="auto" className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
@@ -7602,7 +7603,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                           <article
                             key={topic.id}
                             onClick={() => handleOpenTopicInReader(topic)}
-                            className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
+                            className="umed-virtual-card group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
                           >
                             <div className="space-y-1.5">
                               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -7659,8 +7660,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
 
         // Level 3: Subject selected OR Search/Favorites/Flat View -> Topics Grid
         return filteredTopics.length > 0 ? (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {filteredTopics.map((topic) => {
+            {filteredTopics.slice(0, visibleTopicsLimit).map((topic) => {
               const detected = getMergedTopicMedicalTerms(topic.id);
               const tSubject = topic.subjectId
                 ? subjectMap.get(topic.subjectId)
@@ -7684,7 +7686,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                 <article
                   key={topic.id}
                   onClick={() => handleOpenTopicInReader(topic)}
-                  className="group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
+                  className="umed-virtual-card group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
                 >
                   <div className="space-y-1.5">
                     {/* Top Row: Full Block Name + Full Subject Name + Favorite & Menu */}
@@ -7826,6 +7828,18 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
               );
             })}
           </div>
+          {filteredTopics.length > visibleTopicsLimit && (
+            <div className="pt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleTopicsLimit((prev) => prev + 40)}
+                className="h-10 px-5 rounded-xl bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                عرض المزيد ({filteredTopics.length - visibleTopicsLimit} متبقي)
+              </button>
+            </div>
+          )}
+          </>
         ) : (
           <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
             <BookOpen className="w-6 h-6 text-slate-400 mx-auto" />

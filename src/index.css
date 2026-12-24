@@ -457,3 +457,9 @@ select,
 input {
   touch-action: manipulation;
 }
+
+/* Smooth 60 FPS off-screen card skipping on long Topics/Dictionary lists */
+.umed-virtual-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 136px;
+}
