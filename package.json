@@ -1,7 +1,7 @@
 {
   "name": "umedt",
   "private": true,
-  "version": "2.8.31",
+  "version": "2.8.32",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -13,7 +13,8 @@
     "lint": "tsc --noEmit",
     "test": "tsx scripts/verify-master-data.ts && tsx scripts/verify-mind-map-export.ts && tsx scripts/verify-mind-map-library-portal.ts && tsx scripts/verify-drug-database.ts && tsx scripts/verify-vocabulary-system.ts && tsx scripts/verify-release-readiness.ts",
     "cap:sync": "npm run build && npx cap sync android",
-    "release:data": "tsx scripts/publish-data-release.ts"
+    "release:data": "tsx scripts/publish-data-release.ts",
+    "bump-version": "tsx scripts/bump-version.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",

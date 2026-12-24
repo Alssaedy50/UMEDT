@@ -1,3 +1,4 @@
+import { sanitizeSvgHtml } from '../utils/svgSanitizer';
 import React, { useEffect, useRef, useState } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { createPortal } from 'react-dom';
@@ -456,7 +457,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
           {media.svgHtml ? (
             <div
               className="w-[94vw] max-w-[900px] bg-white rounded-xl p-2 shadow-2xl [&>svg]:w-full [&>svg]:h-auto"
-              dangerouslySetInnerHTML={{ __html: media.svgHtml }}
+              dangerouslySetInnerHTML={{ __html: sanitizeSvgHtml(media.svgHtml) }}
             />
           ) : (
             <img

@@ -102,6 +102,7 @@ import {
   loadStudyStudioPrefs,
   saveStudyStudioPrefs
 } from './utils/studyStudioEngine';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { SearchHub } from './components/SearchHub';
 import { OFFLINE_GENERAL_COUNT, OFFLINE_MEDICAL_COUNT, OFFLINE_TOTAL_COUNT, OfflineDictionaryEntry, lookupOfflineExactTerm, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
 import { isAiVoiceTtsEnabled, playAiVoiceTts, stopAiVoiceTts } from './services/termExplanationService';
@@ -3690,6 +3691,7 @@ export default function App() {
       >
 
         {activeTab === 'home' && (
+          <AppErrorBoundary sectionName="القاموس">
           <SearchHub
             terms={terms}
             sentences={sentences}
@@ -3752,9 +3754,11 @@ export default function App() {
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
+          </AppErrorBoundary>
         )}
 
         {activeTab === 'topics' && (
+          <AppErrorBoundary sectionName="المواضيع">
           <TopicsHub
             topics={topics}
             terms={terms}
@@ -3791,9 +3795,11 @@ export default function App() {
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
+          </AppErrorBoundary>
         )}
 
         {activeTab === 'mindmaps' && (
+          <AppErrorBoundary sectionName="الخرائط الذهنية">
           <MindMapStudioModal
             isOpen={true}
             isStandalonePage={true}
@@ -3846,9 +3852,11 @@ export default function App() {
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
+          </AppErrorBoundary>
         )}
 
         {activeTab === 'library' && (
+          <AppErrorBoundary sectionName="المكتبة">
           <LibraryView
             terms={terms}
             sentences={sentences}
@@ -3917,9 +3925,11 @@ export default function App() {
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
+          </AppErrorBoundary>
         )}
 
         {activeTab === 'settings' && (
+          <AppErrorBoundary sectionName="الإعدادات">
           <SettingsView
             isDark={isDark}
             onToggleDark={setIsDark}
@@ -4002,6 +4012,7 @@ export default function App() {
             lastBackupTime={lastBackupTime}
             onSubPageOpenChange={setIsSubPageOpen}
           />
+          </AppErrorBoundary>
         )}
       </main>
 

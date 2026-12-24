@@ -1,3 +1,4 @@
+import { sanitizeSvgHtml } from '../utils/svgSanitizer';
 import React, { useState, useRef, useEffect } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
@@ -1477,7 +1478,7 @@ export const SectionContentBlocksRenderer: React.FC<
                     })
                   }
                   className="p-1.5 bg-white dark:bg-slate-950 flex justify-center overflow-x-auto cursor-zoom-in [&>svg]:w-full [&>svg]:max-w-full [&>svg]:h-auto"
-                  dangerouslySetInnerHTML={{ __html: rawSvg }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeSvgHtml(rawSvg) }}
                 />
               ) : imgSrc && !failedBlockImages[blk.id] ? (
                 <img

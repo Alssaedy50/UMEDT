@@ -17,6 +17,8 @@ import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.WebSettings
+import android.os.Build
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -28,6 +30,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
+import com.getcapacitor.BridgeWebViewClient
 import org.json.JSONArray
 import org.json.JSONObject
 import org.umed2.dictengine.engine.MedicalMorphologyEngine
@@ -64,6 +67,8 @@ class MainActivity : BridgeActivity() {
 
     @Volatile
     private var nativeBridgeAttached: Boolean = false
+    private var renderProcessRecoveryAttached: Boolean = false
+    private var renderProcessRecoveryAttempts: Int = 0
     private var voiceSearchLauncher: ActivityResultLauncher<Intent>? = null
     private lateinit var speechTtsManager: NativeSpeechTtsManager
     private lateinit var offlineDictionaryEngine: NativeOfflineDictionaryEngine
@@ -320,7 +325,7 @@ class MainActivity : BridgeActivity() {
                 allowFileAccess = true
                 domStorageEnabled = true
                 databaseEnabled = true
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 mediaPlaybackRequiresUserGesture = false
             }
             webView.isFocusable = true
@@ -338,8 +343,31 @@ class MainActivity : BridgeActivity() {
 
     private fun attachNativeDownloadBridge() {
         try {
-            val webView = bridge?.webView ?: return
+            val currentBridge = bridge ?: return
+            val webView = currentBridge.webView ?: return
             attachNativeBridgeToWebView(webView)
+
+            if (!renderProcessRecoveryAttached && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                renderProcessRecoveryAttached = true
+                webView.webViewClient = object : BridgeWebViewClient(currentBridge) {
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        if (renderProcessRecoveryAttempts < 1) {
+                            renderProcessRecoveryAttempts += 1
+                            runOnUiThread {
+                                try {
+                                    recreate()
+                                } catch (_: Exception) {
+                                }
+                            }
+                            return true
+                        }
+                        return super.onRenderProcessGone(view, detail)
+                    }
+                }
+            }
 
             webView.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
                 try {
