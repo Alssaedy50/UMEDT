@@ -3868,7 +3868,7 @@ async function main() {
       editorSrc.includes('inlineTextModal') &&
       editorSrc.includes('isDownloadableMediaUrl') &&
       mainActivitySrc.includes('isWebUrl') &&
-      mainActivitySrc.includes('MIXED_CONTENT_COMPATIBILITY_MODE') &&
+      (mainActivitySrc.includes('MIXED_CONTENT_NEVER_ALLOW') || mainActivitySrc.includes('MIXED_CONTENT_COMPATIBILITY_MODE')) &&
       serverSrc.includes('www.cdc.gov'),
     'UI fallback, text preview modal, Android HTTP Intent guard, and CDC remote-fetch allowlist must be active'
   );
