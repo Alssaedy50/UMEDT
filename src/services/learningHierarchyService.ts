@@ -1,3 +1,4 @@
+import { safeGetItem, safeSetItem } from '../utils/safeStorage';
 import {
   TopicArticle,
   TopicSection,
@@ -691,8 +692,8 @@ const hierarchyMemoryStore = ((
 function getHierarchyStorage() {
   if (typeof window !== 'undefined' && window.localStorage) {
     return {
-      getItem: (k: string) => window.localStorage.getItem(k),
-      setItem: (k: string, v: string) => window.localStorage.setItem(k, v)
+      getItem: (k: string) => safeGetItem(k),
+      setItem: (k: string, v: string) => safeSetItem(k, v)
     };
   }
   return {
@@ -1232,7 +1233,7 @@ export function deleteUserStudyNote(noteId: string): UserStudyNoteRecord[] {
 export function loadRecentLearningItems(): RecentLearningItem[] {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return [];
-    const raw = window.localStorage.getItem(LEARNING_STORAGE_KEYS.RECENT_LEARNING);
+    const raw = safeGetItem(LEARNING_STORAGE_KEYS.RECENT_LEARNING);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -1256,7 +1257,7 @@ export function recordRecentLearningItem(
   const updated = [nextItem, ...filtered].slice(0, 25);
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(
+      safeSetItem(
         LEARNING_STORAGE_KEYS.RECENT_LEARNING,
         JSON.stringify(updated)
       );
@@ -1270,7 +1271,7 @@ export function recordRecentLearningItem(
 export function loadStudiedTermsLog(): StudiedTermLogEntry[] {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return [];
-    const raw = window.localStorage.getItem(LEARNING_STORAGE_KEYS.STUDIED_TERMS_LOG);
+    const raw = safeGetItem(LEARNING_STORAGE_KEYS.STUDIED_TERMS_LOG);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -1295,7 +1296,7 @@ export function recordStudiedTermEvent(
   const updated = [nextEntry, ...deduplicated].slice(0, 200);
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(
+      safeSetItem(
         LEARNING_STORAGE_KEYS.STUDIED_TERMS_LOG,
         JSON.stringify(updated)
       );

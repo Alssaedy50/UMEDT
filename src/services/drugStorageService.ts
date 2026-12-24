@@ -1,3 +1,4 @@
+import { safeGetItem, safeSetItem, safeRemoveItem } from '../utils/safeStorage';
 /**
  * UMEDT — Isolated Offline Drug Database Storage & Query Engine
  *
@@ -30,7 +31,7 @@ const memoryMediaStore = new Map<string, StoredDrugMediaRecord>();
 function readRawStorage(key: string): string | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const value = window.localStorage.getItem(key);
+      const value = safeGetItem(key);
       if (value !== null) return value;
     }
   } catch {
@@ -43,7 +44,7 @@ function writeRawStorage(key: string, value: string): boolean {
   memoryDrugsCache.set(key, value);
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
-    window.localStorage.setItem(key, value);
+    safeSetItem(key, value);
     return true;
   } catch {
     // Memory cache is only a runtime fallback, never durable persistence.
@@ -478,8 +479,8 @@ export async function clearAllDrugs(): Promise<void> {
   memoryMediaStore.clear();
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(DRUGS_STORAGE_KEY);
-      window.localStorage.removeItem(RECENT_DRUGS_STORAGE_KEY);
+      safeRemoveItem(DRUGS_STORAGE_KEY);
+      safeRemoveItem(RECENT_DRUGS_STORAGE_KEY);
     }
   } catch {
     // ignore storage access errors

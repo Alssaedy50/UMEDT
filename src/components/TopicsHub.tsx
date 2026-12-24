@@ -120,6 +120,9 @@ import {
   SectionContentBlocksEditor
 } from './TopicContentBlockEditor';
 import { MobileSafeInput, MobileSafeTextarea } from './MobileSafeInput';
+import { TopicsHeaderBar } from './topics/TopicsHeaderBar';
+import { AcademicBlocksGrid } from './topics/AcademicBlocksGrid';
+import { TopicsCardItem } from './topics/TopicsCardItem';
 import { QuizCenterModal } from './QuizCenterModal';
 import { GranularExportModal } from './GranularExportModal';
 import { MindMapStudioModal } from './MindMapStudioModal';
@@ -7176,206 +7179,45 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
         <Plus className="w-5 h-5 stroke-[2.5]" />
       </button>
 
-      {/* Compact Control Surface: Clean 2-Row Collision-Free Header + Search + Aligned Filter Triggers */}
-      <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 space-y-2.5">
-        {/* Row 1: Title + Total/Filtered Count Badge + Compact Quiz & Tools */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
-              Topics
-            </h1>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-[11px] font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
-              {filteredTopics.length}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() =>
-                openQuizForScope({
-                  blockId:
-                    activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
-                  subjectId:
-                    activeSubjectFilter !== 'ALL'
-                      ? activeSubjectFilter
-                      : undefined,
-                  tab: 'runner'
-                })
-              }
-              className="h-8 px-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-              title="Quizzes"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="tabular-nums">{quizQuestions.length} Qs</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActivePopup('tools_hub')}
-              className="h-8 w-8 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center transition-colors"
-              title="More Tools"
-              aria-label="More Tools"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Row 2: Dedicated Quick Navigation Row (Subjects & Blocks — Zero Overlap) */}
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActivePopup('subjects_topics_browser')}
-            className="h-9 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-            title="المواد والمواضيع"
-          >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Subjects ({visibleSubjects.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActivePopup('blocks_manager')}
-            className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 hover:border-emerald-500/50 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
-            title="Blocks & Subjects"
-          >
-            <Layers className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span className="truncate">Blocks ({blocks.length})</span>
-          </button>
-        </div>
-
-        {/* Row 3: Search Input + Compact Favorites Toggle */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <MobileSafeInput
-              type="text"
-              dir="auto"
-              value={searchQuery}
-              onValueChange={setSearchQuery}
-              placeholder="Search topics or terms..."
-              className="w-full h-10 pl-9 pr-9 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:border-emerald-500"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="min-h-[34px] min-w-[34px] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setOnlyFavoriteTopics((prev) => !prev)}
-            className={`h-10 px-2.5 rounded-xl border text-xs font-extrabold flex items-center gap-1 shrink-0 transition-colors ${
-              onlyFavoriteTopics
-                ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300'
-                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-            title="Favorites"
-          >
-            <Star
-              className={`w-3.5 h-3.5 ${
-                onlyFavoriteTopics ? 'fill-amber-400 text-amber-400' : 'text-slate-400'
-              }`}
-            />
-            <span className="tabular-nums">{favoriteTopicsCount}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowFiltersPanel((prev) => !prev)}
-            className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
-              showFiltersPanel || activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL'
-                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
-                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-            title="Filter by Block & Subject"
-            aria-label="Filter by Block & Subject"
-          >
-            <SlidersHorizontal className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Row 4: Collapsible Block/Subject Filter Triggers (saves ~35% mobile viewport by default) */}
-        {(showFiltersPanel || activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL') && (
-        <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-          <button
-            type="button"
-            onClick={() => setActivePopup('block_picker')}
-            className={`h-10 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-1.5 text-left transition-colors min-w-0 ${
-              activeBlockFilter !== 'ALL'
-                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
-                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-            }`}
-          >
-            <span className="min-w-0 flex-1 truncate">
-              {activeBlockFilter === 'ALL'
-                ? `Block: All (${blocks.length})`
-                : (() => {
-                    const blk = blockMap.get(activeBlockFilter);
-                    return blk ? (
-                      <span dir="auto">{getShortBlockNameAr(blk)}</span>
-                    ) : (
-                      'Selected Block'
-                    );
-                  })()}
-            </span>
-            <ChevronDown className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActivePopup('subject_picker')}
-            className={`h-10 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-1.5 text-left transition-colors min-w-0 ${
-              activeSubjectFilter !== 'ALL'
-                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200'
-                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-            }`}
-          >
-            <span className="min-w-0 flex-1 truncate">
-              {activeSubjectFilter === 'ALL'
-                ? `Subject: All (${visibleSubjects.length})`
-                : (() => {
-                    const sub = subjectMap.get(activeSubjectFilter);
-                    return sub ? (
-                      <span dir="auto">{getShortSubjectNameAr(sub)}</span>
-                    ) : (
-                      'Selected Subject'
-                    );
-                  })()}
-            </span>
-            <ChevronDown className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-          </button>
-        </div>
-        )}
-      </div>
-
-
-
-      {/* Compact 1-Line Recent Topic Resume Bar */}
-      {lastReadTopic && !searchQuery && activeBlockFilter === 'ALL' && activeSubjectFilter === 'ALL' && !onlyFavoriteTopics && (
-        <button
-          type="button"
-          onClick={() => handleOpenTopicInReader(lastReadTopic)}
-          className="w-full px-3.5 py-2 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-between gap-2 text-xs transition-colors"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <History className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-              Continue:
-            </span>
-            <span dir="auto" className="font-extrabold text-slate-900 dark:text-white leading-snug break-words text-left">
-              {lastReadTopic.titleEn || lastReadTopic.titleAr || lastReadTopic.title}
-            </span>
-          </div>
-          <ArrowLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 rotate-180 shrink-0" />
-        </button>
-      )}
+      <TopicsHeaderBar
+        filteredTopicsCount={filteredTopics.length}
+        quizQuestionsCount={quizQuestions.length}
+        visibleSubjectsCount={visibleSubjects.length}
+        blocksCount={blocks.length}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        onlyFavoriteTopics={onlyFavoriteTopics}
+        onToggleOnlyFavorites={() => setOnlyFavoriteTopics((prev) => !prev)}
+        favoriteTopicsCount={favoriteTopicsCount}
+        showFiltersPanel={showFiltersPanel}
+        onToggleFiltersPanel={() => setShowFiltersPanel((prev) => !prev)}
+        activeBlockFilter={activeBlockFilter}
+        activeSubjectFilter={activeSubjectFilter}
+        selectedBlockLabel={
+          activeBlockFilter !== 'ALL' && blockMap.get(activeBlockFilter)
+            ? getShortBlockNameAr(blockMap.get(activeBlockFilter)!)
+            : null
+        }
+        selectedSubjectLabel={
+          activeSubjectFilter !== 'ALL' && subjectMap.get(activeSubjectFilter)
+            ? getShortSubjectNameAr(subjectMap.get(activeSubjectFilter)!)
+            : null
+        }
+        lastReadTopic={lastReadTopic}
+        onOpenQuiz={() =>
+          openQuizForScope({
+            blockId: activeBlockFilter !== 'ALL' ? activeBlockFilter : undefined,
+            subjectId: activeSubjectFilter !== 'ALL' ? activeSubjectFilter : undefined,
+            tab: 'runner'
+          })
+        }
+        onOpenToolsHub={() => setActivePopup('tools_hub')}
+        onOpenSubjectsBrowser={() => setActivePopup('subjects_topics_browser')}
+        onOpenBlocksManager={() => setActivePopup('blocks_manager')}
+        onOpenBlockPicker={() => setActivePopup('block_picker')}
+        onOpenSubjectPicker={() => setActivePopup('subject_picker')}
+        onOpenTopic={handleOpenTopicInReader}
+      />
 
       {(() => {
         const isDefaultBrowse =
@@ -7402,177 +7244,24 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
             );
           });
           return (
-            <div className="space-y-4">
-              {orphanTopics.length > 0 && (
-                <div className="space-y-2.5">
-                  <h3 className="text-xs sm:text-sm font-extrabold text-amber-700 dark:text-amber-300 px-1 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>Standalone & Recently Imported Topics ({orphanTopics.length})</span>
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {orphanTopics.map((topic) => {
-                      const detected = getMergedTopicMedicalTerms(topic.id);
-                      const tQuestions = quizQuestions.filter((q) => q.topicId === topic.id);
-                      const primaryTitle = (topic.titleEn || topic.title || '').trim();
-                      const secondaryTitle = (topic.titleAr || topic.subtitle || '').trim();
-                      return (
-                        <article
-                          key={topic.id}
-                          onClick={() => handleOpenTopicInReader(topic)}
-                          className="umed-virtual-card group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
-                        >
-                          <div className="space-y-1.5">
-                            <h2 dir="auto" className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
-                              {primaryTitle}
-                            </h2>
-                            {secondaryTitle && secondaryTitle !== primaryTitle && (
-                              <div dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words">
-                                {secondaryTitle}
-                              </div>
-                            )}
-                          </div>
-                          <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
-                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                              <span>{detected.length} terms · {tQuestions.length} quizzes</span>
-                              <button
-                                type="button"
-                                onClick={(e) => openEditTopicEditor(topic, e)}
-                                className="min-h-[28px] px-2 py-0.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold inline-flex items-center gap-1"
-                                title="Link topic to a block & subject or create a new structure"
-                              >
-                                <FolderKanban className="w-3 h-3" />
-                                <span>Assign Block & Subject</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openMindMapStudio({ topic })}
-                                className="min-h-[28px] px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-emerald-500/15 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold inline-flex items-center gap-1"
-                              >
-                                <Network className="w-3 h-3 text-emerald-500" />
-                                <span>Map</span>
-                              </button>
-                            </div>
-                            <span>{topic.sections.length} sections</span>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-2 px-1">
-                <h2 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <FolderKanban className="w-4 h-4 text-emerald-500" />
-                  <span>Academic Blocks ({blocks.length})</span>
-                </h2>
-                {filteredTopics.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllTopicsFlat(true)}
-                    className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 transition-colors"
-                  >
-                    Show All Topics ({filteredTopics.length})
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {blocks.map((blk, blkIdx) => {
-                  const blkSubjects = subjects.filter((s) => s.blockId === blk.id);
-                  const blkSubjIds = new Set(blkSubjects.map((s) => s.id));
-                  const blkTopics = topics.filter(
-                    (t) =>
-                      t.blockId === blk.id ||
-                      (t.subjectId && blkSubjIds.has(t.subjectId))
-                  );
-                  const blkTopicsCount = blkTopics.length;
-                  const blkTopicIds = new Set(blkTopics.map((t) => t.id));
-                  const blkQuizCount = quizQuestions.filter(
-                    (q) =>
-                      q.blockId === blk.id ||
-                      (q.topicId && blkTopicIds.has(q.topicId))
-                  ).length;
-                  const duplicateCodeCount = blocks.filter((b) => b.code === blk.code).length;
-                  const displayBadgeCode =
-                    duplicateCodeCount > 1 && blk.code === 'BLK-MED'
-                      ? (() => {
-                          const words = (blk.titleEn || '')
-                            .replace(/[^A-Za-z0-9\s]/g, ' ')
-                            .trim()
-                            .split(/\s+/)
-                            .filter(Boolean);
-                          if (words.length >= 2) {
-                            return `BLK-${words.slice(0, 3).map((w) => w[0]).join('').toUpperCase()}`;
-                          }
-                          if (words.length === 1 && words[0].length >= 2) {
-                            return `BLK-${words[0].slice(0, 4).toUpperCase()}`;
-                          }
-                          return `BLK-${String(blkIdx + 1).padStart(2, '0')}`;
-                        })()
-                      : blk.code;
-                  const badgePalette = [
-                    'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-                    'bg-sky-500/12 text-sky-700 dark:text-sky-300',
-                    'bg-amber-500/12 text-amber-700 dark:text-amber-300',
-                    'bg-violet-500/12 text-violet-700 dark:text-violet-300'
-                  ][blkIdx % 4];
-
-                  return (
-                    <button
-                      key={blk.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveBlockFilter(blk.id);
-                        setActiveSubjectFilter('ALL');
-                        setShowAllTopicsFlat(false);
-                      }}
-                      className="umed-virtual-card group w-full text-left rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        <span
-                          dir="ltr"
-                          className={`px-2.5 py-0.5 rounded-lg font-mono text-[11px] font-extrabold ${badgePalette}`}
-                        >
-                          {displayBadgeCode}
-                        </span>
-                        <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                          {blkSubjects.length} {blkSubjects.length === 1 ? 'subject' : 'subjects'} · {blkTopicsCount} {blkTopicsCount === 1 ? 'topic' : 'topics'}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1 w-full min-w-0">
-                        <div
-                          dir="auto"
-                          className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug whitespace-normal break-words [overflow-wrap:anywhere]"
-                        >
-                          {blk.titleEn}
-                        </div>
-                        {blk.titleAr && blk.titleAr !== blk.titleEn && (
-                          <div
-                            dir="auto"
-                            className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]"
-                          >
-                            {blk.titleAr}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 w-full">
-                        <span className="inline-flex items-center gap-1.5">
-                          <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                          <span>
-                            {blkQuizCount > 0 ? `${blkQuizCount} Qs` : 'Browse Subjects'}
-                          </span>
-                        </span>
-                        <ArrowLeft className="w-4 h-4 rotate-180 text-emerald-500 shrink-0" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-            </div>
+            <AcademicBlocksGrid
+              blocks={blocks}
+              subjects={subjects}
+              topics={topics}
+              filteredTopics={filteredTopics}
+              orphanTopics={orphanTopics}
+              quizQuestions={quizQuestions}
+              getMergedTopicMedicalTerms={getMergedTopicMedicalTerms}
+              onSelectBlock={(blockId) => {
+                setActiveBlockFilter(blockId);
+                setActiveSubjectFilter('ALL');
+                setShowAllTopicsFlat(false);
+              }}
+              onShowAllTopics={() => setShowAllTopicsFlat(true)}
+              onOpenTopic={handleOpenTopicInReader}
+              onEditTopic={openEditTopicEditor}
+              onOpenMindMap={(topic) => openMindMapStudio({ topic })}
+            />
           );
         }
 
@@ -7740,157 +7429,37 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
               const tQuestions = quizQuestions.filter(
                 (q) => q.topicId === topic.id
               );
-
-              const primaryTitle = (topic.titleEn || topic.title || '').trim();
-              const secondaryTitle = (
-                topic.titleAr ||
-                topic.subtitle ||
-                ''
-              ).trim();
+              const topicMapsCount = getMindMapsForTopic(topic, mindMaps).length;
 
               return (
-                <article
+                <TopicsCardItem
                   key={topic.id}
-                  onClick={() => handleOpenTopicInReader(topic)}
-                  className="umed-virtual-card group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
-                >
-                  <div className="space-y-1.5">
-                    {/* Top Row: Full Block Name + Full Subject Name + Favorite & Menu */}
-                    <div className="flex items-start justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        {tBlock && (
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-extrabold text-[10px] text-slate-700 dark:text-slate-300 leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
-                            <span dir="ltr" className="font-mono">
-                              {tBlock.code}
-                            </span>{' '}
-                            · <span dir="auto">{getShortBlockNameAr(tBlock)}</span>
-                          </span>
-                        )}
-                        {tSubject && (
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-extrabold text-[10px] leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
-                            <span dir="ltr" className="font-mono">
-                              {tSubject.code}
-                            </span>{' '}
-                            · <span dir="auto">{getShortSubjectNameAr(tSubject)}</span>
-                          </span>
-                        )}
-                        <span className="text-[10px] text-slate-400 shrink-0">
-                          · {topic.readingTimeMinutes} min
-                        </span>
-                      </div>
-
-                      <div
-                        className="flex items-center gap-0.5 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={(e) => onToggleFavoriteTopic(topic.id, e)}
-                          className="min-h-[32px] min-w-[32px] rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-amber-400 flex items-center justify-center"
-                          title="Favorites"
-                        >
-                          <Star
-                            className={`w-3.5 h-3.5 ${
-                              topic.favorite
-                                ? 'fill-amber-400 text-amber-400'
-                                : ''
-                            }`}
-                          />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setActionMenuTopicId(topic.id)}
-                          className="min-h-[32px] min-w-[32px] rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white flex items-center justify-center"
-                          title="Options"
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Topic Titles (up to 2 clean lines without mid-word clipping) */}
-                    <h2
-                      dir="auto"
-                      className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug line-clamp-2 break-words"
-                    >
-                      {primaryTitle}
-                    </h2>
-
-                    {secondaryTitle && secondaryTitle !== primaryTitle && (
-                      <div dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words">
-                        {secondaryTitle}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Compact Bottom Row */}
-                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] min-w-0">
-                    <div
-                      className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {(!topic.blockId || !subjectMap.has(topic.subjectId || '')) && (
-                        <button
-                          type="button"
-                          onClick={(e) => openEditTopicEditor(topic, e)}
-                          className="min-h-[30px] px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold whitespace-nowrap"
-                          title="Assign a block & subject or create a new structure"
-                        >
-                          Assign Block & Subject
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setTermsPopupTopicId(topic.id)}
-                        className="min-h-[30px] px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold whitespace-nowrap"
-                      >
-                        Terms ({detected.length})
-                      </button>
-
-                      {tQuestions.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openQuizForScope({
-                              blockId: resolvedBlockId || topic.blockId,
-                              subjectId: topic.subjectId,
-                              topicId: topic.id,
-                              tab: 'runner'
-                            })
-                          }
-                          className="min-h-[30px] px-2.5 py-1 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold whitespace-nowrap"
-                        >
-                          Quiz ({tQuestions.length})
-                        </button>
-                      )}
-
-                      {(() => {
-                        const topicMapsCount = getMindMapsForTopic(topic, mindMaps).length;
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => openMindMapStudio({ topic })}
-                            className={`min-h-[30px] px-2.5 py-1 rounded-xl font-bold whitespace-nowrap inline-flex items-center gap-1 transition-colors ${
-                              topicMapsCount > 0
-                                ? 'bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300'
-                                : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
-                            }`}
-                            title="Interactive Mind Map for Topic"
-                          >
-                            <Network className="w-3 h-3 shrink-0" />
-                            <span>Map{topicMapsCount > 0 ? ` (${topicMapsCount})` : ''}</span>
-                          </button>
-                        );
-                      })()}
-                    </div>
-
-                    <span className="text-slate-400 dark:text-slate-500 font-bold text-[11px] inline-flex items-center gap-1">
-                      <span>{topic.sections.length} sections</span>
-                      <ArrowLeft className="w-3.5 h-3.5 rotate-180 text-emerald-500" />
-                    </span>
-                  </div>
-                </article>
+                  topic={topic}
+                  tBlock={tBlock}
+                  tSubject={tSubject}
+                  blockShortLabel={tBlock ? getShortBlockNameAr(tBlock) : undefined}
+                  subjectShortLabel={tSubject ? getShortSubjectNameAr(tSubject) : undefined}
+                  needsHierarchyAssignment={
+                    !topic.blockId || !subjectMap.has(topic.subjectId || '')
+                  }
+                  detectedTermsCount={detected.length}
+                  quizCount={tQuestions.length}
+                  topicMapsCount={topicMapsCount}
+                  onOpenTopic={handleOpenTopicInReader}
+                  onToggleFavorite={onToggleFavoriteTopic}
+                  onOpenActionMenu={setActionMenuTopicId}
+                  onEditTopic={openEditTopicEditor}
+                  onOpenTermsPopup={setTermsPopupTopicId}
+                  onOpenQuiz={() =>
+                    openQuizForScope({
+                      blockId: resolvedBlockId || topic.blockId,
+                      subjectId: topic.subjectId,
+                      topicId: topic.id,
+                      tab: 'runner'
+                    })
+                  }
+                  onOpenMindMap={(t) => openMindMapStudio({ topic: t })}
+                />
               );
             })}
           </div>
