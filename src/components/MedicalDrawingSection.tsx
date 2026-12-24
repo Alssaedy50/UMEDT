@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
+import { sanitizeSvgHtml } from '../utils/svgSanitizer';
 import {
   PenTool,
   Highlighter,
@@ -2240,7 +2241,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
               fill="transparent"
             />
           )}
-          <g dangerouslySetInnerHTML={{ __html: markup }} />
+          <g dangerouslySetInnerHTML={{ __html: sanitizeSvgHtml(markup) }} />
           {isSelected && !el.locked && renderResizeHandles(el)}
           {el.locked && (isSelected || activeTool === 'move') && (
             <rect
@@ -2971,7 +2972,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                         className="w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition-all hover:bg-white/10"
                       >
                         <svg viewBox="0 0 64 46" className="w-6 h-5 overflow-visible">
-                          <g dangerouslySetInnerHTML={{ __html: miniSvg }} />
+                          <g dangerouslySetInnerHTML={{ __html: sanitizeSvgHtml(miniSvg) }} />
                         </svg>
                       </button>
                     );
@@ -3316,7 +3317,7 @@ export const MedicalDrawingSection: React.FC<MedicalDrawingSectionProps> = ({
                           className="h-12 rounded-2xl border border-slate-800 bg-slate-950/90 hover:border-emerald-400 flex items-center justify-center p-1 transition-all"
                         >
                           <svg viewBox="0 0 64 46" className="w-9 h-7 overflow-visible">
-                            <g dangerouslySetInnerHTML={{ __html: miniSvg }} />
+                            <g dangerouslySetInnerHTML={{ __html: sanitizeSvgHtml(miniSvg) }} />
                           </svg>
                         </button>
                       );

@@ -1091,7 +1091,20 @@ function collectFromParsedJson(parsed: unknown, buckets: ParsedBuckets): void {
       if (!obj.id && !obj.titleEn && !obj.titleAr) continue;
       buckets.blocks.push({
         id: blkId,
-        code: String(obj.code || 'BLK-MED').toUpperCase(),
+        code: String(
+          obj.code ||
+            (() => {
+              const rawEn = String(obj.titleEn || '').replace(/[^A-Za-z0-9\s]/g, ' ').trim();
+              const words = rawEn.split(/\s+/).filter(Boolean);
+              if (words.length >= 2) {
+                return `BLK-${words.slice(0, 3).map((w) => w[0]).join('').toUpperCase()}`;
+              }
+              if (words.length === 1 && words[0].length >= 2) {
+                return `BLK-${words[0].slice(0, 4).toUpperCase()}`;
+              }
+              return `BLK-${String(buckets.blocks.length + 1).padStart(2, '0')}`;
+            })()
+        ).toUpperCase(),
         titleEn: String(obj.titleEn || obj.titleAr || blkId),
         titleAr: String(obj.titleAr || obj.titleEn || blkId),
         descriptionEn: String(obj.descriptionEn || obj.titleEn || ''),

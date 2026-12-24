@@ -322,6 +322,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
   const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
   const [showAllTopicsFlat, setShowAllTopicsFlat] = useState<boolean>(false);
   const [visibleTopicsLimit, setVisibleTopicsLimit] = useState<number>(40);
+  const [showFiltersPanel, setShowFiltersPanel] = useState<boolean>(false);
   const [newNoteTitle, setNewNoteTitle] = useState<string>('');
   const [newNoteContent, setNewNoteContent] = useState<string>('');
   const [isNotesPanelOpen, setIsNotesPanelOpen] = useState<boolean>(false);
@@ -1591,7 +1592,20 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
         : undefined;
       const nextBlock: MedicalBlock = {
         id: editingHierarchyId || `block-custom-${Date.now()}`,
-        code: (cleanCode || 'BLK-MED').toUpperCase(),
+        code: (
+          cleanCode ||
+          (() => {
+            const rawEn = effectiveEn.replace(/[^A-Za-z0-9\s]/g, ' ').trim();
+            const words = rawEn.split(/\s+/).filter(Boolean);
+            if (words.length >= 2) {
+              return `BLK-${words.slice(0, 3).map((w) => w[0]).join('').toUpperCase()}`;
+            }
+            if (words.length === 1 && words[0].length >= 2) {
+              return `BLK-${words[0].slice(0, 4).toUpperCase()}`;
+            }
+            return `BLK-${String(blocks.length + 1).padStart(2, '0')}`;
+          })()
+        ).toUpperCase(),
         titleEn: effectiveEn,
         titleAr: effectiveAr,
         descriptionEn: effectiveEn,
@@ -7143,7 +7157,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
   // VIEW 1: COMPACT HIERARCHICAL TOPICS HUB (SHORT CODES, ZERO LONG SENTENCES)
   // ============================================================================
   return (
-    <div className="space-y-3.5 pb-16 relative w-full max-w-full overflow-x-clip">
+    <div className="space-y-3.5 pb-28 relative w-full max-w-full overflow-x-clip">
       {renderSharedModals()}
 
       {/* Compact Floating Action Button (+) on Right Edge */}
@@ -7193,7 +7207,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
               title="Quizzes"
             >
               <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="tabular-nums">{quizQuestions.length}</span>
+              <span className="tabular-nums">{quizQuestions.length} Qs</span>
             </button>
 
             <button
@@ -7217,7 +7231,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
             title="المواد والمواضيع"
           >
             <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">المواد ({visibleSubjects.length})</span>
+            <span className="truncate">Subjects ({visibleSubjects.length})</span>
           </button>
 
           <button
@@ -7257,7 +7271,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
           <button
             type="button"
             onClick={() => setOnlyFavoriteTopics((prev) => !prev)}
-            className={`h-10 px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1 shrink-0 transition-colors ${
+            className={`h-10 px-2.5 rounded-xl border text-xs font-extrabold flex items-center gap-1 shrink-0 transition-colors ${
               onlyFavoriteTopics
                 ? 'bg-amber-500/15 border-amber-500/50 text-amber-700 dark:text-amber-300'
                 : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
@@ -7271,9 +7285,24 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
             />
             <span className="tabular-nums">{favoriteTopicsCount}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowFiltersPanel((prev) => !prev)}
+            className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+              showFiltersPanel || activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL'
+                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+            }`}
+            title="Filter by Block & Subject"
+            aria-label="Filter by Block & Subject"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Row 4: Equal-Height Single-Line Popup Card Filter Triggers */}
+        {/* Row 4: Collapsible Block/Subject Filter Triggers (saves ~35% mobile viewport by default) */}
+        {(showFiltersPanel || activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL') && (
         <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
           <button
             type="button"
@@ -7323,6 +7352,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
             <ChevronDown className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
           </button>
         </div>
+        )}
       </div>
 
 
@@ -7448,14 +7478,45 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {blocks.map((blk) => {
+                {blocks.map((blk, blkIdx) => {
                   const blkSubjects = subjects.filter((s) => s.blockId === blk.id);
                   const blkSubjIds = new Set(blkSubjects.map((s) => s.id));
-                  const blkTopicsCount = topics.filter(
+                  const blkTopics = topics.filter(
                     (t) =>
                       t.blockId === blk.id ||
                       (t.subjectId && blkSubjIds.has(t.subjectId))
+                  );
+                  const blkTopicsCount = blkTopics.length;
+                  const blkTopicIds = new Set(blkTopics.map((t) => t.id));
+                  const blkQuizCount = quizQuestions.filter(
+                    (q) =>
+                      q.blockId === blk.id ||
+                      (q.topicId && blkTopicIds.has(q.topicId))
                   ).length;
+                  const duplicateCodeCount = blocks.filter((b) => b.code === blk.code).length;
+                  const displayBadgeCode =
+                    duplicateCodeCount > 1 && blk.code === 'BLK-MED'
+                      ? (() => {
+                          const words = (blk.titleEn || '')
+                            .replace(/[^A-Za-z0-9\s]/g, ' ')
+                            .trim()
+                            .split(/\s+/)
+                            .filter(Boolean);
+                          if (words.length >= 2) {
+                            return `BLK-${words.slice(0, 3).map((w) => w[0]).join('').toUpperCase()}`;
+                          }
+                          if (words.length === 1 && words[0].length >= 2) {
+                            return `BLK-${words[0].slice(0, 4).toUpperCase()}`;
+                          }
+                          return `BLK-${String(blkIdx + 1).padStart(2, '0')}`;
+                        })()
+                      : blk.code;
+                  const badgePalette = [
+                    'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+                    'bg-sky-500/12 text-sky-700 dark:text-sky-300',
+                    'bg-amber-500/12 text-amber-700 dark:text-amber-300',
+                    'bg-violet-500/12 text-violet-700 dark:text-violet-300'
+                  ][blkIdx % 4];
 
                   return (
                     <button
@@ -7466,17 +7527,17 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                         setActiveSubjectFilter('ALL');
                         setShowAllTopicsFlat(false);
                       }}
-                      className="group w-full text-left rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2"
+                      className="umed-virtual-card group w-full text-left rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2.5"
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
                         <span
                           dir="ltr"
-                          className="px-2.5 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono text-[11px] font-extrabold"
+                          className={`px-2.5 py-0.5 rounded-lg font-mono text-[11px] font-extrabold ${badgePalette}`}
                         >
-                          {blk.code}
+                          {displayBadgeCode}
                         </span>
                         <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                          {blkSubjects.length} subjects · {blkTopicsCount} topics
+                          {blkSubjects.length} {blkSubjects.length === 1 ? 'subject' : 'subjects'} · {blkTopicsCount} {blkTopicsCount === 1 ? 'topic' : 'topics'}
                         </span>
                       </div>
 
@@ -7497,9 +7558,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-extrabold text-slate-500 dark:text-slate-400 w-full">
-                        <span>Open Block Subjects</span>
-                        <ArrowLeft className="w-4 h-4 rotate-180 text-emerald-500" />
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 w-full">
+                        <span className="inline-flex items-center gap-1.5">
+                          <GraduationCap className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          <span>
+                            {blkQuizCount > 0 ? `${blkQuizCount} Qs` : 'Browse Subjects'}
+                          </span>
+                        </span>
+                        <ArrowLeft className="w-4 h-4 rotate-180 text-emerald-500 shrink-0" />
                       </div>
                     </button>
                   );
