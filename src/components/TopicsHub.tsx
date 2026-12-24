@@ -260,7 +260,7 @@ function extractContainingSentence(fullText: string, selectedText: string): stri
   return cleanSelected;
 }
 
-export const TopicsHub: React.FC<TopicsHubProps> = ({
+export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
   topics: rawTopics,
   terms,
   sentences,
@@ -7867,5 +7867,4 @@ export const TopicsHub: React.FC<TopicsHubProps> = ({
       })()}
     </div>
   );
-};
-
+});

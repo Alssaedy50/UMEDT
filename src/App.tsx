@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback, startTransition } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, startTransition, Suspense, lazy } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from './utils/androidBackManager';
 import {
   Search,
@@ -106,11 +106,28 @@ import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { SearchHub } from './components/SearchHub';
 import { OFFLINE_GENERAL_COUNT, OFFLINE_MEDICAL_COUNT, OFFLINE_TOTAL_COUNT, OfflineDictionaryEntry, lookupOfflineExactTerm, offlineEntryToDictionaryTerm } from './services/offlineDictionaryService';
 import { isAiVoiceTtsEnabled, playAiVoiceTts, stopAiVoiceTts } from './services/termExplanationService';
-import { TopicsHub } from './components/TopicsHub';
-import { MindMapStudioModal } from './components/MindMapStudioModal';
 import { TermDetailSheet } from './components/TermDetailSheet';
-import { LibraryView, LibrarySubMode, StagedTermItem } from './components/LibraryView';
-import { SettingsView } from './components/SettingsView';
+import type { LibrarySubMode, StagedTermItem } from './components/LibraryView';
+
+const TopicsHub = lazy(() =>
+  import('./components/TopicsHub').then((m) => ({ default: m.TopicsHub }))
+);
+const MindMapStudioModal = lazy(() =>
+  import('./components/MindMapStudioModal').then((m) => ({ default: m.MindMapStudioModal }))
+);
+const LibraryView = lazy(() =>
+  import('./components/LibraryView').then((m) => ({ default: m.LibraryView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+
+const TabLoadingFallback: React.FC = () => (
+  <div className="max-w-lg mx-auto py-16 flex flex-col items-center justify-center gap-2.5 text-slate-400">
+    <div className="w-7 h-7 rounded-full border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
+    <span className="text-xs font-bold">جاري التحميل...</span>
+  </div>
+);
 import { registerImportGroup, ImportGroupDomain } from './services/importGroupService';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { prepareAndDownloadFile, shareFileWithVerification } from './utils/downloadHelper';
@@ -123,7 +140,7 @@ import {
   deleteLocalMediaRecordsByTopicId,
   deleteLocalMediaRecordsByKeys
 } from './services/mediaStorageService';
-import { runSafeIndexedDbMigration, putAllInStore, IDB_STORES } from './services/indexedDbService';
+import { runSafeIndexedDbMigration, putAllInStore, replaceAllInStore, getAllFromStore, IDB_STORES } from './services/indexedDbService';
 import {
   TelegramBackupConfig,
   TelegramChangeAction,
@@ -579,9 +596,31 @@ export default function App() {
   useEffect(() => {
     if (!persistenceMountedRef.current.topics) {
       persistenceMountedRef.current.topics = true;
+      // One-time startup durability check: if localStorage has 0 topics (e.g. quota eviction),
+      // recover any preserved topics from IndexedDB (excluding locally-removed IDs).
+      if (topics.length === 0) {
+        void getAllFromStore<TopicArticle>(IDB_STORES.TOPICS).then((idbTopics) => {
+          if (!Array.isArray(idbTopics) || idbTopics.length === 0) return;
+          let removedSet = new Set<string>();
+          try {
+            const rawRemoved = window.localStorage.getItem('umed_locally_removed_cloud_ids_v1');
+            const parsedRemoved = rawRemoved ? JSON.parse(rawRemoved) : null;
+            if (parsedRemoved && Array.isArray(parsedRemoved.topics)) {
+              removedSet = new Set(parsedRemoved.topics);
+            }
+          } catch {
+            // ignore
+          }
+          const recovered = idbTopics.filter((tp) => tp && tp.id && !removedSet.has(tp.id));
+          if (recovered.length > 0) {
+            setTopics((prev) => (prev.length === 0 ? recovered : prev));
+          }
+        });
+      }
       return;
     }
     saveTopics(topics);
+    void replaceAllInStore(IDB_STORES.TOPICS, topics);
   }, [topics]);
 
   useEffect(() => {
@@ -3759,6 +3798,7 @@ export default function App() {
 
         {activeTab === 'topics' && (
           <AppErrorBoundary sectionName="المواضيع">
+          <Suspense fallback={<TabLoadingFallback />}>
           <TopicsHub
             topics={topics}
             terms={terms}
@@ -3795,11 +3835,13 @@ export default function App() {
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
+          </Suspense>
           </AppErrorBoundary>
         )}
 
         {activeTab === 'mindmaps' && (
           <AppErrorBoundary sectionName="الخرائط الذهنية">
+          <Suspense fallback={<TabLoadingFallback />}>
           <MindMapStudioModal
             isOpen={true}
             isStandalonePage={true}
@@ -3852,11 +3894,13 @@ export default function App() {
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
+          </Suspense>
           </AppErrorBoundary>
         )}
 
         {activeTab === 'library' && (
           <AppErrorBoundary sectionName="المكتبة">
+          <Suspense fallback={<TabLoadingFallback />}>
           <LibraryView
             terms={terms}
             sentences={sentences}
@@ -3925,11 +3969,13 @@ export default function App() {
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
           />
+          </Suspense>
           </AppErrorBoundary>
         )}
 
         {activeTab === 'settings' && (
           <AppErrorBoundary sectionName="الإعدادات">
+          <Suspense fallback={<TabLoadingFallback />}>
           <SettingsView
             isDark={isDark}
             onToggleDark={setIsDark}
@@ -4012,6 +4058,7 @@ export default function App() {
             lastBackupTime={lastBackupTime}
             onSubPageOpenChange={setIsSubPageOpen}
           />
+          </Suspense>
           </AppErrorBoundary>
         )}
       </main>
