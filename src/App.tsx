@@ -3697,8 +3697,8 @@ export default function App() {
       {/* ====================================================================
           TOP HEADER BAR (Clean Brand + Active Page Title)
          ==================================================================== */}
-      <header className="sticky top-0 z-30 min-h-12 pt-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-1.5 flex items-center justify-between gap-3 w-full box-border">
-        <span className="text-xs sm:text-sm font-extrabold text-emerald-600 dark:text-emerald-400 truncate">
+      <header className="sticky top-0 z-30 min-h-11 pt-0 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/70 dark:border-slate-800/60 px-3.5 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3 w-full box-border">
+        <span className="text-sm font-extrabold tracking-tight text-emerald-700 dark:text-emerald-300 truncate">
           {PAGE_LABELS[activeTab]}
         </span>
 
@@ -3708,7 +3708,7 @@ export default function App() {
             e.preventDefault();
             handleSelectMainTab('home');
           }}
-          className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
+          className="text-xs sm:text-sm font-extrabold tracking-wider text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white whitespace-nowrap shrink-0 transition-colors"
         >
           UMEDT
         </a>
@@ -3720,7 +3720,7 @@ export default function App() {
       <main
         className={`flex-1 w-full max-w-7xl mx-auto ${
           activeTab === 'topics'
-            ? 'px-1.5 sm:px-4 lg:px-8 pt-2 md:pt-3'
+            ? 'px-3.5 sm:px-6 lg:px-8 pt-2.5 md:pt-4'
             : 'px-3 sm:px-4 lg:px-8 pt-3 md:pt-4'
         } box-border ${
           shouldHideBottomNav
@@ -4102,16 +4102,16 @@ export default function App() {
       {!shouldHideBottomNav && (
         <nav
           aria-label="Primary Navigation"
-          className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/90 dark:border-slate-800 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_-8px_rgba(0,0,0,0.12)]"
+          className="fixed bottom-0 inset-x-0 z-30 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/70 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_-8px_rgba(0,0,0,0.12)]"
         >
           <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
             {(
               [
-                { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings },
-                { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
-                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search },
                 { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
-                { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search }
+                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
+                { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings }
               ] as const
             ).map((item) => {
               const IconComp = item.icon;
@@ -4125,8 +4125,8 @@ export default function App() {
                   aria-current={isActive ? 'page' : undefined}
                   className={`min-h-[52px] rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all ${
                     isActive
-                      ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+                      ? 'bg-emerald-500/14 text-emerald-700 dark:text-emerald-300 opacity-100'
+                      : 'text-slate-500 dark:text-slate-400 opacity-55 hover:opacity-95 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
                   }`}
                 >
                   <IconComp className="w-[18px] h-[18px] sm:w-5 sm:h-5 shrink-0" />

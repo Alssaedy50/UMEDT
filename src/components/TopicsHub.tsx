@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
+import { isLatinLeadText } from '../utils/bidiHelper';
 import {
   Search,
   Plus,
@@ -7160,7 +7161,7 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
   // VIEW 1: COMPACT HIERARCHICAL TOPICS HUB (SHORT CODES, ZERO LONG SENTENCES)
   // ============================================================================
   return (
-    <div className="space-y-3.5 pb-28 relative w-full max-w-full overflow-x-clip">
+    <div className="space-y-4 pb-28 relative w-full max-w-full overflow-x-clip">
       {renderSharedModals()}
 
       {/* Compact Floating Action Button (+) on Right Edge */}
@@ -7203,6 +7204,16 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
             ? getShortSubjectNameAr(subjectMap.get(activeSubjectFilter)!)
             : null
         }
+        showAllTopicsFlat={showAllTopicsFlat}
+        onToggleShowAllTopics={() => {
+          if (activeBlockFilter !== 'ALL' || activeSubjectFilter !== 'ALL') {
+            setActiveBlockFilter('ALL');
+            setActiveSubjectFilter('ALL');
+            setShowAllTopicsFlat(true);
+            return;
+          }
+          setShowAllTopicsFlat((prev) => !prev);
+        }}
         lastReadTopic={lastReadTopic}
         onOpenQuiz={() =>
           openQuizForScope({
@@ -7280,10 +7291,10 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
           if (blkSubjects.length > 0) {
             return (
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <BookOpen className="w-4 h-4 text-emerald-500" />
-                    <span>Subjects in Block ({blkSubjects.length})</span>
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Subjects · {blkSubjects.length}</span>
                   </h2>
                 </div>
 
@@ -7292,6 +7303,13 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                     const subTopicsCount = topics.filter(
                       (t) => t.subjectId === sub.id
                     ).length;
+                    const primarySubTitle = (sub.titleEn || sub.titleAr || sub.code).trim();
+                    const secondarySubTitle =
+                      sub.titleAr && sub.titleAr.trim() !== primarySubTitle
+                        ? sub.titleAr.trim()
+                        : '';
+                    const subIsLatin = isLatinLeadText(primarySubTitle);
+
                     return (
                       <button
                         key={sub.id}
@@ -7300,40 +7318,45 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                           setActiveSubjectFilter(sub.id);
                           setShowAllTopicsFlat(false);
                         }}
-                        className="group w-full text-left rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2"
+                        className="umed-virtual-card group w-full text-start rounded-2xl bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/55 shadow-xs hover:shadow-md transition-all p-4 flex flex-col justify-between gap-3.5"
                       >
                         <div className="flex items-center justify-between gap-2 w-full">
                           <span
                             dir="ltr"
-                            className="px-2.5 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono text-[11px] font-extrabold"
+                            className="px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-mono text-[11px] font-extrabold shrink-0"
                           >
                             {sub.code}
                           </span>
-                          <span className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                            {subTopicsCount} topics
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                            {subTopicsCount} {subTopicsCount === 1 ? 'topic' : 'topics'}
                           </span>
                         </div>
 
-                        <div className="space-y-1 w-full min-w-0">
+                        <div className="flex items-center justify-between gap-3 w-full">
                           <div
-                            dir="auto"
-                            className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug whitespace-normal break-words [overflow-wrap:anywhere]"
+                            dir={subIsLatin ? 'ltr' : 'rtl'}
+                            className={`space-y-1 flex-1 min-w-0 ${
+                              subIsLatin ? 'text-left' : 'text-right'
+                            }`}
                           >
-                            {sub.titleEn}
-                          </div>
-                          {sub.titleAr && sub.titleAr !== sub.titleEn && (
-                            <div
-                              dir="auto"
-                              className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere]"
-                            >
-                              {sub.titleAr}
+                            <div className="text-base sm:text-[17px] font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition-colors leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
+                              {primarySubTitle}
                             </div>
-                          )}
-                        </div>
+                            {secondarySubTitle && (
+                              <div
+                                dir="auto"
+                                className={`text-xs font-bold text-emerald-700 dark:text-emerald-300/90 leading-relaxed whitespace-normal break-words [overflow-wrap:anywhere] ${
+                                  subIsLatin ? 'text-left' : 'text-right'
+                                }`}
+                              >
+                                {secondarySubTitle}
+                              </div>
+                            )}
+                          </div>
 
-                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-extrabold text-slate-500 dark:text-slate-400 w-full">
-                          <span>View Subject Topics</span>
-                          <ArrowLeft className="w-4 h-4 rotate-180 text-emerald-500" />
+                          <span className="w-8 h-8 rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 inline-flex items-center justify-center shrink-0 transition-all group-hover:translate-x-0.5">
+                            <ArrowLeft className="w-4 h-4 rotate-180 shrink-0" />
+                          </span>
                         </div>
                       </button>
                     );
@@ -7342,8 +7365,8 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
 
                 {directBlockTopics.length > 0 && (
                   <div className="space-y-2.5 pt-2">
-                    <h3 className="text-xs font-extrabold text-slate-500 px-1">
-                      General Block Topics ({directBlockTopics.length})
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-0.5">
+                      General · {directBlockTopics.length}
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       {directBlockTopics.map((topic) => {
@@ -7353,14 +7376,15 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                         const tQuestions = quizQuestions.filter((q) => q.topicId === topic.id);
                         const primaryTitle = (topic.titleEn || topic.title || '').trim();
                         const secondaryTitle = (topic.titleAr || topic.subtitle || '').trim();
+                        const primaryIsLatin = isLatinLeadText(primaryTitle);
 
                         return (
                           <article
                             key={topic.id}
                             onClick={() => handleOpenTopicInReader(topic)}
-                            className="umed-virtual-card group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
+                            className="umed-virtual-card group w-full rounded-2xl bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/55 shadow-xs hover:shadow-md transition-all p-4 flex flex-col justify-between gap-3 cursor-pointer"
                           >
-                            <div className="space-y-1.5">
+                            <div className="space-y-2">
                               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                                 {tBlock && (
                                   <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-extrabold text-[10px] leading-snug whitespace-normal break-words [overflow-wrap:anywhere]">
@@ -7379,18 +7403,30 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                                   </span>
                                 )}
                               </div>
-                              <h2 dir="auto" className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
-                                {primaryTitle}
-                              </h2>
-                              {secondaryTitle && secondaryTitle !== primaryTitle && (
-                                <div dir="auto" className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words">
-                                  {secondaryTitle}
-                                </div>
-                              )}
+                              <div
+                                dir={primaryIsLatin ? 'ltr' : 'rtl'}
+                                className={`space-y-1 ${primaryIsLatin ? 'text-left' : 'text-right'}`}
+                              >
+                                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2 break-words">
+                                  {primaryTitle}
+                                </h2>
+                                {secondaryTitle && secondaryTitle !== primaryTitle && (
+                                  <div
+                                    dir="auto"
+                                    className={`text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words ${
+                                      primaryIsLatin ? 'text-left' : 'text-right'
+                                    }`}
+                                  >
+                                    {secondaryTitle}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-400">
+                            <div className="pt-2.5 border-t border-slate-100/80 dark:border-slate-800/60 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
                               <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                                <span>{detected.length} terms · {tQuestions.length} quizzes</span>
+                                <span className="tabular-nums">
+                                  {detected.length} {detected.length === 1 ? 'term' : 'terms'} · {tQuestions.length} {tQuestions.length === 1 ? 'quiz' : 'quizzes'}
+                                </span>
                                 <button
                                   type="button"
                                   onClick={() => openMindMapStudio({ topic })}
@@ -7400,7 +7436,9 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                                   <span>Map</span>
                                 </button>
                               </div>
-                              <span>{topic.sections.length} sections</span>
+                              <span className="tabular-nums">
+                                {topic.sections.length} {topic.sections.length === 1 ? 'section' : 'sections'}
+                              </span>
                             </div>
                           </article>
                         );

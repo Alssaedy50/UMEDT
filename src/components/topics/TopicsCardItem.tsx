@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, MoreHorizontal, Network, Star } from 'lucide-react';
 import { MedicalBlock, MedicalSubject, TopicArticle } from '../../types/lexicon';
+import { isLatinLeadText } from '../../utils/bidiHelper';
 
 export interface TopicsCardItemProps {
   topic: TopicArticle;
@@ -42,13 +43,14 @@ export const TopicsCardItem: React.FC<TopicsCardItemProps> = React.memo(
   }) => {
     const primaryTitle = (topic.titleEn || topic.title || '').trim();
     const secondaryTitle = (topic.titleAr || topic.subtitle || '').trim();
+    const primaryIsLatin = isLatinLeadText(primaryTitle);
 
     return (
       <article
         onClick={() => onOpenTopic(topic)}
-        className="umed-virtual-card group w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/70 transition-all p-3 flex flex-col justify-between gap-2 cursor-pointer"
+        className="umed-virtual-card group w-full rounded-2xl bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80 hover:border-emerald-500/55 shadow-xs hover:shadow-md transition-all p-4 flex flex-col justify-between gap-3 cursor-pointer"
       >
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           {/* Top Row: Block + Subject + Favorite & Menu */}
           <div className="flex items-start justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -69,7 +71,7 @@ export const TopicsCardItem: React.FC<TopicsCardItemProps> = React.memo(
                   <span dir="auto">{subjectShortLabel || tSubject.titleAr || tSubject.titleEn}</span>
                 </span>
               )}
-              <span className="text-[10px] text-slate-400 shrink-0">
+              <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
                 · {topic.readingTimeMinutes} min
               </span>
             </div>
@@ -102,25 +104,29 @@ export const TopicsCardItem: React.FC<TopicsCardItemProps> = React.memo(
             </div>
           </div>
 
-          <h2
-            dir="auto"
-            className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug line-clamp-2 break-words"
+          <div
+            dir={primaryIsLatin ? 'ltr' : 'rtl'}
+            className={`space-y-1 ${primaryIsLatin ? 'text-left' : 'text-right'}`}
           >
-            {primaryTitle}
-          </h2>
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition-colors leading-snug line-clamp-2 break-words">
+              {primaryTitle}
+            </h2>
 
-          {secondaryTitle && secondaryTitle !== primaryTitle && (
-            <div
-              dir="auto"
-              className="text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words"
-            >
-              {secondaryTitle}
-            </div>
-          )}
+            {secondaryTitle && secondaryTitle !== primaryTitle && (
+              <div
+                dir="auto"
+                className={`text-xs font-bold text-emerald-700 dark:text-emerald-300 leading-snug line-clamp-2 break-words ${
+                  primaryIsLatin ? 'text-left' : 'text-right'
+                }`}
+              >
+                {secondaryTitle}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Bottom Row */}
-        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] min-w-0">
+        <div className="pt-2.5 border-t border-slate-100/80 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] min-w-0">
           <div
             className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full"
             onClick={(e) => e.stopPropagation()}
@@ -130,9 +136,9 @@ export const TopicsCardItem: React.FC<TopicsCardItemProps> = React.memo(
                 type="button"
                 onClick={(e) => onEditTopic(topic, e)}
                 className="min-h-[30px] px-2.5 py-1 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold whitespace-nowrap"
-                title="Assign a block & subject or create a new structure"
+                title="Assign block & subject"
               >
-                Assign Block & Subject
+                Assign
               </button>
             )}
             <button
@@ -168,8 +174,8 @@ export const TopicsCardItem: React.FC<TopicsCardItemProps> = React.memo(
             </button>
           </div>
 
-          <span className="text-slate-400 dark:text-slate-500 font-bold text-[11px] inline-flex items-center gap-1">
-            <span>{topic.sections.length} sections</span>
+          <span className="text-slate-400 dark:text-slate-500 font-bold text-[11px] inline-flex items-center gap-1 tabular-nums">
+            <span>{topic.sections.length} {topic.sections.length === 1 ? 'section' : 'sections'}</span>
             <ArrowLeft className="w-3.5 h-3.5 rotate-180 text-emerald-500" />
           </span>
         </div>
