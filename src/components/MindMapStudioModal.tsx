@@ -18,7 +18,8 @@ import {
   PenTool,
   Search,
   MoreVertical,
-  Copy
+  Copy,
+  SlidersHorizontal
 } from 'lucide-react';
 import { DictionaryTerm, TopicArticle } from '../types/lexicon';
 import { MindMapColorMode, MindMapDocument, MindMapStyle } from '../types/mindMap';
@@ -37,6 +38,11 @@ import { MIND_MAP_COLOR_MODES } from '../services/mindMapColorEngine';
 import { InteractiveMindMapCanvas } from './InteractiveMindMapCanvas';
 import { MindMapFullScreenViewer } from './MindMapFullScreenViewer';
 import { MedicalDrawingSection } from './MedicalDrawingSection';
+import { MobileSafeInput } from './MobileSafeInput';
+import {
+  loadMedicalDrawings,
+  MEDICAL_DRAWINGS_UPDATED_EVENT
+} from '../services/medicalDrawingService';
 import { AiContentGuideModal } from './AiContentGuideModal';
 import { parseUploadedFile } from '../services/fileParserService';
 import { isLatinLeadText } from '../utils/bidiHelper';
@@ -106,6 +112,26 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
   const [confirmDeleteMapId, setConfirmDeleteMapId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<'updated' | 'created' | 'name'>('updated');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showMapFilters, setShowMapFilters] = useState(false);
+  const [notebooksCount, setNotebooksCount] = useState<number>(() => {
+    try {
+      return loadMedicalDrawings().length;
+    } catch {
+      return 0;
+    }
+  });
+
+  useEffect(() => {
+    const syncNotebooksCount = () => {
+      try {
+        setNotebooksCount(loadMedicalDrawings().length);
+      } catch {
+        setNotebooksCount(0);
+      }
+    };
+    window.addEventListener(MEDICAL_DRAWINGS_UPDATED_EVENT, syncNotebooksCount);
+    return () => window.removeEventListener(MEDICAL_DRAWINGS_UPDATED_EVENT, syncNotebooksCount);
+  }, []);
   const [openMenuMapId, setOpenMenuMapId] = useState<string | null>(null);
   const [creationTitle, setCreationTitle] = useState(
     initialTopic?.titleEn || initialTopic?.title || initialCreateDraft.title
@@ -630,16 +656,16 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
 
       {/* Body */}
       <div className={isStandalonePage ? 'space-y-3' : 'flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5'}>
-        {/* Unified Content Type Switcher */}
+        {/* Unified Content Type Switcher (Refined glass active tab so Create Map stays the single primary CTA) */}
         {studioMode === 'list' && (
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setContentTypeTab('mindmaps')}
-              className={`min-h-10 rounded-xl px-2.5 py-2 text-xs font-black flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-10 rounded-xl px-2.5 py-2 text-xs font-black flex items-center justify-center gap-1.5 transition-colors border ${
                 contentTypeTab === 'mindmaps'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/70'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/70'
               }`}
             >
               <Network className="w-4 h-4 shrink-0" />
@@ -648,14 +674,14 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
             <button
               type="button"
               onClick={() => setContentTypeTab('drawing')}
-              className={`min-h-10 rounded-xl px-2.5 py-2 text-xs font-black flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-10 rounded-xl px-2.5 py-2 text-xs font-black flex items-center justify-center gap-1.5 transition-colors border ${
                 contentTypeTab === 'drawing'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/70'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/70'
               }`}
             >
               <PenTool className="w-4 h-4 shrink-0" />
-              <span className="truncate">Notebooks</span>
+              <span className="truncate">{`Notebooks (${notebooksCount})`}</span>
             </button>
           </div>
         )}
@@ -698,55 +724,73 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
               </button>
             </div>
 
-            {/* Instant Search + Side-by-Side Sort & Topic Filters */}
+            {/* Instant Search (MobileSafeInput) + Collapsible Sort & Topic Filters */}
             <div className="space-y-2">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  dir="auto"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search mind maps or topics..."
-                  className="w-full min-h-10 pl-9 pr-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                  <MobileSafeInput
+                    type="text"
+                    dir="auto"
+                    value={searchQuery}
+                    onValueChange={setSearchQuery}
+                    placeholder="Search mind maps or topics..."
+                    className="w-full min-h-10 pl-9 pr-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowMapFilters((prev) => !prev)}
+                  className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                    showMapFilters || sortMode !== 'updated' || scopeTopicId !== 'ALL'
+                      ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                  title="Sort & Filter"
+                  aria-label="Sort & Filter"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  aria-label="Sort mind maps"
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
-                  className="w-full min-h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200"
-                >
-                  <option value="updated">Sort: Last Updated</option>
-                  <option value="created">Sort: Date Created</option>
-                  <option value="name">Sort: Name</option>
-                </select>
-                <select
-                  aria-label="Filter by topic"
-                  value={scopeTopicId}
-                  onChange={(e) => setScopeTopicId(e.target.value)}
-                  className="w-full min-h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 truncate"
-                >
-                  <option value="ALL">All Topics</option>
-                  {topics.map((topic) => (
-                    <option key={topic.id} value={topic.id}>
-                      {topic.titleEn || topic.title || topic.titleAr}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {(showMapFilters || sortMode !== 'updated' || scopeTopicId !== 'ALL') && (
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    aria-label="Sort mind maps"
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
+                    className="w-full min-h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="updated">Sort: Last Updated</option>
+                    <option value="created">Sort: Date Created</option>
+                    <option value="name">Sort: Name</option>
+                  </select>
+                  <select
+                    aria-label="Filter by topic"
+                    value={scopeTopicId}
+                    onChange={(e) => setScopeTopicId(e.target.value)}
+                    className="w-full min-h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 truncate"
+                  >
+                    <option value="ALL">Topic: All</option>
+                    {topics.map((topic) => (
+                      <option key={topic.id} value={topic.id}>
+                        {topic.titleEn || topic.title || topic.titleAr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {visibleMaps.length === 0 ? (
@@ -773,7 +817,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                   return (
                     <div
                       key={map.id}
-                      className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 p-3.5 text-left shadow-xs transition hover:border-emerald-500/70"
+                      className="umed-virtual-card group relative flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 p-3.5 shadow-xs transition hover:border-emerald-500/70"
                     >
                       <button
                         type="button"
@@ -781,30 +825,37 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                           setActiveMapId(map.id);
                           setStudioMode('viewer');
                         }}
-                        className="w-full text-left"
+                        dir={mapTitleIsLatin ? 'ltr' : 'rtl'}
+                        className={`w-full ${mapTitleIsLatin ? 'text-left' : 'text-right'}`}
                       >
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0 flex-1">
                             <h4
                               dir="auto"
                               style={{ unicodeBidi: 'isolate' }}
-                              className={`truncate text-sm font-black text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 ${
-                                mapTitleIsLatin ? 'text-left' : 'text-right'
-                              }`}
+                              className="line-clamp-2 text-sm font-black leading-snug text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400"
                             >
                               {map.title}
                             </h4>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                              <span>{`${map.nodes.length} nodes · ${map.edges.length} links`}</span>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              <span dir="ltr">
+                                {`${map.nodes.length} ${map.nodes.length === 1 ? 'node' : 'nodes'} · ${map.edges.length} ${map.edges.length === 1 ? 'link' : 'links'}`}
+                              </span>
                               {updatedDate && (
-                                <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500">
-                                  <Clock3 className="h-3 w-3 shrink-0" />
+                                <span
+                                  dir="ltr"
+                                  className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-300"
+                                >
+                                  <Clock3 className="h-3 w-3 shrink-0 text-emerald-500/80" />
                                   <span>{updatedDate}</span>
                                 </span>
                               )}
                               {createdDate && createdDate !== updatedDate && (
-                                <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-slate-500">
-                                  <CalendarClock className="h-3 w-3 shrink-0" />
+                                <span
+                                  dir="ltr"
+                                  className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-300"
+                                >
+                                  <CalendarClock className="h-3 w-3 shrink-0 text-slate-400" />
                                   <span>{createdDate}</span>
                                 </span>
                               )}
@@ -814,22 +865,10 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                             <Network className="h-4 w-4" />
                           </div>
                         </div>
-
-                        {linkedTopic && (
-                          <div className="mt-2">
-                            <span
-                              dir="auto"
-                              style={{ unicodeBidi: 'isolate' }}
-                              className="inline-flex items-center max-w-full truncate rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
-                            >
-                              {linkedTopic.titleEn || linkedTopic.title || linkedTopic.titleAr}
-                            </span>
-                          </div>
-                        )}
                       </button>
 
-                      {/* Actions: Open, Edit, and Safe Overflow Menu (Duplicate / Delete) */}
-                      <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+                      {/* Clean Footer: Linked Topic Context + Compact Edit & Overflow Menu (Tap card to open) */}
+                      <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
                         {isConfirmingDelete ? (
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-extrabold text-rose-600 dark:text-rose-400">
@@ -853,30 +892,44 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                             </div>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5 relative">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMapId(map.id);
-                                setStudioMode('viewer');
-                              }}
-                              className="flex-1 min-h-9 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              <span>Open</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveMapId(map.id);
-                                setStudioMode('canvas');
-                              }}
-                              className="flex-1 min-h-9 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-200 text-xs font-extrabold flex items-center justify-center gap-1.5"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>Edit</span>
-                            </button>
-                            <div className="relative">
+                          <div className="flex items-center justify-between gap-2 relative">
+                            <div className="min-w-0 flex-1">
+                              {linkedTopic ? (
+                                <span
+                                  dir="auto"
+                                  style={{ unicodeBidi: 'isolate' }}
+                                  className="inline-flex items-center max-w-full truncate rounded-lg bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300"
+                                >
+                                  {linkedTopic.titleEn || linkedTopic.title || linkedTopic.titleAr}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMapId(map.id);
+                                    setStudioMode('viewer');
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                                >
+                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                  <span>Open Map</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveMapId(map.id);
+                                  setStudioMode('canvas');
+                                }}
+                                className="min-h-8 px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-emerald-500" />
+                                <span>Edit</span>
+                              </button>
+                              <div className="relative">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -915,6 +968,7 @@ export const MindMapStudioModal: React.FC<MindMapStudioModalProps> = ({
                                   </button>
                                 </div>
                               )}
+                            </div>
                             </div>
                           </div>
                         )}
