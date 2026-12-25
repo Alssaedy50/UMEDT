@@ -4107,11 +4107,11 @@ export default function App() {
           <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
             {(
               [
-                { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search },
-                { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
-                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings },
                 { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
-                { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings }
+                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
+                { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search }
               ] as const
             ).map((item) => {
               const IconComp = item.icon;

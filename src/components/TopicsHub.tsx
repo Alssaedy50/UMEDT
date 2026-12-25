@@ -7332,9 +7332,11 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-3 w-full">
+                        <div
+                          dir={subIsLatin ? 'ltr' : 'rtl'}
+                          className="flex items-center justify-between gap-3 w-full"
+                        >
                           <div
-                            dir={subIsLatin ? 'ltr' : 'rtl'}
                             className={`space-y-1 flex-1 min-w-0 ${
                               subIsLatin ? 'text-left' : 'text-right'
                             }`}
@@ -7354,8 +7356,14 @@ export const TopicsHub: React.FC<TopicsHubProps> = React.memo(({
                             )}
                           </div>
 
-                          <span className="w-8 h-8 rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 inline-flex items-center justify-center shrink-0 transition-all group-hover:translate-x-0.5">
-                            <ArrowLeft className="w-4 h-4 rotate-180 shrink-0" />
+                          <span
+                            className={`w-8 h-8 rounded-full bg-emerald-500/10 group-hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 inline-flex items-center justify-center shrink-0 transition-all ${
+                              subIsLatin ? 'group-hover:translate-x-0.5' : 'group-hover:-translate-x-0.5'
+                            }`}
+                          >
+                            <ArrowLeft
+                              className={`w-4 h-4 shrink-0 ${subIsLatin ? 'rotate-180' : ''}`}
+                            />
                           </span>
                         </div>
                       </button>
