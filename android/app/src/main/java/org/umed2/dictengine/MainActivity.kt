@@ -46,6 +46,7 @@ import org.umed2.dictengine.engine.NativeMediaStorageEngine
 import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
+import org.umed2.dictengine.nativebridge.NativeApkUpdater
 import org.umed2.dictengine.nativebridge.NativeFileManager
 import org.umed2.dictengine.nativebridge.NativeNetworkBridge
 import org.umed2.dictengine.nativebridge.NativeSpeechTtsManager
@@ -427,7 +428,8 @@ class MainActivity : BridgeActivity() {
                             "term_identity",
                             "medical_morphology",
                             "knowledge_linker",
-                            "pharmacology_linker"
+                            "pharmacology_linker",
+                            "in_app_apk_updater"
                         )
                     )
                 )
@@ -717,6 +719,27 @@ class MainActivity : BridgeActivity() {
         @JavascriptInterface
         fun openExternalUrl(urlString: String?, mimeType: String?): String =
             NativeFileManager.openExternalUrl(this@MainActivity, urlString, mimeType)
+
+        @JavascriptInterface
+        fun downloadAndInstallApk(urlString: String?, versionTag: String?, fileName: String?): String =
+            NativeApkUpdater.startDownloadAndInstall(
+                activity = this@MainActivity,
+                urlString = urlString,
+                versionTag = versionTag,
+                fileName = fileName,
+                dispatchJsEvent = { eventName, detailJson -> dispatchJsEvent(eventName, detailJson) }
+            )
+
+        @JavascriptInterface
+        fun installPendingApk(): String =
+            NativeApkUpdater.installPendingApk(
+                activity = this@MainActivity,
+                dispatchJsEvent = { eventName, detailJson -> dispatchJsEvent(eventName, detailJson) }
+            )
+
+        @JavascriptInterface
+        fun cancelApkDownload(): String =
+            NativeApkUpdater.cancelDownload()
 
         private fun readClipboardTextOnMainThread(): String {
             return try {
