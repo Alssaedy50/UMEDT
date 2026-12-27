@@ -1,6 +1,7 @@
 import { extractZipEntriesAsync } from './fileParserService';
 import { getLocalMediaRecord, saveLocalMediaRecord } from './mediaStorageService';
 import { parseAndValidateQuestionsJsonOrCsv } from './quizEngineService';
+import { normalizeOcclusionMasks } from '../utils/slideOcclusionUtils';
 import type { QuizValidationReport } from '../types/lexicon';
 import {
   AcademicBookResource,
@@ -524,27 +525,7 @@ function normalizeQuestionItem(
         : Array.isArray(raw.labelMasks)
           ? raw.labelMasks
           : [];
-  const normalizedMasks = rawMasksCandidate
-    .filter((m: any) => m && typeof m === 'object')
-    .map((m: any, mIdx: number) => {
-      const x = Math.max(0, Math.min(100, Number(m.x ?? m.left ?? 0)));
-      const y = Math.max(0, Math.min(100, Number(m.y ?? m.top ?? 0)));
-      const w = Math.max(1, Math.min(100 - x, Number(m.w ?? m.width ?? 10)));
-      const h = Math.max(1, Math.min(100 - y, Number(m.h ?? m.height ?? 5)));
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) {
-        return null;
-      }
-      return {
-        id: String(m.id || `mask-${idx}-${mIdx}`),
-        x: Math.round(x * 100) / 100,
-        y: Math.round(y * 100) / 100,
-        w: Math.round(w * 100) / 100,
-        h: Math.round(h * 100) / 100,
-        label: typeof m.label === 'string' && m.label.trim() ? m.label.trim() : undefined,
-        labelAr: typeof m.labelAr === 'string' && m.labelAr.trim() ? m.labelAr.trim() : undefined
-      };
-    })
-    .filter(Boolean);
+  const normalizedMasks = normalizeOcclusionMasks(rawMasksCandidate, `mask-${idx}`);
 
   return {
     id: String(raw.id || `imp-q-${Date.now()}-${idx}`),

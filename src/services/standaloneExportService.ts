@@ -2613,22 +2613,36 @@ export function generateStandaloneExamHtmlDocument(
       return '#' + (maskIdx + 1) + ': ' + (parts.length ? parts.join(' — ') : ('السهم #' + (maskIdx + 1)));
     }
 
+    var cardMaskStart = null;
+    var cardMaskDragged = false;
     function onCardMaskDown(ev, qIdx, maskIdx) {
       ev.stopPropagation();
       cardLongPressFired = false;
+      cardMaskDragged = false;
+      cardMaskStart = { x: ev.clientX || 0, y: ev.clientY || 0 };
       if (cardLongPressTimer) clearTimeout(cardLongPressTimer);
       cardLongPressTimer = setTimeout(function() {
+        if (cardMaskDragged) return;
         cardLongPressFired = true;
         showTermToast(formatMaskLabel(qIdx, maskIdx));
       }, 420);
     }
+    function onCardMaskMove(ev) {
+      if (!cardMaskStart) return;
+      var dist = Math.hypot((ev.clientX || 0) - cardMaskStart.x, (ev.clientY || 0) - cardMaskStart.y);
+      if (dist > 9) {
+        cardMaskDragged = true;
+        if (cardLongPressTimer) { clearTimeout(cardLongPressTimer); cardLongPressTimer = null; }
+      }
+    }
     function onCardMaskUp(ev) {
       if (ev) ev.stopPropagation();
+      cardMaskStart = null;
       if (cardLongPressTimer) { clearTimeout(cardLongPressTimer); cardLongPressTimer = null; }
     }
     function onCardMaskClick(ev, qIdx, maskId) {
       ev.stopPropagation();
-      if (cardLongPressFired) { cardLongPressFired = false; return; }
+      if (cardLongPressFired || cardMaskDragged) { cardLongPressFired = false; cardMaskDragged = false; return; }
       toggleSingleMask(qIdx, maskId);
     }
     function onCardMaskContext(ev, qIdx, maskIdx) {
@@ -2678,10 +2692,11 @@ export function generateStandaloneExamHtmlDocument(
       for (var mIdx = 0; mIdx < q.occlusionMasks.length; mIdx++) {
         var m = q.occlusionMasks[mIdx];
         var isRev = cur.indexOf(m.id) !== -1;
+        var rotCss = (m.angle && Math.abs(m.angle) >= 0.5) ? ('transform:rotate(' + m.angle + 'deg);transform-origin:center center;') : '';
         if (isLightbox) {
-          out += '<button type="button" data-lb-mask-id="' + esc(m.id) + '" data-lb-mask-idx="' + mIdx + '" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;" onclick="event.stopPropagation();toggleSingleMask(' + qIdx + ',\\'' + esc(m.id) + '\\')" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+          out += '<button type="button" data-lb-mask-id="' + esc(m.id) + '" data-lb-mask-idx="' + mIdx + '" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onclick="event.stopPropagation();toggleSingleMask(' + qIdx + ',\\'' + esc(m.id) + '\\')" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
         } else {
-          out += '<button type="button" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;" onpointerdown="onCardMaskDown(event,' + qIdx + ',' + mIdx + ')" onpointerup="onCardMaskUp(event)" onpointerleave="onCardMaskUp()" onpointercancel="onCardMaskUp()" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')" onclick="onCardMaskClick(event,' + qIdx + ',\\'' + esc(m.id) + '\\')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+          out += '<button type="button" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onpointerdown="onCardMaskDown(event,' + qIdx + ',' + mIdx + ')" onpointermove="onCardMaskMove(event)" onpointerup="onCardMaskUp(event)" onpointerleave="onCardMaskUp()" onpointercancel="onCardMaskUp()" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')" onclick="onCardMaskClick(event,' + qIdx + ',\\'' + esc(m.id) + '\\')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
         }
       }
       return out;
@@ -2927,13 +2942,44 @@ export function generateStandaloneExamHtmlDocument(
       return isSpotterQ(q) && resp.revealed && typeof resp.selfCorrect !== 'boolean' && !(resp.text && resp.text.trim());
     }
 
+    function normMedText(s) {
+      return String(s || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/[.,;:!?'"()\\[\\]{}\\-_\\/\\\\،؛؟]+/g, ' ')
+        .replace(/\\s+/g, ' ')
+        .trim();
+    }
+    function lev1Match(a, b) {
+      if (a === b) return true;
+      if (b.length >= 3 && a.indexOf(b) !== -1) return true;
+      if (b.length < 6 || Math.abs(a.length - b.length) > 1) return false;
+      var m = a.length, n = b.length, prev = [], curr = [], i, j;
+      for (j = 0; j <= n; j++) prev[j] = j;
+      for (i = 1; i <= m; i++) {
+        curr[0] = i;
+        for (j = 1; j <= n; j++) {
+          var cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+          curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+        }
+        for (j = 0; j <= n; j++) prev[j] = curr[j];
+      }
+      return prev[n] <= 1;
+    }
     function evaluateQ(q, resp) {
       resp = resp || {};
       if (isSpotterQ(q)) {
         if (typeof resp.selfCorrect === 'boolean') return resp.selfCorrect;
-        var val = String(resp.text || '').trim().toLowerCase();
+        var val = normMedText(resp.text || '');
         if (!val) return false;
-        return (q.acceptableAnswers || []).some(function(a) { return String(a).trim().toLowerCase() === val; });
+        return (q.acceptableAnswers || []).some(function(a) {
+          var acc = normMedText(a);
+          return acc ? lev1Match(val, acc) : false;
+        });
       }
       if (q.type === 'matching') {
         var map = resp.match || {};

@@ -205,6 +205,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   } | null>(null);
   const maskLongPressTimerRef = useRef<number | null>(null);
   const maskLongPressFiredRef = useRef<boolean>(false);
+  const maskPointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const maskPointerDraggedRef = useRef<boolean>(false);
 
   const toggleSingleOcclusionMask = (questionId: string, maskId: string) => {
     setRevealedMasksByQuestion((prev) => {
@@ -1700,10 +1702,13 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                     onPointerDown={(e) => {
                                       e.stopPropagation();
                                       maskLongPressFiredRef.current = false;
+                                      maskPointerDraggedRef.current = false;
+                                      maskPointerStartRef.current = { x: e.clientX, y: e.clientY };
                                       if (maskLongPressTimerRef.current !== null) {
                                         window.clearTimeout(maskLongPressTimerRef.current);
                                       }
                                       maskLongPressTimerRef.current = window.setTimeout(() => {
+                                        if (maskPointerDraggedRef.current) return;
                                         maskLongPressFiredRef.current = true;
                                         const labelTxt =
                                           [m.label, m.labelAr].filter(Boolean).join(' — ') ||
@@ -1711,20 +1716,38 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                         showToast(`#${mIdx + 1}: ${labelTxt}`, 'info');
                                       }, 420);
                                     }}
+                                    onPointerMove={(e) => {
+                                      if (!maskPointerStartRef.current) return;
+                                      const dist = Math.hypot(
+                                        e.clientX - maskPointerStartRef.current.x,
+                                        e.clientY - maskPointerStartRef.current.y
+                                      );
+                                      if (dist > 9) {
+                                        maskPointerDraggedRef.current = true;
+                                        if (maskLongPressTimerRef.current !== null) {
+                                          window.clearTimeout(maskLongPressTimerRef.current);
+                                          maskLongPressTimerRef.current = null;
+                                        }
+                                      }
+                                    }}
                                     onPointerUp={(e) => {
                                       e.stopPropagation();
+                                      maskPointerStartRef.current = null;
                                       if (maskLongPressTimerRef.current !== null) {
                                         window.clearTimeout(maskLongPressTimerRef.current);
                                         maskLongPressTimerRef.current = null;
                                       }
                                     }}
                                     onPointerLeave={() => {
+                                      maskPointerStartRef.current = null;
                                       if (maskLongPressTimerRef.current !== null) {
                                         window.clearTimeout(maskLongPressTimerRef.current);
                                         maskLongPressTimerRef.current = null;
                                       }
                                     }}
                                     onPointerCancel={() => {
+                                      maskPointerStartRef.current = null;
+                                      maskPointerDraggedRef.current = true;
                                       if (maskLongPressTimerRef.current !== null) {
                                         window.clearTimeout(maskLongPressTimerRef.current);
                                         maskLongPressTimerRef.current = null;
@@ -1740,8 +1763,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                     }}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      if (maskLongPressFiredRef.current) {
+                                      if (maskLongPressFiredRef.current || maskPointerDraggedRef.current) {
                                         maskLongPressFiredRef.current = false;
+                                        maskPointerDraggedRef.current = false;
                                         return;
                                       }
                                       toggleSingleOcclusionMask(currentQuestion.id, m.id);
@@ -1750,7 +1774,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                       left: `${m.x}%`,
                                       top: `${m.y}%`,
                                       width: `${m.w}%`,
-                                      height: `${m.h}%`
+                                      height: `${m.h}%`,
+                                      transform: m.angle ? `rotate(${m.angle}deg)` : undefined,
+                                      transformOrigin: 'center center'
                                     }}
                                     className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
                                       isMaskRev

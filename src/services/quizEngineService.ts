@@ -13,6 +13,7 @@ import {
   QuizAttemptRecord
 } from '../types/lexicon';
 import { extractLinkedTermsFromText } from '../engine/knowledgeLinker';
+import { isFuzzyMedicalMatch, normalizeOcclusionMasks } from '../utils/slideOcclusionUtils';
 import {
   LEARNING_STORAGE_KEYS,
   loadMedicalBlocks,
@@ -913,28 +914,7 @@ export function parseAndValidateQuestionsJsonOrCsv(
               : Array.isArray(rawItem.labelMasks)
                 ? rawItem.labelMasks
                 : [];
-        const normalizedOcclusionMasks = rawMasksSource
-          .filter((m: unknown) => Boolean(m && typeof m === 'object'))
-          .map((m: unknown, mIdx: number) => {
-            const obj = m as Record<string, unknown>;
-            const x = Math.max(0, Math.min(100, Number(obj.x ?? obj.left ?? 0)));
-            const y = Math.max(0, Math.min(100, Number(obj.y ?? obj.top ?? 0)));
-            const w = Math.max(1, Math.min(100 - x, Number(obj.w ?? obj.width ?? 10)));
-            const h = Math.max(1, Math.min(100 - y, Number(obj.h ?? obj.height ?? 5)));
-            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) {
-              return null;
-            }
-            return {
-              id: String(obj.id || `mask-${qNum}-${mIdx}`),
-              x: Math.round(x * 100) / 100,
-              y: Math.round(y * 100) / 100,
-              w: Math.round(w * 100) / 100,
-              h: Math.round(h * 100) / 100,
-              label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : undefined,
-              labelAr: typeof obj.labelAr === 'string' && obj.labelAr.trim() ? obj.labelAr.trim() : undefined
-            };
-          })
-          .filter((x): x is NonNullable<typeof x> => x !== null);
+        const normalizedOcclusionMasks = normalizeOcclusionMasks(rawMasksSource, `mask-${qNum}`);
 
         const check = validateSingleQuizQuestion(
           {
@@ -1071,20 +1051,9 @@ export function evaluateQuizQuestionAnswer(
   }
 
   if (question.type === 'fill_blank' || question.type === 'short_answer' || isImageSpotter) {
-    const cleanUser = (userResponse.textAnswer || '')
-      .trim()
-      .toLowerCase()
-      .replace(/[.,;:!?'"()-]+/g, ' ')
-      .replace(/\s+/g, ' ');
-    if (!cleanUser) return false;
-    const acceptable = (question.acceptableAnswers || []).map((a) =>
-      a
-        .trim()
-        .toLowerCase()
-        .replace(/[.,;:!?'"()-]+/g, ' ')
-        .replace(/\s+/g, ' ')
-    );
-    return acceptable.some((acc) => cleanUser === acc || cleanUser.includes(acc));
+    const rawUser = (userResponse.textAnswer || '').trim();
+    if (!rawUser) return false;
+    return (question.acceptableAnswers || []).some((acc) => isFuzzyMedicalMatch(rawUser, acc));
   }
 
   return false;

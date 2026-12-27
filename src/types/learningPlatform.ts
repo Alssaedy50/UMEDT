@@ -46,6 +46,7 @@ export interface SlideOcclusionMask {
   y: number;
   w: number;
   h: number;
+  angle?: number;
   label?: string;
   labelAr?: string;
 }

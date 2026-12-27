@@ -555,7 +555,9 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
                       left: `${m.x}%`,
                       top: `${m.y}%`,
                       width: `${m.w}%`,
-                      height: `${m.h}%`
+                      height: `${m.h}%`,
+                      transform: m.angle ? `rotate(${m.angle}deg)` : undefined,
+                      transformOrigin: 'center center'
                     }}
                     className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
                       isRevealed
