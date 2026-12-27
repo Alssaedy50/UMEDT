@@ -600,6 +600,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   };
 
   const [isExportingQuizZip, setIsExportingQuizZip] = useState<boolean>(false);
+  const [isExportingHtml, setIsExportingHtml] = useState<boolean>(false);
 
   const handleExportQuizBankZip = async (sourcePool: UnifiedQuizQuestion[]) => {
     if (sourcePool.length === 0) {
@@ -678,39 +679,49 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   };
 
   const handleDownloadInteractiveExamHtml = async (sourcePool: UnifiedQuizQuestion[]) => {
-    if (sourcePool.length === 0) {
-      showToast('No questions to export in this scope.', 'info');
+    if (sourcePool.length === 0 || isExportingHtml) {
+      if (sourcePool.length === 0) showToast('No questions to export in this scope.', 'info');
       return;
     }
-    const resolvedPool = await resolvePoolSlideImagesLosslessAsync(sourcePool);
-    const built = buildInteractiveExamExportPayload(resolvedPool);
-    const res = await executeVerifiedExportDownload({
-      fileName: built.fileName,
-      content: built.htmlText,
-      format: 'html',
-      recordsCount: built.recordsCount,
-      deliveryMode: 'download',
-      titleAr: built.titleAr
-    });
-    showToast(res.messageAr, res.success ? 'success' : 'info');
+    setIsExportingHtml(true);
+    try {
+      const resolvedPool = await resolvePoolSlideImagesLosslessAsync(sourcePool);
+      const built = buildInteractiveExamExportPayload(resolvedPool);
+      const res = await executeVerifiedExportDownload({
+        fileName: built.fileName,
+        content: built.htmlText,
+        format: 'html',
+        recordsCount: built.recordsCount,
+        deliveryMode: 'download',
+        titleAr: built.titleAr
+      });
+      showToast(res.messageAr, res.success ? 'success' : 'info');
+    } finally {
+      setIsExportingHtml(false);
+    }
   };
 
   const handleShareInteractiveExamHtml = async (sourcePool: UnifiedQuizQuestion[]) => {
-    if (sourcePool.length === 0) {
-      showToast('No questions to share in this scope.', 'info');
+    if (sourcePool.length === 0 || isExportingHtml) {
+      if (sourcePool.length === 0) showToast('No questions to share in this scope.', 'info');
       return;
     }
-    const resolvedPool = await resolvePoolSlideImagesLosslessAsync(sourcePool);
-    const built = buildInteractiveExamExportPayload(resolvedPool);
-    const res = await executeVerifiedExportDownload({
-      fileName: built.fileName,
-      content: built.htmlText,
-      format: 'html',
-      recordsCount: built.recordsCount,
-      deliveryMode: 'share',
-      titleAr: built.titleAr
-    });
-    showToast(res.messageAr, res.success ? 'success' : 'info');
+    setIsExportingHtml(true);
+    try {
+      const resolvedPool = await resolvePoolSlideImagesLosslessAsync(sourcePool);
+      const built = buildInteractiveExamExportPayload(resolvedPool);
+      const res = await executeVerifiedExportDownload({
+        fileName: built.fileName,
+        content: built.htmlText,
+        format: 'html',
+        recordsCount: built.recordsCount,
+        deliveryMode: 'share',
+        titleAr: built.titleAr
+      });
+      showToast(res.messageAr, res.success ? 'success' : 'info');
+    } finally {
+      setIsExportingHtml(false);
+    }
   };
 
   const handleSendInteractiveExamToTelegram = async (sourcePool: UnifiedQuizQuestion[]) => {
@@ -1036,34 +1047,37 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl"
+        className="w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[90dvh] overflow-y-auto rounded-none sm:rounded-3xl bg-white dark:bg-slate-900 sm:border sm:border-slate-200 sm:dark:border-slate-800 px-3 py-3 sm:p-5 space-y-3.5 sm:space-y-4 shadow-2xl"
       >
 
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
-              Interactive Medical Quiz Center
-            </h2>
-            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-              {questions.length} questions · {attempts.length} completed · 7 question types with instant grading & explanations
-            </p>
+        {/* Header (compact on mobile, hidden when active quiz is running to maximize slide space) */}
+        {!(activeTab === 'runner' && sessionState === 'active') && (
+          <div className="flex items-start justify-between gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
+                Interactive Medical Quiz Center
+              </h2>
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                {questions.length} questions · {attempts.length} completed
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 hover:text-rose-500 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 transition-colors"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[40px] min-w-[40px] rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 hover:text-rose-500 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        )}
 
-        {/* Segmented Control Tabs - Concise labels that never clip on mobile */}
+        {/* Segmented Control Tabs - Hidden during active quiz for full-screen focus */}
+        {!(activeTab === 'runner' && sessionState === 'active') && (
         <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
           <button
             type="button"
@@ -1099,6 +1113,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
             Results ({attempts.length})
           </button>
         </div>
+        )}
 
         {/* ====================================================================
             TAB 1: INTERACTIVE TEST RUNNER
@@ -1406,9 +1421,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       onChange={(e) =>
                         setGradingMode(e.target.value as 'instant' | 'exam')
                       }
-                      className="w-full min-h-[42px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white"
+                      className="w-full min-h-[42px] pl-3 pr-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white"
                     >
-                      <option value="instant">Instant feedback after each question</option>
+                      <option value="instant">Instant feedback (per question)</option>
                       <option value="exam">Grade at end of exam</option>
                     </select>
                   </div>
@@ -1468,57 +1483,61 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </span>
                 </button>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={availableScopeQuestions.length === 0}
-                    onClick={() => void handleDownloadInteractiveExamHtml(availableScopeQuestions)}
-                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Export Interactive Exam (HTML)</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={availableScopeQuestions.length === 0}
-                    onClick={() => void handleShareInteractiveExamHtml(availableScopeQuestions)}
-                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <Share2 className="w-4 h-4 shrink-0" />
-                    <span>Share Interactive Exam (HTML)</span>
-                  </button>
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
+                    <span>تصدير ومشاركة الاختبار والبنك</span>
+                    <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                      {availableScopeQuestions.length} Qs
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={availableScopeQuestions.length === 0 || isExportingHtml}
+                      onClick={() => void handleDownloadInteractiveExamHtml(availableScopeQuestions)}
+                      className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isExportingHtml ? 'جاري التجهيز...' : 'تحميل HTML'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={availableScopeQuestions.length === 0 || isExportingHtml}
+                      onClick={() => void handleShareInteractiveExamHtml(availableScopeQuestions)}
+                      className="min-h-[42px] px-3 py-2 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Share2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isExportingHtml ? 'جاري التجهيز...' : 'مشاركة HTML'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={availableScopeQuestions.length === 0 || isExportingQuizZip}
+                      onClick={() => void handleExportQuizBankZip(availableScopeQuestions)}
+                      className="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isExportingQuizZip ? 'Building .ZIP...' : 'تصدير ZIP'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={availableScopeQuestions.length === 0}
+                      onClick={() => void handleExportQuizBankJson(availableScopeQuestions)}
+                      className="min-h-[42px] px-3 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                      <span>تصدير JSON</span>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     disabled={availableScopeQuestions.length === 0 || isSharingQuizTelegram}
                     onClick={() => void handleSendInteractiveExamToTelegram(availableScopeQuestions)}
-                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
-                    <Send className="w-4 h-4 shrink-0" />
+                    <Send className="w-3.5 h-3.5 shrink-0" />
                     <span>
-                      {isSharingQuizTelegram
-                        ? 'Sending to Telegram...'
-                        : 'Send Exam Directly to Telegram'}
+                      {isSharingQuizTelegram ? 'جاري الإرسال لتيليجرام...' : 'إرسال الاختبار لتيليجرام'}
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={availableScopeQuestions.length === 0 || isExportingQuizZip}
-                    onClick={() => void handleExportQuizBankZip(availableScopeQuestions)}
-                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>
-                      {isExportingQuizZip ? 'Building .ZIP...' : 'Export Bank (.ZIP + Slides)'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={availableScopeQuestions.length === 0}
-                    onClick={() => void handleExportQuizBankJson(availableScopeQuestions)}
-                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
-                  >
-                    <FileText className="w-4 h-4 shrink-0" />
-                    <span>Export Bank (.JSON)</span>
                   </button>
                 </div>
               </div>
@@ -1526,23 +1545,23 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
             {/* ACTIVE QUIZ SESSION */}
             {sessionState === 'active' && currentQuestion && currentUserResp && (
-              <div className="space-y-4">
-                {/* Progress & Timer Bar */}
-                <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">
-                  <div className="font-extrabold">
+              <div className="space-y-3 pb-2">
+                {/* Sticky Progress & Timer Bar */}
+                <div className="sticky top-0 z-20 -mx-3 px-3 py-2 sm:mx-0 sm:px-3.5 sm:rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-b sm:border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                  <div className="font-extrabold truncate">
                     <span>
-                      Question {currentIdx + 1} of {sessionQuestions.length}
+                      {currentIdx + 1} / {sessionQuestions.length}
                     </span>
-                    <span className="mx-2 text-slate-400">·</span>
+                    <span className="mx-1.5 text-slate-400">·</span>
                     <span className="text-emerald-600 dark:text-emerald-400">
                       {QUESTION_TYPE_LABELS[currentQuestion.type]}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 font-mono tabular-nums">
+                  <div className="flex items-center gap-2.5 font-mono tabular-nums shrink-0">
                     <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
                       <Clock className="w-3.5 h-3.5 text-emerald-500" />
                       {remainingSeconds !== null
-                        ? `Left: ${Math.floor(remainingSeconds / 60)}:${String(
+                        ? `${Math.floor(remainingSeconds / 60)}:${String(
                             remainingSeconds % 60
                           ).padStart(2, '0')}`
                         : `${Math.floor(elapsedSeconds / 60)}:${String(
@@ -1559,8 +1578,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </div>
                 </div>
 
-                {/* Question Stem & Image */}
-                <div className="p-5 rounded-3xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                {/* Question Stem & Image (Single Clean Surface — No Nested Thick Borders) */}
+                <div className="space-y-3">
                   <p
                     dir="auto"
                     className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-relaxed text-left"
@@ -1599,15 +1618,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         >
                           <img
                             src={offlineQuestionImgSrc || currentQuestion.imageUrl}
-                            alt={currentQuestion.imageCaption || 'Question medical diagram'}
+                            alt="Clinical slide"
                             referrerPolicy="no-referrer"
                             onError={() => setQuestionImgFailed(true)}
-                            className="w-full max-h-80 object-contain mx-auto"
+                            className="w-full max-h-[52dvh] object-contain mx-auto cursor-zoom-in"
                           />
-                          <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-xl bg-slate-950/80 border border-white/15 text-white text-[10px] font-extrabold inline-flex items-center gap-1 backdrop-blur-xs">
-                            <ZoomIn className="w-3 h-3 text-emerald-400" />
-                            <span>تكبير السلايد</span>
-                          </span>
                         </button>
                       ) : (
                         <div className="p-4 text-center space-y-2">
@@ -1623,11 +1638,6 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             View Source Image
                           </a>
                         </div>
-                      )}
-                      {currentQuestion.imageCaption && (
-                        <p className="p-2.5 text-center text-[11px] text-slate-300 bg-slate-950/90">
-                          {currentQuestion.imageCaption}
-                        </p>
                       )}
                     </div>
                   )}
@@ -1737,12 +1747,12 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             }
                           }))
                         }
-                        dir="rtl"
+                        dir="auto"
                         placeholder="اكتب إجابتك أو اضغط إظهار الحل..."
-                        className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:border-emerald-500"
+                        className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:border-emerald-500"
                       />
                       {!isCurrentQuestionRevealed && (
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div dir="rtl" className="flex flex-wrap items-center justify-start gap-2">
                           {currentUserResp.textAnswer.trim() && (
                             <button
                               type="button"
@@ -2001,8 +2011,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   })()}
                 </div>
 
-                {/* Navigation Controls */}
-                <div className="flex items-center justify-between gap-3">
+                {/* Sticky Navigation Controls */}
+                <div className="sticky bottom-0 z-20 -mx-3 px-3 py-2.5 sm:mx-0 sm:px-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border-t sm:border-t-0 border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                   <button
                     type="button"
                     disabled={currentIdx === 0}

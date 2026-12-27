@@ -2086,7 +2086,6 @@ export function generateStandaloneExamHtmlDocument(
       questionEn: q.questionEn,
       questionAr: q.questionAr || '',
       imageUrl: q.imageUrl || '',
-      imageCaption: q.imageCaption || '',
       options: q.options || [],
       correctOptionKeys: q.correctOptionKeys || [],
       acceptableAnswers: q.acceptableAnswers || [],
@@ -2099,13 +2098,27 @@ export function generateStandaloneExamHtmlDocument(
     .replace(/>/g, '\\u003e');
 
   const rawHtml = `<!DOCTYPE html>
-<html lang="en" dir="ltr" data-theme="light">
+<html lang="en" dir="ltr" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>${escapeHtml(titleEn)} — UMEDT Exam</title>
   <style>
     :root {
+      --bg: #020b0c;
+      --surface: #07191a;
+      --surface-2: #0d2628;
+      --border: #173d40;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-strong: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --danger: #f43f5e;
+      --danger-soft: rgba(244, 63, 94, 0.16);
+      --info: #38bdf8;
+    }
+    html[data-theme="light"] {
       --bg: #f8fafc;
       --surface: #ffffff;
       --surface-2: #f1f5f9;
@@ -2113,19 +2126,11 @@ export function generateStandaloneExamHtmlDocument(
       --text: #0f172a;
       --muted: #475569;
       --accent: #059669;
+      --accent-strong: #047857;
       --accent-soft: rgba(5, 150, 105, 0.1);
       --danger: #e11d48;
-    }
-    html[data-theme="dark"] {
-      --bg: #020617;
-      --surface: #0f172a;
-      --surface-2: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #10b981;
-      --accent-soft: rgba(16, 185, 129, 0.14);
-      --danger: #f43f5e;
+      --danger-soft: rgba(225, 29, 72, 0.12);
+      --info: #0284c7;
     }
     * { box-sizing: border-box; }
     body {
@@ -2133,7 +2138,8 @@ export function generateStandaloneExamHtmlDocument(
       font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.65;
+      line-height: 1.6;
+      -webkit-tap-highlight-color: transparent;
     }
     .topbar {
       position: sticky;
@@ -2141,102 +2147,251 @@ export function generateStandaloneExamHtmlDocument(
       z-index: 40;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 0.75rem 1rem;
+      padding: 0.45rem 0.7rem;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
+      gap: 0.45rem;
     }
-    .brand { font-weight: 800; color: var(--accent); font-size: 0.95rem; }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .brand {
+      font-weight: 800;
+      color: var(--accent);
+      font-size: 0.85rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 0.35rem;
+      flex-shrink: 0;
+    }
     .btn {
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 0.7rem;
-      padding: 0.45rem 0.85rem;
+      border-radius: 0.65rem;
+      padding: 0.38rem 0.65rem;
       font-weight: 700;
-      font-size: 0.8rem;
+      font-size: 0.75rem;
       cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-icon {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
     }
     .btn-primary {
-      background: var(--accent);
+      background: var(--accent-strong);
       color: #ffffff;
-      border-color: var(--accent);
+      border-color: var(--accent-strong);
     }
-    .container { max-width: 900px; margin: 0 auto; padding: 0.55rem 0.375rem; } @media (min-width: 640px) { .container { padding: 1rem; } }
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 0.55rem 0.45rem 2rem;
+    }
+    @media (min-width: 640px) {
+      .container { padding: 1rem 1rem 2.5rem; }
+    }
     .hero {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 1.25rem;
-      padding: 1.15rem;
-      margin-bottom: 1rem;
+      border-radius: 1rem;
+      padding: 0.85rem 0.95rem;
+      margin-bottom: 0.75rem;
     }
-    .hero h1 { margin: 0 0 0.25rem 0; font-size: 1.25rem; }
-    .hero p { margin: 0.2rem 0; color: var(--muted); font-size: 0.85rem; }
+    .hero h1 { margin: 0 0 0.15rem 0; font-size: 1.05rem; line-height: 1.35; }
+    .hero p { margin: 0.1rem 0; color: var(--muted); font-size: 0.8rem; }
     .status-strip {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 0.75rem;
-      margin-top: 0.85rem;
-      padding: 0.75rem;
-      border-radius: 0.9rem;
+      gap: 0.5rem;
+      margin-top: 0.65rem;
+      padding: 0.5rem 0.7rem;
+      border-radius: 0.7rem;
       background: var(--surface-2);
-      font-size: 0.84rem;
+      font-size: 0.78rem;
       font-weight: 700;
     }
     .q-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 1.15rem;
-      padding: 1.05rem;
-      margin-bottom: 0.95rem;
+      border-radius: 1rem;
+      padding: 0.85rem;
+      margin-bottom: 0.75rem;
     }
-    .q-meta { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--accent); font-weight: 800; margin-bottom: 0.4rem; }
-    .q-stem-en { font-weight: 800; font-size: 0.96rem; text-align: left; direction: ltr; margin: 0.3rem 0; }
-    .q-stem-ar { color: var(--muted); font-size: 0.86rem; margin: 0 0 0.7rem 0; }
-    .q-img-wrap { position: relative; margin: 0.75rem 0; text-align: center; background: #020617; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
-    .q-img { display: block; max-width: 100%; height: auto; max-height: 480px; width: auto; object-fit: contain; margin: 0 auto; cursor: zoom-in; }
-    .q-img-cap { font-size: 0.78rem; color: #cbd5e1; padding: 0.45rem 0.75rem; background: rgba(2,6,23,0.92); }
-    .q-zoom-hint { position: absolute; bottom: 0.5rem; right: 0.5rem; background: rgba(2,6,23,0.82); color: #fff; font-size: 0.72rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; }
-    .slide-lb { display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(2,6,23,0.96); flex-direction: column; }
+    .q-card.hidden-by-filter { display: none; }
+    .q-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.73rem;
+      color: var(--accent);
+      font-weight: 800;
+      margin-bottom: 0.35rem;
+    }
+    .q-stem-en {
+      font-weight: 800;
+      font-size: 0.94rem;
+      text-align: left;
+      direction: ltr;
+      margin: 0.2rem 0 0.35rem;
+      line-height: 1.5;
+    }
+    .q-stem-ar {
+      color: var(--muted);
+      font-size: 0.84rem;
+      margin: 0 0 0.55rem 0;
+    }
+    .q-img-wrap {
+      margin: 0.6rem 0;
+      text-align: center;
+      background: #020617;
+      border-radius: 0.85rem;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      cursor: zoom-in;
+    }
+    .q-img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      max-height: 440px;
+      width: auto;
+      object-fit: contain;
+      margin: 0 auto;
+    }
+    .slide-lb {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(2, 6, 23, 0.96);
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
     .slide-lb.open { display: flex; }
-    .slide-lb-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.65rem 1rem; background: rgba(15,23,42,0.95); border-bottom: 1px solid rgba(255,255,255,0.12); flex-wrap: wrap; }
-    .slide-lb-stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 1rem; }
-    .slide-lb-stage img { max-width: none; height: auto; transition: transform 0.15s ease; transform-origin: center center; border-radius: 8px; }
-    .spotter-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: center; }
-    .opts { display: grid; gap: 0.5rem; margin-top: 0.6rem; }
+    .slide-lb-stage {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: grab;
+    }
+    .slide-lb-stage:active { cursor: grabbing; }
+    .slide-lb-content {
+      max-width: 100%;
+      max-height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+      will-change: transform;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .slide-lb-content img {
+      max-width: 100vw;
+      max-height: 88dvh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      pointer-events: none;
+      display: block;
+    }
+    .slide-lb-pill {
+      position: fixed;
+      bottom: max(1rem, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.55rem;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      touch-action: manipulation;
+    }
+    .slide-lb-pill-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 0.9rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .slide-lb-pill-btn:hover { background: rgba(255, 255, 255, 0.24); }
+    .slide-lb-pill-btn.close-btn { background: rgba(225, 29, 72, 0.9); }
+    .slide-lb-pill-btn.close-btn:hover { background: #f43f5e; }
+    .spotter-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.5rem;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    .opts { display: grid; gap: 0.45rem; margin-top: 0.55rem; }
     .opt-btn {
       width: 100%;
       text-align: left;
       direction: ltr;
-      padding: 0.6rem 0.85rem;
+      padding: 0.6rem 0.8rem;
       border-radius: 0.75rem;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
       font-weight: 700;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       cursor: pointer;
     }
     .opt-btn.selected { border-color: var(--accent); background: var(--accent-soft); }
-    .opt-btn.correct { border-color: #10b981; background: rgba(16, 185, 129, 0.24); }
-    .opt-btn.wrong { border-color: #f43f5e; background: rgba(244, 63, 94, 0.24); }
+    .opt-btn.correct { border-color: #10b981; background: rgba(16, 185, 129, 0.22); }
+    .opt-btn.wrong { border-color: #f43f5e; background: var(--danger-soft); }
     .text-input, .match-select {
       width: 100%;
-      padding: 0.6rem 0.85rem;
+      padding: 0.6rem 0.8rem;
       border-radius: 0.75rem;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
       font-size: 0.86rem;
       font-weight: 600;
+      outline: none;
     }
+    .text-input:focus, .match-select:focus { border-color: var(--accent); }
     .match-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; align-items: center; margin-bottom: 0.4rem; }
     .q-exp {
-      margin-top: 0.75rem;
+      margin-top: 0.65rem;
       padding: 0.75rem;
       border-radius: 0.8rem;
       background: var(--surface-2);
@@ -2245,26 +2400,44 @@ export function generateStandaloneExamHtmlDocument(
       display: none;
     }
     .q-exp.visible { display: block; }
+    .ans-primary { font-weight: 800; color: var(--accent); margin-bottom: 0.3rem; }
+    .ans-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.4rem; }
+    .ans-chip {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
     .result-box {
       display: none;
-      margin-bottom: 1rem;
-      padding: 1rem;
+      margin-bottom: 0.85rem;
+      padding: 0.9rem;
       border-radius: 1rem;
       border: 1px solid var(--accent);
       background: var(--accent-soft);
       text-align: center;
     }
     .result-box.visible { display: block; }
+    .result-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.45rem;
+      margin-top: 0.6rem;
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">UMEDT · Standalone Interactive Exam</div>
+    <div class="brand">UMEDT Exam</div>
     <div class="controls">
-      <span id="timerBadge" class="btn" style="display:${durationMinutes > 0 ? 'inline-block' : 'none'}">⏱ ${durationMinutes}:00</span>
-      <button type="button" class="btn" onclick="toggleTheme()">Toggle Theme</button>
-      <button type="button" class="btn" onclick="resetExam()">Reset</button>
-      <button type="button" class="btn btn-primary" onclick="gradeAllExam()">Submit &amp; Grade All</button>
+      <span id="timerBadge" class="btn" style="display:${durationMinutes > 0 ? 'inline-flex' : 'none'}">⏱ ${durationMinutes}:00</span>
+      <button type="button" id="themeToggleBtn" class="btn btn-icon" title="Toggle Theme" aria-label="Toggle Theme" onclick="toggleTheme()">☀️</button>
+      <button type="button" class="btn btn-icon" title="Reset Exam" aria-label="Reset Exam" onclick="resetExam()">↺</button>
+      <button type="button" class="btn btn-primary" onclick="gradeAllExam()">تصحيح الكل</button>
     </div>
   </header>
 
@@ -2273,8 +2446,8 @@ export function generateStandaloneExamHtmlDocument(
       <h1 dir="auto">${escapeHtml(titleEn)}</h1>
       ${titleAr && titleAr !== titleEn ? `<p dir="auto">${escapeHtml(titleAr)}</p>` : ''}
       <div class="status-strip">
-        <span id="progressText">Questions: 0 / ${targetQuestions.length}</span>
-        <span id="scoreText">Passing Score: ${passingPercent}%</span>
+        <span id="progressText">Answered: 0 / ${targetQuestions.length}</span>
+        <span id="scoreText">Passing: ${passingPercent}%</span>
       </div>
     </section>
 
@@ -2282,13 +2455,13 @@ export function generateStandaloneExamHtmlDocument(
     <div id="examRoot"></div>
     ${
       attempts.length > 0
-        ? `<section class="hero" style="margin-top:1rem;">
-            <h2 style="font-size:1rem;margin:0 0 0.5rem 0;">Previous Attempts (${attempts.length})</h2>
+        ? `<section class="hero" style="margin-top:0.85rem;">
+            <h2 style="font-size:0.92rem;margin:0 0 0.45rem 0;">Previous Attempts (${attempts.length})</h2>
             ${attempts
               .slice(0, 10)
               .map(
                 (a) =>
-                  `<div style="font-size:0.82rem;padding:0.35rem 0;border-top:1px solid var(--border);">
+                  `<div style="font-size:0.78rem;padding:0.35rem 0;border-top:1px solid var(--border);">
                     <strong dir="auto">${escapeHtml(a.title)}</strong> — ${a.scorePercent}% (${a.correctCount}/${a.totalQuestions}) · ${escapeHtml(a.completedAt.slice(0, 10))}
                   </div>`
               )
@@ -2298,18 +2471,17 @@ export function generateStandaloneExamHtmlDocument(
     }
   </main>
 
-  <div id="slideLightbox" class="slide-lb" onclick="if(event.target===this)closeSlideLightbox()">
-    <div class="slide-lb-bar">
-      <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
-        <button type="button" class="btn" onclick="zoomSlideBy(0.25)">＋ تكبير</button>
-        <button type="button" class="btn" onclick="zoomSlideBy(-0.25)">－ تصغير</button>
-        <button type="button" class="btn" onclick="resetSlideZoom()">100%</button>
-        <span id="slideZoomLabel" style="color:#94a3b8;font-size:0.78rem;font-weight:700;">100%</span>
+  <div id="slideLightbox" class="slide-lb">
+    <div id="slideLightboxStage" class="slide-lb-stage">
+      <div id="slideLightboxContent" class="slide-lb-content">
+        <img id="slideLightboxImg" src="" alt="Slide" draggable="false" />
       </div>
-      <button type="button" class="btn" onclick="closeSlideLightbox()">✕ إغلاق</button>
     </div>
-    <div class="slide-lb-stage">
-      <img id="slideLightboxImg" src="" alt="Full resolution slide" />
+    <div class="slide-lb-pill">
+      <button type="button" class="slide-lb-pill-btn" title="حفظ الصورة" aria-label="Save image" onclick="downloadActiveSlide()">↓</button>
+      <button type="button" class="slide-lb-pill-btn" title="تدوير" aria-label="Rotate" onclick="rotateSlideLightbox()">↻</button>
+      <button type="button" class="slide-lb-pill-btn" title="إعادة ضبط" aria-label="Reset" onclick="resetSlideLightbox(true)">↺</button>
+      <button type="button" class="slide-lb-pill-btn close-btn" title="إغلاق" aria-label="Close" onclick="closeSlideLightbox()">✕</button>
     </div>
   </div>
 
@@ -2317,8 +2489,18 @@ export function generateStandaloneExamHtmlDocument(
     var QUESTIONS = ${embeddedQuestionsJson};
     var PASSING = ${passingPercent};
     var DURATION_MIN = ${durationMinutes};
+    var TYPE_LABELS = {
+      single_choice: 'Single Choice',
+      multiple_select: 'Multiple Select',
+      true_false: 'True / False',
+      short_answer: 'Short Answer',
+      fill_blank: 'Fill in the Blank',
+      matching: 'Matching',
+      image_based: 'Practical Slide'
+    };
     var responses = {};
     var graded = false;
+    var showMistakesOnly = false;
     var remainingSec = DURATION_MIN > 0 ? DURATION_MIN * 60 : null;
 
     function esc(s) {
@@ -2327,41 +2509,169 @@ export function generateStandaloneExamHtmlDocument(
 
     function toggleTheme() {
       var h = document.documentElement;
-      h.setAttribute('data-theme', h.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+      var next = h.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      h.setAttribute('data-theme', next);
+      var btn = document.getElementById('themeToggleBtn');
+      if (btn) btn.textContent = next === 'dark' ? '☀️' : '🌙';
     }
 
-    var slideZoom = 1;
+    /* Automatic Gesture Lightbox (Pinch-to-Zoom + Double-Tap + Pan + Wheel + Bottom Mini Pill) */
+    var lbState = { scale: 1, x: 0, y: 0, rotate: 0, activeSrc: '' };
+    var lbPinch = null;
+    var lbPan = null;
+    var lbLastTap = { time: 0, x: 0, y: 0 };
+    var lbBounds = { cx: 0, cy: 0, w: 360, h: 640 };
+
+    function refreshLbBounds() {
+      var st = document.getElementById('slideLightboxStage');
+      if (!st) return;
+      var r = st.getBoundingClientRect();
+      lbBounds = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width || window.innerWidth, h: r.height || window.innerHeight };
+    }
+    function clampLbPan(nx, ny, sc) {
+      if (sc <= 1) return { x: 0, y: 0 };
+      var maxX = (lbBounds.w * (sc - 1)) / 2 + Math.min(48, (sc - 1) * 48);
+      var maxY = (lbBounds.h * (sc - 1)) / 2 + Math.min(48, (sc - 1) * 48);
+      return { x: Math.min(maxX, Math.max(-maxX, nx)), y: Math.min(maxY, Math.max(-maxY, ny)) };
+    }
+    function applyLbTransform(smooth) {
+      var el = document.getElementById('slideLightboxContent');
+      if (!el) return;
+      el.style.transition = smooth ? 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+      el.style.transform = 'translate3d(' + lbState.x.toFixed(2) + 'px,' + lbState.y.toFixed(2) + 'px,0) scale(' + lbState.scale.toFixed(4) + ') rotate(' + lbState.rotate + 'deg)';
+    }
+    function resetSlideLightbox(smooth) {
+      lbState.scale = 1; lbState.x = 0; lbState.y = 0; lbState.rotate = 0;
+      applyLbTransform(!!smooth);
+    }
+    function rotateSlideLightbox() {
+      lbState.rotate = (lbState.rotate + 90) % 360;
+      applyLbTransform(true);
+    }
+    function downloadActiveSlide() {
+      if (!lbState.activeSrc) return;
+      var a = document.createElement('a');
+      a.href = lbState.activeSrc;
+      a.download = 'UMEDT_Slide.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
     function openSlideLightbox(qIdx) {
       var q = QUESTIONS[qIdx];
       if (!q || !q.imageUrl) return;
-      slideZoom = 1;
+      lbState = { scale: 1, x: 0, y: 0, rotate: 0, activeSrc: q.imageUrl };
+      lbPinch = null; lbPan = null;
       var imgEl = document.getElementById('slideLightboxImg');
       imgEl.src = q.imageUrl;
-      imgEl.style.transform = 'scale(1)';
-      document.getElementById('slideZoomLabel').textContent = '100%';
       document.getElementById('slideLightbox').className = 'slide-lb open';
+      document.body.style.overflow = 'hidden';
+      refreshLbBounds();
+      applyLbTransform(false);
     }
     function closeSlideLightbox() {
       document.getElementById('slideLightbox').className = 'slide-lb';
+      document.body.style.overflow = '';
     }
-    function zoomSlideBy(delta) {
-      slideZoom = Math.max(0.5, Math.min(4, Math.round((slideZoom + delta) * 100) / 100));
-      document.getElementById('slideLightboxImg').style.transform = 'scale(' + slideZoom + ')';
-      document.getElementById('slideZoomLabel').textContent = Math.round(slideZoom * 100) + '%';
-    }
-    function resetSlideZoom() {
-      slideZoom = 1;
-      document.getElementById('slideLightboxImg').style.transform = 'scale(1)';
-      document.getElementById('slideZoomLabel').textContent = '100%';
-    }
+
+    (function initLightboxGestures() {
+      var stage = document.getElementById('slideLightboxStage');
+      if (!stage) return;
+      window.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closeSlideLightbox();
+      });
+      stage.addEventListener('wheel', function(e) {
+        e.preventDefault();
+        var delta = e.deltaY < 0 ? 1.18 : 0.85;
+        var next = Math.min(6, Math.max(1, lbState.scale * delta));
+        lbState.scale = next;
+        if (next <= 1.01) { lbState.x = 0; lbState.y = 0; }
+        applyLbTransform(false);
+      }, { passive: false });
+      stage.addEventListener('touchstart', function(e) {
+        refreshLbBounds();
+        var el = document.getElementById('slideLightboxContent');
+        if (el) el.style.transition = 'none';
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          var t0 = e.touches[0], t1 = e.touches[1];
+          lbPinch = {
+            dist: Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)),
+            scale: lbState.scale, x: lbState.x, y: lbState.y,
+            midX: (t0.clientX + t1.clientX) / 2 - lbBounds.cx,
+            midY: (t0.clientY + t1.clientY) / 2 - lbBounds.cy
+          };
+          lbPan = null;
+          lbLastTap = { time: 0, x: 0, y: 0 };
+        } else if (e.touches.length === 1) {
+          e.preventDefault();
+          var t = e.touches[0], now = Date.now();
+          var distTap = Math.hypot(t.clientX - lbLastTap.x, t.clientY - lbLastTap.y);
+          if (now - lbLastTap.time < 280 && distTap < 44) {
+            lbLastTap = { time: 0, x: 0, y: 0 };
+            if (lbState.scale > 1.15) {
+              lbState.scale = 1; lbState.x = 0; lbState.y = 0;
+            } else {
+              var target = 2.5;
+              var c = clampLbPan(-(t.clientX - lbBounds.cx) * (target - 1) * 0.55, -(t.clientY - lbBounds.cy) * (target - 1) * 0.55, target);
+              lbState.scale = target; lbState.x = c.x; lbState.y = c.y;
+            }
+            applyLbTransform(true);
+            lbPan = null;
+          } else {
+            lbLastTap = { time: now, x: t.clientX, y: t.clientY };
+            lbPan = { x: t.clientX, y: t.clientY, startX: lbState.x, startY: lbState.y };
+          }
+        }
+      }, { passive: false });
+      stage.addEventListener('touchmove', function(e) {
+        e.preventDefault();
+        if (e.touches.length === 2 && lbPinch) {
+          var t0 = e.touches[0], t1 = e.touches[1];
+          var d = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+          var next = Math.min(6, Math.max(0.88, lbPinch.scale * (d / lbPinch.dist)));
+          var ratio = next / lbPinch.scale;
+          var cmx = (t0.clientX + t1.clientX) / 2 - lbBounds.cx;
+          var cmy = (t0.clientY + t1.clientY) / 2 - lbBounds.cy;
+          var rawX = cmx - (lbPinch.midX - lbPinch.x) * ratio;
+          var rawY = cmy - (lbPinch.midY - lbPinch.y) * ratio;
+          var c = next > 1 ? clampLbPan(rawX, rawY, next) : { x: 0, y: 0 };
+          lbState.scale = next; lbState.x = c.x; lbState.y = c.y;
+          applyLbTransform(false);
+        } else if (e.touches.length === 1 && lbPan && lbState.scale > 1.01) {
+          var t = e.touches[0];
+          var c = clampLbPan(lbPan.startX + (t.clientX - lbPan.x), lbPan.startY + (t.clientY - lbPan.y), lbState.scale);
+          lbState.x = c.x; lbState.y = c.y;
+          applyLbTransform(false);
+        }
+      }, { passive: false });
+      stage.addEventListener('touchend', function(e) {
+        if (e.touches.length < 2) lbPinch = null;
+        if (e.touches.length === 1) {
+          var t = e.touches[0];
+          lbPan = { x: t.clientX, y: t.clientY, startX: lbState.x, startY: lbState.y };
+        } else if (e.touches.length === 0) {
+          lbPan = null;
+          if (lbState.scale <= 1.03) {
+            lbState.scale = 1; lbState.x = 0; lbState.y = 0;
+            applyLbTransform(true);
+          } else {
+            var c = clampLbPan(lbState.x, lbState.y, lbState.scale);
+            if (c.x !== lbState.x || c.y !== lbState.y) {
+              lbState.x = c.x; lbState.y = c.y;
+              applyLbTransform(true);
+            }
+          }
+        }
+      }, { passive: false });
+    })();
+
     function isSpotterQ(q) {
       return q.type === 'fill_blank' || q.type === 'short_answer' || (q.type === 'image_based' && (!q.options || q.options.length < 2));
     }
-    function setSelfGrade(qId, isCorrect) {
-      if (!responses[qId]) responses[qId] = {};
-      responses[qId].selfCorrect = isCorrect;
-      responses[qId].revealed = true;
-      render();
+
+    function isPendingSelfGrade(q, resp) {
+      return isSpotterQ(q) && resp.revealed && typeof resp.selfCorrect !== 'boolean' && !(resp.text && resp.text.trim());
     }
 
     function evaluateQ(q, resp) {
@@ -2382,6 +2692,21 @@ export function generateStandaloneExamHtmlDocument(
       return picked.length > 0 && picked.length === truth.length && picked.every(function(k, i) { return k === truth[i]; });
     }
 
+    function findQIndex(qId) {
+      for (var i = 0; i < QUESTIONS.length; i++) {
+        if (QUESTIONS[i].id === qId) return i;
+      }
+      return -1;
+    }
+
+    function setSelfGrade(qId, isCorrect) {
+      if (!responses[qId]) responses[qId] = {};
+      responses[qId].selfCorrect = isCorrect;
+      responses[qId].revealed = true;
+      updateQuestionCard(findQIndex(qId));
+      updateProgress();
+    }
+
     function selectOpt(qId, key, isMulti) {
       if (!responses[qId]) responses[qId] = { keys: [] };
       var cur = responses[qId].keys || [];
@@ -2391,13 +2716,15 @@ export function generateStandaloneExamHtmlDocument(
         responses[qId].keys = [key];
         responses[qId].revealed = true;
       }
-      render();
+      updateQuestionCard(findQIndex(qId));
+      updateProgress();
     }
 
     function revealMulti(qId) {
       if (!responses[qId]) responses[qId] = { keys: [] };
       responses[qId].revealed = true;
-      render();
+      updateQuestionCard(findQIndex(qId));
+      updateProgress();
     }
 
     function setTextResp(qId, val) {
@@ -2417,38 +2744,146 @@ export function generateStandaloneExamHtmlDocument(
       var answered = 0;
       for (var i = 0; i < QUESTIONS.length; i++) {
         var r = responses[QUESTIONS[i].id];
-        if (r && ((r.keys && r.keys.length) || (r.text && r.text.trim()) || (r.match && Object.keys(r.match).length))) answered++;
+        if (r && ((r.keys && r.keys.length) || (r.text && r.text.trim()) || (r.match && Object.keys(r.match).length) || typeof r.selfCorrect === 'boolean')) answered++;
       }
       document.getElementById('progressText').textContent = 'Answered: ' + answered + ' / ' + QUESTIONS.length;
     }
 
+    function toggleMistakesFilter() {
+      showMistakesOnly = !showMistakesOnly;
+      for (var i = 0; i < QUESTIONS.length; i++) {
+        var card = document.getElementById('qcard-' + i);
+        if (!card) continue;
+        var isOk = evaluateQ(QUESTIONS[i], responses[QUESTIONS[i].id]);
+        card.className = 'q-card' + (showMistakesOnly && isOk ? ' hidden-by-filter' : '');
+      }
+      var btn = document.getElementById('mistakesFilterBtn');
+      if (btn) btn.textContent = showMistakesOnly ? 'عرض كل الأسئلة' : 'عرض الأخطاء فقط';
+    }
+
     function gradeAllExam() {
       graded = true;
+      showMistakesOnly = false;
       var okCount = 0;
       for (var i = 0; i < QUESTIONS.length; i++) {
         if (evaluateQ(QUESTIONS[i], responses[QUESTIONS[i].id])) okCount++;
       }
+      var wrongCount = QUESTIONS.length - okCount;
       var pct = QUESTIONS.length > 0 ? Math.round((okCount / QUESTIONS.length) * 100) : 0;
       var passed = pct >= PASSING;
       var box = document.getElementById('finalResultBox');
       box.className = 'result-box visible';
-      box.innerHTML = '<h2 style="margin:0 0 0.3rem 0;">Final Score: ' + pct + '% (' + okCount + ' / ' + QUESTIONS.length + ')</h2>' +
-        '<p style="margin:0;font-weight:700;">' + (passed ? '✅ Passed (Required: ' + PASSING + '%)' : '⚠️ Needs Review (Required: ' + PASSING + '%)') + '</p>';
+      box.innerHTML = '<h2 style="margin:0 0 0.25rem 0;font-size:1.05rem;">Final Score: ' + pct + '% (' + okCount + ' / ' + QUESTIONS.length + ')</h2>' +
+        '<p style="margin:0;font-weight:700;font-size:0.84rem;">' + (passed ? '✅ Passed (Required: ' + PASSING + '%)' : '⚠️ Needs Review (Required: ' + PASSING + '%)') + '</p>' +
+        (wrongCount > 0 ? '<div class="result-actions"><button type="button" id="mistakesFilterBtn" class="btn" onclick="toggleMistakesFilter()">عرض الأخطاء فقط (' + wrongCount + ')</button></div>' : '');
       document.getElementById('scoreText').textContent = 'Score: ' + pct + '%';
-      render();
+      for (var j = 0; j < QUESTIONS.length; j++) updateQuestionCard(j);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function resetExam() {
       responses = {};
       graded = false;
+      showMistakesOnly = false;
       remainingSec = DURATION_MIN > 0 ? DURATION_MIN * 60 : null;
       document.getElementById('finalResultBox').className = 'result-box';
-      document.getElementById('scoreText').textContent = 'Passing Score: ' + PASSING + '%';
-      render();
+      document.getElementById('scoreText').textContent = 'Passing: ' + PASSING + '%';
+      renderAll();
     }
 
-    function render() {
+    function buildQuestionInteractionHtml(q, i) {
+      var resp = responses[q.id] || {};
+      var isMulti = q.type === 'multiple_select';
+      var showExp = graded || resp.revealed;
+      var pendingSelf = !graded && isPendingSelfGrade(q, resp);
+      var isOk = evaluateQ(q, resp);
+      var html = '';
+
+      if (isSpotterQ(q)) {
+        html += '<input class="text-input" dir="auto" placeholder="اكتب إجابتك أو اضغط إظهار الحل..." value="' + esc(resp.text || '') + '" oninput="setTextResp(\\'' + esc(q.id) + '\\', this.value)" />';
+        html += '<div class="spotter-actions" dir="rtl">';
+        if (!showExp) {
+          html += '<button type="button" class="btn btn-primary" onclick="revealMulti(\\'' + esc(q.id) + '\\')">إظهار الحل / Reveal Answer</button>';
+        } else {
+          html += '<span style="font-size:0.76rem;color:var(--muted);font-weight:700;">تقييمك الذاتي:</span>';
+          html += '<button type="button" class="btn" style="' + (resp.selfCorrect === true ? 'background:#10b981;color:#fff;border-color:#10b981;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', true)">✓ أجبت صح</button>';
+          html += '<button type="button" class="btn" style="' + (resp.selfCorrect === false ? 'background:#f43f5e;color:#fff;border-color:#f43f5e;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', false)">✕ أخطأت</button>';
+        }
+        html += '</div>';
+      } else if (q.type === 'matching') {
+        var rights = (q.matchingPairs || []).map(function(p) { return p.rightEn; });
+        for (var pIdx = 0; pIdx < (q.matchingPairs || []).length; pIdx++) {
+          var pair = q.matchingPairs[pIdx];
+          var pickedRight = (resp.match || {})[pair.id] || '';
+          html += '<div class="match-row" dir="ltr"><span>' + esc(pair.leftEn) + '</span><select class="match-select" onchange="setMatchResp(\\'' + esc(q.id) + '\\', \\'' + esc(pair.id) + '\\', this.value)"><option value="">-- Select --</option>';
+          for (var rIdx = 0; rIdx < rights.length; rIdx++) {
+            html += '<option value="' + esc(rights[rIdx]) + '"' + (pickedRight === rights[rIdx] ? ' selected' : '') + '>' + esc(rights[rIdx]) + '</option>';
+          }
+          html += '</select></div>';
+        }
+        html += '<button type="button" class="btn" style="margin-top:0.45rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Matches</button>';
+      } else {
+        html += '<div class="opts">';
+        for (var oIdx = 0; oIdx < (q.options || []).length; oIdx++) {
+          var opt = q.options[oIdx];
+          var picked = (resp.keys || []).indexOf(opt.key) !== -1;
+          var truth = (q.correctOptionKeys || []).indexOf(opt.key) !== -1;
+          var cls = 'opt-btn';
+          if (showExp) {
+            if (truth) cls += ' correct';
+            else if (picked) cls += ' wrong';
+          } else if (picked) {
+            cls += ' selected';
+          }
+          html += '<button type="button" class="' + cls + '" onclick="selectOpt(\\'' + esc(q.id) + '\\', \\'' + esc(opt.key) + '\\', ' + (isMulti ? 'true' : 'false') + ')"><strong>' + esc(opt.key) + '.</strong> ' + esc(opt.textEn) + (opt.textAr ? ' — ' + esc(opt.textAr) : '') + '</button>';
+        }
+        html += '</div>';
+        if (isMulti && !showExp) {
+          html += '<button type="button" class="btn" style="margin-top:0.45rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Selections</button>';
+        }
+      }
+
+      var primaryAns = (q.correctOptionKeys || []).length ? q.correctOptionKeys.join(', ') : ((q.acceptableAnswers || [])[0] || '');
+      var altAnswers = (q.correctOptionKeys || []).length ? [] : (q.acceptableAnswers || []).slice(1);
+      html += '<div class="q-exp' + (showExp ? ' visible' : '') + '">';
+      if (primaryAns) {
+        html += '<div class="ans-primary" dir="auto">Answer: ' + esc(primaryAns) + '</div>';
+      }
+      if (altAnswers.length > 0) {
+        html += '<div class="ans-chips" dir="auto">';
+        for (var aIdx = 0; aIdx < altAnswers.length; aIdx++) {
+          html += '<span class="ans-chip">' + esc(altAnswers[aIdx]) + '</span>';
+        }
+        html += '</div>';
+      }
+      if (q.explanationEn) html += '<div dir="ltr" style="margin-top:0.3rem;">' + esc(q.explanationEn) + '</div>';
+      if (q.explanationAr) html += '<div dir="auto" style="margin-top:0.3rem;color:var(--muted);">' + esc(q.explanationAr) + '</div>';
+      html += '</div>';
+
+      var statusBadge = '';
+      if (showExp) {
+        if (pendingSelf) {
+          statusBadge = '<span style="color:var(--info)">بانتظار التقييم الذاتي</span>';
+        } else {
+          statusBadge = '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ Correct' : '✕ Incorrect') + '</span>';
+        }
+      }
+      return { bodyHtml: html, statusBadge: statusBadge, isOk: isOk };
+    }
+
+    function updateQuestionCard(i) {
+      if (i < 0 || i >= QUESTIONS.length) return;
+      var q = QUESTIONS[i];
+      var built = buildQuestionInteractionHtml(q, i);
+      var statusEl = document.getElementById('qstatus-' + i);
+      if (statusEl) statusEl.innerHTML = built.statusBadge;
+      var bodyEl = document.getElementById('qbody-' + i);
+      if (bodyEl) bodyEl.innerHTML = built.bodyHtml;
+      var card = document.getElementById('qcard-' + i);
+      if (card) card.className = 'q-card' + (showMistakesOnly && built.isOk ? ' hidden-by-filter' : '');
+    }
+
+    function renderAll() {
       var root = document.getElementById('examRoot');
       if (!QUESTIONS.length) {
         root.innerHTML = '<div class="q-card">No questions are currently available in this exam.</div>';
@@ -2457,73 +2892,19 @@ export function generateStandaloneExamHtmlDocument(
       var html = '';
       for (var i = 0; i < QUESTIONS.length; i++) {
         var q = QUESTIONS[i];
-        var resp = responses[q.id] || {};
-        var isMulti = q.type === 'multiple_select';
-        var showExp = graded || resp.revealed;
-        var isOk = evaluateQ(q, resp);
-        html += '<div class="q-card">';
-        html += '<div class="q-meta"><span>Question ' + (i + 1) + ' of ' + QUESTIONS.length + ' · ' + esc(q.type) + '</span>';
-        if (showExp) {
-          html += '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ Correct' : '✕ Incorrect') + '</span>';
-        }
-        html += '</div>';
+        var built = buildQuestionInteractionHtml(q, i);
+        var typeLabel = TYPE_LABELS[q.type] || q.type;
+        html += '<div id="qcard-' + i + '" class="q-card">';
+        html += '<div class="q-meta"><span>Question ' + (i + 1) + ' of ' + QUESTIONS.length + ' · ' + esc(typeLabel) + '</span><span id="qstatus-' + i + '">' + built.statusBadge + '</span></div>';
         html += '<p class="q-stem-en" dir="ltr">' + esc(q.questionEn) + '</p>';
         if (q.questionAr) html += '<p class="q-stem-ar" dir="auto">' + esc(q.questionAr) + '</p>';
         if (q.imageUrl && (q.imageUrl.indexOf('http') === 0 || q.imageUrl.indexOf('data:') === 0)) {
           html += '<div class="q-img-wrap" onclick="openSlideLightbox(' + i + ')">';
-          html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="' + esc(q.imageCaption || 'Clinical slide') + '" />';
-          html += '<span class="q-zoom-hint">🔍 تكبير / تصغير</span>';
-          if (q.imageCaption) html += '<div class="q-img-cap" dir="auto">' + esc(q.imageCaption) + '</div>';
+          html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="Clinical slide" />';
           html += '</div>';
         }
-        if (isSpotterQ(q)) {
-          html += '<input class="text-input" dir="rtl" placeholder="اكتب إجابتك أو اضغط إظهار الحل..." value="' + esc(resp.text || '') + '" oninput="setTextResp(\\'' + esc(q.id) + '\\', this.value)" />';
-          html += '<div class="spotter-actions" dir="rtl">';
-          if (!showExp) {
-            html += '<button type="button" class="btn btn-primary" onclick="revealMulti(\\'' + esc(q.id) + '\\')">إظهار الحل / Reveal Answer</button>';
-          } else {
-            html += '<span style="font-size:0.78rem;color:var(--muted);font-weight:700;">تقييمك الذاتي:</span>';
-            html += '<button type="button" class="btn" style="' + (resp.selfCorrect === true ? 'background:#10b981;color:#fff;border-color:#10b981;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', true)">✓ أجبت صح</button>';
-            html += '<button type="button" class="btn" style="' + (resp.selfCorrect === false ? 'background:#f43f5e;color:#fff;border-color:#f43f5e;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', false)">✕ أخطأت</button>';
-          }
-          html += '</div>';
-        } else if (q.type === 'matching') {
-          var rights = (q.matchingPairs || []).map(function(p) { return p.rightEn; });
-          for (var pIdx = 0; pIdx < (q.matchingPairs || []).length; pIdx++) {
-            var pair = q.matchingPairs[pIdx];
-            var pickedRight = (resp.match || {})[pair.id] || '';
-            html += '<div class="match-row" dir="ltr"><span>' + esc(pair.leftEn) + '</span><select class="match-select" onchange="setMatchResp(\\'' + esc(q.id) + '\\', \\'' + esc(pair.id) + '\\', this.value)"><option value="">-- Select --</option>';
-            for (var rIdx = 0; rIdx < rights.length; rIdx++) {
-              html += '<option value="' + esc(rights[rIdx]) + '"' + (pickedRight === rights[rIdx] ? ' selected' : '') + '>' + esc(rights[rIdx]) + '</option>';
-            }
-            html += '</select></div>';
-          }
-          html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Matches</button>';
-        } else {
-          html += '<div class="opts">';
-          for (var oIdx = 0; oIdx < (q.options || []).length; oIdx++) {
-            var opt = q.options[oIdx];
-            var picked = (resp.keys || []).indexOf(opt.key) !== -1;
-            var truth = (q.correctOptionKeys || []).indexOf(opt.key) !== -1;
-            var cls = 'opt-btn';
-            if (showExp) {
-              if (truth) cls += ' correct';
-              else if (picked) cls += ' wrong';
-            } else if (picked) {
-              cls += ' selected';
-            }
-            html += '<button type="button" class="' + cls + '" onclick="selectOpt(\\'' + esc(q.id) + '\\', \\'' + esc(opt.key) + '\\', ' + (isMulti ? 'true' : 'false') + ')"><strong>' + esc(opt.key) + '.</strong> ' + esc(opt.textEn) + (opt.textAr ? ' — ' + esc(opt.textAr) : '') + '</button>';
-          }
-          html += '</div>';
-          if (isMulti && !showExp) {
-            html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Selections</button>';
-          }
-        }
-        html += '<div class="q-exp' + (showExp ? ' visible' : '') + '">';
-        html += '<div dir="ltr"><strong>Answer:</strong> ' + esc((q.correctOptionKeys || []).length ? q.correctOptionKeys.join(', ') : (q.acceptableAnswers || []).join(' | ')) + '</div>';
-        if (q.explanationEn) html += '<div dir="ltr" style="margin-top:0.35rem;">' + esc(q.explanationEn) + '</div>';
-        if (q.explanationAr) html += '<div dir="auto" style="margin-top:0.35rem;color:var(--muted);">' + esc(q.explanationAr) + '</div>';
-        html += '</div></div>';
+        html += '<div id="qbody-' + i + '">' + built.bodyHtml + '</div>';
+        html += '</div>';
       }
       root.innerHTML = html;
       updateProgress();
@@ -2540,7 +2921,7 @@ export function generateStandaloneExamHtmlDocument(
       }, 1000);
     }
 
-    render();
+    renderAll();
   </script>
 </body>
 </html>`;
