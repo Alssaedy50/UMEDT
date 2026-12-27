@@ -113,6 +113,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         includeShortAnswer: false,
         includeSlideSpotters: false,
         slideSpotterStyle: 'spotter' as 'spotter' | 'mcq' | 'mixed',
+        extraQuestionNotes: '',
         includeClinicalVignettes: true
       }),
     []
@@ -184,6 +185,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const [slideSpotterStyle, setSlideSpotterStyle] = useState<'spotter' | 'mcq' | 'mixed'>(
     (initialGuideDraft.slideSpotterStyle as 'spotter' | 'mcq' | 'mixed') || 'spotter'
   );
+  const [extraQuestionNotes, setExtraQuestionNotes] = useState<string>(
+    typeof initialGuideDraft.extraQuestionNotes === 'string' ? initialGuideDraft.extraQuestionNotes : ''
+  );
   const [includeClinicalVignettes, setIncludeClinicalVignettes] = useState(
     initialGuideDraft.includeClinicalVignettes !== false
   );
@@ -229,6 +233,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       includeShortAnswer,
       includeSlideSpotters,
       slideSpotterStyle,
+    extraQuestionNotes,
       includeClinicalVignettes
     });
   }, [
@@ -269,6 +274,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     includeShortAnswer,
     includeSlideSpotters,
     slideSpotterStyle,
+    extraQuestionNotes,
     includeClinicalVignettes
   ]);
 
@@ -387,12 +393,18 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             ? 'Mix Practical Spotter items (`options: []`, `correctOptionKeys: []`, with `acceptableAnswers` for written or guess-and-reveal self-grading) and Slide MCQ items (with `options` and `correctOptionKeys`).'
             : 'Format each slide as a Practical Spotter: set `options: []`, `correctOptionKeys: []`, and put the exact target diagnosis/structure + accepted synonyms in `acceptableAnswers` so UMEDT runs it in Write OR Guess-and-Reveal mode.';
       rules.push(
-        '- For `image_based` Practical Slides / Spotters: attach a real verified image URL, bundled ZIP path (e.g., `"imageUrl": "images/slide-01.jpg"`), or user-provided slide image in `imageUrl` (never fabricate broken URLs) plus a brief `imageCaption` (stain, magnification, or modality). ' +
+        '- For `image_based` Practical Slides / Spotters: attach a HIGH-RESOLUTION, crisp, uncropped, original-aspect-ratio medical image (minimum 1200px+ on the longer edge when available; never blurry thumbnails or low-res previews) via a verified image URL, bundled full-resolution ZIP path (e.g., `"imageUrl": "images/slide-01.jpg"` preserved at original dimensions), or user-provided slide image in `imageUrl`, plus a brief `imageCaption` (stain, magnification, or modality). ' +
           styleInstruction
       );
     }
+    if (extraQuestionNotes.trim()) {
+      rules.push(
+        '- Additional User Instructions for Questions (MANDATORY): ' +
+          extraQuestionNotes.trim()
+      );
+    }
     return rules;
-  }, [includeMultipleChoice, includeTrueFalse, includeShortAnswer, includeSlideSpotters, slideSpotterStyle]);
+  }, [includeMultipleChoice, includeTrueFalse, includeShortAnswer, includeSlideSpotters, slideSpotterStyle, extraQuestionNotes]);
 
   const topicPrompt = useMemo(() => {
     if (!selectedBlock || !selectedSubject) return '';
@@ -1916,6 +1928,19 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                               ))}
                             </div>
                           )}
+                          <div className="pt-2 space-y-1">
+                            <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                              ملاحظات إضافية لتوليد الأسئلة (اختياري)
+                            </label>
+                            <textarea
+                              dir="auto"
+                              rows={2}
+                              value={extraQuestionNotes}
+                              onChange={(e) => setExtraQuestionNotes(e.target.value)}
+                              placeholder="مثال: ركّز على شرائح الأنسجة المرضية للقلب بدقة عالية مع تشخيص تفريقي..."
+                              className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:border-emerald-500"
+                            />
+                          </div>
                         </div>
                       </div>
                     ) : null}
@@ -2012,6 +2037,19 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                           </div>
                         </div>
                       )}
+                      <div className="pt-1 space-y-1">
+                        <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                          ملاحظات إضافية لتوليد الأسئلة (اختياري)
+                        </label>
+                        <textarea
+                          dir="auto"
+                          rows={2}
+                          value={extraQuestionNotes}
+                          onChange={(e) => setExtraQuestionNotes(e.target.value)}
+                          placeholder="مثال: ركّز على شرائح الأنسجة المرضية للقلب بدقة عالية مع تشخيص تفريقي..."
+                          className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}

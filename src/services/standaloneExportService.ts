@@ -2086,6 +2086,7 @@ export function generateStandaloneExamHtmlDocument(
       questionEn: q.questionEn,
       questionAr: q.questionAr || '',
       imageUrl: q.imageUrl || '',
+      imageCaption: q.imageCaption || '',
       options: q.options || [],
       correctOptionKeys: q.correctOptionKeys || [],
       acceptableAnswers: q.acceptableAnswers || [],
@@ -2196,7 +2197,16 @@ export function generateStandaloneExamHtmlDocument(
     .q-meta { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--accent); font-weight: 800; margin-bottom: 0.4rem; }
     .q-stem-en { font-weight: 800; font-size: 0.96rem; text-align: left; direction: ltr; margin: 0.3rem 0; }
     .q-stem-ar { color: var(--muted); font-size: 0.86rem; margin: 0 0 0.7rem 0; }
-    .q-img { max-width: 100%; max-height: 320px; border-radius: 0.8rem; margin: 0.5rem 0; border: 1px solid var(--border); }
+    .q-img-wrap { position: relative; margin: 0.75rem 0; text-align: center; background: #020617; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    .q-img { display: block; max-width: 100%; height: auto; max-height: 480px; width: auto; object-fit: contain; margin: 0 auto; cursor: zoom-in; }
+    .q-img-cap { font-size: 0.78rem; color: #cbd5e1; padding: 0.45rem 0.75rem; background: rgba(2,6,23,0.92); }
+    .q-zoom-hint { position: absolute; bottom: 0.5rem; right: 0.5rem; background: rgba(2,6,23,0.82); color: #fff; font-size: 0.72rem; font-weight: 700; padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; }
+    .slide-lb { display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(2,6,23,0.96); flex-direction: column; }
+    .slide-lb.open { display: flex; }
+    .slide-lb-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.65rem 1rem; background: rgba(15,23,42,0.95); border-bottom: 1px solid rgba(255,255,255,0.12); flex-wrap: wrap; }
+    .slide-lb-stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .slide-lb-stage img { max-width: none; height: auto; transition: transform 0.15s ease; transform-origin: center center; border-radius: 8px; }
+    .spotter-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; align-items: center; }
     .opts { display: grid; gap: 0.5rem; margin-top: 0.6rem; }
     .opt-btn {
       width: 100%;
@@ -2288,6 +2298,21 @@ export function generateStandaloneExamHtmlDocument(
     }
   </main>
 
+  <div id="slideLightbox" class="slide-lb" onclick="if(event.target===this)closeSlideLightbox()">
+    <div class="slide-lb-bar">
+      <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn" onclick="zoomSlideBy(0.25)">＋ تكبير</button>
+        <button type="button" class="btn" onclick="zoomSlideBy(-0.25)">－ تصغير</button>
+        <button type="button" class="btn" onclick="resetSlideZoom()">100%</button>
+        <span id="slideZoomLabel" style="color:#94a3b8;font-size:0.78rem;font-weight:700;">100%</span>
+      </div>
+      <button type="button" class="btn" onclick="closeSlideLightbox()">✕ إغلاق</button>
+    </div>
+    <div class="slide-lb-stage">
+      <img id="slideLightboxImg" src="" alt="Full resolution slide" />
+    </div>
+  </div>
+
   <script>
     var QUESTIONS = ${embeddedQuestionsJson};
     var PASSING = ${passingPercent};
@@ -2305,9 +2330,44 @@ export function generateStandaloneExamHtmlDocument(
       h.setAttribute('data-theme', h.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
     }
 
+    var slideZoom = 1;
+    function openSlideLightbox(qIdx) {
+      var q = QUESTIONS[qIdx];
+      if (!q || !q.imageUrl) return;
+      slideZoom = 1;
+      var imgEl = document.getElementById('slideLightboxImg');
+      imgEl.src = q.imageUrl;
+      imgEl.style.transform = 'scale(1)';
+      document.getElementById('slideZoomLabel').textContent = '100%';
+      document.getElementById('slideLightbox').className = 'slide-lb open';
+    }
+    function closeSlideLightbox() {
+      document.getElementById('slideLightbox').className = 'slide-lb';
+    }
+    function zoomSlideBy(delta) {
+      slideZoom = Math.max(0.5, Math.min(4, Math.round((slideZoom + delta) * 100) / 100));
+      document.getElementById('slideLightboxImg').style.transform = 'scale(' + slideZoom + ')';
+      document.getElementById('slideZoomLabel').textContent = Math.round(slideZoom * 100) + '%';
+    }
+    function resetSlideZoom() {
+      slideZoom = 1;
+      document.getElementById('slideLightboxImg').style.transform = 'scale(1)';
+      document.getElementById('slideZoomLabel').textContent = '100%';
+    }
+    function isSpotterQ(q) {
+      return q.type === 'fill_blank' || q.type === 'short_answer' || (q.type === 'image_based' && (!q.options || q.options.length < 2));
+    }
+    function setSelfGrade(qId, isCorrect) {
+      if (!responses[qId]) responses[qId] = {};
+      responses[qId].selfCorrect = isCorrect;
+      responses[qId].revealed = true;
+      render();
+    }
+
     function evaluateQ(q, resp) {
       resp = resp || {};
-      if (q.type === 'fill_blank' || q.type === 'short_answer') {
+      if (isSpotterQ(q)) {
+        if (typeof resp.selfCorrect === 'boolean') return resp.selfCorrect;
         var val = String(resp.text || '').trim().toLowerCase();
         if (!val) return false;
         return (q.acceptableAnswers || []).some(function(a) { return String(a).trim().toLowerCase() === val; });
@@ -2410,11 +2470,23 @@ export function generateStandaloneExamHtmlDocument(
         html += '<p class="q-stem-en" dir="ltr">' + esc(q.questionEn) + '</p>';
         if (q.questionAr) html += '<p class="q-stem-ar" dir="auto">' + esc(q.questionAr) + '</p>';
         if (q.imageUrl && (q.imageUrl.indexOf('http') === 0 || q.imageUrl.indexOf('data:') === 0)) {
-          html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="Clinical media" />';
+          html += '<div class="q-img-wrap" onclick="openSlideLightbox(' + i + ')">';
+          html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="' + esc(q.imageCaption || 'Clinical slide') + '" />';
+          html += '<span class="q-zoom-hint">🔍 تكبير / تصغير</span>';
+          if (q.imageCaption) html += '<div class="q-img-cap" dir="auto">' + esc(q.imageCaption) + '</div>';
+          html += '</div>';
         }
-        if (q.type === 'fill_blank' || q.type === 'short_answer') {
-          html += '<input class="text-input" dir="auto" placeholder="Type answer..." value="' + esc(resp.text || '') + '" oninput="setTextResp(\\'' + esc(q.id) + '\\', this.value)" />';
-          html += '<button type="button" class="btn" style="margin-top:0.5rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Answer</button>';
+        if (isSpotterQ(q)) {
+          html += '<input class="text-input" dir="rtl" placeholder="اكتب إجابتك أو اضغط إظهار الحل..." value="' + esc(resp.text || '') + '" oninput="setTextResp(\\'' + esc(q.id) + '\\', this.value)" />';
+          html += '<div class="spotter-actions" dir="rtl">';
+          if (!showExp) {
+            html += '<button type="button" class="btn btn-primary" onclick="revealMulti(\\'' + esc(q.id) + '\\')">إظهار الحل / Reveal Answer</button>';
+          } else {
+            html += '<span style="font-size:0.78rem;color:var(--muted);font-weight:700;">تقييمك الذاتي:</span>';
+            html += '<button type="button" class="btn" style="' + (resp.selfCorrect === true ? 'background:#10b981;color:#fff;border-color:#10b981;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', true)">✓ أجبت صح</button>';
+            html += '<button type="button" class="btn" style="' + (resp.selfCorrect === false ? 'background:#f43f5e;color:#fff;border-color:#f43f5e;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', false)">✕ أخطأت</button>';
+          }
+          html += '</div>';
         } else if (q.type === 'matching') {
           var rights = (q.matchingPairs || []).map(function(p) { return p.rightEn; });
           for (var pIdx = 0; pIdx < (q.matchingPairs || []).length; pIdx++) {

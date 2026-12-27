@@ -18,6 +18,7 @@ import {
   Check,
   Download,
   Send,
+  Share2,
   Image as ImageIcon,
   ZoomIn,
   ThumbsUp,
@@ -49,7 +50,7 @@ import {
   saveQuizQuestions
 } from '../services/quizEngineService';
 import { extractLinkedTermsFromText } from '../engine/knowledgeLinker';
-import { getLocalMediaRecord } from '../services/mediaStorageService';
+import { getLocalMediaRecord, saveLocalMediaRecord } from '../services/mediaStorageService';
 import { prepareAndDownloadFile } from '../utils/downloadHelper';
 import {
   extractQuizPackageFromZipBytesAsync,
@@ -658,18 +659,55 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     }
   };
 
+  const resolvePoolSlideImagesLosslessAsync = async (
+    sourcePool: UnifiedQuizQuestion[]
+  ): Promise<UnifiedQuizQuestion[]> => {
+    const resolved: UnifiedQuizQuestion[] = [];
+    for (const item of sourcePool) {
+      const rawImg = (item.imageUrl || '').trim();
+      if (rawImg.startsWith('idb://')) {
+        const rec = await getLocalMediaRecord(rawImg.slice(6).trim());
+        if (rec?.dataUrl) {
+          resolved.push({ ...item, imageUrl: rec.dataUrl });
+          continue;
+        }
+      }
+      resolved.push(item);
+    }
+    return resolved;
+  };
+
   const handleDownloadInteractiveExamHtml = async (sourcePool: UnifiedQuizQuestion[]) => {
     if (sourcePool.length === 0) {
       showToast('No questions to export in this scope.', 'info');
       return;
     }
-    const built = buildInteractiveExamExportPayload(sourcePool);
+    const resolvedPool = await resolvePoolSlideImagesLosslessAsync(sourcePool);
+    const built = buildInteractiveExamExportPayload(resolvedPool);
     const res = await executeVerifiedExportDownload({
       fileName: built.fileName,
       content: built.htmlText,
       format: 'html',
       recordsCount: built.recordsCount,
       deliveryMode: 'download',
+      titleAr: built.titleAr
+    });
+    showToast(res.messageAr, res.success ? 'success' : 'info');
+  };
+
+  const handleShareInteractiveExamHtml = async (sourcePool: UnifiedQuizQuestion[]) => {
+    if (sourcePool.length === 0) {
+      showToast('No questions to share in this scope.', 'info');
+      return;
+    }
+    const resolvedPool = await resolvePoolSlideImagesLosslessAsync(sourcePool);
+    const built = buildInteractiveExamExportPayload(resolvedPool);
+    const res = await executeVerifiedExportDownload({
+      fileName: built.fileName,
+      content: built.htmlText,
+      format: 'html',
+      recordsCount: built.recordsCount,
+      deliveryMode: 'share',
       titleAr: built.titleAr
     });
     showToast(res.messageAr, res.success ? 'success' : 'info');
@@ -682,7 +720,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     }
     setIsSharingQuizTelegram(true);
     try {
-      const built = buildInteractiveExamExportPayload(sourcePool);
+      const resolvedPool = await resolvePoolSlideImagesLosslessAsync(sourcePool);
+      const built = buildInteractiveExamExportPayload(resolvedPool);
       const res = await sendInteractiveFileToTelegram({
         fileName: built.fileName,
         content: built.htmlText,
@@ -725,35 +764,29 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
       if (!rawDataUrl) return;
-      const img = new window.Image();
-      img.onload = () => {
-        try {
-          const maxDim = 1280;
-          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            setManualImageUrl(canvas.toDataURL('image/jpeg', 0.82));
-          } else {
-            setManualImageUrl(rawDataUrl);
-          }
-          showToast('تم إرفاق صورة السلايد بنجاح.');
-        } catch {
+      try {
+        const idbKey = `quiz-slide-${Date.now().toString(36)}-${file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 48)}`;
+        const saveRes = await saveLocalMediaRecord({
+          id: idbKey,
+          mediaType: 'image',
+          fileName: file.name,
+          mimeType: file.type || 'image/jpeg',
+          sizeBytes: file.size || rawDataUrl.length,
+          dataUrl: rawDataUrl,
+          createdAt: new Date().toISOString()
+        });
+        if (saveRes.success) {
+          setManualImageUrl(`idb://${idbKey}`);
+        } else {
           setManualImageUrl(rawDataUrl);
-          showToast('تم إرفاق صورة السلايد بنجاح.');
         }
-      };
-      img.onerror = () => {
+      } catch {
         setManualImageUrl(rawDataUrl);
-        showToast('تم إرفاق صورة السلايد بنجاح.');
-      };
-      img.src = rawDataUrl;
+      }
+      showToast('تم إرفاق صورة السلايد بدقتها الأصلية الكاملة.');
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -1444,6 +1477,15 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   >
                     <Download className="w-4 h-4 shrink-0" />
                     <span>Export Interactive Exam (HTML)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={availableScopeQuestions.length === 0}
+                    onClick={() => void handleShareInteractiveExamHtml(availableScopeQuestions)}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <Share2 className="w-4 h-4 shrink-0" />
+                    <span>Share Interactive Exam (HTML)</span>
                   </button>
                   <button
                     type="button"
