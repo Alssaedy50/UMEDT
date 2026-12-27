@@ -17,8 +17,13 @@ import {
   Award,
   Check,
   Download,
-  Send
+  Send,
+  Image as ImageIcon,
+  ZoomIn,
+  ThumbsUp,
+  ThumbsDown
 } from 'lucide-react';
+import { SmoothImageLightbox, SmoothLightboxMedia } from './SmoothImageLightbox';
 import {
   DictionaryTerm,
   TopicArticle,
@@ -166,6 +171,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
         textAnswer: string;
         matchingMap: Record<string, string>;
         revealedInstant: boolean;
+        selfGrade?: 'correct' | 'incorrect';
       }
     >
   >({});
@@ -178,6 +184,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
   const timerIntervalRef = useRef<number | null>(null);
   const fileImportInputRef = useRef<HTMLInputElement | null>(null);
+  const slideUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [onlySlidesMode, setOnlySlidesMode] = useState<boolean>(false);
+  const [zoomedSlideMedia, setZoomedSlideMedia] = useState<SmoothLightboxMedia | null>(null);
 
   useEffect(() => {
     if (initialTopicId) setSelectedTopicId(initialTopicId);
@@ -301,8 +310,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     showToast(`Deleted ${unlinkedQuestions.length} unlinked question(s) from the question bank.`);
   };
 
-  // Pool of available questions for the chosen scope
-  const availableScopeQuestions = useMemo(() => {
+  // Base pool of available questions for the chosen scope (before Slides-only filter)
+  const baseScopeQuestions = useMemo(() => {
     if (scopeType === 'all') {
       return questions;
     }
@@ -349,6 +358,21 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     selectedBlockId,
     multiSelectedTopicIds
   ]);
+
+  const slidesCountInScope = useMemo(
+    () =>
+      baseScopeQuestions.filter(
+        (q) => Boolean(q.imageUrl?.trim()) || q.type === 'image_based'
+      ).length,
+    [baseScopeQuestions]
+  );
+
+  const availableScopeQuestions = useMemo(() => {
+    if (!onlySlidesMode) return baseScopeQuestions;
+    return baseScopeQuestions.filter(
+      (q) => Boolean(q.imageUrl?.trim()) || q.type === 'image_based'
+    );
+  }, [baseScopeQuestions, onlySlidesMode]);
 
   // Timer effect during active session
   useEffect(() => {
@@ -597,6 +621,46 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const [manualQuestionEn, setManualQuestionEn] = useState<string>('');
   const [manualQuestionAr, setManualQuestionAr] = useState<string>('');
   const [manualImageUrl, setManualImageUrl] = useState<string>('');
+  const [manualImageCaption, setManualImageCaption] = useState<string>('');
+  const [manualImageSpotterMode, setManualImageSpotterMode] = useState<boolean>(true);
+
+  const handleUploadSlideImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) return;
+      const img = new window.Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1280;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            setManualImageUrl(canvas.toDataURL('image/jpeg', 0.82));
+          } else {
+            setManualImageUrl(rawDataUrl);
+          }
+          showToast('تم إرفاق صورة السلايد بنجاح.');
+        } catch {
+          setManualImageUrl(rawDataUrl);
+          showToast('تم إرفاق صورة السلايد بنجاح.');
+        }
+      };
+      img.onerror = () => {
+        setManualImageUrl(rawDataUrl);
+        showToast('تم إرفاق صورة السلايد بنجاح.');
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
   const [manualOptions, setManualOptions] = useState<UnifiedQuizOption[]>([
     { key: 'A', textEn: '' },
     { key: 'B', textEn: '' },
@@ -634,8 +698,15 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
         questionEn: manualQuestionEn,
         questionAr: manualQuestionAr || undefined,
         imageUrl: manualImageUrl || undefined,
-        options: manualOptions,
-        correctOptionKeys: manualCorrectKeys,
+        imageCaption: manualImageCaption.trim() || undefined,
+        options:
+          manualType === 'image_based' && manualImageSpotterMode
+            ? []
+            : manualOptions,
+        correctOptionKeys:
+          manualType === 'image_based' && manualImageSpotterMode
+            ? []
+            : manualCorrectKeys,
         acceptableAnswers: manualAcceptableText
           .split(/[|,]/)
           .map((s) => s.trim())
@@ -1073,6 +1144,33 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </div>
                 )}
 
+                {/* Practical Slides / Spotters Mode Toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-emerald-500/8 border border-emerald-500/25">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ImageIcon className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        وضع السلايدات العملية والصور (Practical Spotters)
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        المتاح في النطاق الحالي: {slidesCountInScope} سؤال مصوّر
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={slidesCountInScope === 0}
+                    onClick={() => setOnlySlidesMode((prev) => !prev)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors shrink-0 disabled:opacity-40 ${
+                      onlySlidesMode
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500/60'
+                    }`}
+                  >
+                    {onlySlidesMode ? 'مفعّل: السلايدات فقط ✓' : `تصفية السلايدات (${slidesCountInScope})`}
+                  </button>
+                </div>
+
                 {/* Quiz Settings Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
@@ -1281,15 +1379,34 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   )}
 
                   {currentQuestion.imageUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900">
+                    <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 relative group">
                       {!questionImgFailed ? (
-                        <img
-                          src={offlineQuestionImgSrc || currentQuestion.imageUrl}
-                          alt={currentQuestion.imageCaption || 'Question medical diagram'}
-                          referrerPolicy="no-referrer"
-                          onError={() => setQuestionImgFailed(true)}
-                          className="w-full max-h-72 object-contain mx-auto"
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setZoomedSlideMedia({
+                              src: offlineQuestionImgSrc || currentQuestion.imageUrl || '',
+                              caption:
+                                currentQuestion.imageCaption ||
+                                currentQuestion.questionEn ||
+                                'Practical Slide'
+                            })
+                          }
+                          className="w-full block relative focus:outline-none"
+                          title="Tap to zoom slide"
+                        >
+                          <img
+                            src={offlineQuestionImgSrc || currentQuestion.imageUrl}
+                            alt={currentQuestion.imageCaption || 'Question medical diagram'}
+                            referrerPolicy="no-referrer"
+                            onError={() => setQuestionImgFailed(true)}
+                            className="w-full max-h-80 object-contain mx-auto"
+                          />
+                          <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-xl bg-slate-950/80 border border-white/15 text-white text-[10px] font-extrabold inline-flex items-center gap-1 backdrop-blur-xs">
+                            <ZoomIn className="w-3 h-3 text-emerald-400" />
+                            <span>تكبير السلايد</span>
+                          </span>
+                        </button>
                       ) : (
                         <div className="p-4 text-center space-y-2">
                           <p className="text-xs text-slate-300">
@@ -1313,11 +1430,12 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     </div>
                   )}
 
-                  {/* Options for Single Choice / Multiple Select / True-False / Image-Based */}
+                  {/* Options for Single Choice / Multiple Select / True-False / Image-Based MCQ */}
                   {(currentQuestion.type === 'single_choice' ||
                     currentQuestion.type === 'multiple_select' ||
                     currentQuestion.type === 'true_false' ||
-                    currentQuestion.type === 'image_based') && (
+                    (currentQuestion.type === 'image_based' &&
+                      (currentQuestion.options?.length || 0) >= 2)) && (
                     <div className="space-y-2 pt-2">
                       {currentQuestion.options.map((opt) => {
                         const isSelected = currentUserResp.selectedKeys.includes(opt.key);
@@ -1397,10 +1515,12 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     </div>
                   )}
 
-                  {/* Fill in the Blank & Short Answer */}
+                  {/* Fill in the Blank, Short Answer & Practical Slide Spotter (Write OR Guess & Reveal) */}
                   {(currentQuestion.type === 'fill_blank' ||
-                    currentQuestion.type === 'short_answer') && (
-                    <div className="space-y-2 pt-2">
+                    currentQuestion.type === 'short_answer' ||
+                    (currentQuestion.type === 'image_based' &&
+                      (!currentQuestion.options || currentQuestion.options.length < 2))) && (
+                    <div className="space-y-2.5 pt-2">
                       <MobileSafeInput
                         type="text"
                         dir="auto"
@@ -1415,9 +1535,96 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             }
                           }))
                         }
-                        placeholder="Type your answer here (English or Arabic)..."
+                        placeholder="اكتب إجابتك هنا أو توقّع ذهنياً واضغط إظهار الإجابة..."
                         className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:border-emerald-500"
                       />
+                      {!isCurrentQuestionRevealed && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {currentUserResp.textAnswer.trim() && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUserResponses((prev) => ({
+                                  ...prev,
+                                  [currentQuestion.id]: {
+                                    ...currentUserResp,
+                                    revealedInstant: true
+                                  }
+                                }))
+                              }
+                              className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>تحقق من إجابتي</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setUserResponses((prev) => ({
+                                ...prev,
+                                [currentQuestion.id]: {
+                                  ...currentUserResp,
+                                  revealedInstant: true
+                                }
+                              }))
+                            }
+                            className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>توقّعت الإجابة — إظهار الحل</span>
+                          </button>
+                        </div>
+                      )}
+                      {isCurrentQuestionRevealed && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                            تقييمك الذاتي لهذا السلايد:
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUserResponses((prev) => ({
+                                  ...prev,
+                                  [currentQuestion.id]: {
+                                    ...currentUserResp,
+                                    selfGrade: 'correct'
+                                  }
+                                }))
+                              }
+                              className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 border transition-colors ${
+                                currentUserResp.selfGrade === 'correct'
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white dark:bg-slate-900 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10'
+                              }`}
+                            >
+                              <ThumbsUp className="w-3.5 h-3.5" />
+                              <span>أجبت صح</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUserResponses((prev) => ({
+                                  ...prev,
+                                  [currentQuestion.id]: {
+                                    ...currentUserResp,
+                                    selfGrade: 'incorrect'
+                                  }
+                                }))
+                              }
+                              className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 border transition-colors ${
+                                currentUserResp.selfGrade === 'incorrect'
+                                  ? 'bg-rose-600 text-white border-rose-600'
+                                  : 'bg-white dark:bg-slate-900 border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/10'
+                              }`}
+                            >
+                              <ThumbsDown className="w-3.5 h-3.5" />
+                              <span>أخطأت</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1478,12 +1685,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       </div>
                     )}
 
-                  {/* Check Answer Button for Multiple Select / Fill Blank / Short Answer / Matching in Instant Mode */}
+                  {/* Check Answer Button for Multiple Select / Matching in Instant Mode */}
                   {gradingMode === 'instant' &&
                     !currentUserResp.revealedInstant &&
-                    currentQuestion.type !== 'single_choice' &&
-                    currentQuestion.type !== 'true_false' &&
-                    currentQuestion.type !== 'image_based' && (
+                    (currentQuestion.type === 'multiple_select' ||
+                      currentQuestion.type === 'matching') && (
                       <button
                         type="button"
                         onClick={() =>
@@ -1502,30 +1708,51 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     )}
 
                   {/* Instant Explanation & Linked Dictionary Terms */}
-                  {isCurrentQuestionRevealed && (
+                  {isCurrentQuestionRevealed && (() => {
+                    const isPureGuessReveal =
+                      !currentUserResp.selfGrade &&
+                      !currentUserResp.textAnswer.trim() &&
+                      (currentQuestion.type === 'short_answer' ||
+                        currentQuestion.type === 'fill_blank' ||
+                        (currentQuestion.type === 'image_based' &&
+                          (!currentQuestion.options || currentQuestion.options.length < 2)));
+                    const modelAnswerDisplay =
+                      (currentQuestion.options?.length || 0) >= 2 &&
+                      currentQuestion.correctOptionKeys?.length
+                        ? currentQuestion.correctOptionKeys.join(', ')
+                        : (currentQuestion.acceptableAnswers || []).join(' / ');
+                    return (
                     <div
                       className={`p-4 rounded-2xl border space-y-2 mt-3 ${
-                        isCurrentQuestionCorrect
-                          ? 'bg-emerald-500/10 border-emerald-500/30'
-                          : 'bg-rose-500/10 border-rose-500/30'
+                        isPureGuessReveal
+                          ? 'bg-sky-500/10 border-sky-500/30'
+                          : isCurrentQuestionCorrect
+                            ? 'bg-emerald-500/10 border-emerald-500/30'
+                            : 'bg-rose-500/10 border-rose-500/30'
                       }`}
                     >
                       <div className="flex items-center gap-2 text-xs font-extrabold">
-                        {isCurrentQuestionCorrect ? (
+                        {isPureGuessReveal ? (
                           <>
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                            <span className="text-emerald-800 dark:text-emerald-300">
-                              Correct Answer!
+                            <Eye className="w-4 h-4 text-sky-500 shrink-0" />
+                            <span dir="auto" className="text-sky-800 dark:text-sky-300">
+                              الإجابة النموذجية:{' '}
+                              {modelAnswerDisplay || 'راجع الشرح أدناه'}
+                            </span>
+                          </>
+                        ) : isCurrentQuestionCorrect ? (
+                          <>
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                            <span dir="auto" className="text-emerald-800 dark:text-emerald-300">
+                              Correct Answer!{modelAnswerDisplay ? ` (${modelAnswerDisplay})` : ''}
                             </span>
                           </>
                         ) : (
                           <>
-                            <XCircle className="w-4 h-4 text-rose-500" />
-                            <span className="text-rose-800 dark:text-rose-300">
+                            <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                            <span dir="auto" className="text-rose-800 dark:text-rose-300">
                               Incorrect — Correct Answer:{' '}
-                              {currentQuestion.correctOptionKeys?.length
-                                ? currentQuestion.correctOptionKeys.join(', ')
-                                : (currentQuestion.acceptableAnswers || []).join(' / ')}
+                              {modelAnswerDisplay}
                             </span>
                           </>
                         )}
@@ -1567,7 +1794,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           </div>
                         )}
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
 
                 {/* Navigation Controls */}
@@ -1877,17 +2105,99 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     </select>
                   </div>
 
-                  {manualType === 'image_based' && (
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold block">Diagnostic Image URL:</label>
-                      <MobileSafeInput
-                        type="text"
-                        dir="ltr"
-                        value={manualImageUrl}
-                        onValueChange={setManualImageUrl}
-                        placeholder="https://... or data:image/..."
-                        className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
-                      />
+                  {(manualType === 'image_based' ||
+                    manualType === 'short_answer' ||
+                    manualType === 'fill_blank' ||
+                    manualType === 'single_choice') && (
+                    <div className="space-y-2 sm:col-span-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <ImageIcon className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>صورة السلايد أو الشريحة (اختياري أو للأسئلة المصوّرة)</span>
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            ref={slideUploadInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleUploadSlideImage}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => slideUploadInputRef.current?.click()}
+                            className="min-h-[32px] px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1"
+                          >
+                            <Upload className="w-3 h-3" />
+                            <span>رفع صورة من الجهاز</span>
+                          </button>
+                          {manualImageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setManualImageUrl('')}
+                              className="min-h-[32px] px-2 py-1 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[11px] font-bold"
+                            >
+                              إزالة
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <MobileSafeInput
+                          type="text"
+                          dir="ltr"
+                          value={manualImageUrl}
+                          onValueChange={setManualImageUrl}
+                          placeholder="أو الصق رابط الصورة https://... أو data:image/..."
+                          className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
+                        />
+                        <MobileSafeInput
+                          type="text"
+                          dir="auto"
+                          value={manualImageCaption}
+                          onValueChange={setManualImageCaption}
+                          placeholder="وصف مختصر للشريحة (اختياري)..."
+                          className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs"
+                        />
+                      </div>
+
+                      {manualImageUrl && (
+                        <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 max-h-40 flex items-center justify-center">
+                          <img
+                            src={manualImageUrl}
+                            alt="Slide preview"
+                            className="max-h-40 object-contain"
+                          />
+                        </div>
+                      )}
+
+                      {manualType === 'image_based' && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setManualImageSpotterMode(true)}
+                            className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                              manualImageSpotterMode
+                                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            سلايد عملي (كتابة أو توقّع وإظهار)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setManualImageSpotterMode(false)}
+                            className={`min-h-[34px] px-3 py-1 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                              !manualImageSpotterMode
+                                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            سؤال مصوّر بخيارات (MCQ)
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1924,10 +2234,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </details>
                 </div>
 
-                {/* Options editor for MCQ / Multi-select / Image-based */}
+                {/* Options editor for MCQ / Multi-select / Image-based MCQ */}
                 {(manualType === 'single_choice' ||
                   manualType === 'multiple_select' ||
-                  manualType === 'image_based') && (
+                  (manualType === 'image_based' && !manualImageSpotterMode)) && (
                   <div className="space-y-2">
                     <label className="text-xs font-bold block">
                       Options (select correct answer(s)):
@@ -2005,7 +2315,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </div>
                 )}
 
-                {(manualType === 'fill_blank' || manualType === 'short_answer') && (
+                {(manualType === 'fill_blank' ||
+                  manualType === 'short_answer' ||
+                  (manualType === 'image_based' && manualImageSpotterMode)) && (
                   <div className="space-y-1">
                     <label className="text-xs font-bold block">
                       Accepted Answers (separate synonyms with | ):
@@ -2356,6 +2668,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
           </div>
         )}
       </div>
+      <SmoothImageLightbox
+        media={zoomedSlideMedia}
+        onClose={() => setZoomedSlideMedia(null)}
+        showToast={showToast}
+      />
     </div>
   );
 });

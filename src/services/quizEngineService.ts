@@ -440,7 +440,14 @@ export function validateSingleQuizQuestion(
     ? q.correctOptionKeys.map((k) => String(k).trim().toUpperCase()).filter(Boolean)
     : [];
 
-  if (type === 'single_choice' || type === 'multiple_select' || type === 'image_based') {
+  const isImageSpotterWithoutOptions =
+    type === 'image_based' && options.length < 2;
+
+  if (
+    type === 'single_choice' ||
+    type === 'multiple_select' ||
+    (type === 'image_based' && !isImageSpotterWithoutOptions)
+  ) {
     if (options.length < 2) {
       issues.push({
         lineOrIndex: indexOrLine,
@@ -505,16 +512,28 @@ export function validateSingleQuizQuestion(
         messageAr: `Question #${indexOrLine}: Matching question requires at least two pairs.`
       });
     }
-  } else if (type === 'fill_blank' || type === 'short_answer') {
+  } else if (
+    type === 'fill_blank' ||
+    type === 'short_answer' ||
+    isImageSpotterWithoutOptions
+  ) {
     const acceptable = Array.isArray(q.acceptableAnswers)
       ? q.acceptableAnswers.map((a) => a.trim()).filter(Boolean)
       : [];
-    if (acceptable.length === 0) {
+    if (acceptable.length === 0 && !(isImageSpotterWithoutOptions && (q.explanationEn || q.explanationAr || '').trim())) {
       issues.push({
         lineOrIndex: indexOrLine,
         field: 'acceptableAnswers',
         severity: 'error',
         messageAr: `Question #${indexOrLine}: At least one acceptable answer is required.`
+      });
+    }
+    if (isImageSpotterWithoutOptions && !q.imageUrl?.trim()) {
+      issues.push({
+        lineOrIndex: indexOrLine,
+        field: 'imageUrl',
+        severity: 'warning',
+        messageAr: `Question #${indexOrLine}: Practical slide question has no image URL or file attached yet.`
       });
     }
   }
@@ -887,7 +906,14 @@ export function parseAndValidateQuestionsJsonOrCsv(
             type: rawType,
             questionEn,
             questionAr,
-            imageUrl: rawItem.imageUrl ? String(rawItem.imageUrl) : undefined,
+            imageUrl:
+              rawItem.imageUrl || rawItem.slideUrl || rawItem.image || rawItem.img
+                ? String(rawItem.imageUrl || rawItem.slideUrl || rawItem.image || rawItem.img)
+                : undefined,
+            imageCaption:
+              rawItem.imageCaption || rawItem.slideCaption || rawItem.caption
+                ? String(rawItem.imageCaption || rawItem.slideCaption || rawItem.caption)
+                : undefined,
             options,
             correctOptionKeys,
             matchingPairs,
@@ -958,8 +984,11 @@ export function evaluateQuizQuestionAnswer(
     selectedKeys?: string[];
     textAnswer?: string;
     matchingMap?: Record<string, string>;
+    selfGrade?: 'correct' | 'incorrect';
   }
 ): boolean {
+  if (userResponse.selfGrade === 'correct') return true;
+  if (userResponse.selfGrade === 'incorrect') return false;
   try {
     const bridge = getNativeQuizBridge();
     if (typeof bridge?.evaluateQuizQuestionAnswerNative === 'function') {
@@ -973,10 +1002,13 @@ export function evaluateQuizQuestionAnswer(
   } catch {
     // fall back to JS implementation
   }
+  const isImageSpotter =
+    question.type === 'image_based' && (!question.options || question.options.length < 2);
+
   if (
     question.type === 'single_choice' ||
     question.type === 'true_false' ||
-    question.type === 'image_based'
+    (question.type === 'image_based' && !isImageSpotter)
   ) {
     const selected = (userResponse.selectedKeys || [])[0]?.toUpperCase();
     const expected = (question.correctOptionKeys || [])[0]?.toUpperCase();
@@ -1000,7 +1032,7 @@ export function evaluateQuizQuestionAnswer(
     return pairs.every((p) => map[p.id] === p.rightEn);
   }
 
-  if (question.type === 'fill_blank' || question.type === 'short_answer') {
+  if (question.type === 'fill_blank' || question.type === 'short_answer' || isImageSpotter) {
     const cleanUser = (userResponse.textAnswer || '')
       .trim()
       .toLowerCase()
