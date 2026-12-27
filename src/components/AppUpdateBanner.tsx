@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Sparkles, X, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Download, Sparkles, X, ShieldCheck, RefreshCw, Pause, Play } from 'lucide-react';
 import {
   AppReleaseUpdateState,
   cancelInAppApkUpdate,
@@ -7,6 +7,7 @@ import {
   dismissUpdateBannerForCurrentRelease,
   formatBytesReadable,
   getAppUpdateState,
+  pauseInAppApkUpdate,
   retryInstallDownloadedApk,
   startInAppApkUpdate,
   subscribeAppUpdateState
@@ -36,6 +37,7 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
   const isActiveUpdateFlow =
     updateState.status === 'update_available' ||
     updateState.status === 'downloading' ||
+    updateState.status === 'paused' ||
     updateState.status === 'downloaded' ||
     updateState.status === 'installing' ||
     updateState.status === 'permission_required' ||
@@ -53,6 +55,10 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
   const versionLabel = updateState.latestVersion
     ? `v${updateState.latestVersion}`
     : updateState.latestTag || '';
+
+  const showProgressBar =
+    updateState.status === 'downloading' ||
+    (updateState.status === 'paused' && updateState.downloadedBytes > 0);
 
   return (
     <div
@@ -75,11 +81,13 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
                 <span className="text-xs font-extrabold text-slate-900 dark:text-white">
                   {updateState.status === 'downloading'
                     ? 'جاري تحميل التحديث...'
-                    : updateState.status === 'permission_required'
-                      ? 'يلزم إذن التثبيت'
-                      : updateState.status === 'installing' || updateState.status === 'downloaded'
-                        ? 'التحديث جاهز للتثبيت'
-                        : 'تحديث جديد متاح'}
+                    : updateState.status === 'paused'
+                      ? 'التحميل متوقف مؤقتاً'
+                      : updateState.status === 'permission_required'
+                        ? 'يلزم إذن التثبيت'
+                        : updateState.status === 'installing' || updateState.status === 'downloaded'
+                          ? 'التحديث جاهز للتثبيت'
+                          : 'تحديث جديد متاح'}
                 </span>
                 {versionLabel && (
                   <span
@@ -99,9 +107,16 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
                 )}
               </div>
 
-              {updateState.status === 'downloading' ? (
-                <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-300">
-                  <span dir="ltr" className="font-bold text-emerald-600 dark:text-emerald-400">
+              {showProgressBar ? (
+                <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono text-slate-600 dark:text-slate-300 flex-wrap">
+                  <span
+                    dir="ltr"
+                    className={`font-bold ${
+                      updateState.status === 'paused'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
                     {updateState.downloadPercent}%
                   </span>
                   {updateState.downloadedBytes > 0 && (
@@ -110,6 +125,11 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
                       {updateState.totalBytes > 0
                         ? ` / ${formatBytesReadable(updateState.totalBytes)}`
                         : ''}
+                    </span>
+                  )}
+                  {updateState.message && (
+                    <span className="font-sans font-bold text-slate-500 dark:text-slate-400 truncate">
+                      {updateState.message}
                     </span>
                   )}
                 </div>
@@ -129,11 +149,30 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
             {updateState.status === 'downloading' ? (
               <button
                 type="button"
-                onClick={cancelInAppApkUpdate}
-                className="h-8 px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold transition-colors"
+                onClick={pauseInAppApkUpdate}
+                className="h-8 px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors"
               >
-                إلغاء
+                <Pause className="w-3.5 h-3.5" />
+                <span>إيقاف مؤقت</span>
               </button>
+            ) : updateState.status === 'paused' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => startInAppApkUpdate()}
+                  className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>استكمال</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelInAppApkUpdate}
+                  className="h-8 px-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold transition-colors"
+                >
+                  إلغاء
+                </button>
+              </>
             ) : updateState.status === 'permission_required' ||
               updateState.status === 'installing' ||
               updateState.status === 'downloaded' ? (
@@ -165,7 +204,7 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
               </button>
             )}
 
-            {updateState.status !== 'downloading' && (
+            {updateState.status !== 'downloading' && updateState.status !== 'paused' && (
               <button
                 type="button"
                 aria-label="إغلاق إشعار التحديث"
@@ -178,10 +217,12 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ simulatedOffli
           </div>
         </div>
 
-        {updateState.status === 'downloading' && (
+        {showProgressBar && (
           <div className="mt-2 w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-200"
+              className={`h-full rounded-full transition-all duration-200 ${
+                updateState.status === 'paused' ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
               style={{ width: `${Math.max(4, updateState.downloadPercent)}%` }}
             />
           </div>

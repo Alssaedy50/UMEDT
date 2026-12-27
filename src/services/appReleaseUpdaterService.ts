@@ -7,6 +7,7 @@ export type AppUpdateStatus =
   | 'up_to_date'
   | 'update_available'
   | 'downloading'
+  | 'paused'
   | 'downloaded'
   | 'installing'
   | 'permission_required'
@@ -34,7 +35,9 @@ export interface AppReleaseUpdateState {
 interface NativeUpdaterBridge {
   downloadAndInstallApk?: (url: string, versionTag: string, fileName: string) => string;
   installPendingApk?: () => string;
+  pauseApkDownload?: () => string;
   cancelApkDownload?: () => string;
+  getApkDownloadStatus?: (versionTag: string, fileName: string) => string;
 }
 
 const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/Alssaedy50/UMEDT/releases/latest';
@@ -121,6 +124,62 @@ export function formatBytesReadable(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function hydratePartialDiskStatus(
+  tag: string,
+  apkFileName: string | undefined,
+  apkSizeBytes: number | undefined
+): Partial<AppReleaseUpdateState> {
+  const bridge = getNativeUpdaterBridge();
+  if (!bridge || typeof bridge.getApkDownloadStatus !== 'function') {
+    return {};
+  }
+  try {
+    const raw = bridge.getApkDownloadStatus(
+      tag,
+      apkFileName || `UMEDT-${tag}-release.apk`
+    );
+    const parsed = JSON.parse(raw || '{}') as {
+      ok?: boolean;
+      state?: string;
+      percent?: number;
+      downloadedBytes?: number;
+      totalBytes?: number;
+    };
+    if (!parsed.ok) return {};
+    const downloadedBytes = Number(parsed.downloadedBytes) || 0;
+    const totalBytes =
+      Number(parsed.totalBytes) > 0 ? Number(parsed.totalBytes) : apkSizeBytes || 0;
+    const percent =
+      typeof parsed.percent === 'number' && Number.isFinite(parsed.percent)
+        ? Math.max(0, Math.min(100, Math.round(parsed.percent)))
+        : totalBytes > 0
+          ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
+          : 0;
+
+    if (parsed.state === 'downloaded') {
+      return {
+        status: 'downloaded',
+        downloadPercent: 100,
+        downloadedBytes: downloadedBytes || totalBytes,
+        totalBytes: totalBytes || downloadedBytes,
+        message: 'تم تحميل التحديث مسبقاً — جاهز للتثبيت.'
+      };
+    }
+    if (parsed.state === 'paused' && downloadedBytes > 0) {
+      return {
+        status: 'paused',
+        downloadPercent: percent,
+        downloadedBytes,
+        totalBytes,
+        message: `تم حفظ ${percent}% من التحميل — اضغط استكمال للمتابعة.`
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
 function ensureNativeProgressListener(): void {
   if (nativeEventListenerBound || typeof window === 'undefined') return;
   nativeEventListenerBound = true;
@@ -137,7 +196,8 @@ function ensureNativeProgressListener(): void {
     if (!detail || typeof detail !== 'object') return;
 
     const downloadedBytes = Number(detail.downloadedBytes) || 0;
-    const totalBytes = Number(detail.totalBytes) > 0 ? Number(detail.totalBytes) : state.apkSizeBytes || 0;
+    const totalBytes =
+      Number(detail.totalBytes) > 0 ? Number(detail.totalBytes) : state.apkSizeBytes || 0;
     const percent =
       typeof detail.percent === 'number' && Number.isFinite(detail.percent)
         ? Math.max(0, Math.min(100, Math.round(detail.percent)))
@@ -153,6 +213,16 @@ function ensureNativeProgressListener(): void {
           downloadedBytes,
           totalBytes,
           message: detail.message,
+          errorText: undefined
+        });
+        break;
+      case 'paused':
+        patchState({
+          status: 'paused',
+          downloadPercent: percent,
+          downloadedBytes,
+          totalBytes,
+          message: detail.message || 'تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال من نفس النقطة.',
           errorText: undefined
         });
         break;
@@ -238,7 +308,6 @@ export async function checkForAppUpdate(options?: {
   const force = Boolean(options?.force);
   const silent = Boolean(options?.silent);
 
-  // Never interrupt an active download
   if (state.status === 'downloading') {
     return { ...state };
   }
@@ -266,6 +335,9 @@ export async function checkForAppUpdate(options?: {
           parsed.latestTag
         ) {
           const isNewer = compareSemver(parsed.latestTag, APP_VERSION) > 0;
+          const diskPatch = isNewer
+            ? hydratePartialDiskStatus(parsed.latestTag, parsed.apkFileName, parsed.apkSizeBytes)
+            : {};
           return patchState({
             status: isNewer ? 'update_available' : 'up_to_date',
             latestTag: parsed.latestTag,
@@ -276,7 +348,8 @@ export async function checkForAppUpdate(options?: {
             apkSizeBytes: parsed.apkSizeBytes,
             releaseNotes: parsed.releaseNotes,
             lastCheckedAt: parsed.checkedAt,
-            errorText: undefined
+            errorText: undefined,
+            ...diskPatch
           });
         }
       } catch {
@@ -331,6 +404,10 @@ export async function checkForAppUpdate(options?: {
       safeSetItem(LAST_CHECK_CACHE_KEY, JSON.stringify(cachePayload));
 
       const isNewer = compareSemver(tag, APP_VERSION) > 0;
+      const diskPatch = isNewer
+        ? hydratePartialDiskStatus(tag, apkAsset?.name, cachePayload.apkSizeBytes)
+        : {};
+
       return patchState({
         status: isNewer ? 'update_available' : 'up_to_date',
         latestTag: tag,
@@ -342,7 +419,8 @@ export async function checkForAppUpdate(options?: {
         releaseNotes: cachePayload.releaseNotes,
         lastCheckedAt: checkedAt,
         errorText: undefined,
-        message: undefined
+        message: undefined,
+        ...diskPatch
       });
     } catch {
       if (silent && state.status === 'idle') {
@@ -378,13 +456,13 @@ export function startInAppApkUpdate(): { ok: boolean; error?: string } {
 
   const nativeBridge = getNativeUpdaterBridge();
   if (nativeBridge && typeof nativeBridge.downloadAndInstallApk === 'function') {
+    const isResuming = state.status === 'paused' && state.downloadedBytes > 0;
     patchState({
       status: 'downloading',
-      downloadPercent: 0,
-      downloadedBytes: 0,
-      totalBytes: state.apkSizeBytes || 0,
       errorText: undefined,
-      message: 'جاري بدء تحميل التحديث داخل التطبيق...'
+      message: isResuming
+        ? `جاري استكمال التحميل من ${state.downloadPercent}%...`
+        : 'جاري بدء تحميل التحديث داخل التطبيق...'
     });
     try {
       const raw = nativeBridge.downloadAndInstallApk(
@@ -410,11 +488,26 @@ export function startInAppApkUpdate(): { ok: boolean; error?: string } {
     }
   }
 
-  // Web browser fallback: trigger direct download
   if (typeof window !== 'undefined') {
     window.open(apkUrl, '_blank', 'noopener,noreferrer');
   }
   return { ok: true };
+}
+
+export function pauseInAppApkUpdate(): void {
+  const nativeBridge = getNativeUpdaterBridge();
+  if (nativeBridge && typeof nativeBridge.pauseApkDownload === 'function') {
+    try {
+      nativeBridge.pauseApkDownload();
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  patchState({
+    status: 'paused',
+    message: 'تم إيقاف التحميل مؤقتاً.'
+  });
 }
 
 export function retryInstallDownloadedApk(): { ok: boolean; error?: string } {

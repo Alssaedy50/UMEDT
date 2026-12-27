@@ -6,7 +6,9 @@ import {
   Download,
   CheckCircle2,
   Trash2,
-  ShieldCheck
+  ShieldCheck,
+  Pause,
+  Play
 } from 'lucide-react';
 import { APP_VERSION } from '../services/dataPlatformService';
 import { countStoreItems, IDB_STORES } from '../services/indexedDbService';
@@ -16,6 +18,7 @@ import {
   checkForAppUpdate,
   formatBytesReadable,
   getAppUpdateState,
+  pauseInAppApkUpdate,
   retryInstallDownloadedApk,
   startInAppApkUpdate,
   subscribeAppUpdateState
@@ -195,6 +198,10 @@ export const StorageAndReleaseCard: React.FC<{
     ? `v${releaseState.latestVersion}`
     : releaseState.latestTag || '';
 
+  const showProgressBar =
+    releaseState.status === 'downloading' ||
+    (releaseState.status === 'paused' && releaseState.downloadedBytes > 0);
+
   return (
     <div
       dir="rtl"
@@ -320,6 +327,12 @@ export const StorageAndReleaseCard: React.FC<{
               </div>
             )}
 
+            {releaseState.status === 'paused' && (
+              <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                {releaseState.message || 'التحميل متوقف مؤقتاً — يمكنك الاستكمال من نفس النقطة.'}
+              </div>
+            )}
+
             {releaseState.status === 'permission_required' && (
               <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1 mt-0.5">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -340,55 +353,87 @@ export const StorageAndReleaseCard: React.FC<{
             )}
           </div>
 
-          {releaseState.status === 'downloading' ? (
-            <button
-              type="button"
-              onClick={cancelInAppApkUpdate}
-              className="h-9 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors"
-            >
-              إلغاء
-            </button>
-          ) : releaseState.status === 'permission_required' ||
-            releaseState.status === 'installing' ||
-            releaseState.status === 'downloaded' ? (
-            <button
-              type="button"
-              onClick={() => retryInstallDownloadedApk()}
-              className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>تثبيت الآن</span>
-            </button>
-          ) : releaseState.status === 'update_available' ? (
-            <button
-              type="button"
-              onClick={() => startInAppApkUpdate()}
-              className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>تحميل وتثبيت</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={releaseState.status === 'checking'}
-              onClick={() => void handleCheckLatestRelease()}
-              className="h-9 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${releaseState.status === 'checking' ? 'animate-spin' : ''}`}
-              />
-              <span>{releaseState.status === 'checking' ? 'جاري الفحص...' : 'فحص الإصدار'}</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {releaseState.status === 'downloading' ? (
+              <button
+                type="button"
+                onClick={pauseInAppApkUpdate}
+                className="h-9 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <Pause className="w-3.5 h-3.5" />
+                <span>إيقاف مؤقت</span>
+              </button>
+            ) : releaseState.status === 'paused' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => startInAppApkUpdate()}
+                  className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>استكمال</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelInAppApkUpdate}
+                  className="h-9 px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-extrabold whitespace-nowrap transition-colors"
+                >
+                  إلغاء
+                </button>
+              </>
+            ) : releaseState.status === 'permission_required' ||
+              releaseState.status === 'installing' ||
+              releaseState.status === 'downloaded' ? (
+              <button
+                type="button"
+                onClick={() => retryInstallDownloadedApk()}
+                className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>تثبيت الآن</span>
+              </button>
+            ) : releaseState.status === 'update_available' ? (
+              <button
+                type="button"
+                onClick={() => startInAppApkUpdate()}
+                className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>تحميل وتثبيت</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={releaseState.status === 'checking'}
+                onClick={() => void handleCheckLatestRelease()}
+                className="h-9 px-3 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${releaseState.status === 'checking' ? 'animate-spin' : ''}`}
+                />
+                <span>{releaseState.status === 'checking' ? 'جاري الفحص...' : 'فحص الإصدار'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Live In-App Download Progress Bar */}
-        {releaseState.status === 'downloading' && (
+        {/* Live In-App Download / Paused Progress Bar */}
+        {showProgressBar && (
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
-              <span>جاري تحميل الحزمة داخل التطبيق...</span>
-              <span dir="ltr" className="font-bold text-emerald-600 dark:text-emerald-400">
+              <span className="font-sans font-bold">
+                {releaseState.status === 'paused'
+                  ? 'التقدم المحفوظ للاستكمال'
+                  : releaseState.message || 'جاري تحميل الحزمة داخل التطبيق...'}
+              </span>
+              <span
+                dir="ltr"
+                className={`font-bold shrink-0 ${
+                  releaseState.status === 'paused'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
                 {releaseState.downloadPercent}%
                 {releaseState.downloadedBytes > 0
                   ? ` (${formatBytesReadable(releaseState.downloadedBytes)}${
@@ -401,7 +446,9 @@ export const StorageAndReleaseCard: React.FC<{
             </div>
             <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-200"
+                className={`h-full rounded-full transition-all duration-200 ${
+                  releaseState.status === 'paused' ? 'bg-amber-500' : 'bg-emerald-500'
+                }`}
                 style={{ width: `${Math.max(4, releaseState.downloadPercent)}%` }}
               />
             </div>

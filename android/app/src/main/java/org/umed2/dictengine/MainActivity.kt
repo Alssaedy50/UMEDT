@@ -738,8 +738,16 @@ class MainActivity : BridgeActivity() {
             )
 
         @JavascriptInterface
+        fun pauseApkDownload(): String =
+            NativeApkUpdater.pauseDownload()
+
+        @JavascriptInterface
+        fun getApkDownloadStatus(versionTag: String?, fileName: String?): String =
+            NativeApkUpdater.getDownloadStatus(this@MainActivity, versionTag, fileName)
+
+        @JavascriptInterface
         fun cancelApkDownload(): String =
-            NativeApkUpdater.cancelDownload()
+            NativeApkUpdater.cancelDownload(this@MainActivity)
 
         private fun readClipboardTextOnMainThread(): String {
             return try {
