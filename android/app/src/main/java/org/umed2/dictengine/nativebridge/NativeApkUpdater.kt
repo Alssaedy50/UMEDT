@@ -123,6 +123,7 @@ object NativeApkUpdater {
         stopMode.set(STOP_NONE)
         val safeVersion = versionTag?.trim().takeUnless { it.isNullOrEmpty() } ?: "latest"
         val safeFileName = sanitizeApkFileName(fileName, safeVersion)
+        val hasExistingPartial = File(File(activity.cacheDir, "updates"), "$safeFileName.part").let { it.exists() && it.length() > 0L }
 
         Thread({
             val updatesDir = File(activity.cacheDir, "updates").apply {
@@ -461,7 +462,7 @@ object NativeApkUpdater {
         return JSONObject().apply {
             put("ok", true)
             put("started", true)
-            put("resuming", downloadedBytes > 0L)
+            put("resuming", hasExistingPartial)
             put("fileName", safeFileName)
             put("version", safeVersion)
         }.toString()
