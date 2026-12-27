@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   X,
   Copy,
@@ -110,6 +110,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         includeSingleChoice: true,
         includeMultipleChoice: false,
         includeTrueFalse: false,
+        includeShortAnswer: false,
+        includeSlideSpotters: false,
+        slideSpotterStyle: 'spotter' as 'spotter' | 'mcq' | 'mixed',
         includeClinicalVignettes: true
       }),
     []
@@ -172,6 +175,15 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const [includeTrueFalse, setIncludeTrueFalse] = useState(
     Boolean(initialGuideDraft.includeTrueFalse)
   );
+  const [includeShortAnswer, setIncludeShortAnswer] = useState(
+    Boolean(initialGuideDraft.includeShortAnswer)
+  );
+  const [includeSlideSpotters, setIncludeSlideSpotters] = useState(
+    Boolean(initialGuideDraft.includeSlideSpotters)
+  );
+  const [slideSpotterStyle, setSlideSpotterStyle] = useState<'spotter' | 'mcq' | 'mixed'>(
+    (initialGuideDraft.slideSpotterStyle as 'spotter' | 'mcq' | 'mixed') || 'spotter'
+  );
   const [includeClinicalVignettes, setIncludeClinicalVignettes] = useState(
     initialGuideDraft.includeClinicalVignettes !== false
   );
@@ -214,6 +226,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       includeSingleChoice,
       includeMultipleChoice,
       includeTrueFalse,
+      includeShortAnswer,
+      includeSlideSpotters,
+      slideSpotterStyle,
       includeClinicalVignettes
     });
   }, [
@@ -251,6 +266,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     includeSingleChoice,
     includeMultipleChoice,
     includeTrueFalse,
+    includeShortAnswer,
+    includeSlideSpotters,
+    slideSpotterStyle,
     includeClinicalVignettes
   ]);
 
@@ -327,6 +345,55 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
   const topicId = 'tp-' + slugify(selectedSubjectId || selectedBlockId || 'topic') + '-' + slugify(deferredTopicTitleEn);
 
+  const activeQuestionTypes = useMemo(() => {
+    const types: string[] = [];
+    if (includeSingleChoice) types.push('single_choice');
+    if (includeMultipleChoice) types.push('multiple_select');
+    if (includeTrueFalse) types.push('true_false');
+    if (includeShortAnswer) types.push('short_answer');
+    if (includeSlideSpotters) types.push('image_based');
+    if (types.length === 0) types.push('single_choice');
+    return types;
+  }, [
+    includeSingleChoice,
+    includeMultipleChoice,
+    includeTrueFalse,
+    includeShortAnswer,
+    includeSlideSpotters
+  ]);
+
+  const buildQuestionTypeRules = useCallback((): string[] => {
+    const rules: string[] = [];
+    if (includeMultipleChoice) {
+      rules.push(
+        '- For `multiple_select` items, include all valid matching option keys in `correctOptionKeys` (e.g., ["A", "C"]).'
+      );
+    }
+    if (includeTrueFalse) {
+      rules.push(
+        '- For `true_false` items, use options `[{"key":"T","textEn":"True"},{"key":"F","textEn":"False"}]` and set `correctOptionKeys` to `["T"]` or `["F"]`.'
+      );
+    }
+    if (includeShortAnswer) {
+      rules.push(
+        '- For `short_answer` items (written / guess-and-reveal recall), set `options: []`, `correctOptionKeys: []`, and populate `acceptableAnswers` with the concise target answer plus accepted synonyms (e.g., ["Myocardial infarction", "MI"]).'
+      );
+    }
+    if (includeSlideSpotters) {
+      const styleInstruction =
+        slideSpotterStyle === 'mcq'
+          ? 'Include 4 plausible `options` (A-D) and `correctOptionKeys` for each slide question.'
+          : slideSpotterStyle === 'mixed'
+            ? 'Mix Practical Spotter items (`options: []`, `correctOptionKeys: []`, with `acceptableAnswers` for written or guess-and-reveal self-grading) and Slide MCQ items (with `options` and `correctOptionKeys`).'
+            : 'Format each slide as a Practical Spotter: set `options: []`, `correctOptionKeys: []`, and put the exact target diagnosis/structure + accepted synonyms in `acceptableAnswers` so UMEDT runs it in Write OR Guess-and-Reveal mode.';
+      rules.push(
+        '- For `image_based` Practical Slides / Spotters: attach a real verified image URL, bundled ZIP path (e.g., `"imageUrl": "images/slide-01.jpg"`), or user-provided slide image in `imageUrl` (never fabricate broken URLs) plus a brief `imageCaption` (stain, magnification, or modality). ' +
+          styleInstruction
+      );
+    }
+    return rules;
+  }, [includeMultipleChoice, includeTrueFalse, includeShortAnswer, includeSlideSpotters, slideSpotterStyle]);
+
   const topicPrompt = useMemo(() => {
     if (!selectedBlock || !selectedSubject) return '';
     const requestedFeatures = [
@@ -345,9 +412,18 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       includeLinks ? 'Include a topic-level "links" array and/or "book_reference" / "exam_link" / "video_link" blocks containing only real, verified academic guidelines, textbooks, or user-provided URLs in `externalUrl` (never fabricate broken links).' : '',
       includeClinicalNotes ? 'Include clinical pearls, red flags, common exam traps, and practical notes in `clinical_note` blocks (primary note in English `text`).' : '',
       includeQuestions && effectiveQuestionCount > 0
-        ? includeArabicTranslation
-          ? 'Add ' + effectiveQuestionCount + ' validated assessment questions using supported UMEDT types (`single_choice`, `multiple_select`, `true_false`). Keep `questionEn`, `options[].textEn`, and `explanationEn` in English, and add ONLY concise `explanationAr` for essential clinical clarification.'
-          : 'Add ' + effectiveQuestionCount + ' validated assessment questions using supported UMEDT types (`single_choice`, `multiple_select`, `true_false`). Use English only; omit all Arabic question, option, and explanation fields.'
+        ? (includeArabicTranslation
+            ? 'Add ' +
+              effectiveQuestionCount +
+              ' validated assessment questions using these exact UMEDT types: ' +
+              activeQuestionTypes.map((qt) => '`' + qt + '`').join(', ') +
+              '. Keep `questionEn`, `options[].textEn`, and `explanationEn` in English, and add ONLY concise `explanationAr` for essential clinical clarification.'
+            : 'Add ' +
+              effectiveQuestionCount +
+              ' validated assessment questions using these exact UMEDT types: ' +
+              activeQuestionTypes.map((qt) => '`' + qt + '`').join(', ') +
+              '. Use English only; omit all Arabic question, option, and explanation fields.') +
+          (buildQuestionTypeRules().length > 0 ? '\n' + buildQuestionTypeRules().join('\n') : '')
         : ''
     ].filter(Boolean);
 
@@ -453,27 +529,89 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       ]
     };
 
-    const questions = includeQuestions
-      ? [
-          {
-            id: 'q-' + slugify(topicId) + '-1',
-            type: 'single_choice',
-            blockId: selectedBlock.id,
-            subjectId: selectedSubject.id,
-            topicId,
-            difficulty: 'medium',
-            questionEn: 'Clinical vignette and question?',
-            options: [
-              { key: 'A', textEn: 'Option A' },
-              { key: 'B', textEn: 'Option B' }
-            ],
-            correctOptionKeys: ['A'],
-            explanationEn: 'Why A is correct and B is incorrect.',
-            ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic summary of the clinical takeaway' } : {}),
-            linkedTermIds: []
-          }
-        ]
-      : [];
+    const sampleTopicQuestions: Array<Record<string, unknown>> = [];
+    if (includeQuestions) {
+      const hasChoiceType = includeSingleChoice || includeMultipleChoice || includeTrueFalse;
+      if (hasChoiceType || (!includeShortAnswer && !includeSlideSpotters)) {
+        const choiceType = includeSingleChoice
+          ? 'single_choice'
+          : includeMultipleChoice
+            ? 'multiple_select'
+            : 'true_false';
+        sampleTopicQuestions.push({
+          id: 'q-' + slugify(topicId) + '-1',
+          type: choiceType,
+          blockId: selectedBlock.id,
+          subjectId: selectedSubject.id,
+          topicId,
+          difficulty: 'medium',
+          questionEn: 'Clinical vignette and question?',
+          options:
+            choiceType === 'true_false'
+              ? [
+                  { key: 'T', textEn: 'True' },
+                  { key: 'F', textEn: 'False' }
+                ]
+              : [
+                  { key: 'A', textEn: 'Option A' },
+                  { key: 'B', textEn: 'Option B' }
+                ],
+          correctOptionKeys: choiceType === 'true_false' ? ['T'] : ['A'],
+          explanationEn: 'Why the correct answer is right and distractors are wrong.',
+          ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic summary of the clinical takeaway' } : {}),
+          linkedTermIds: []
+        });
+      }
+      if (includeShortAnswer) {
+        sampleTopicQuestions.push({
+          id: 'q-' + slugify(topicId) + '-' + (sampleTopicQuestions.length + 1),
+          type: 'short_answer',
+          blockId: selectedBlock.id,
+          subjectId: selectedSubject.id,
+          topicId,
+          difficulty: 'medium',
+          questionEn: 'Name the hallmark histological finding shown in this condition.',
+          options: [],
+          correctOptionKeys: [],
+          acceptableAnswers: ['Primary target answer', 'Accepted synonym'],
+          explanationEn: 'Concise explanation of the target answer and diagnostic significance.',
+          ...(includeArabicTranslation ? { explanationAr: 'شرح عربي موجز للإجابة' } : {}),
+          linkedTermIds: []
+        });
+      }
+      if (includeSlideSpotters) {
+        sampleTopicQuestions.push({
+          id: 'q-' + slugify(topicId) + '-' + (sampleTopicQuestions.length + 1),
+          type: 'image_based',
+          blockId: selectedBlock.id,
+          subjectId: selectedSubject.id,
+          topicId,
+          difficulty: 'medium',
+          imageUrl: topicOutputFormat === 'zip' ? 'images/slide-01.jpg' : 'https://verified-medical-image-url.jpg',
+          imageCaption: 'H&E stain / clinical slide showing key diagnostic feature',
+          questionEn: 'Identify the pathology / structure highlighted in this slide.',
+          ...(slideSpotterStyle === 'mcq'
+            ? {
+                options: [
+                  { key: 'A', textEn: 'Option A' },
+                  { key: 'B', textEn: 'Option B' },
+                  { key: 'C', textEn: 'Option C' },
+                  { key: 'D', textEn: 'Option D' }
+                ],
+                correctOptionKeys: ['A']
+              }
+            : {
+                options: [],
+                correctOptionKeys: [],
+                acceptableAnswers: ['Primary slide diagnosis', 'Accepted synonym']
+              }),
+          explanationEn: 'Key visual features on this slide that confirm the diagnosis.',
+          ...(includeArabicTranslation ? { explanationAr: 'أهم العلامات البصرية في السلايد لتأكيد التشخيص' } : {}),
+          linkedTermIds: []
+        });
+      }
+    }
+    const questions = sampleTopicQuestions;
 
     const outputFormatContract =
       topicOutputFormat === 'zip'
@@ -535,7 +673,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Provide titleAr and headingAr in natural Arabic. Provide textAr for every core paragraph and clinical_note; do not use placeholders or copy English into Arabic fields.',
       '- Keep tables, diagrams, question stems, and answer options in English. Arabic question explanations remain controlled by the optional Arabic question setting.',
       '- If the user supplies a lecture PDF, text, images, audio, or references, use them as the primary source and preserve the teaching sequence. Do not invent fake media URLs, books, citations, files, or checksums; only include real verified resources or user-supplied assets.',
-      '- Every question must use a supported type (`single_choice`, `multiple_select`, `true_false`), valid options, and `correctOptionKeys`. Include English `explanationEn`; include concise `explanationAr` only when the optional Arabic question setting is enabled.',
+      '- Every question must use one of the selected UMEDT types (' + activeQuestionTypes.map((qt) => '`' + qt + '`').join(', ') + '). Choice questions require valid `options` and `correctOptionKeys`; `short_answer` and optionless `image_based` Practical Spotters use `acceptableAnswers` (and `imageUrl` + `imageCaption` for slides). Include English `explanationEn`; include concise `explanationAr` only when the optional Arabic question setting is enabled.',
       '- Do not include dictionary terms in this topic package. UMEDT automatically links the global dictionary to topic text after import.',
       '- Preserve the exact selected hierarchy IDs.',
       '',
@@ -562,7 +700,15 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     effectiveQuestionCount,
     deferredExtraInstructions,
     topicId,
-    includeArabicTranslation
+    includeArabicTranslation,
+    activeQuestionTypes,
+    buildQuestionTypeRules,
+    includeSingleChoice,
+    includeMultipleChoice,
+    includeTrueFalse,
+    includeShortAnswer,
+    includeSlideSpotters,
+    slideSpotterStyle
   ]);
 
   const termsPrompt = useMemo(() => {
@@ -647,51 +793,98 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     });
   }, [mindMapTopic, mindMapNodeCount, mindMapStyle, mindMapOutputFormat, includeArabicTranslation]);
 
-  const activeQuestionTypes = useMemo(() => {
-    const types: string[] = [];
-    if (includeSingleChoice) types.push('single_choice');
-    if (includeMultipleChoice) types.push('multiple_select');
-    if (includeTrueFalse) types.push('true_false');
-    if (types.length === 0) types.push('single_choice');
-    return types;
-  }, [includeSingleChoice, includeMultipleChoice, includeTrueFalse]);
+
 
   const questionsPrompt = useMemo(() => {
     if (!selectedBlock || !selectedSubject || !questionTopicId.trim() || !topicTitleEn.trim() || effectiveQuestionCount < 1) return '';
-    const primaryType = activeQuestionTypes[0] || 'single_choice';
     const sampleDifficulty = questionsDifficulty === 'mixed' ? 'medium' : questionsDifficulty;
-    const sampleOptions =
-      primaryType === 'true_false'
-        ? [
-            { key: 'T', textEn: 'True' },
-            { key: 'F', textEn: 'False' }
-          ]
-        : [
-            { key: 'A', textEn: 'Option A' },
-            { key: 'B', textEn: 'Option B' },
-            { key: 'C', textEn: 'Option C' },
-            { key: 'D', textEn: 'Option D' }
-          ];
-    const sampleCorrectKeys =
-      primaryType === 'true_false'
-        ? ['T']
-        : primaryType === 'multiple_select'
-          ? ['A', 'C']
-          : ['A'];
-    const question = {
-      id: 'q-' + slugify(questionTopicId) + '-1',
-      type: primaryType,
-      blockId: selectedBlock.id,
-      subjectId: selectedSubject.id,
-      topicId: questionTopicId.trim(),
-      difficulty: sampleDifficulty,
-      questionEn: 'Clinical vignette and question?',
-      options: sampleOptions,
-      correctOptionKeys: sampleCorrectKeys,
-      explanationEn: 'Explain why the correct option is correct and why each distractor is incorrect.',
-      ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic clinical takeaway explanation' } : {}),
-      linkedTermIds: []
-    };
+    const sampleQuestions: Array<Record<string, unknown>> = [];
+    const hasChoiceType = includeSingleChoice || includeMultipleChoice || includeTrueFalse;
+    if (hasChoiceType || (!includeShortAnswer && !includeSlideSpotters)) {
+      const choiceType = includeSingleChoice
+        ? 'single_choice'
+        : includeMultipleChoice
+          ? 'multiple_select'
+          : 'true_false';
+      sampleQuestions.push({
+        id: 'q-' + slugify(questionTopicId) + '-1',
+        type: choiceType,
+        blockId: selectedBlock.id,
+        subjectId: selectedSubject.id,
+        topicId: questionTopicId.trim(),
+        difficulty: sampleDifficulty,
+        questionEn: 'Clinical vignette and question?',
+        options:
+          choiceType === 'true_false'
+            ? [
+                { key: 'T', textEn: 'True' },
+                { key: 'F', textEn: 'False' }
+              ]
+            : [
+                { key: 'A', textEn: 'Option A' },
+                { key: 'B', textEn: 'Option B' },
+                { key: 'C', textEn: 'Option C' },
+                { key: 'D', textEn: 'Option D' }
+              ],
+        correctOptionKeys:
+          choiceType === 'true_false'
+            ? ['T']
+            : choiceType === 'multiple_select'
+              ? ['A', 'C']
+              : ['A'],
+        explanationEn: 'Explain why the correct option is correct and why each distractor is incorrect.',
+        ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic clinical takeaway explanation' } : {}),
+        linkedTermIds: []
+      });
+    }
+    if (includeShortAnswer) {
+      sampleQuestions.push({
+        id: 'q-' + slugify(questionTopicId) + '-' + (sampleQuestions.length + 1),
+        type: 'short_answer',
+        blockId: selectedBlock.id,
+        subjectId: selectedSubject.id,
+        topicId: questionTopicId.trim(),
+        difficulty: sampleDifficulty,
+        questionEn: 'Identify the primary mechanism or diagnostic term.',
+        options: [],
+        correctOptionKeys: [],
+        acceptableAnswers: ['Primary answer', 'Accepted synonym'],
+        explanationEn: 'Concise high-yield explanation of the correct answer.',
+        ...(includeArabicTranslation ? { explanationAr: 'شرح عربي موجز للإجابة' } : {}),
+        linkedTermIds: []
+      });
+    }
+    if (includeSlideSpotters) {
+      sampleQuestions.push({
+        id: 'q-' + slugify(questionTopicId) + '-' + (sampleQuestions.length + 1),
+        type: 'image_based',
+        blockId: selectedBlock.id,
+        subjectId: selectedSubject.id,
+        topicId: questionTopicId.trim(),
+        difficulty: sampleDifficulty,
+        imageUrl: questionsOutputFormat === 'zip' ? 'images/slide-01.jpg' : 'https://verified-medical-image-url.jpg',
+        imageCaption: 'Microscopic / clinical slide showing characteristic findings',
+        questionEn: 'Identify the diagnosis or anatomical structure shown in this slide.',
+        ...(slideSpotterStyle === 'mcq'
+          ? {
+              options: [
+                { key: 'A', textEn: 'Option A' },
+                { key: 'B', textEn: 'Option B' },
+                { key: 'C', textEn: 'Option C' },
+                { key: 'D', textEn: 'Option D' }
+              ],
+              correctOptionKeys: ['A']
+            }
+          : {
+              options: [],
+              correctOptionKeys: [],
+              acceptableAnswers: ['Primary slide diagnosis', 'Accepted synonym']
+            }),
+        explanationEn: 'Describe the hallmark visual clues on the slide that confirm the answer.',
+        ...(includeArabicTranslation ? { explanationAr: 'أهم العلامات البصرية في السلايد' } : {}),
+        linkedTermIds: []
+      });
+    }
 
     const outputContract =
       questionsOutputFormat === 'zip'
@@ -718,8 +911,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Generate exactly ' + effectiveQuestionCount + ' original, clinically accurate assessment questions.',
       '- Topic focus: ' + topicTitleEn.trim() + '.',
       '- Allowed question types (EXACT UMEDT enum values): ' + activeQuestionTypes.join(', ') + '.',
-      ...(includeMultipleChoice ? ['- For `multiple_select` items, include all valid matching option keys in `correctOptionKeys` (e.g., ["A", "C"]).'] : []),
-      ...(includeTrueFalse ? ['- For `true_false` items, use options `[{"key":"T","textEn":"True"},{"key":"F","textEn":"False"}]` and set `correctOptionKeys` to `["T"]` or `["F"]`.'] : []),
+      ...buildQuestionTypeRules(),
       '- Difficulty distribution: ' + (questionsDifficulty === 'mixed' ? 'balanced mix of easy, medium, and hard' : 'all questions set to "' + questionsDifficulty + '" difficulty') + '.',
       includeClinicalVignettes
         ? '- Frame items as realistic clinical vignettes testing diagnosis, pathophysiology, and management.'
@@ -738,7 +930,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       '- Do not include dictionary terms or any unrelated record type.',
       '',
       'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
-      JSON.stringify({ questions: [question] }, null, 2)
+      JSON.stringify({ questions: sampleQuestions }, null, 2)
     ].join('\n');
   }, [
     selectedBlock,
@@ -750,7 +942,14 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     questionsDifficulty,
     includeClinicalVignettes,
     questionsOutputFormat,
-    includeArabicTranslation
+    includeArabicTranslation,
+    buildQuestionTypeRules,
+    includeSingleChoice,
+    includeMultipleChoice,
+    includeTrueFalse,
+    includeShortAnswer,
+    includeSlideSpotters,
+    slideSpotterStyle
   ]);
 
   const generatedPrompt =
@@ -1600,7 +1799,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         { label: 'External Links & References', value: includeLinks, set: setIncludeLinks, icon: Link2 },
                         { label: 'Comparison Tables', value: includeTables, set: setIncludeTables, icon: Table2 },
                         { label: 'Clinical Notes', value: includeClinicalNotes, set: setIncludeClinicalNotes, icon: Stethoscope },
-                        { label: 'Assessment MCQ Questions', value: includeQuestions, set: setIncludeQuestions, icon: HelpCircle }
+                        { label: 'Assessment & Slide Questions', value: includeQuestions, set: setIncludeQuestions, icon: HelpCircle }
                       ].map((item) => {
                         const IconComp = item.icon;
                         return (
@@ -1660,6 +1859,64 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                             Allowed range is 1 to 100 questions
                           </span>
                         ) : null}
+                        <div className="w-full pt-2 mt-1 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+                          <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
+                            أنواع الأسئلة المدمجة في برومبت الموضوع (Question Types):
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {[
+                              { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
+                              { label: 'Multiple Select', value: includeMultipleChoice, set: setIncludeMultipleChoice },
+                              { label: 'True / False', value: includeTrueFalse, set: setIncludeTrueFalse },
+                              { label: 'Short Answer / كتابة وتوقّع', value: includeShortAnswer, set: setIncludeShortAnswer },
+                              { label: 'Practical Slides / سلايدات وصور', value: includeSlideSpotters, set: setIncludeSlideSpotters }
+                            ].map((opt) => (
+                              <label
+                                key={opt.label}
+                                className={
+                                  'flex min-h-9 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ' +
+                                  (opt.value
+                                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300')
+                                }
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={opt.value}
+                                  onChange={(event) => opt.set(event.target.checked)}
+                                />
+                                <span>{opt.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                          {includeSlideSpotters && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                نمط السلايدات:
+                              </span>
+                              {(
+                                [
+                                  { id: 'spotter', label: 'كتابة / توقّع وإظهار (Spotter)' },
+                                  { id: 'mcq', label: 'خيارات متعددة (MCQ)' },
+                                  { id: 'mixed', label: 'مختلط' }
+                                ] as const
+                              ).map((st) => (
+                                <button
+                                  key={st.id}
+                                  type="button"
+                                  onClick={() => setSlideSpotterStyle(st.id)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                                    slideSpotterStyle === st.id
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {st.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     ) : null}
 
@@ -1709,6 +1966,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
                         { label: 'Multiple Select', value: includeMultipleChoice, set: setIncludeMultipleChoice },
                         { label: 'True / False', value: includeTrueFalse, set: setIncludeTrueFalse },
+                        { label: 'Short Answer / كتابة وتوقّع', value: includeShortAnswer, set: setIncludeShortAnswer },
+                        { label: 'Practical Slides / سلايدات وصور', value: includeSlideSpotters, set: setIncludeSlideSpotters },
                         { label: 'Clinical Vignettes', value: includeClinicalVignettes, set: setIncludeClinicalVignettes },
                         { label: 'Include brief Arabic explanation for the correct answer', value: includeArabicTranslation, set: setIncludeArabicTranslation }
                       ].map((opt) => (
@@ -1724,6 +1983,35 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                           <span>{opt.label}</span>
                         </label>
                       ))}
+                      {includeSlideSpotters && (
+                        <div className="p-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/25 space-y-1.5">
+                          <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 block">
+                            نمط أسئلة السلايدات والصور (Slide Mode):
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(
+                              [
+                                { id: 'spotter', label: 'كتابة / توقّع وإظهار (Spotter)' },
+                                { id: 'mcq', label: 'خيارات متعددة (MCQ)' },
+                                { id: 'mixed', label: 'مختلط' }
+                              ] as const
+                            ).map((st) => (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => setSlideSpotterStyle(st.id)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                                  slideSpotterStyle === st.id
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {st.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
