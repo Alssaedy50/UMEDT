@@ -50,6 +50,11 @@ import {
 } from '../services/quizEngineService';
 import { extractLinkedTermsFromText } from '../engine/knowledgeLinker';
 import { getLocalMediaRecord } from '../services/mediaStorageService';
+import { prepareAndDownloadFile } from '../utils/downloadHelper';
+import {
+  extractQuizPackageFromZipBytesAsync,
+  buildStandaloneQuizZipBytesAsync
+} from '../services/aiUniversalImportService';
 import { computeDeterministicFastHashHex } from '../services/cloudLibrarySyncService';
 import { generateStandaloneExamHtmlDocument } from '../services/standaloneExportService';
 import { executeVerifiedExportDownload } from '../services/exportDownloadService';
@@ -136,7 +141,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   // 1. QUIZ CONFIGURATION & RUNNER STATE
   // ============================================================================
   const [scopeType, setScopeType] = useState<
-    'topic' | 'subject' | 'block' | 'multi-topic' | 'mistakes-retry' | 'all'
+    'topic' | 'subject' | 'block' | 'multi-topic' | 'mistakes-retry' | 'standalone' | 'all'
   >(initialScopeType);
   const [selectedBlockId, setSelectedBlockId] = useState<string>(
     initialBlockId || blocks[0]?.id || ''
@@ -315,6 +320,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     if (scopeType === 'all') {
       return questions;
     }
+    if (scopeType === 'standalone') {
+      return unlinkedQuestions;
+    }
     if (scopeType === 'topic') {
       return questions.filter((q) => q.topicId === selectedTopicId);
     }
@@ -353,6 +361,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     topics,
     attempts,
     scopeType,
+    unlinkedQuestions,
     selectedTopicId,
     selectedSubjectId,
     selectedBlockId,
@@ -405,6 +414,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
   const activeSessionQuestion = sessionQuestions[currentIdx] || null;
   const [offlineQuestionImgSrc, setOfflineQuestionImgSrc] = useState<string | null>(null);
+  const [isResolvingOfflineImg, setIsResolvingOfflineImg] = useState<boolean>(false);
   const [questionImgFailed, setQuestionImgFailed] = useState<boolean>(false);
 
   useEffect(() => {
@@ -412,18 +422,43 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     setQuestionImgFailed(false);
     setOfflineQuestionImgSrc(null);
     const imgUrl = activeSessionQuestion?.imageUrl?.trim() || '';
-    if (!isOpen || !imgUrl) return;
-    const key = imgUrl.startsWith('idb://')
+    if (!isOpen || !imgUrl) {
+      setIsResolvingOfflineImg(false);
+      return;
+    }
+    const isIdbScheme = imgUrl.startsWith('idb://');
+    const key = isIdbScheme
       ? imgUrl.slice(6).trim()
       : /^https?:\/\//i.test(imgUrl)
       ? `idb-${computeDeterministicFastHashHex(imgUrl).slice(0, 16)}`
       : '';
-    if (!key) return;
-    void getLocalMediaRecord(key).then((rec) => {
-      if (!cancelled && rec?.dataUrl) {
-        setOfflineQuestionImgSrc(rec.dataUrl);
-      }
-    });
+    if (!key) {
+      setIsResolvingOfflineImg(false);
+      return;
+    }
+    if (isIdbScheme) {
+      setIsResolvingOfflineImg(true);
+    }
+    void getLocalMediaRecord(key)
+      .then((rec) => {
+        if (cancelled) return;
+        if (rec?.dataUrl) {
+          setOfflineQuestionImgSrc(rec.dataUrl);
+          setQuestionImgFailed(false);
+        } else if (isIdbScheme) {
+          setQuestionImgFailed(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled && isIdbScheme) {
+          setQuestionImgFailed(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsResolvingOfflineImg(false);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -485,6 +520,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     const titleLabel =
       scopeType === 'all'
         ? 'All Questions Bank'
+        : scopeType === 'standalone'
+        ? 'Standalone Quiz Bank'
         : scopeType === 'topic'
         ? topics.find((t) => t.id === selectedTopicId)?.titleEn || 'Topic Quiz'
         : scopeType === 'subject'
@@ -497,7 +534,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
     const record = buildQuizAttemptRecord({
       title: titleLabel,
-      scopeType: scopeType === 'all' ? 'multi-topic' : scopeType,
+      scopeType: scopeType === 'all' || scopeType === 'standalone' ? 'multi-topic' : scopeType,
       blockId: selectedBlockId,
       subjectId: selectedSubjectId,
       topicIds:
@@ -559,6 +596,66 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       recordsCount: built.recordsCount,
       titleAr: scopeTitleAr
     };
+  };
+
+  const [isExportingQuizZip, setIsExportingQuizZip] = useState<boolean>(false);
+
+  const handleExportQuizBankZip = async (sourcePool: UnifiedQuizQuestion[]) => {
+    if (sourcePool.length === 0) {
+      showToast('No questions available in this scope to export.', 'info');
+      return;
+    }
+    setIsExportingQuizZip(true);
+    try {
+      const scopeSlug =
+        scopeType === 'standalone'
+          ? 'Standalone'
+          : scopeType === 'topic'
+            ? (topics.find((t) => t.id === selectedTopicId)?.titleEn || 'Topic').replace(/[^a-zA-Z0-9_-]+/g, '_')
+            : scopeType === 'subject'
+              ? (subjects.find((s) => s.id === selectedSubjectId)?.titleEn || 'Subject').replace(/[^a-zA-Z0-9_-]+/g, '_')
+              : 'QuizBank';
+      const { zipBytes, imageCount } = await buildStandaloneQuizZipBytesAsync(sourcePool, {
+        title: `UMEDT ${scopeSlug}`,
+        scopeLabel: scopeType
+      });
+      await prepareAndDownloadFile({
+        filename: `UMEDT-${scopeSlug}-Questions.zip`,
+        content: zipBytes,
+        mime: 'application/zip'
+      });
+      showToast(
+        `Exported ${sourcePool.length} question(s)${imageCount > 0 ? ` + ${imageCount} slide(s)` : ''} to .ZIP`
+      );
+    } catch {
+      showToast('Failed to export quiz bank ZIP.', 'info');
+    } finally {
+      setIsExportingQuizZip(false);
+    }
+  };
+
+  const handleExportQuizBankJson = async (sourcePool: UnifiedQuizQuestion[]) => {
+    if (sourcePool.length === 0) {
+      showToast('No questions available in this scope to export.', 'info');
+      return;
+    }
+    try {
+      const payload = {
+        format: 'umedt-standalone-quiz-bank',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        scope: scopeType,
+        questions: sourcePool
+      };
+      await prepareAndDownloadFile({
+        filename: `UMEDT-QuizBank-${scopeType}.json`,
+        content: JSON.stringify(payload, null, 2),
+        mime: 'application/json'
+      });
+      showToast(`Exported ${sourcePool.length} question(s) to .JSON`);
+    } catch {
+      showToast('Failed to export quiz bank JSON.', 'info');
+    }
   };
 
   const handleDownloadInteractiveExamHtml = async (sourcePool: UnifiedQuizQuestion[]) => {
@@ -773,16 +870,52 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     }
   };
 
-  const handleImportQuestionsFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportQuestionsFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = '';
+    const isZip =
+      file.name.toLowerCase().endsWith('.zip') ||
+      file.type === 'application/zip' ||
+      file.type === 'application/x-zip-compressed';
+
+    if (isZip) {
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        const { report, imageCount } = await extractQuizPackageFromZipBytesAsync(
+          new Uint8Array(arrayBuf),
+          file.name,
+          {
+            blockId: targetBlockId || undefined,
+            subjectId: targetSubjectId || undefined,
+            topicId: targetTopicId || undefined,
+            terms
+          }
+        );
+        setValidationReport(report);
+        setStagedPreviewQuestions(report.questions);
+        if (report.valid) {
+          showToast(
+            `Parsed "${file.name}": ${report.questions.length} question(s)${
+              imageCount > 0 ? ` + ${imageCount} slide image(s)` : ''
+            } ready to preview.`
+          );
+        } else {
+          showToast(`Warnings/errors in "${file.name}". Review the report below.`, 'info');
+        }
+      } catch {
+        showToast(`Failed to extract ZIP archive "${file.name}".`, 'info');
+      }
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === 'string' ? reader.result : '';
       const report = parseAndValidateQuestionsJsonOrCsv(content, file.name, {
-        blockId: targetBlockId,
-        subjectId: targetSubjectId,
-        topicId: targetTopicId,
+        blockId: targetBlockId || undefined,
+        subjectId: targetSubjectId || undefined,
+        topicId: targetTopicId || undefined,
         terms
       });
       setValidationReport(report);
@@ -796,7 +929,6 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       }
     };
     reader.readAsText(file);
-    e.target.value = '';
   };
 
   const handleCommitStagedQuestions = () => {
@@ -955,6 +1087,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         { key: 'block', label: 'Full Block' },
                         { key: 'multi-topic', label: 'Multi-Topic' },
                         { key: 'mistakes-retry', label: 'Retry Mistakes' },
+                        { key: 'standalone', label: `Standalone (${unlinkedQuestions.length})` },
                         { key: 'all', label: `All Questions (${questions.length})` }
                       ] as const
                     ).map((sc) => (
@@ -1325,6 +1458,26 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         : 'Send Exam Directly to Telegram'}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    disabled={availableScopeQuestions.length === 0 || isExportingQuizZip}
+                    onClick={() => void handleExportQuizBankZip(availableScopeQuestions)}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isExportingQuizZip ? 'Building .ZIP...' : 'Export Bank (.ZIP + Slides)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={availableScopeQuestions.length === 0}
+                    onClick={() => void handleExportQuizBankJson(availableScopeQuestions)}
+                    className="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Export Bank (.JSON)</span>
+                  </button>
                 </div>
               </div>
             )}
@@ -1380,7 +1533,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
                   {currentQuestion.imageUrl && (
                     <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 relative group">
-                      {!questionImgFailed ? (
+                      {isResolvingOfflineImg &&
+                      currentQuestion.imageUrl.startsWith('idb://') &&
+                      !offlineQuestionImgSrc ? (
+                        <div className="p-8 text-center text-xs font-bold text-slate-400">
+                          جاري تحميل صورة السلايد...
+                        </div>
+                      ) : !questionImgFailed &&
+                        (offlineQuestionImgSrc || !currentQuestion.imageUrl.startsWith('idb://')) ? (
                         <button
                           type="button"
                           onClick={() =>
@@ -1523,7 +1683,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     <div className="space-y-2.5 pt-2">
                       <MobileSafeInput
                         type="text"
-                        dir="auto"
+
                         disabled={isCurrentQuestionRevealed}
                         value={currentUserResp.textAnswer}
                         onValueChange={(val) =>
@@ -1535,7 +1695,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             }
                           }))
                         }
-                        placeholder="اكتب إجابتك هنا أو توقّع ذهنياً واضغط إظهار الإجابة..."
+                        dir="rtl"
+                        placeholder="اكتب إجابتك أو اضغط إظهار الحل..."
                         className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-bold focus:outline-none focus:border-emerald-500"
                       />
                       {!isCurrentQuestionRevealed && (
@@ -2014,7 +2175,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-slate-500 block">
-                  Topic:
+                  Topic (اختياري):
                 </label>
                 <select
                   dir="auto"
@@ -2022,6 +2183,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   onChange={(e) => setTargetTopicId(e.target.value)}
                   className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
                 >
+                  <option value="">Standalone — بدون ربط بموضوع محدد</option>
                   {topics.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.titleEn || t.title || t.titleAr}
@@ -2463,8 +2625,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                 <input
                   ref={fileImportInputRef}
                   type="file"
-                  accept=".json,.txt,.csv"
-                  onChange={handleImportQuestionsFile}
+                  accept=".zip,.json,.txt,.csv,application/zip,application/x-zip-compressed"
+                  onChange={(ev) => void handleImportQuestionsFile(ev)}
                   className="hidden"
                 />
 
@@ -2474,8 +2636,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   className="min-h-[48px] px-5 py-3 rounded-2xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4" />
-                  <span>Choose File (.json / .txt / .csv)</span>
+                  <span>Choose File (.zip / .json / .txt / .csv)</span>
                 </button>
+                <p dir="rtl" className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  يدعم ملفات ZIP التي تحتوي على questions.json مع مجلد صور السلايدات (images/)، ويتم ربط الصور تلقائياً للعمل أوفلاين.
+                </p>
               </div>
             )}
 

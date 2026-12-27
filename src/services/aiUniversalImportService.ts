@@ -1,5 +1,7 @@
 import { extractZipEntriesAsync } from './fileParserService';
-import { saveLocalMediaRecord } from './mediaStorageService';
+import { getLocalMediaRecord, saveLocalMediaRecord } from './mediaStorageService';
+import { parseAndValidateQuestionsJsonOrCsv } from './quizEngineService';
+import type { QuizValidationReport } from '../types/lexicon';
 import {
   AcademicBookResource,
   AcademicExamPackage,
@@ -476,24 +478,50 @@ function normalizeQuestionItem(
   const rawAcceptable =
     Array.isArray(raw.acceptableAnswers)
       ? raw.acceptableAnswers
-      : Array.isArray(raw.acceptedShortAnswers)
-        ? raw.acceptedShortAnswers
-        : typeof raw.correctAnswerText === 'string'
-          ? [raw.correctAnswerText]
-          : typeof raw.shortAnswer === 'string'
-            ? [raw.shortAnswer]
-            : undefined;
+      : Array.isArray(raw.acceptedAnswers)
+        ? raw.acceptedAnswers
+        : Array.isArray(raw.acceptedShortAnswers)
+          ? raw.acceptedShortAnswers
+          : typeof raw.modelAnswer === 'string'
+            ? [raw.modelAnswer]
+            : typeof raw.answer === 'string'
+              ? [raw.answer]
+              : typeof raw.correctAnswerText === 'string'
+                ? [raw.correctAnswerText]
+                : typeof raw.shortAnswer === 'string'
+                  ? [raw.shortAnswer]
+                  : undefined;
   const acceptableAnswers = rawAcceptable
     ? rawAcceptable.map((s) => String(s).trim()).filter(Boolean)
     : undefined;
+
+  const resolvedImageUrl =
+    typeof raw.imageUrl === 'string' && raw.imageUrl.trim()
+      ? raw.imageUrl.trim()
+      : typeof raw.slideUrl === 'string' && raw.slideUrl.trim()
+        ? raw.slideUrl.trim()
+        : typeof raw.image === 'string' && raw.image.trim()
+          ? raw.image.trim()
+          : typeof raw.img === 'string' && raw.img.trim()
+            ? raw.img.trim()
+            : undefined;
+
+  const resolvedImageCaption =
+    typeof raw.imageCaption === 'string' && raw.imageCaption.trim()
+      ? raw.imageCaption.trim()
+      : typeof raw.slideCaption === 'string' && raw.slideCaption.trim()
+        ? raw.slideCaption.trim()
+        : typeof raw.caption === 'string' && raw.caption.trim()
+          ? raw.caption.trim()
+          : undefined;
 
   return {
     id: String(raw.id || `imp-q-${Date.now()}-${idx}`),
     type: qType,
     questionEn: qEn,
     questionAr: typeof raw.questionAr === 'string' ? raw.questionAr : undefined,
-    imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl : undefined,
-    imageCaption: typeof raw.imageCaption === 'string' ? raw.imageCaption : undefined,
+    imageUrl: resolvedImageUrl,
+    imageCaption: resolvedImageCaption,
     options,
     correctOptionKeys: correctKeys,
     matchingPairs,
@@ -3440,6 +3468,13 @@ export async function importUniversalZipArchiveBytesAsync(
         }
       }
     }
+
+    for (const q of tempBuckets.questions) {
+      const hit = resolveBundled(q.imageUrl);
+      if (hit) {
+        q.imageUrl = `idb://${hit.idbKey}`;
+      }
+    }
   }
 
   const mergedWrapper = {
@@ -3489,4 +3524,351 @@ export async function importUniversalZipArchiveBytesAsync(
     report.errors = [report.messageAr];
   }
   return report;
+}
+
+
+/**
+ * Extracts questions (.json / .txt / .csv) AND bundled slide images from a standalone Quiz .zip archive,
+ * persists images to IndexedDB (`idb://...`), resolves relative `imageUrl` paths automatically,
+ * and returns a standard QuizValidationReport ready for live preview in QuizCenterModal.
+ */
+export async function extractQuizPackageFromZipBytesAsync(
+  zipBytes: Uint8Array,
+  archiveName: string,
+  defaults: {
+    blockId?: string;
+    subjectId?: string;
+    topicId?: string;
+    terms?: DictionaryTerm[];
+  }
+): Promise<{
+  report: QuizValidationReport;
+  imageCount: number;
+  previewDataUrls: Record<string, string>;
+}> {
+  const { files: unzipped, warnings: zipExtractWarnings } = await extractZipEntriesAsync(zipBytes);
+  const decoder = new TextDecoder();
+  const savedMediaByPath = new Map<string, { idbKey: string; dataUrl: string }>();
+  const previewDataUrls: Record<string, string> = {};
+  const batchStamp = Date.now().toString(36);
+  let mediaSeq = 0;
+
+  const textEntries: Array<{ name: string; content: string }> = [];
+
+  for (const [entryPath, fileBytes] of Object.entries(unzipped)) {
+    const cleanPath = entryPath.toLowerCase();
+    if (
+      cleanPath.endsWith('/') ||
+      cleanPath.includes('__macosx') ||
+      cleanPath.includes('schemas/') ||
+      cleanPath.endsWith('schema.json') ||
+      cleanPath.endsWith('manifest.json')
+    ) {
+      continue;
+    }
+
+    const mediaMeta = guessMediaMetaFromPath(entryPath);
+    if (mediaMeta && mediaMeta.mediaType === 'image' && fileBytes.byteLength > 0) {
+      if (cleanPath.endsWith('.svg')) {
+        const svgText = decoder.decode(fileBytes);
+        if (
+          /<script[\s>]/i.test(svgText) ||
+          /<foreignObject[\s>]/i.test(svgText) ||
+          /\son[a-z]+\s*=/i.test(svgText) ||
+          /javascript\s*:/i.test(svgText)
+        ) {
+          continue;
+        }
+      }
+      const fileName = entryPath.split('/').pop() || `slide-${mediaSeq + 1}.jpg`;
+      const idbKey = `quiz-zip-${batchStamp}-${++mediaSeq}-${fileName.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 48)}`;
+      const dataUrl = `data:${mediaMeta.mimeType};base64,${uint8ArrayToBase64(fileBytes)}`;
+
+      const saveRes = await saveLocalMediaRecord({
+        id: idbKey,
+        mediaType: 'image',
+        fileName,
+        mimeType: mediaMeta.mimeType,
+        sizeBytes: fileBytes.byteLength,
+        dataUrl,
+        createdAt: new Date().toISOString()
+      });
+
+      if (saveRes.success) {
+        const info = { idbKey, dataUrl };
+        previewDataUrls[`idb://${idbKey}`] = dataUrl;
+        const normFull = normalizeZipLookupPath(entryPath);
+        savedMediaByPath.set(normFull, info);
+        const slashIdx = normFull.indexOf('/');
+        if (slashIdx > 0 && slashIdx < normFull.length - 1) {
+          const withoutRoot = normFull.slice(slashIdx + 1);
+          if (!savedMediaByPath.has(withoutRoot)) {
+            savedMediaByPath.set(withoutRoot, info);
+          }
+        }
+        const baseLower = fileName.toLowerCase();
+        if (!savedMediaByPath.has(baseLower)) {
+          savedMediaByPath.set(baseLower, info);
+        }
+      }
+      continue;
+    }
+
+    if (
+      cleanPath.endsWith('.json') ||
+      cleanPath.endsWith('.txt') ||
+      cleanPath.endsWith('.csv')
+    ) {
+      const content = decoder.decode(fileBytes).trim();
+      if (content) {
+        textEntries.push({ name: entryPath, content });
+      }
+    }
+  }
+
+  const allQuestions: UnifiedQuizQuestion[] = [];
+  const allIssues: QuizValidationReport['issues'] = [];
+
+  for (const warn of zipExtractWarnings) {
+    allIssues.push({
+      lineOrIndex: 0,
+      field: 'zip',
+      severity: 'warning',
+      messageAr: warn
+    });
+  }
+
+  if (textEntries.length === 0) {
+    allIssues.push({
+      lineOrIndex: 0,
+      field: 'zip',
+      severity: 'error',
+      messageAr: `لم يتم العثور على ملفات أسئلة (.json / .txt / .csv) داخل الأرشيف "${archiveName}".`
+    });
+    return {
+      report: { valid: false, questions: [], issues: allIssues },
+      imageCount: mediaSeq,
+      previewDataUrls
+    };
+  }
+
+  const resolveBundledSlide = (rawUrl?: string) => {
+    if (!rawUrl) return undefined;
+    const trimmed = rawUrl.trim();
+    if (!trimmed || /^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:') || trimmed.startsWith('idb://')) {
+      return undefined;
+    }
+    const norm = normalizeZipLookupPath(trimmed);
+    const exact = savedMediaByPath.get(norm);
+    if (exact) return exact;
+    const base = norm.split('/').pop() || '';
+    return base ? savedMediaByPath.get(base) : undefined;
+  };
+
+  for (const entry of textEntries) {
+    const subReport = parseAndValidateQuestionsJsonOrCsv(entry.content, entry.name, {
+      blockId: defaults.blockId || undefined,
+      subjectId: defaults.subjectId || undefined,
+      topicId: defaults.topicId || undefined,
+      terms: defaults.terms || []
+    });
+    for (const q of subReport.questions) {
+      const hit = resolveBundledSlide(q.imageUrl);
+      if (hit) {
+        q.imageUrl = `idb://${hit.idbKey}`;
+      }
+      allQuestions.push(q);
+    }
+    allIssues.push(...subReport.issues);
+  }
+
+  const hasErrors = allIssues.some((i) => i.severity === 'error');
+  return {
+    report: {
+      valid: allQuestions.length > 0 && !hasErrors,
+      questions: allQuestions,
+      issues: allIssues
+    },
+    imageCount: mediaSeq,
+    previewDataUrls
+  };
+}
+
+function buildSimpleStoredZip(entries: Array<{ path: string; bytes: Uint8Array }>): Uint8Array {
+  const encoder = new TextEncoder();
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let c = i;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    crcTable[i] = c >>> 0;
+  }
+  const crc32 = (buf: Uint8Array): number => {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i += 1) {
+      crc = crcTable[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const nameBytes = encoder.encode(entry.path.replace(/^\/+/, ''));
+    const data = entry.bytes;
+    const crc = crc32(data);
+
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    localParts.push(localHeader, data);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+    centralParts.push(centralHeader);
+
+    offset += localHeader.length + data.length;
+  }
+
+  const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const totalLen = offset + centralSize + eocd.length;
+  const out = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const p of localParts) {
+    out.set(p, pos);
+    pos += p.length;
+  }
+  for (const p of centralParts) {
+    out.set(p, pos);
+    pos += p.length;
+  }
+  out.set(eocd, pos);
+  return out;
+}
+
+function dataUrlToBytesAndExt(dataUrl: string): { bytes: Uint8Array; ext: string } | null {
+  const match = /^data:([^;,]+);base64,(.+)$/i.exec(dataUrl.trim());
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  const b64 = match[2];
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const ext =
+      mime.includes('png')
+        ? 'png'
+        : mime.includes('webp')
+          ? 'webp'
+          : mime.includes('gif')
+            ? 'gif'
+            : mime.includes('svg')
+              ? 'svg'
+              : 'jpg';
+    return { bytes, ext };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Exports a standalone Quiz Question Bank as a portable .zip archive containing
+ * `questions.json` plus any embedded `idb://` or `data:image/` slide images in `images/`.
+ */
+export async function buildStandaloneQuizZipBytesAsync(
+  questions: UnifiedQuizQuestion[],
+  meta?: { title?: string; scopeLabel?: string }
+): Promise<{ zipBytes: Uint8Array; imageCount: number }> {
+  const mediaEntries: Array<{ path: string; bytes: Uint8Array }> = [];
+  const exportedQuestions: UnifiedQuizQuestion[] = [];
+  let imgIdx = 0;
+
+  for (const q of questions) {
+    const cloned: UnifiedQuizQuestion = { ...q };
+    const rawImg = (cloned.imageUrl || '').trim();
+    let resolvedDataUrl: string | null = null;
+    if (rawImg.startsWith('idb://')) {
+      const rec = await getLocalMediaRecord(rawImg.slice(6).trim());
+      if (rec?.dataUrl) resolvedDataUrl = rec.dataUrl;
+    } else if (rawImg.startsWith('data:image/')) {
+      resolvedDataUrl = rawImg;
+    }
+
+    if (resolvedDataUrl) {
+      const parsed = dataUrlToBytesAndExt(resolvedDataUrl);
+      if (parsed) {
+        imgIdx += 1;
+        const relPath = `images/slide_${String(imgIdx).padStart(2, '0')}.${parsed.ext}`;
+        mediaEntries.push({ path: relPath, bytes: parsed.bytes });
+        cloned.imageUrl = relPath;
+      }
+    }
+    exportedQuestions.push(cloned);
+  }
+
+  const payload = {
+    format: 'umedt-standalone-quiz-bank',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    title: meta?.title || 'UMEDT Quiz Bank',
+    scope: meta?.scopeLabel || 'Standalone',
+    questions: exportedQuestions
+  };
+
+  const encoder = new TextEncoder();
+  const entries: Array<{ path: string; bytes: Uint8Array }> = [
+    { path: 'questions.json', bytes: encoder.encode(JSON.stringify(payload, null, 2)) },
+    ...mediaEntries
+  ];
+
+  return {
+    zipBytes: buildSimpleStoredZip(entries),
+    imageCount: imgIdx
+  };
 }
