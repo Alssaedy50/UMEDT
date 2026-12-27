@@ -13,6 +13,8 @@ import {
   FileText,
   Trash2,
   Eye,
+  EyeOff,
+  Edit3,
   BookOpen,
   Award,
   Check,
@@ -25,11 +27,13 @@ import {
   ThumbsDown
 } from 'lucide-react';
 import { SmoothImageLightbox, SmoothLightboxMedia } from './SmoothImageLightbox';
+import { SlideOcclusionEditorModal } from './SlideOcclusionEditorModal';
 import {
   DictionaryTerm,
   TopicArticle,
   MedicalBlock,
   MedicalSubject,
+  SlideOcclusionMask,
   UnifiedQuizQuestion,
   UnifiedQuestionType,
   UnifiedQuizOption,
@@ -193,6 +197,64 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const slideUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [onlySlidesMode, setOnlySlidesMode] = useState<boolean>(false);
   const [zoomedSlideMedia, setZoomedSlideMedia] = useState<SmoothLightboxMedia | null>(null);
+  const [revealedMasksByQuestion, setRevealedMasksByQuestion] = useState<Record<string, string[]>>({});
+  const [editingOcclusionState, setEditingOcclusionState] = useState<{
+    questionId: string;
+    imageSrc: string;
+    masks: SlideOcclusionMask[];
+  } | null>(null);
+  const maskLongPressTimerRef = useRef<number | null>(null);
+  const maskLongPressFiredRef = useRef<boolean>(false);
+
+  const toggleSingleOcclusionMask = (questionId: string, maskId: string) => {
+    setRevealedMasksByQuestion((prev) => {
+      const cur = prev[questionId] || [];
+      const exists = cur.includes(maskId);
+      return {
+        ...prev,
+        [questionId]: exists ? cur.filter((id) => id !== maskId) : [...cur, maskId]
+      };
+    });
+  };
+
+  const toggleAllOcclusionMasks = (questionId: string, masks: SlideOcclusionMask[]) => {
+    if (!masks || masks.length === 0) return;
+    setRevealedMasksByQuestion((prev) => {
+      const cur = prev[questionId] || [];
+      const allRevealed = cur.length >= masks.length;
+      return {
+        ...prev,
+        [questionId]: allRevealed ? [] : masks.map((m) => m.id)
+      };
+    });
+  };
+
+  const revealAllOcclusionMasksForQuestion = (questionId: string, masks?: SlideOcclusionMask[]) => {
+    if (!masks || masks.length === 0) return;
+    setRevealedMasksByQuestion((prev) => ({
+      ...prev,
+      [questionId]: masks.map((m) => m.id)
+    }));
+  };
+
+  const handleSaveEditedOcclusionMasks = (questionId: string, updatedMasks: SlideOcclusionMask[]) => {
+    const cleanMasks = updatedMasks.length > 0 ? updatedMasks : undefined;
+    const nextAll = questions.map((q) =>
+      q.id === questionId ? { ...q, occlusionMasks: cleanMasks } : q
+    );
+    onSaveQuestions(nextAll);
+    setSessionQuestions((prev) =>
+      prev.map((q) => (q.id === questionId ? { ...q, occlusionMasks: cleanMasks } : q))
+    );
+    setRevealedMasksByQuestion((prev) => ({ ...prev, [questionId]: [] }));
+    setEditingOcclusionState(null);
+    showToast(
+      cleanMasks
+        ? `تم حفظ ${cleanMasks.length} مربع تغطية على السلايد`
+        : 'تم مسح مربعات التغطية من السلايد',
+      'success'
+    );
+  };
 
   useEffect(() => {
     if (initialTopicId) setSelectedTopicId(initialTopicId);
@@ -258,6 +320,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       setSessionQuestions(prepared);
       setCurrentIdx(0);
       setUserResponses({});
+    setRevealedMasksByQuestion({});
       setElapsedSeconds(0);
       setRemainingSeconds(examDur > 0 ? examDur * 60 : null);
       setCompletedAttempt(null);
@@ -492,6 +555,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     setSessionQuestions(prepared);
     setCurrentIdx(0);
     setUserResponses({});
+    setRevealedMasksByQuestion({});
     setElapsedSeconds(0);
     setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : null);
     setCompletedAttempt(null);
@@ -1592,55 +1656,191 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     </p>
                   )}
 
-                  {currentQuestion.imageUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 relative group">
-                      {isResolvingOfflineImg &&
-                      currentQuestion.imageUrl.startsWith('idb://') &&
-                      !offlineQuestionImgSrc ? (
-                        <div className="p-8 text-center text-xs font-bold text-slate-400">
-                          جاري تحميل صورة السلايد...
+                  {currentQuestion.imageUrl && (() => {
+                    const activeSrc = offlineQuestionImgSrc || currentQuestion.imageUrl || '';
+                    const qMasks = currentQuestion.occlusionMasks || [];
+                    const qRevealed = revealedMasksByQuestion[currentQuestion.id] || [];
+                    const allMasksShown = qMasks.length > 0 && qRevealed.length >= qMasks.length;
+                    const canShowImg =
+                      !questionImgFailed &&
+                      Boolean(offlineQuestionImgSrc || !currentQuestion.imageUrl.startsWith('idb://'));
+
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 text-center">
+                          {isResolvingOfflineImg &&
+                          currentQuestion.imageUrl.startsWith('idb://') &&
+                          !offlineQuestionImgSrc ? (
+                            <div className="p-8 text-center text-xs font-bold text-slate-400">
+                              جاري تحميل صورة السلايد...
+                            </div>
+                          ) : canShowImg ? (
+                            <div
+                              onClick={() =>
+                                setZoomedSlideMedia({
+                                  src: activeSrc,
+                                  fileName: `UMEDT_Slide_${currentIdx + 1}.png`
+                                })
+                              }
+                              className="relative inline-block max-w-full leading-none cursor-zoom-in align-top"
+                            >
+                              <img
+                                src={activeSrc}
+                                alt="Clinical slide"
+                                referrerPolicy="no-referrer"
+                                onError={() => setQuestionImgFailed(true)}
+                                className="block max-w-full max-h-[52dvh] w-auto h-auto mx-auto select-none"
+                              />
+                              {qMasks.map((m, mIdx) => {
+                                const isMaskRev = qRevealed.includes(m.id);
+                                return (
+                                  <button
+                                    key={m.id}
+                                    type="button"
+                                    onPointerDown={(e) => {
+                                      e.stopPropagation();
+                                      maskLongPressFiredRef.current = false;
+                                      if (maskLongPressTimerRef.current !== null) {
+                                        window.clearTimeout(maskLongPressTimerRef.current);
+                                      }
+                                      maskLongPressTimerRef.current = window.setTimeout(() => {
+                                        maskLongPressFiredRef.current = true;
+                                        const labelTxt =
+                                          [m.label, m.labelAr].filter(Boolean).join(' — ') ||
+                                          `السهم #${mIdx + 1}`;
+                                        showToast(`#${mIdx + 1}: ${labelTxt}`, 'info');
+                                      }, 420);
+                                    }}
+                                    onPointerUp={(e) => {
+                                      e.stopPropagation();
+                                      if (maskLongPressTimerRef.current !== null) {
+                                        window.clearTimeout(maskLongPressTimerRef.current);
+                                        maskLongPressTimerRef.current = null;
+                                      }
+                                    }}
+                                    onPointerLeave={() => {
+                                      if (maskLongPressTimerRef.current !== null) {
+                                        window.clearTimeout(maskLongPressTimerRef.current);
+                                        maskLongPressTimerRef.current = null;
+                                      }
+                                    }}
+                                    onPointerCancel={() => {
+                                      if (maskLongPressTimerRef.current !== null) {
+                                        window.clearTimeout(maskLongPressTimerRef.current);
+                                        maskLongPressTimerRef.current = null;
+                                      }
+                                    }}
+                                    onContextMenu={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      const labelTxt =
+                                        [m.label, m.labelAr].filter(Boolean).join(' — ') ||
+                                        `السهم #${mIdx + 1}`;
+                                      showToast(`#${mIdx + 1}: ${labelTxt}`, 'info');
+                                    }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (maskLongPressFiredRef.current) {
+                                        maskLongPressFiredRef.current = false;
+                                        return;
+                                      }
+                                      toggleSingleOcclusionMask(currentQuestion.id, m.id);
+                                    }}
+                                    style={{
+                                      left: `${m.x}%`,
+                                      top: `${m.y}%`,
+                                      width: `${m.w}%`,
+                                      height: `${m.h}%`
+                                    }}
+                                    className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
+                                      isMaskRev
+                                        ? 'bg-transparent border-emerald-400/45 border-dashed'
+                                        : 'bg-slate-950/95 border-emerald-400/75 shadow-xs'
+                                    }`}
+                                  >
+                                    {!isMaskRev && (
+                                      <span className="text-[10px] font-extrabold text-emerald-300 leading-none">
+                                        {mIdx + 1}
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="p-4 text-center space-y-2">
+                              <p className="text-xs text-slate-300">
+                                Unable to load image directly in the app (an internet connection may be required).
+                              </p>
+                              <a
+                                href={currentQuestion.imageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                              >
+                                View Source Image
+                              </a>
+                            </div>
+                          )}
                         </div>
-                      ) : !questionImgFailed &&
-                        (offlineQuestionImgSrc || !currentQuestion.imageUrl.startsWith('idb://')) ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setZoomedSlideMedia({
-                              src: offlineQuestionImgSrc || currentQuestion.imageUrl || '',
-                              caption:
-                                currentQuestion.imageCaption ||
-                                currentQuestion.questionEn ||
-                                'Practical Slide'
-                            })
-                          }
-                          className="w-full block relative focus:outline-none"
-                          title="Tap to zoom slide"
-                        >
-                          <img
-                            src={offlineQuestionImgSrc || currentQuestion.imageUrl}
-                            alt="Clinical slide"
-                            referrerPolicy="no-referrer"
-                            onError={() => setQuestionImgFailed(true)}
-                            className="w-full max-h-[52dvh] object-contain mx-auto cursor-zoom-in"
-                          />
-                        </button>
-                      ) : (
-                        <div className="p-4 text-center space-y-2">
-                          <p className="text-xs text-slate-300">
-                            Unable to load image directly in the app (an internet connection may be required).
-                          </p>
-                          <a
-                            href={currentQuestion.imageUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-                          >
-                            View Source Image
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  )}
+
+                        {canShowImg && (
+                          <div className="flex items-center justify-end gap-1.5 px-0.5">
+                            {qMasks.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => toggleAllOcclusionMasks(currentQuestion.id, qMasks)}
+                                className={`h-7 px-2 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors ${
+                                  allMasksShown
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                                }`}
+                                title="إظهار / إخفاء أسماء الأسهم"
+                              >
+                                {allMasksShown ? (
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" />
+                                )}
+                                <span className="font-mono text-[10px]">
+                                  {qRevealed.length}/{qMasks.length}
+                                </span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingOcclusionState({
+                                  questionId: currentQuestion.id,
+                                  imageSrc: activeSrc,
+                                  masks: qMasks
+                                })
+                              }
+                              className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-500 inline-flex items-center justify-center transition-colors"
+                              title="تغطية أو تعديل أسماء الأسهم"
+                              aria-label="Edit arrow occlusion masks"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setZoomedSlideMedia({
+                                  src: activeSrc,
+                                  fileName: `UMEDT_Slide_${currentIdx + 1}.png`
+                                })
+                              }
+                              className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-500 inline-flex items-center justify-center transition-colors"
+                              title="تكبير السلايد"
+                              aria-label="Zoom slide"
+                            >
+                              <ZoomIn className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Options for Single Choice / Multiple Select / True-False / Image-Based MCQ */}
                   {(currentQuestion.type === 'single_choice' ||
@@ -1756,15 +1956,19 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           {currentUserResp.textAnswer.trim() && (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setUserResponses((prev) => ({
                                   ...prev,
                                   [currentQuestion.id]: {
                                     ...currentUserResp,
                                     revealedInstant: true
                                   }
-                                }))
-                              }
+                                }));
+                                revealAllOcclusionMasksForQuestion(
+                                  currentQuestion.id,
+                                  currentQuestion.occlusionMasks
+                                );
+                              }}
                               className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -1773,15 +1977,19 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           )}
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
                               setUserResponses((prev) => ({
                                 ...prev,
                                 [currentQuestion.id]: {
                                   ...currentUserResp,
                                   revealedInstant: true
                                 }
-                              }))
-                            }
+                              }));
+                              revealAllOcclusionMasksForQuestion(
+                                currentQuestion.id,
+                                currentQuestion.occlusionMasks
+                              );
+                            }}
                             className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -2886,9 +3094,41 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
         )}
       </div>
       <SmoothImageLightbox
-        media={zoomedSlideMedia}
+        media={
+          zoomedSlideMedia
+            ? {
+                ...zoomedSlideMedia,
+                occlusionMasks: currentQuestion?.occlusionMasks,
+                revealedMaskIds: currentQuestion
+                  ? revealedMasksByQuestion[currentQuestion.id] || []
+                  : [],
+                onToggleMask: currentQuestion
+                  ? (maskId) => toggleSingleOcclusionMask(currentQuestion.id, maskId)
+                  : undefined,
+                onToggleAllMasks:
+                  currentQuestion && currentQuestion.occlusionMasks?.length
+                    ? () =>
+                        toggleAllOcclusionMasks(
+                          currentQuestion.id,
+                          currentQuestion.occlusionMasks || []
+                        )
+                    : undefined
+              }
+            : null
+        }
         onClose={() => setZoomedSlideMedia(null)}
         showToast={showToast}
+      />
+      <SlideOcclusionEditorModal
+        isOpen={Boolean(editingOcclusionState)}
+        imageSrc={editingOcclusionState?.imageSrc || ''}
+        initialMasks={editingOcclusionState?.masks || []}
+        onSave={(updatedMasks) => {
+          if (editingOcclusionState) {
+            handleSaveEditedOcclusionMasks(editingOcclusionState.questionId, updatedMasks);
+          }
+        }}
+        onClose={() => setEditingOcclusionState(null)}
       />
     </div>
   );

@@ -2,7 +2,8 @@ import { sanitizeSvgHtml } from '../utils/svgSanitizer';
 import React, { useEffect, useRef, useState } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { createPortal } from 'react-dom';
-import { Download, RotateCw, RotateCcw, X, Check } from 'lucide-react';
+import { Download, RotateCw, RotateCcw, X, Check, Eye, EyeOff } from 'lucide-react';
+import { SlideOcclusionMask } from '../types/lexicon';
 import {
   base64ToUint8Array,
   prepareAndDownloadFile,
@@ -14,6 +15,10 @@ export interface SmoothLightboxMedia {
   svgHtml?: string;
   caption?: string;
   fileName?: string;
+  occlusionMasks?: SlideOcclusionMask[];
+  revealedMaskIds?: string[];
+  onToggleMask?: (maskId: string) => void;
+  onToggleAllMasks?: () => void;
 }
 
 interface SmoothImageLightboxProps {
@@ -162,6 +167,21 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
 
   const [isSaving, setIsSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
+  const [termBanner, setTermBanner] = useState<string | null>(null);
+  const termBannerTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const tapCandidateRef = useRef<{ maskId: string; maskIdx: number; x: number; y: number; firedLong: boolean } | null>(null);
+  const mediaRef = useRef(media);
+  mediaRef.current = media;
+
+  const showTermBanner = (text: string) => {
+    setTermBanner(text);
+    if (termBannerTimerRef.current !== null) window.clearTimeout(termBannerTimerRef.current);
+    termBannerTimerRef.current = window.setTimeout(() => {
+      setTermBanner(null);
+      termBannerTimerRef.current = null;
+    }, 2800);
+  };
 
   const applyTransformNow = (withSmoothTransition = false) => {
     const el = contentRef.current;
@@ -205,6 +225,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
     panStartRef.current = null;
     setSavedOk(false);
     setIsSaving(false);
+    setTermBanner(null);
     applyTransformNow(false);
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -221,6 +242,14 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
+      }
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      if (termBannerTimerRef.current !== null) {
+        window.clearTimeout(termBannerTimerRef.current);
+        termBannerTimerRef.current = null;
       }
     };
   }, [media?.src, media?.svgHtml]);
@@ -264,6 +293,12 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
       refreshBounds();
       stopPendingTransition();
 
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      tapCandidateRef.current = null;
+
       if (e.touches.length === 2) {
         e.preventDefault();
         const t0 = e.touches[0];
@@ -282,6 +317,21 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
       } else if (e.touches.length === 1) {
         e.preventDefault();
         const t0 = e.touches[0];
+        const hitMaskEl = (e.target as HTMLElement | null)?.closest?.('[data-lb-mask-id]') as HTMLElement | null;
+        if (hitMaskEl) {
+          const mId = hitMaskEl.getAttribute('data-lb-mask-id') || '';
+          const mIdx = Number(hitMaskEl.getAttribute('data-lb-mask-idx') || '0');
+          tapCandidateRef.current = { maskId: mId, maskIdx: mIdx, x: t0.clientX, y: t0.clientY, firedLong: false };
+          longPressTimerRef.current = window.setTimeout(() => {
+            if (!tapCandidateRef.current || tapCandidateRef.current.maskId !== mId) return;
+            tapCandidateRef.current.firedLong = true;
+            const found = (mediaRef.current?.occlusionMasks || []).find((m) => m.id === mId);
+            const labelText = found
+              ? [found.label, found.labelAr].filter(Boolean).join(' — ') || `السهم #${mIdx + 1}`
+              : `السهم #${mIdx + 1}`;
+            showTermBanner(`#${mIdx + 1}: ${labelText}`);
+          }, 420);
+        }
         const now = Date.now();
         const tapDist = Math.hypot(t0.clientX - lastTapRef.current.x, t0.clientY - lastTapRef.current.y);
         if (now - lastTapRef.current.time < 280 && tapDist < 44) {
@@ -342,6 +392,13 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         scheduleTransform();
       } else if (e.touches.length === 1 && panStartRef.current) {
         const t0 = e.touches[0];
+        if (tapCandidateRef.current && Math.hypot(t0.clientX - tapCandidateRef.current.x, t0.clientY - tapCandidateRef.current.y) > 9) {
+          if (longPressTimerRef.current !== null) {
+            window.clearTimeout(longPressTimerRef.current);
+            longPressTimerRef.current = null;
+          }
+          tapCandidateRef.current = null;
+        }
         if (transformRef.current.scale > 1.01) {
           const clamped = clampPan(
             panStartRef.current.startX + (t0.clientX - panStartRef.current.x),
@@ -372,6 +429,14 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
           startY: transformRef.current.y
         };
       } else if (e.touches.length === 0) {
+        if (longPressTimerRef.current !== null) {
+          window.clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+        }
+        if (tapCandidateRef.current && !tapCandidateRef.current.firedLong) {
+          mediaRef.current?.onToggleMask?.(tapCandidateRef.current.maskId);
+        }
+        tapCandidateRef.current = null;
         panStartRef.current = null;
         if (transformRef.current.scale <= 1.03) {
           transformRef.current = { ...transformRef.current, scale: 1, x: 0, y: 0 };
@@ -460,22 +525,92 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
               dangerouslySetInnerHTML={{ __html: sanitizeSvgHtml(media.svgHtml) }}
             />
           ) : (
-            <img
-              src={media.src}
-              alt={media.caption || 'Preview'}
-              draggable={false}
-              decoding="async"
-              className="max-w-[100vw] max-h-[86dvh] object-contain pointer-events-none"
-            />
+            <div className="relative inline-block leading-none">
+              <img
+                src={media.src}
+                alt="Slide Preview"
+                draggable={false}
+                decoding="async"
+                className="block max-w-[100vw] max-h-[86dvh] w-auto h-auto object-contain pointer-events-none"
+              />
+              {(media.occlusionMasks || []).map((m, idx) => {
+                const isRevealed = (media.revealedMaskIds || []).includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    data-lb-mask-id={m.id}
+                    data-lb-mask-idx={idx}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      media.onToggleMask?.(m.id);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const labelText = [m.label, m.labelAr].filter(Boolean).join(' — ') || `السهم #${idx + 1}`;
+                      showTermBanner(`#${idx + 1}: ${labelText}`);
+                    }}
+                    style={{
+                      left: `${m.x}%`,
+                      top: `${m.y}%`,
+                      width: `${m.w}%`,
+                      height: `${m.h}%`
+                    }}
+                    className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
+                      isRevealed
+                        ? 'bg-transparent border-emerald-400/45 border-dashed'
+                        : 'bg-slate-950/95 border-emerald-400/75 shadow-sm'
+                    }`}
+                  >
+                    {!isRevealed && (
+                      <span className="text-[10px] font-extrabold text-emerald-300 leading-none">
+                        {idx + 1}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
+
+      {/* Long-press Term Name Notification Banner */}
+      {termBanner && (
+        <div
+          dir="auto"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[10001] max-w-[90vw] px-3.5 py-2 rounded-2xl bg-emerald-950/95 border border-emerald-400/50 text-emerald-100 text-xs font-extrabold shadow-2xl text-center"
+        >
+          {termBanner}
+        </div>
+      )}
 
       {/* Fixed Tiny Bottom Control Bar (Locked Size — NEVER Scales with Image!) */}
       <div
         className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[10000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-white/15 shadow-2xl"
         style={{ touchAction: 'manipulation' }}
       >
+        {(media.occlusionMasks?.length || 0) > 0 && media.onToggleAllMasks && (
+          <button
+            type="button"
+            onClick={() => media.onToggleAllMasks?.()}
+            className={`h-7 w-7 rounded-full inline-flex items-center justify-center transition-colors ${
+              (media.revealedMaskIds?.length || 0) >= (media.occlusionMasks?.length || 0)
+                ? 'bg-emerald-600 text-white'
+                : 'bg-white/10 hover:bg-emerald-600/80 text-white'
+            }`}
+            title="إظهار / إخفاء كل أسماء الأسهم"
+            aria-label="Toggle all arrow labels"
+          >
+            {(media.revealedMaskIds?.length || 0) >= (media.occlusionMasks?.length || 0) ? (
+              <EyeOff className="w-3.5 h-3.5" />
+            ) : (
+              <Eye className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+
         <button
           type="button"
           disabled={isSaving}

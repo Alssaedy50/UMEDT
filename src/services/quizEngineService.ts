@@ -579,6 +579,10 @@ export function validateSingleQuizQuestion(
     questionAr: q.questionAr?.trim(),
     imageUrl: q.imageUrl?.trim(),
     imageCaption: q.imageCaption?.trim(),
+    occlusionMasks:
+      Array.isArray(q.occlusionMasks) && q.occlusionMasks.length > 0
+        ? q.occlusionMasks
+        : undefined,
     options: normalizedOptions,
     correctOptionKeys: normalizedTfKey,
     matchingPairs: q.matchingPairs,
@@ -900,6 +904,38 @@ export function parseAndValidateQuestionsJsonOrCsv(
           defaults.terms
         );
 
+        const rawMasksSource = Array.isArray(rawItem.occlusionMasks)
+          ? rawItem.occlusionMasks
+          : Array.isArray(rawItem.masks)
+            ? rawItem.masks
+            : Array.isArray(rawItem.occlusions)
+              ? rawItem.occlusions
+              : Array.isArray(rawItem.labelMasks)
+                ? rawItem.labelMasks
+                : [];
+        const normalizedOcclusionMasks = rawMasksSource
+          .filter((m: unknown) => Boolean(m && typeof m === 'object'))
+          .map((m: unknown, mIdx: number) => {
+            const obj = m as Record<string, unknown>;
+            const x = Math.max(0, Math.min(100, Number(obj.x ?? obj.left ?? 0)));
+            const y = Math.max(0, Math.min(100, Number(obj.y ?? obj.top ?? 0)));
+            const w = Math.max(1, Math.min(100 - x, Number(obj.w ?? obj.width ?? 10)));
+            const h = Math.max(1, Math.min(100 - y, Number(obj.h ?? obj.height ?? 5)));
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) {
+              return null;
+            }
+            return {
+              id: String(obj.id || `mask-${qNum}-${mIdx}`),
+              x: Math.round(x * 100) / 100,
+              y: Math.round(y * 100) / 100,
+              w: Math.round(w * 100) / 100,
+              h: Math.round(h * 100) / 100,
+              label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : undefined,
+              labelAr: typeof obj.labelAr === 'string' && obj.labelAr.trim() ? obj.labelAr.trim() : undefined
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null);
+
         const check = validateSingleQuizQuestion(
           {
             id: rawItem.id ? String(rawItem.id) : `json-q-${Date.now()}-${qNum}`,
@@ -914,6 +950,8 @@ export function parseAndValidateQuestionsJsonOrCsv(
               rawItem.imageCaption || rawItem.slideCaption || rawItem.caption
                 ? String(rawItem.imageCaption || rawItem.slideCaption || rawItem.caption)
                 : undefined,
+            occlusionMasks:
+              normalizedOcclusionMasks.length > 0 ? normalizedOcclusionMasks : undefined,
             options,
             correctOptionKeys,
             matchingPairs,

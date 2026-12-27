@@ -3,6 +3,7 @@ import type {
   MedicalBlock,
   MedicalSubject,
   AcademicBookResource,
+  SlideOcclusionMask,
   UnifiedQuizQuestion,
   QuizAttemptRecord,
   AcademicExamPackage,

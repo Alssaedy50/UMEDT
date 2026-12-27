@@ -2086,6 +2086,7 @@ export function generateStandaloneExamHtmlDocument(
       questionEn: q.questionEn,
       questionAr: q.questionAr || '',
       imageUrl: q.imageUrl || '',
+      occlusionMasks: q.occlusionMasks || [],
       options: q.options || [],
       correctOptionKeys: q.correctOptionKeys || [],
       acceptableAnswers: q.acceptableAnswers || [],
@@ -2257,12 +2258,19 @@ export function generateStandaloneExamHtmlDocument(
       margin: 0 0 0.55rem 0;
     }
     .q-img-wrap {
-      margin: 0.6rem 0;
+      margin: 0.6rem 0 0.25rem;
       text-align: center;
       background: #020617;
       border-radius: 0.85rem;
       overflow: hidden;
       border: 1px solid var(--border);
+    }
+    .q-img-frame {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      line-height: 0;
+      vertical-align: top;
       cursor: zoom-in;
     }
     .q-img {
@@ -2271,9 +2279,79 @@ export function generateStandaloneExamHtmlDocument(
       height: auto;
       max-height: 440px;
       width: auto;
-      object-fit: contain;
       margin: 0 auto;
+      user-select: none;
+      -webkit-user-select: none;
     }
+    .occ-mask {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      border: 1px solid rgba(52, 211, 153, 0.78);
+      background: rgba(2, 6, 23, 0.95);
+      color: #6ee7b7;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1;
+      padding: 0;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+      -webkit-touch-callout: none;
+    }
+    .occ-mask.revealed {
+      background: transparent;
+      border: 1px dashed rgba(52, 211, 153, 0.45);
+      color: transparent;
+    }
+    .slide-mini-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.35rem;
+      margin-bottom: 0.5rem;
+    }
+    .slide-mini-btn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 0.45rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.25rem;
+      cursor: pointer;
+    }
+    .slide-mini-btn.active {
+      background: var(--accent-strong);
+      border-color: var(--accent-strong);
+      color: #ffffff;
+    }
+    .term-toast {
+      display: none;
+      position: fixed;
+      top: max(0.85rem, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10002;
+      max-width: 90vw;
+      padding: 0.5rem 0.9rem;
+      border-radius: 0.9rem;
+      background: rgba(6, 78, 59, 0.96);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      color: #ecfdf5;
+      font-size: 0.78rem;
+      font-weight: 800;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+    .term-toast.visible { display: block; }
     .slide-lb {
       display: none;
       position: fixed;
@@ -2471,13 +2549,19 @@ export function generateStandaloneExamHtmlDocument(
     }
   </main>
 
+  <div id="termToast" class="term-toast" dir="auto"></div>
+
   <div id="slideLightbox" class="slide-lb">
     <div id="slideLightboxStage" class="slide-lb-stage">
       <div id="slideLightboxContent" class="slide-lb-content">
-        <img id="slideLightboxImg" src="" alt="Slide" draggable="false" />
+        <div class="q-img-frame" style="cursor:grab;">
+          <img id="slideLightboxImg" src="" alt="Slide" draggable="false" />
+          <div id="slideLightboxMasks"></div>
+        </div>
       </div>
     </div>
     <div class="slide-lb-pill">
+      <button type="button" id="lbToggleMasksBtn" class="slide-lb-pill-btn" style="display:none;" title="إظهار / إخفاء أسماء الأسهم" aria-label="Toggle arrow labels" onclick="toggleAllMasksInLightbox()">👁</button>
       <button type="button" class="slide-lb-pill-btn" title="حفظ الصورة" aria-label="Save image" onclick="downloadActiveSlide()">↓</button>
       <button type="button" class="slide-lb-pill-btn" title="تدوير" aria-label="Rotate" onclick="rotateSlideLightbox()">↻</button>
       <button type="button" class="slide-lb-pill-btn" title="إعادة ضبط" aria-label="Reset" onclick="resetSlideLightbox(true)">↺</button>
@@ -2499,9 +2583,123 @@ export function generateStandaloneExamHtmlDocument(
       image_based: 'Practical Slide'
     };
     var responses = {};
+    var revealedMasks = {};
     var graded = false;
     var showMistakesOnly = false;
     var remainingSec = DURATION_MIN > 0 ? DURATION_MIN * 60 : null;
+    var termToastTimer = null;
+    var cardLongPressTimer = null;
+    var cardLongPressFired = false;
+
+    function showTermToast(text) {
+      var el = document.getElementById('termToast');
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'term-toast visible';
+      if (termToastTimer) clearTimeout(termToastTimer);
+      termToastTimer = setTimeout(function() {
+        el.className = 'term-toast';
+        termToastTimer = null;
+      }, 2800);
+    }
+
+    function formatMaskLabel(qIdx, maskIdx) {
+      var q = QUESTIONS[qIdx];
+      var m = q && q.occlusionMasks ? q.occlusionMasks[maskIdx] : null;
+      if (!m) return '#' + (maskIdx + 1);
+      var parts = [];
+      if (m.label) parts.push(m.label);
+      if (m.labelAr) parts.push(m.labelAr);
+      return '#' + (maskIdx + 1) + ': ' + (parts.length ? parts.join(' — ') : ('السهم #' + (maskIdx + 1)));
+    }
+
+    function onCardMaskDown(ev, qIdx, maskIdx) {
+      ev.stopPropagation();
+      cardLongPressFired = false;
+      if (cardLongPressTimer) clearTimeout(cardLongPressTimer);
+      cardLongPressTimer = setTimeout(function() {
+        cardLongPressFired = true;
+        showTermToast(formatMaskLabel(qIdx, maskIdx));
+      }, 420);
+    }
+    function onCardMaskUp(ev) {
+      if (ev) ev.stopPropagation();
+      if (cardLongPressTimer) { clearTimeout(cardLongPressTimer); cardLongPressTimer = null; }
+    }
+    function onCardMaskClick(ev, qIdx, maskId) {
+      ev.stopPropagation();
+      if (cardLongPressFired) { cardLongPressFired = false; return; }
+      toggleSingleMask(qIdx, maskId);
+    }
+    function onCardMaskContext(ev, qIdx, maskIdx) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      showTermToast(formatMaskLabel(qIdx, maskIdx));
+    }
+
+    function toggleSingleMask(qIdx, maskId) {
+      var q = QUESTIONS[qIdx];
+      if (!q) return;
+      var cur = revealedMasks[q.id] || [];
+      var idx = cur.indexOf(maskId);
+      revealedMasks[q.id] = idx !== -1 ? cur.filter(function(id) { return id !== maskId; }) : cur.concat([maskId]);
+      updateSlideMasksOnly(qIdx);
+      if (lbState.qIdx === qIdx) renderLightboxMasks();
+    }
+
+    function toggleAllMasks(qIdx) {
+      var q = QUESTIONS[qIdx];
+      if (!q || !q.occlusionMasks || !q.occlusionMasks.length) return;
+      var cur = revealedMasks[q.id] || [];
+      if (cur.length >= q.occlusionMasks.length) {
+        revealedMasks[q.id] = [];
+      } else {
+        revealedMasks[q.id] = q.occlusionMasks.map(function(m) { return m.id; });
+      }
+      updateSlideMasksOnly(qIdx);
+      if (lbState.qIdx === qIdx) renderLightboxMasks();
+    }
+
+    function revealAllMasksForQId(qId) {
+      var qIdx = findQIndex(qId);
+      if (qIdx < 0) return;
+      var q = QUESTIONS[qIdx];
+      if (!q || !q.occlusionMasks || !q.occlusionMasks.length) return;
+      revealedMasks[q.id] = q.occlusionMasks.map(function(m) { return m.id; });
+      updateSlideMasksOnly(qIdx);
+      if (lbState.qIdx === qIdx) renderLightboxMasks();
+    }
+
+    function buildMasksOverlayHtml(qIdx, isLightbox) {
+      var q = QUESTIONS[qIdx];
+      if (!q || !q.occlusionMasks || !q.occlusionMasks.length) return '';
+      var cur = revealedMasks[q.id] || [];
+      var out = '';
+      for (var mIdx = 0; mIdx < q.occlusionMasks.length; mIdx++) {
+        var m = q.occlusionMasks[mIdx];
+        var isRev = cur.indexOf(m.id) !== -1;
+        if (isLightbox) {
+          out += '<button type="button" data-lb-mask-id="' + esc(m.id) + '" data-lb-mask-idx="' + mIdx + '" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;" onclick="event.stopPropagation();toggleSingleMask(' + qIdx + ',\\'' + esc(m.id) + '\\')" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+        } else {
+          out += '<button type="button" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;" onpointerdown="onCardMaskDown(event,' + qIdx + ',' + mIdx + ')" onpointerup="onCardMaskUp(event)" onpointerleave="onCardMaskUp()" onpointercancel="onCardMaskUp()" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')" onclick="onCardMaskClick(event,' + qIdx + ',\\'' + esc(m.id) + '\\')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+        }
+      }
+      return out;
+    }
+
+    function updateSlideMasksOnly(qIdx) {
+      var q = QUESTIONS[qIdx];
+      if (!q) return;
+      var layer = document.getElementById('qmasks-' + qIdx);
+      if (layer) layer.innerHTML = buildMasksOverlayHtml(qIdx, false);
+      var eyeBtn = document.getElementById('qeye-' + qIdx);
+      if (eyeBtn && q.occlusionMasks && q.occlusionMasks.length) {
+        var cur = revealedMasks[q.id] || [];
+        var allShown = cur.length >= q.occlusionMasks.length;
+        eyeBtn.className = 'slide-mini-btn' + (allShown ? ' active' : '');
+        eyeBtn.innerHTML = (allShown ? '🙈' : '👁') + ' <span>' + cur.length + '/' + q.occlusionMasks.length + '</span>';
+      }
+    }
 
     function esc(s) {
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -2516,11 +2714,42 @@ export function generateStandaloneExamHtmlDocument(
     }
 
     /* Automatic Gesture Lightbox (Pinch-to-Zoom + Double-Tap + Pan + Wheel + Bottom Mini Pill) */
-    var lbState = { scale: 1, x: 0, y: 0, rotate: 0, activeSrc: '' };
+    var lbState = { scale: 1, x: 0, y: 0, rotate: 0, activeSrc: '', qIdx: -1 };
     var lbPinch = null;
     var lbPan = null;
     var lbLastTap = { time: 0, x: 0, y: 0 };
     var lbBounds = { cx: 0, cy: 0, w: 360, h: 640 };
+    var lbLongPressTimer = null;
+    var lbTapCandidate = null;
+
+    function renderLightboxMasks() {
+      var container = document.getElementById('slideLightboxMasks');
+      var btn = document.getElementById('lbToggleMasksBtn');
+      if (!container) return;
+      if (lbState.qIdx < 0) {
+        container.innerHTML = '';
+        if (btn) btn.style.display = 'none';
+        return;
+      }
+      var q = QUESTIONS[lbState.qIdx];
+      var masks = q && q.occlusionMasks ? q.occlusionMasks : [];
+      container.innerHTML = buildMasksOverlayHtml(lbState.qIdx, true);
+      if (btn) {
+        if (masks.length > 0) {
+          var cur = revealedMasks[q.id] || [];
+          var allShown = cur.length >= masks.length;
+          btn.style.display = 'inline-flex';
+          btn.textContent = allShown ? '🙈' : '👁';
+          btn.style.background = allShown ? '#059669' : 'rgba(255,255,255,0.12)';
+        } else {
+          btn.style.display = 'none';
+        }
+      }
+    }
+
+    function toggleAllMasksInLightbox() {
+      if (lbState.qIdx >= 0) toggleAllMasks(lbState.qIdx);
+    }
 
     function refreshLbBounds() {
       var st = document.getElementById('slideLightboxStage');
@@ -2560,10 +2789,11 @@ export function generateStandaloneExamHtmlDocument(
     function openSlideLightbox(qIdx) {
       var q = QUESTIONS[qIdx];
       if (!q || !q.imageUrl) return;
-      lbState = { scale: 1, x: 0, y: 0, rotate: 0, activeSrc: q.imageUrl };
-      lbPinch = null; lbPan = null;
+      lbState = { scale: 1, x: 0, y: 0, rotate: 0, activeSrc: q.imageUrl, qIdx: qIdx };
+      lbPinch = null; lbPan = null; lbTapCandidate = null;
       var imgEl = document.getElementById('slideLightboxImg');
       imgEl.src = q.imageUrl;
+      renderLightboxMasks();
       document.getElementById('slideLightbox').className = 'slide-lb open';
       document.body.style.overflow = 'hidden';
       refreshLbBounds();
@@ -2592,6 +2822,8 @@ export function generateStandaloneExamHtmlDocument(
         refreshLbBounds();
         var el = document.getElementById('slideLightboxContent');
         if (el) el.style.transition = 'none';
+        if (lbLongPressTimer) { clearTimeout(lbLongPressTimer); lbLongPressTimer = null; }
+        lbTapCandidate = null;
         if (e.touches.length === 2) {
           e.preventDefault();
           var t0 = e.touches[0], t1 = e.touches[1];
@@ -2606,6 +2838,17 @@ export function generateStandaloneExamHtmlDocument(
         } else if (e.touches.length === 1) {
           e.preventDefault();
           var t = e.touches[0], now = Date.now();
+          var hitMask = e.target && e.target.closest ? e.target.closest('[data-lb-mask-id]') : null;
+          if (hitMask && lbState.qIdx >= 0) {
+            var mId = hitMask.getAttribute('data-lb-mask-id') || '';
+            var mIdx = Number(hitMask.getAttribute('data-lb-mask-idx') || '0');
+            lbTapCandidate = { maskId: mId, maskIdx: mIdx, x: t.clientX, y: t.clientY, firedLong: false };
+            lbLongPressTimer = setTimeout(function() {
+              if (!lbTapCandidate || lbTapCandidate.maskId !== mId) return;
+              lbTapCandidate.firedLong = true;
+              showTermToast(formatMaskLabel(lbState.qIdx, mIdx));
+            }, 420);
+          }
           var distTap = Math.hypot(t.clientX - lbLastTap.x, t.clientY - lbLastTap.y);
           if (now - lbLastTap.time < 280 && distTap < 44) {
             lbLastTap = { time: 0, x: 0, y: 0 };
@@ -2638,8 +2881,13 @@ export function generateStandaloneExamHtmlDocument(
           var c = next > 1 ? clampLbPan(rawX, rawY, next) : { x: 0, y: 0 };
           lbState.scale = next; lbState.x = c.x; lbState.y = c.y;
           applyLbTransform(false);
-        } else if (e.touches.length === 1 && lbPan && lbState.scale > 1.01) {
+        } else if (e.touches.length === 1 && lbPan) {
           var t = e.touches[0];
+          if (lbTapCandidate && Math.hypot(t.clientX - lbTapCandidate.x, t.clientY - lbTapCandidate.y) > 9) {
+            if (lbLongPressTimer) { clearTimeout(lbLongPressTimer); lbLongPressTimer = null; }
+            lbTapCandidate = null;
+          }
+          if (lbState.scale <= 1.01) return;
           var c = clampLbPan(lbPan.startX + (t.clientX - lbPan.x), lbPan.startY + (t.clientY - lbPan.y), lbState.scale);
           lbState.x = c.x; lbState.y = c.y;
           applyLbTransform(false);
@@ -2651,6 +2899,11 @@ export function generateStandaloneExamHtmlDocument(
           var t = e.touches[0];
           lbPan = { x: t.clientX, y: t.clientY, startX: lbState.x, startY: lbState.y };
         } else if (e.touches.length === 0) {
+          if (lbLongPressTimer) { clearTimeout(lbLongPressTimer); lbLongPressTimer = null; }
+          if (lbTapCandidate && !lbTapCandidate.firedLong && lbState.qIdx >= 0) {
+            toggleSingleMask(lbState.qIdx, lbTapCandidate.maskId);
+          }
+          lbTapCandidate = null;
           lbPan = null;
           if (lbState.scale <= 1.03) {
             lbState.scale = 1; lbState.x = 0; lbState.y = 0;
@@ -2723,6 +2976,7 @@ export function generateStandaloneExamHtmlDocument(
     function revealMulti(qId) {
       if (!responses[qId]) responses[qId] = { keys: [] };
       responses[qId].revealed = true;
+      revealAllMasksForQId(qId);
       updateQuestionCard(findQIndex(qId));
       updateProgress();
     }
@@ -2783,6 +3037,7 @@ export function generateStandaloneExamHtmlDocument(
 
     function resetExam() {
       responses = {};
+      revealedMasks = {};
       graded = false;
       showMistakesOnly = false;
       remainingSec = DURATION_MIN > 0 ? DURATION_MIN * 60 : null;
@@ -2899,8 +3154,16 @@ export function generateStandaloneExamHtmlDocument(
         html += '<p class="q-stem-en" dir="ltr">' + esc(q.questionEn) + '</p>';
         if (q.questionAr) html += '<p class="q-stem-ar" dir="auto">' + esc(q.questionAr) + '</p>';
         if (q.imageUrl && (q.imageUrl.indexOf('http') === 0 || q.imageUrl.indexOf('data:') === 0)) {
-          html += '<div class="q-img-wrap" onclick="openSlideLightbox(' + i + ')">';
+          var qMasksLen = (q.occlusionMasks || []).length;
+          html += '<div class="q-img-wrap"><div class="q-img-frame" onclick="openSlideLightbox(' + i + ')">';
           html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="Clinical slide" />';
+          html += '<div id="qmasks-' + i + '">' + buildMasksOverlayHtml(i, false) + '</div>';
+          html += '</div></div>';
+          html += '<div class="slide-mini-bar">';
+          if (qMasksLen > 0) {
+            html += '<button type="button" id="qeye-' + i + '" class="slide-mini-btn" title="إظهار / إخفاء أسماء الأسهم" onclick="toggleAllMasks(' + i + ')">👁 <span>0/' + qMasksLen + '</span></button>';
+          }
+          html += '<button type="button" class="slide-mini-btn" title="تكبير السلايد" onclick="openSlideLightbox(' + i + ')">🔍</button>';
           html += '</div>';
         }
         html += '<div id="qbody-' + i + '">' + built.bodyHtml + '</div>';

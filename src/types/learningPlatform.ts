@@ -40,6 +40,16 @@ export interface UnifiedMatchingPair {
   rightAr?: string;
 }
 
+export interface SlideOcclusionMask {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label?: string;
+  labelAr?: string;
+}
+
 export interface UnifiedQuizQuestion {
   id: string;
   type: UnifiedQuestionType;
@@ -47,6 +57,7 @@ export interface UnifiedQuizQuestion {
   questionAr?: string;
   imageUrl?: string;
   imageCaption?: string;
+  occlusionMasks?: SlideOcclusionMask[];
   options: UnifiedQuizOption[];
   correctOptionKeys: string[]; // e.g. ['B'] for SBA, ['A','C'] for multiple_select, ['T'] for true_false
   matchingPairs?: UnifiedMatchingPair[];
