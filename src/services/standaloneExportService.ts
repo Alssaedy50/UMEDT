@@ -2995,10 +2995,11 @@ export function generateStandaloneExamHtmlDocument(
       });
     }
 
-    function formatStructuredExplanationHtml(rawText, dir, highlightTerms, isAr) {
+    function formatStructuredExplanationHtml(rawText, dir, highlightTerms, isAr, primaryAnswer) {
       var cleaned = String(rawText || '').replace(/\\r\\n/g, '\\n').trim();
       if (!cleaned) return '';
       var out = [];
+      var bottomCalloutHtml = '';
       var working = cleaned;
 
       var starM = working.match(/^★\\s*([^:\\n]+:)\\s*([\\s\\S]*)$/);
@@ -3016,7 +3017,7 @@ export function generateStandaloneExamHtmlDocument(
           callBody = rest;
           working = '';
         }
-        out.push('<div class="exp-callout"><div class="exp-callout-title">★ ' + esc(badge) + '</div>' + (callBody ? '<div class="exp-callout-body">' + highlightInlineHtml(callBody, highlightTerms) + '</div>' : '') + '</div>');
+        bottomCalloutHtml = '<div class="exp-callout"><div class="exp-callout-title">★ ' + esc(badge) + '</div>' + (callBody ? '<div class="exp-callout-body">' + highlightInlineHtml(callBody, highlightTerms) + '</div>' : '') + '</div>';
       }
 
       var trailingDiag = null;
@@ -3098,7 +3099,14 @@ export function generateStandaloneExamHtmlDocument(
       }
 
       if (trailingDiag) {
-        out.push('<div class="exp-diag"><span class="exp-diag-lbl">' + esc(trailingDiag.label) + ':</span>' + esc(trailingDiag.body) + '</div>');
+        var normP = String(primaryAnswer || '').trim().toLowerCase();
+        var normD = String(trailingDiag.body || '').trim().toLowerCase();
+        if (!normP || normD !== normP) {
+          out.push('<div class="exp-diag"><span class="exp-diag-lbl">' + esc(trailingDiag.label) + ':</span>' + esc(trailingDiag.body) + '</div>');
+        }
+      }
+      if (bottomCalloutHtml) {
+        out.push(bottomCalloutHtml);
       }
       return '<div class="exp-wrap' + (isAr ? ' exp-wrap-ar' : '') + '" dir="' + dir + '">' + out.join('') + '</div>';
     }
@@ -3701,22 +3709,14 @@ export function generateStandaloneExamHtmlDocument(
       }
 
       var primaryAns = (q.correctOptionKeys || []).length ? q.correctOptionKeys.join(', ') : ((q.acceptableAnswers || [])[0] || '');
-      var altAnswers = (q.correctOptionKeys || []).length ? [] : (q.acceptableAnswers || []).slice(1);
       html += '<div class="q-exp' + (showExp ? ' visible' : '') + '">';
       if (primaryAns) {
         html += '<div class="ans-primary" dir="auto">Answer: ' + esc(primaryAns) + '</div>';
       }
-      if (altAnswers.length > 0) {
-        html += '<div class="ans-chips" dir="auto">';
-        for (var aIdx = 0; aIdx < altAnswers.length; aIdx++) {
-          html += '<span class="ans-chip">' + esc(altAnswers[aIdx]) + '</span>';
-        }
-        html += '</div>';
-      }
       var enTerms = (q.acceptableAnswers || []).concat((q.occlusionMasks || []).map(function(m) { return m.label || ''; }));
       var arTerms = (q.occlusionMasks || []).map(function(m) { return m.labelAr || ''; });
-      if (q.explanationEn) html += formatStructuredExplanationHtml(q.explanationEn, 'ltr', enTerms, false);
-      if (q.explanationAr && q.explanationAr !== q.explanationEn) html += formatStructuredExplanationHtml(q.explanationAr, 'rtl', arTerms, true);
+      if (q.explanationEn) html += formatStructuredExplanationHtml(q.explanationEn, 'ltr', enTerms, false, primaryAns);
+      if (q.explanationAr && q.explanationAr !== q.explanationEn) html += formatStructuredExplanationHtml(q.explanationAr, 'rtl', arTerms, true, primaryAns);
       html += '</div>';
 
       var statusBadge = '';
@@ -3761,13 +3761,12 @@ export function generateStandaloneExamHtmlDocument(
         html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="Clinical slide" />';
         html += '<div id="qmasks-' + i + '">' + buildMasksOverlayHtml(i, false) + '</div>';
         html += '</div></div>';
-        html += '<div class="slide-mini-bar">';
         if (qMasksLen > 0) {
           var allRev = revealedCount === qMasksLen;
+          html += '<div class="slide-mini-bar">';
           html += '<button type="button" id="qeye-' + i + '" class="slide-mini-btn' + (allRev ? ' active' : '') + '" title="إظهار / إخفاء أسماء الأسهم" onclick="toggleAllMasks(' + i + ')">👁 <span>' + revealedCount + '/' + qMasksLen + '</span></button>';
+          html += '</div>';
         }
-        html += '<button type="button" class="slide-mini-btn" title="تكبير السلايد" onclick="openSlideLightbox(' + i + ')">🔍</button>';
-        html += '</div>';
       }
       html += '<div id="qbody-' + i + '">' + built.bodyHtml + '</div>';
       html += '</div>';

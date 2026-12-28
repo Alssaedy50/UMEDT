@@ -4,6 +4,7 @@ interface StructuredExplanationViewProps {
   text?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   highlightTerms?: string[];
+  primaryAnswer?: string;
   muted?: boolean;
 }
 
@@ -25,39 +26,42 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function parseExplanationBlocks(raw: string): Block[] {
+function parseExplanationBlocks(raw: string, primaryAnswer?: string): Block[] {
   const cleaned = (raw || '').replace(/\r\n/g, '\n').trim();
   if (!cleaned) return [];
 
   const blocks: Block[] = [];
+  let bottomCallout: { type: 'callout'; badge: string; body: string } | null = null;
   let working = cleaned;
 
-  // 1. Extract leading ★ HIGH-YIELD / ★ متوقع callout if present
+  // 1. Extract leading ★ HIGH-YIELD / ★ متوقع callout (will be placed at the BOTTOM only!)
   const starMatch = working.match(/^★\s*([^:\n]+:)\s*([\s\S]*)$/);
   if (starMatch) {
     const badge = starMatch[1].replace(/:$/, '').trim();
     const rest = starMatch[2].trim();
-    // If rest contains a clear next section ("Description —", "Diagnosis:", newline, or "1. "), split callout body before it
     const splitIdx = rest.search(
       /\n|\b(?:Description|Microscopic|Gross|Key [Ff]eatures|Diagnosis|Pathogenesis|Clinical)\s*(?:—|:)|(?:^|\s)1\.\s+/
     );
     if (splitIdx > 0) {
-      blocks.push({
+      bottomCallout = {
         type: 'callout',
         badge,
         body: rest.slice(0, splitIdx).trim()
-      });
+      };
       working = rest.slice(splitIdx).trim();
     } else if (splitIdx === 0) {
-      blocks.push({ type: 'callout', badge, body: '' });
+      bottomCallout = { type: 'callout', badge, body: '' };
       working = rest;
     } else {
-      blocks.push({ type: 'callout', badge, body: rest });
+      bottomCallout = { type: 'callout', badge, body: rest };
       working = '';
     }
   }
 
-  if (!working) return blocks;
+  if (!working) {
+    if (bottomCallout) blocks.push(bottomCallout);
+    return blocks;
+  }
 
   // 2. Extract trailing Diagnosis: / التشخيص: block if present inline or on its own line
   let trailingDiag: { label: string; body: string } | null = null;
@@ -134,11 +138,19 @@ function parseExplanationBlocks(raw: string): Block[] {
   }
 
   if (trailingDiag) {
-    blocks.push({
-      type: 'diagnosis',
-      label: trailingDiag.label,
-      body: trailingDiag.body
-    });
+    const normPrimary = (primaryAnswer || '').trim().toLowerCase();
+    const normDiag = trailingDiag.body.trim().toLowerCase();
+    if (!normPrimary || normDiag !== normPrimary) {
+      blocks.push({
+        type: 'diagnosis',
+        label: trailingDiag.label,
+        body: trailingDiag.body
+      });
+    }
+  }
+
+  if (bottomCallout) {
+    blocks.push(bottomCallout);
   }
 
   return blocks;
@@ -242,9 +254,10 @@ export const StructuredExplanationView: React.FC<StructuredExplanationViewProps>
   text,
   dir = 'auto',
   highlightTerms = [],
+  primaryAnswer,
   muted = false
 }) => {
-  const blocks = parseExplanationBlocks(text || '');
+  const blocks = parseExplanationBlocks(text || '', primaryAnswer);
   if (blocks.length === 0) return null;
 
   return (

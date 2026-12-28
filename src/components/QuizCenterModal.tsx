@@ -2148,20 +2148,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                               </button>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setZoomedSlideMedia({
-                                  src: activeSrc,
-                                  fileName: `UMEDT_Slide_${currentIdx + 1}.png`
-                                })
-                              }
-                              className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-500 inline-flex items-center justify-center transition-colors"
-                              title="تكبير السلايد"
-                              aria-label="Zoom slide"
-                            >
-                              <ZoomIn className="w-3.5 h-3.5" />
-                            </button>
+
                           </div>
                         )}
                       </div>
@@ -2472,7 +2459,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       (currentQuestion.options?.length || 0) >= 2 &&
                       currentQuestion.correctOptionKeys?.length
                         ? currentQuestion.correctOptionKeys.join(', ')
-                        : (currentQuestion.acceptableAnswers || []).join(' / ');
+                        : (currentQuestion.acceptableAnswers || [])[0] || '';
                     return (
                     <div
                       className={`p-4 rounded-2xl border space-y-2 mt-3 ${
@@ -2512,6 +2499,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       <StructuredExplanationView
                         text={currentQuestion.explanationEn}
                         dir="ltr"
+                        primaryAnswer={modelAnswerDisplay}
                         highlightTerms={[
                           ...(currentQuestion.acceptableAnswers || []),
                           ...(currentQuestion.occlusionMasks || []).map((m) => m.label || '')
@@ -2713,7 +2701,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           Correct:{' '}
                           {q.correctOptionKeys?.length
                             ? q.correctOptionKeys.join(', ')
-                            : (q.acceptableAnswers || []).join(' | ')}
+                            : (q.acceptableAnswers || [])[0] || ''}
                         </p>
                         <StructuredExplanationView
                           text={q.explanationEn}

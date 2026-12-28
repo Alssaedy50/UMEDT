@@ -13,13 +13,12 @@ import {
   RotateCw,
   Minimize2,
   Plus,
-  ZoomIn,
   ArrowUp,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
-  ChevronUp
+  MoveHorizontal,
+  MoveVertical
 } from 'lucide-react';
 import { SlideOcclusionMask } from '../types/lexicon';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
@@ -89,7 +88,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
   const [undoStack, setUndoStack] = useState<SlideOcclusionMask[][]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [peekMode, setPeekMode] = useState<boolean>(false);
-  const [zoomLevel, setZoomLevel] = useState<1 | 2 | 3>(1);
+  const [zoomScale, setZoomScale] = useState<number>(1);
   const [showLabelsPanel, setShowLabelsPanel] = useState<boolean>(false);
   const [isDetectingAi, setIsDetectingAi] = useState<boolean>(false);
   const [aiStatusMsg, setAiStatusMsg] = useState<{
@@ -97,9 +96,17 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     text: string;
   } | null>(null);
 
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const interactionRef = useRef<InteractionState | null>(null);
   const movedDuringPointerRef = useRef<boolean>(false);
+  const zoomScaleRef = useRef<number>(1);
+  const pinchStartRef = useRef<{ dist: number; scale: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
+
+  useEffect(() => {
+    zoomScaleRef.current = zoomScale;
+  }, [zoomScale]);
 
   useEffect(() => {
     if (isOpen) {
@@ -107,12 +114,86 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
       setUndoStack([]);
       setSelectedId(null);
       setPeekMode(false);
-      setZoomLevel(1);
+      setZoomScale(1);
+      zoomScaleRef.current = 1;
       setShowLabelsPanel(false);
       setIsDetectingAi(false);
       setAiStatusMsg(null);
     }
   }, [isOpen, initialMasks]);
+
+  // Automatic pinch-to-zoom (2 fingers) + double-tap zoom on empty image area + wheel zoom
+  useEffect(() => {
+    if (!isOpen) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        interactionRef.current = null;
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        pinchStartRef.current = {
+          dist: Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)),
+          scale: zoomScaleRef.current
+        };
+      } else if (e.touches.length === 1) {
+        const target = e.target as HTMLElement | null;
+        const onControl = Boolean(target?.closest('[data-mask-box="1"], [data-resize-handle]'));
+        if (!onControl) {
+          const t0 = e.touches[0];
+          const now = Date.now();
+          const dist = Math.hypot(t0.clientX - lastTapRef.current.x, t0.clientY - lastTapRef.current.y);
+          if (now - lastTapRef.current.time < 280 && dist < 40) {
+            lastTapRef.current = { time: 0, x: 0, y: 0 };
+            setZoomScale((prev) => (prev > 1.25 ? 1 : 2.2));
+          } else {
+            lastTapRef.current = { time: now, x: t0.clientX, y: t0.clientY };
+          }
+        }
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartRef.current) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+        const next = round2(clamp(pinchStartRef.current.scale * (dist / pinchStartRef.current.dist), 1, 3.5));
+        setZoomScale(next);
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchStartRef.current = null;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 1.15 : 0.87;
+        setZoomScale((prev) => round2(clamp(prev * delta, 1, 3.5)));
+      }
+    };
+
+    stage.addEventListener('touchstart', onTouchStart, { passive: false });
+    stage.addEventListener('touchmove', onTouchMove, { passive: false });
+    stage.addEventListener('touchend', onTouchEnd, { passive: true });
+    stage.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    stage.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      stage.removeEventListener('touchstart', onTouchStart);
+      stage.removeEventListener('touchmove', onTouchMove);
+      stage.removeEventListener('touchend', onTouchEnd);
+      stage.removeEventListener('touchcancel', onTouchEnd);
+      stage.removeEventListener('wheel', onWheel);
+    };
+  }, [isOpen]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -131,11 +212,12 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchStartRef.current) return;
     const target = e.target as HTMLElement | null;
     const pt = getRelativePercent(e.clientX, e.clientY);
     if (!pt) return;
 
-    // 1. Check if grabbing a corner resize handle (with generous invisible touch target)
+    // 1. Corner resize handle (generous 32px touch target)
     const handleEl = target?.closest('[data-resize-handle]') as HTMLElement | null;
     if (handleEl) {
       const handle = handleEl.getAttribute('data-resize-handle') as ResizeHandle | null;
@@ -161,7 +243,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
       }
     }
 
-    // 2. Check if pressing on an existing mask box (select + drag to move)
+    // 2. Existing mask box (select + drag to move)
     const boxEl = target?.closest('[data-mask-box="1"]') as HTMLElement | null;
     if (boxEl) {
       const maskId = boxEl.getAttribute('data-mask-id');
@@ -186,12 +268,12 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
       }
     }
 
-    // 3. Empty canvas touch: NEVER auto-create a box (prevents accidental boxes on mobile!)
-    // When zoomed in, allow native scrolling of the stage container.
+    // 3. Empty canvas touch: NEVER auto-create a box (lets user pan/pinch-zoom cleanly)
     interactionRef.current = null;
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchStartRef.current) return;
     const inter = interactionRef.current;
     if (!inter) return;
     const pt = getRelativePercent(e.clientX, e.clientY);
@@ -272,16 +354,12 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     };
     setMasks((prev) => [...prev, newMask]);
     setSelectedId(newMask.id);
-    setAiStatusMsg({
-      type: 'info',
-      text: 'تم إضافة مربع جديد في المنتصف — اسحبه أو استخدم أزرار الطول والعرض والأسهم بالأسفل لضبطه بدقة.'
-    });
   };
 
   const handleAiAutoDetect = async () => {
     if (isDetectingAi) return;
     setIsDetectingAi(true);
-    setAiStatusMsg({ type: 'info', text: 'جاري تحليل السلايد بدقة عالية وكشف مواقع المصطلحات...' });
+    setAiStatusMsg({ type: 'info', text: 'جاري تحليل السلايد وكشف مواقع المصطلحات...' });
     const res = await detectSlideOcclusionMasksWithAiAsync(imageSrc);
     setIsDetectingAi(false);
     if (!res.ok) {
@@ -291,7 +369,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     if (res.masks.length === 0) {
       setAiStatusMsg({
         type: 'info',
-        text: 'لم يتم العثور على نصوص أو مسميات أسهم ظاهرة في هذه الصورة.'
+        text: 'لم يتم العثور على نصوص ظاهرة في هذه الصورة.'
       });
       return;
     }
@@ -300,7 +378,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     setSelectedId(res.masks[0]?.id || null);
     setAiStatusMsg({
       type: 'success',
-      text: `تم كشف وتغطية ${res.masks.length} مصطلح تلقائياً عبر ${res.sourceLabel || 'AI'} — اختر أي مربع لضبط أبعاده بدقة`
+      text: `تم كشف ${res.masks.length} مصطلح تلقائياً`
     });
   };
 
@@ -312,18 +390,14 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     if (res.refinedCount > 0 || res.removedEmptyCount > 0) {
       pushUndo(masks);
       setMasks(res.masks);
-      const parts: string[] = [];
-      if (res.refinedCount > 0) parts.push(`تضييق ${res.refinedCount} مربع على النص`);
-      if (res.rotatedCount > 0) parts.push(`تدوير ${res.rotatedCount} نص مائل`);
-      if (res.removedEmptyCount > 0) parts.push(`إزالة ${res.removedEmptyCount} مربع فارغ بدون كتابة`);
       setAiStatusMsg({
         type: 'success',
-        text: `تم ${parts.join(' + ')} — اضغط حفظ لتأكيد التعديل`
+        text: `تم تضييق ${res.refinedCount} مربع على النص`
       });
     } else {
       setAiStatusMsg({
         type: 'info',
-        text: 'المربعات الحالية مضبوطة بالفعل على حدود النص.'
+        text: 'المربعات مضبوطة بالفعل على النص.'
       });
     }
   };
@@ -338,9 +412,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     if (recordUndo) {
       pushUndo(masks);
     }
-    setMasks((prev) =>
-      prev.map((m) => (m.id === selectedId ? updater(m) : m))
-    );
+    setMasks((prev) => prev.map((m) => (m.id === selectedId ? updater(m) : m)));
   };
 
   const adjustWidth = (nextW: number, recordUndo = false) => {
@@ -362,11 +434,14 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
   };
 
   const nudgeSelected = (dx: number, dy: number) => {
-    updateSelectedGeometry((m) => ({
-      ...m,
-      x: round2(clamp(m.x + dx, 0, 100 - m.w)),
-      y: round2(clamp(m.y + dy, 0, 100 - m.h))
-    }), true);
+    updateSelectedGeometry(
+      (m) => ({
+        ...m,
+        x: round2(clamp(m.x + dx, 0, 100 - m.w)),
+        y: round2(clamp(m.y + dy, 0, 100 - m.h))
+      }),
+      true
+    );
   };
 
   const updateSelectedField = (
@@ -404,68 +479,52 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     if (selectedId && !prevSnapshot.some((m) => m.id === selectedId)) {
       setSelectedId(null);
     }
-    setAiStatusMsg({ type: 'info', text: 'تم التراجع عن الخطوة الأخيرة.' });
   };
 
-  const cycleZoom = () => {
-    setZoomLevel((z) => (z === 1 ? 2 : z === 2 ? 3 : 1));
-  };
-
-  const nudgeStep = zoomLevel === 1 ? 0.5 : zoomLevel === 2 ? 0.3 : 0.15;
+  const nudgeStep = zoomScale <= 1.2 ? 0.5 : zoomScale <= 2.2 ? 0.3 : 0.15;
 
   return createPortal(
     <div
       className="fixed inset-0 z-[9998] bg-slate-950/96 flex flex-col select-none overflow-hidden"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Compact Top Bar */}
-      <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-900 border-b border-slate-800">
-        <div className="min-w-0">
-          <div className="text-xs sm:text-sm font-extrabold text-white truncate">
-            محرر تغطية السلايد ({masks.length})
-          </div>
-          <div className="text-[10px] text-slate-400 truncate">
-            اضغط على مربع لتحديده وتحريكه · استخدم أزرار الأبعاد بالأسفل للدقة
-          </div>
+      {/* Ultra-Compact Top Bar (Icon-Only Actions) */}
+      <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 bg-slate-900 border-b border-slate-800">
+        <div className="text-xs font-extrabold text-white truncate">
+          ({masks.length})
+          {zoomScale > 1.05 && (
+            <span className="ms-1.5 text-[10px] font-mono text-sky-400">
+              {zoomScale.toFixed(1)}x
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={cycleZoom}
-            className={`h-8 px-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 border ${
-              zoomLevel > 1
-                ? 'bg-sky-600 text-white border-sky-500'
-                : 'bg-slate-800 text-slate-200 border-slate-700'
-            }`}
-            title="تكبير الصورة للتعديل الدقيق"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-            <span>{zoomLevel}x</span>
-          </button>
-          <button
-            type="button"
             onClick={() => onSave(masks)}
-            className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1"
+            className="h-8 w-8 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center justify-center"
+            title="حفظ"
+            aria-label="حفظ"
           >
-            <Check className="w-3.5 h-3.5" />
-            <span>حفظ</span>
+            <Check className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={onClose}
             className="h-8 w-8 rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white inline-flex items-center justify-center"
-            aria-label="Close"
+            title="إغلاق"
+            aria-label="إغلاق"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* AI / Status Banner */}
+      {/* Status Banner */}
       {aiStatusMsg && (
         <div
           dir="rtl"
-          className={`shrink-0 px-3 py-1.5 text-[11px] font-bold flex items-center justify-between gap-2 border-b ${
+          className={`shrink-0 px-3 py-1 text-[11px] font-bold flex items-center justify-between gap-2 border-b ${
             aiStatusMsg.type === 'success'
               ? 'bg-emerald-950/80 text-emerald-200 border-emerald-800/60'
               : aiStatusMsg.type === 'error'
@@ -478,14 +537,18 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
             type="button"
             onClick={() => setAiStatusMsg(null)}
             className="text-slate-400 hover:text-white shrink-0"
+            aria-label="Close message"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Interactive Image Stage (Zoomable + Scrollable, Zero Accidental Draw!) */}
-      <div className="flex-1 overflow-auto flex items-center justify-center p-2.5 sm:p-4">
+      {/* Interactive Image Stage (Automatic Pinch-to-Zoom + Double-Tap Zoom, Zero Accidental Draw!) */}
+      <div
+        ref={stageRef}
+        className="flex-1 overflow-auto flex items-center justify-center p-2"
+      >
         <div
           ref={frameRef}
           onPointerDown={handleStagePointerDown}
@@ -493,12 +556,12 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
           onPointerUp={handleStagePointerUp}
           onPointerCancel={handleStagePointerUp}
           style={
-            zoomLevel > 1
-              ? { width: `${zoomLevel * 100}%`, maxWidth: 'none' }
+            zoomScale > 1.02
+              ? { width: `${zoomScale * 100}%`, maxWidth: 'none' }
               : undefined
           }
           className={`relative inline-block leading-none rounded-lg overflow-visible border border-slate-700 shadow-2xl ${
-            zoomLevel === 1 ? 'max-w-full' : ''
+            zoomScale <= 1.02 ? 'max-w-full' : ''
           }`}
         >
           <img
@@ -506,8 +569,8 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
             alt="Occlusion Editor"
             draggable={false}
             className={`block pointer-events-none select-none rounded-lg ${
-              zoomLevel === 1
-                ? 'max-w-full max-h-[54dvh] w-auto h-auto'
+              zoomScale <= 1.02
+                ? 'max-w-full max-h-[64dvh] w-auto h-auto'
                 : 'w-full h-auto'
             }`}
           />
@@ -539,7 +602,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
                   {idx + 1}
                 </span>
 
-                {/* Corner Resize Handles: Sleek 10px visual dot inside generous 32px invisible touch target */}
+                {/* Sleek 10px visual dot inside generous 32px invisible touch target */}
                 {isSel && (
                   <>
                     <span
@@ -582,26 +645,25 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
         </div>
       </div>
 
-      {/* Precision Geometry + Label Control Panel for Selected Mask */}
+      {/* Ultra-Compact Icon-Only Precision Panel for Selected Mask */}
       {selectedMask && (
         <div
           dir="rtl"
-          className="shrink-0 px-3 py-2 bg-slate-900/95 border-t border-slate-800 space-y-2 max-h-[38dvh] overflow-y-auto"
+          className="shrink-0 px-2.5 py-1.5 bg-slate-900/95 border-t border-slate-800 space-y-1.5"
         >
-          {/* Header Row: Mask index + Nudge Arrows + Label Toggle + Delete */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] font-extrabold text-amber-300 inline-flex items-center gap-1">
-              <Tag className="w-3.5 h-3.5 shrink-0" />
-              <span>المربع #{masks.findIndex((x) => x.id === selectedMask.id) + 1}</span>
+          {/* Row 1: #idx + Nudge Arrows + Label Toggle + Delete */}
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[11px] font-mono font-extrabold text-amber-300 px-1.5">
+              #{masks.findIndex((x) => x.id === selectedMask.id) + 1}
             </span>
 
-            {/* Precision Nudge Pad */}
             <div className="flex items-center gap-1" dir="ltr">
               <button
                 type="button"
                 onClick={() => nudgeSelected(-nudgeStep, 0)}
                 className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center"
                 title="تحريك لليسار"
+                aria-label="Move left"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
@@ -610,6 +672,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
                 onClick={() => nudgeSelected(0, -nudgeStep)}
                 className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center"
                 title="تحريك للأعلى"
+                aria-label="Move up"
               >
                 <ArrowUp className="w-3.5 h-3.5" />
               </button>
@@ -618,6 +681,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
                 onClick={() => nudgeSelected(0, nudgeStep)}
                 className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center"
                 title="تحريك للأسفل"
+                aria-label="Move down"
               >
                 <ArrowDown className="w-3.5 h-3.5" />
               </button>
@@ -626,45 +690,47 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
                 onClick={() => nudgeSelected(nudgeStep, 0)}
                 className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center"
                 title="تحريك لليمين"
+                aria-label="Move right"
               >
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setShowLabelsPanel((v) => !v)}
-                className="h-7 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold inline-flex items-center gap-1"
+                className={`w-7 h-7 rounded-lg inline-flex items-center justify-center ${
+                  showLabelsPanel
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                }`}
+                title="تعديل المسمى"
+                aria-label="Edit label"
               >
-                <span>المسمى</span>
-                {showLabelsPanel ? (
-                  <ChevronDown className="w-3 h-3" />
-                ) : (
-                  <ChevronUp className="w-3 h-3" />
-                )}
+                <Tag className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={deleteSelectedMask}
-                className="h-7 px-2.5 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
+                className="w-7 h-7 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white inline-flex items-center justify-center"
+                title="حذف المربع"
+                aria-label="Delete box"
               >
-                <Trash2 className="w-3 h-3" />
-                <span>حذف</span>
+                <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Precision Width & Height Sliders + Fine Step Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div className="flex items-center gap-1.5 bg-slate-950/70 px-2 py-1.5 rounded-xl border border-slate-800">
-              <span className="text-[10px] font-extrabold text-emerald-300 w-10 shrink-0">
-                العرض
-              </span>
+          {/* Row 2: Compact Width & Height Sliders (Icons Only) */}
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="flex items-center gap-1 bg-slate-950/70 px-1.5 py-1 rounded-lg border border-slate-800">
+              <MoveHorizontal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <button
                 type="button"
                 onClick={() => adjustWidth(selectedMask.w - 0.6, true)}
-                className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold shrink-0"
+                className="w-5 h-5 rounded bg-slate-800 text-white text-[11px] font-extrabold shrink-0"
+                aria-label="Decrease width"
               >
                 -
               </button>
@@ -675,28 +741,25 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
                 step={0.5}
                 value={selectedMask.w}
                 onChange={(e) => adjustWidth(Number(e.target.value), false)}
-                className="flex-1 accent-emerald-500 h-1.5"
+                className="flex-1 min-w-0 accent-emerald-500 h-1.5"
               />
               <button
                 type="button"
                 onClick={() => adjustWidth(selectedMask.w + 0.6, true)}
-                className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold shrink-0"
+                className="w-5 h-5 rounded bg-slate-800 text-white text-[11px] font-extrabold shrink-0"
+                aria-label="Increase width"
               >
                 +
               </button>
-              <span className="text-[10px] font-mono font-bold text-slate-300 w-9 text-center shrink-0">
-                {selectedMask.w.toFixed(1)}%
-              </span>
             </div>
 
-            <div className="flex items-center gap-1.5 bg-slate-950/70 px-2 py-1.5 rounded-xl border border-slate-800">
-              <span className="text-[10px] font-extrabold text-sky-300 w-10 shrink-0">
-                الارتفاع
-              </span>
+            <div className="flex items-center gap-1 bg-slate-950/70 px-1.5 py-1 rounded-lg border border-slate-800">
+              <MoveVertical className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <button
                 type="button"
                 onClick={() => adjustHeight(selectedMask.h - 0.5, true)}
-                className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold shrink-0"
+                className="w-5 h-5 rounded bg-slate-800 text-white text-[11px] font-extrabold shrink-0"
+                aria-label="Decrease height"
               >
                 -
               </button>
@@ -707,27 +770,22 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
                 step={0.4}
                 value={selectedMask.h}
                 onChange={(e) => adjustHeight(Number(e.target.value), false)}
-                className="flex-1 accent-sky-500 h-1.5"
+                className="flex-1 min-w-0 accent-sky-500 h-1.5"
               />
               <button
                 type="button"
                 onClick={() => adjustHeight(selectedMask.h + 0.5, true)}
-                className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold shrink-0"
+                className="w-5 h-5 rounded bg-slate-800 text-white text-[11px] font-extrabold shrink-0"
+                aria-label="Increase height"
               >
                 +
               </button>
-              <span className="text-[10px] font-mono font-bold text-slate-300 w-9 text-center shrink-0">
-                {selectedMask.h.toFixed(1)}%
-              </span>
             </div>
           </div>
 
-          {/* Rotation Slider */}
-          <div className="flex items-center gap-2">
+          {/* Row 3: Compact Rotation Slider */}
+          <div className="flex items-center gap-1.5 px-1">
             <RotateCw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="text-[10px] font-bold text-slate-300 shrink-0">
-              الميل: {selectedMask.angle ? `${selectedMask.angle}°` : '0°'}
-            </span>
             <input
               type="range"
               min={-45}
@@ -737,93 +795,91 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
               onChange={(e) => updateSelectedField('angle', Number(e.target.value))}
               className="flex-1 accent-amber-500 h-1.5"
             />
-            {Boolean(selectedMask.angle) && (
-              <button
-                type="button"
-                onClick={() => updateSelectedField('angle', 0)}
-                className="h-6 px-2 rounded-md bg-slate-800 hover:bg-slate-700 text-[10px] font-extrabold text-slate-200"
-              >
-                0°
-              </button>
-            )}
+            <span className="text-[10px] font-mono font-bold text-slate-300 w-8 text-center shrink-0">
+              {selectedMask.angle ? `${selectedMask.angle}°` : '0°'}
+            </span>
           </div>
 
-          {/* Collapsible Term Name Inputs */}
           {showLabelsPanel && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
+            <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
               <input
                 type="text"
                 dir="auto"
                 value={selectedMask.label || ''}
                 onChange={(e) => updateSelectedField('label', e.target.value)}
-                placeholder="Term name (e.g., Internal elastic lamina)"
-                className="w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                placeholder="Term (EN)"
+                className="w-full h-7 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
               />
               <input
                 type="text"
                 dir="rtl"
                 value={selectedMask.labelAr || ''}
                 onChange={(e) => updateSelectedField('labelAr', e.target.value)}
-                placeholder="الاسم بالعربي (اختياري)"
-                className="w-full h-8 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                placeholder="المسمى بالعربي"
+                className="w-full h-7 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
               />
             </div>
           )}
         </div>
       )}
 
-      {/* Compact Bottom Action Strip */}
-      <div className="shrink-0 px-2.5 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-center flex-wrap gap-1.5">
+      {/* Ultra-Compact Single-Row Icon-Only Bottom Toolbar */}
+      <div className="shrink-0 px-2.5 py-2 bg-slate-900 border-t border-slate-800 flex items-center justify-center gap-2">
         <button
           type="button"
           onClick={handleAddNewMask}
-          className="h-8 px-3 rounded-full bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-400/50 text-xs font-extrabold inline-flex items-center gap-1"
+          className="h-9 w-9 rounded-full bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-400/50 inline-flex items-center justify-center"
+          title="إضافة مربع"
+          aria-label="إضافة مربع"
         >
-          <Plus className="w-3.5 h-3.5" />
-          <span>إضافة مربع</span>
+          <Plus className="w-4 h-4" />
         </button>
         <button
           type="button"
           disabled={isDetectingAi}
           onClick={handleAiAutoDetect}
-          className="h-8 px-3 rounded-full bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-60"
+          className="h-9 w-9 rounded-full bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 inline-flex items-center justify-center disabled:opacity-60"
+          title="كشف تلقائي بالذكاء الاصطناعي"
+          aria-label="كشف تلقائي AI"
         >
           {isDetectingAi ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-4 h-4" />
           )}
-          <span>{isDetectingAi ? 'جاري الكشف...' : 'كشف AI'}</span>
         </button>
         <button
           type="button"
           disabled={isDetectingAi || masks.length === 0}
           onClick={() => void handleTightenMasksToText()}
-          className="h-8 px-3 rounded-full bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-40"
+          className="h-9 w-9 rounded-full bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 inline-flex items-center justify-center disabled:opacity-40"
+          title="تضييق المربعات على النص"
+          aria-label="تضييق على النص"
         >
-          <Minimize2 className="w-3.5 h-3.5" />
-          <span>تضييق</span>
+          <Minimize2 className="w-4 h-4" />
         </button>
         <button
           type="button"
           onClick={() => setPeekMode((v) => !v)}
-          className={`h-8 px-3 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 border ${
+          className={`h-9 w-9 rounded-full inline-flex items-center justify-center border ${
             peekMode
               ? 'bg-emerald-600 text-white border-emerald-500'
               : 'bg-slate-800 text-slate-200 border-slate-700'
           }`}
+          title={peekMode ? 'إخفاء المعاينة' : 'معاينة النصوص'}
+          aria-label={peekMode ? 'إخفاء المعاينة' : 'معاينة النصوص'}
         >
-          {peekMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          <span>{peekMode ? 'إخفاء' : 'معاينة'}</span>
+          {peekMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
         <button
           type="button"
           disabled={undoStack.length === 0}
           onClick={handleUndo}
-          className="h-8 px-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40"
+          className="h-9 w-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 inline-flex items-center justify-center disabled:opacity-40"
+          title="تراجع"
+          aria-label="تراجع"
         >
-          <Undo2 className="w-3.5 h-3.5" />
-          <span>تراجع</span>
+          <Undo2 className="w-4 h-4" />
         </button>
         <button
           type="button"
@@ -833,10 +889,11 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
             setMasks([]);
             setSelectedId(null);
           }}
-          className="h-8 px-2.5 rounded-full bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40"
+          className="h-9 w-9 rounded-full bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/30 inline-flex items-center justify-center disabled:opacity-40"
+          title="مسح الكل"
+          aria-label="مسح الكل"
         >
-          <Trash2 className="w-3.5 h-3.5" />
-          <span>مسح</span>
+          <Trash2 className="w-4 h-4" />
         </button>
       </div>
     </div>,
