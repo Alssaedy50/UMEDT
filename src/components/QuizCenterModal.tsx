@@ -1157,6 +1157,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
   return (
     <div
+      dir="ltr"
       onClick={() => {
         if (!hasProtectedQuizState) {
           onClose();
@@ -1239,6 +1240,26 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
           <div className="space-y-5">
             {sessionState === 'setup' && (
               <div className="space-y-4">
+                {pureExamMode ? (
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                        Selected Bank
+                      </div>
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate" dir="auto">
+                        {scopeType === 'topic'
+                          ? topics.find((t) => t.id === selectedTopicId)?.title ||
+                            topics.find((t) => t.id === selectedTopicId)?.titleEn ||
+                            'Selected Topic'
+                          : 'Selected Question Bank'}
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold shrink-0">
+                      {availableScopeQuestions.length} questions
+                    </span>
+                  </div>
+                ) : (
+                <>
                 {/* Scope Selection */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
@@ -1442,6 +1463,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </div>
                 )}
 
+                </>
+                )}
+
                 {/* Practical Slides / Spotters Mode Toggle */}
                 <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-emerald-500/8 border border-emerald-500/25">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1456,6 +1480,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                    {!pureExamMode && (
                     <button
                       type="button"
                       disabled={slidesCountInScope === 0}
@@ -1465,6 +1490,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       <Pencil className="w-3.5 h-3.5" />
                       <span>تجهيز وإخفاء المسميات</span>
                     </button>
+                    )}
                     <button
                       type="button"
                       disabled={slidesCountInScope === 0}

@@ -26,7 +26,7 @@ const VISION_MASK_PROMPT = [
   '4. TIGHT-FIT TEXT INK ONLY: Hug the exact outer ink pixels of the printed characters with almost zero empty tissue margin around the text — NEVER inflate a box into surrounding histology/anatomy tissue.',
   '5. NEVER place a box on empty tissue, stained cells, blank background, arrow shafts, arrow tips, or areas without readable printed text — cover ONLY actual printed words/letters!',
   '6. NEVER merge two separate labels into one wide box. If a single label wraps tightly onto 2 lines directly stacked, cover that tight text block only.',
-  '7. DIAGONAL / TILTED TEXT: If a text label is rotated/diagonal (e.g., tilted -35 deg along a vessel wall), DO NOT return a huge axis-aligned square! Instead return the tight rotated strip dimensions using {"x":0-100,"y":0-100,"w":text_length_pct,"h":line_height_pct,"angle":-35,"label":"...","labelAr":"..."} so only the thin rotated text strip is covered.',
+  '7. DIAGONAL / TILTED TEXT: ALWAYS use native 0-1000 "box_2d":[ymin,xmin,ymax,xmax] tightly enclosing 100% of the tilted text characters (NEVER invent custom x/y/w/h centers that might drift off the text!). Set "angle":0 — the app will automatically compute the exact pixel-accurate rotation strip inside your box_2d.',
   '8. Ignore tiny photographer/copyright watermarks in extreme corners unless they state the diagnosis.',
   '9. If there are NO text labels on the slide, return [].'
 ].join('\n');

@@ -53,6 +53,7 @@ interface ExamStudioViewProps {
 interface QuestionBankGroup {
   id: string;
   title: string;
+  subtitle?: string;
   topicId?: string;
   subjectId?: string;
   blockId?: string;
@@ -194,6 +195,7 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
       result.push({
         id: key,
         title: topic ? topic.title : 'بنك الأسئلة المستقل (Standalone)',
+        subtitle: topic && topic.titleEn && topic.titleEn !== topic.title ? topic.titleEn : undefined,
         topicId: topic?.id,
         subjectId: topic?.subjectId,
         blockId: topic?.subjectId
@@ -202,7 +204,7 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
         questions: list,
         slidesCount: slides.length,
         maskedSlidesCount: maskedSlides.length,
-        lastScorePercent: latestAttempt?.scorePercent
+        lastScorePercent: latestAttempt && (latestAttempt.correctCount > 0 || latestAttempt.wrongCount > 0) ? latestAttempt.scorePercent : undefined
       });
     }
 
@@ -538,12 +540,19 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <h2
-                    className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug"
-                    dir="auto"
-                  >
-                    {bank.title}
-                  </h2>
+                  <div className="min-w-0">
+                    <h2
+                      className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug"
+                      dir="auto"
+                    >
+                      {bank.title}
+                    </h2>
+                    {bank.subtitle && (
+                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate" dir="ltr">
+                        {bank.subtitle}
+                      </div>
+                    )}
+                  </div>
                   {typeof bank.lastScorePercent === 'number' && (
                     <span className="px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 text-[11px] font-extrabold shrink-0">
                       آخر نتيجة: {bank.lastScorePercent}%

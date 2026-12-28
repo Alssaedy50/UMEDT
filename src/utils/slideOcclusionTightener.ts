@@ -215,7 +215,20 @@ export function tightenSingleMaskFromRgba(
     const oldArea = rw * rh;
     const newArea = tightWpx * tightHpx;
 
-    if (newArea < oldArea * 0.82 && tightWpx >= imgW * 0.025 && tightHpx >= imgH * 0.018) {
+    // Verify that >= 85% of detected text ink falls inside the rotated strip (prevents arrow pull-off)
+    const halfU = tightWpx / 2;
+    const halfV = tightHpx / 2;
+    const uCenter = (uMin + uMax) / 2;
+    const vCenter = (vMin + vMax) / 2;
+    let coveredInk = 0;
+    for (let i = 0; i < cleanCount; i += 1) {
+      if (Math.abs(us[i] - uCenter) <= halfU && Math.abs(vs[i] - vCenter) <= halfV) {
+        coveredInk += 1;
+      }
+    }
+    const coverageRatio = coveredInk / Math.max(1, cleanCount);
+
+    if (coverageRatio >= 0.85 && newArea < oldArea * 0.82 && tightWpx >= imgW * 0.025 && tightHpx >= imgH * 0.018) {
       const uMid = (uMin + uMax) / 2;
       const vMid = (vMin + vMax) / 2;
       const cxPx = rx0 + meanX + uMid * cosA - vMid * sinA;

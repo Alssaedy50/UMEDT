@@ -77,6 +77,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
   );
 
   const [masks, setMasks] = useState<SlideOcclusionMask[]>(initialMasks);
+  const [undoSnapshot, setUndoSnapshot] = useState<SlideOcclusionMask[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [peekMode, setPeekMode] = useState<boolean>(false);
   const [draftBox, setDraftBox] = useState<{ x: number; y: number; w: number; h: number } | null>(
@@ -95,6 +96,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
   useEffect(() => {
     if (isOpen) {
       setMasks(initialMasks.map((m) => ({ ...m })));
+      setUndoSnapshot(null);
       setSelectedId(null);
       setPeekMode(false);
       setDraftBox(null);
@@ -294,6 +296,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
       });
       return;
     }
+    setUndoSnapshot(masks.map((m) => ({ ...m })));
     setMasks(res.masks);
     setSelectedId(res.masks[0]?.id || null);
     setAiStatusMsg({
@@ -308,6 +311,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     const res = await refineOcclusionMasksToTextInkAsync(imageSrc, masks);
     setIsDetectingAi(false);
     if (res.refinedCount > 0 || res.removedEmptyCount > 0) {
+      setUndoSnapshot(masks.map((m) => ({ ...m })));
       setMasks(res.masks);
       const parts: string[] = [];
       if (res.refinedCount > 0) parts.push(`تضييق ${res.refinedCount} مربع على النص`);
@@ -455,28 +459,32 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
                   {idx + 1}
                 </span>
 
-                {/* 4 Corner Resize Handles for Selected Box */}
+                {/* Sleek Corner Resize Handles (2 diagonal on compact boxes, 4 on larger boxes) */}
                 {isSel && (
                   <>
                     <span
                       data-resize-handle="nw"
                       data-mask-id={m.id}
-                      className="absolute -top-2 -left-2 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-950 shadow cursor-nwse-resize"
+                      className="absolute -top-1.5 -left-1.5 w-2.5 h-2.5 rounded-full bg-amber-400/95 border border-slate-950 shadow cursor-nwse-resize"
                     />
-                    <span
-                      data-resize-handle="ne"
-                      data-mask-id={m.id}
-                      className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-950 shadow cursor-nesw-resize"
-                    />
-                    <span
-                      data-resize-handle="sw"
-                      data-mask-id={m.id}
-                      className="absolute -bottom-2 -left-2 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-950 shadow cursor-nesw-resize"
-                    />
+                    {m.w >= 11 && m.h >= 5 && (
+                      <span
+                        data-resize-handle="ne"
+                        data-mask-id={m.id}
+                        className="absolute -top-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400/95 border border-slate-950 shadow cursor-nesw-resize"
+                      />
+                    )}
+                    {m.w >= 11 && m.h >= 5 && (
+                      <span
+                        data-resize-handle="sw"
+                        data-mask-id={m.id}
+                        className="absolute -bottom-1.5 -left-1.5 w-2.5 h-2.5 rounded-full bg-amber-400/95 border border-slate-950 shadow cursor-nesw-resize"
+                      />
+                    )}
                     <span
                       data-resize-handle="se"
                       data-mask-id={m.id}
-                      className="absolute -bottom-2 -right-2 w-4 h-4 rounded-full bg-amber-400 border-2 border-slate-950 shadow cursor-nwse-resize"
+                      className="absolute -bottom-1.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400/95 border border-slate-950 shadow cursor-nwse-resize"
                     />
                   </>
                 )}
@@ -600,10 +608,17 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
         </button>
         <button
           type="button"
-          disabled={masks.length === 0}
+          disabled={masks.length === 0 && !undoSnapshot}
           onClick={() => {
-            setMasks((prev) => prev.slice(0, -1));
-            setSelectedId(null);
+            if (undoSnapshot) {
+              setMasks(undoSnapshot);
+              setUndoSnapshot(null);
+              setSelectedId(null);
+              setAiStatusMsg({ type: 'info', text: 'تم التراجع واستعادة المربعات السابقة.' });
+            } else {
+              setMasks((prev) => prev.slice(0, -1));
+              setSelectedId(null);
+            }
           }}
           className="h-8 px-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40"
         >

@@ -49,6 +49,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
     masks: SlideOcclusionMask[];
   } | null>(null);
   const [isBatchRunning, setIsBatchRunning] = useState<boolean>(false);
+  const [filterMode, setFilterMode] = useState<'all' | 'unmasked'>('all');
   const [batchProgress, setBatchProgress] = useState<{
     current: number;
     total: number;
@@ -339,6 +340,34 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
         )}
       </div>
 
+      {/* Quick Filter Strip */}
+      {unmaskedSlides.length > 0 && (
+        <div className="shrink-0 px-3.5 py-2 bg-slate-950 border-b border-slate-800 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFilterMode('all')}
+            className={`h-7 px-3 rounded-full text-[11px] font-extrabold border ${
+              filterMode === 'all'
+                ? 'bg-emerald-600 text-white border-emerald-500'
+                : 'bg-slate-900 text-slate-300 border-slate-700'
+            }`}
+          >
+            الكل ({imageSlides.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterMode('unmasked')}
+            className={`h-7 px-3 rounded-full text-[11px] font-extrabold border ${
+              filterMode === 'unmasked'
+                ? 'bg-amber-500 text-slate-950 border-amber-400'
+                : 'bg-slate-900 text-amber-300 border-amber-500/40'
+            }`}
+          >
+            غير المغطّى فقط ({unmaskedSlides.length})
+          </button>
+        </div>
+      )}
+
       {/* Slides List */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {imageSlides.length === 0 ? (
@@ -346,7 +375,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
             لا توجد أسئلة صور في هذا النطاق.
           </div>
         ) : (
-          imageSlides.map((q, idx) => {
+          (filterMode === 'unmasked' ? unmaskedSlides : imageSlides).map((q, idx) => {
             const count = q.occlusionMasks?.length || 0;
             const thumb = resolvedUrls[q.id];
             const titleText =
