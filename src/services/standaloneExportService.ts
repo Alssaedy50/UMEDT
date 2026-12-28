@@ -2052,6 +2052,8 @@ export interface StandaloneExamExportParams {
   durationMinutes?: number;
   timerMode?: 'none' | 'total' | 'per_question';
   perQuestionSeconds?: number;
+  questionDisplayMode?: 'single' | 'all';
+  autoAdvanceOnAnswer?: boolean;
   passingScorePercent?: number;
 }
 
@@ -2073,8 +2075,13 @@ export function generateStandaloneExamHtmlDocument(
     typeof params.durationMinutes === 'number'
       ? params.durationMinutes
       : params.exam?.durationMinutes || 0;
-  const timerMode =
+  const questionDisplayMode: 'single' | 'all' =
+    params.questionDisplayMode === 'all' ? 'all' : 'single';
+  const autoAdvanceOnAnswer = Boolean(params.autoAdvanceOnAnswer) && questionDisplayMode === 'single';
+  const rawTimerMode =
     params.timerMode || (durationMinutes > 0 ? 'total' : 'none');
+  const timerMode =
+    rawTimerMode === 'per_question' && questionDisplayMode === 'all' ? 'none' : rawTimerMode;
   const perQuestionSeconds =
     typeof params.perQuestionSeconds === 'number' && params.perQuestionSeconds > 0
       ? params.perQuestionSeconds
@@ -2497,6 +2504,64 @@ export function generateStandaloneExamHtmlDocument(
       border: 1px solid var(--border);
       color: var(--muted);
     }
+    .exp-wrap { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.4rem; line-height: 1.65; }
+    .exp-wrap-ar { margin-top: 0.55rem; padding-top: 0.5rem; border-top: 1px solid var(--border); color: var(--muted); }
+    .exp-callout {
+      padding: 0.48rem 0.65rem;
+      border-radius: 0.65rem;
+      background: rgba(245, 158, 11, 0.11);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .exp-callout-title {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: #f59e0b;
+      margin-bottom: 0.15rem;
+    }
+    .exp-callout-body { font-size: 0.82rem; font-weight: 600; color: var(--text); }
+    .exp-diag {
+      padding: 0.42rem 0.65rem;
+      border-radius: 0.65rem;
+      background: var(--accent-soft);
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      font-weight: 800;
+      color: var(--text);
+    }
+    .exp-diag-lbl { color: var(--accent); margin-inline-end: 0.35rem; text-transform: uppercase; font-size: 0.75rem; }
+    .exp-section-lbl { font-weight: 800; color: #38bdf8; margin-inline-end: 0.3rem; }
+    .exp-ol, .exp-ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.36rem; }
+    .exp-li { display: flex; align-items: flex-start; gap: 0.45rem; }
+    .exp-num {
+      flex-shrink: 0;
+      width: 1.25rem;
+      height: 1.25rem;
+      margin-top: 0.12rem;
+      border-radius: 0.38rem;
+      background: var(--accent-soft);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .exp-dot {
+      flex-shrink: 0;
+      width: 0.38rem;
+      height: 0.38rem;
+      margin-top: 0.55rem;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+    .exp-kw {
+      font-weight: 800;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.02rem 0.28rem;
+      border-radius: 0.3rem;
+    }
+    .exp-paren { font-weight: 700; color: #fbbf24; }
     .result-box {
       display: none;
       margin-bottom: 0.85rem;
@@ -2692,6 +2757,9 @@ export function generateStandaloneExamHtmlDocument(
     var DURATION_MIN = ${durationMinutes};
     var TIMER_MODE = '${timerMode}';
     var PER_Q_SEC = ${perQuestionSeconds};
+    var DISPLAY_MODE = '${questionDisplayMode}';
+    var AUTO_ADVANCE = ${autoAdvanceOnAnswer ? 'true' : 'false'};
+    var autoAdvTimer = null;
     var timerPaused = false;
     var TYPE_LABELS = {
       single_choice: 'Single Choice',
@@ -2789,7 +2857,7 @@ export function generateStandaloneExamHtmlDocument(
 
     var cardMaskStart = null;
     var cardMaskDragged = false;
-    function onCardMaskDown(ev, qIdx, maskIdx) {
+    function onCardMaskDown(ev, qIdx, maskIdx, maskId) {
       ev.stopPropagation();
       cardLongPressFired = false;
       cardMaskDragged = false;
@@ -2798,8 +2866,10 @@ export function generateStandaloneExamHtmlDocument(
       cardLongPressTimer = setTimeout(function() {
         if (cardMaskDragged) return;
         cardLongPressFired = true;
+        try { if (navigator.vibrate) navigator.vibrate(18); } catch(e) {}
+        toggleSingleMask(qIdx, maskId);
         showTermToast(formatMaskLabel(qIdx, maskIdx));
-      }, 420);
+      }, 450);
     }
     function onCardMaskMove(ev) {
       if (!cardMaskStart) return;
@@ -2814,14 +2884,15 @@ export function generateStandaloneExamHtmlDocument(
       cardMaskStart = null;
       if (cardLongPressTimer) { clearTimeout(cardLongPressTimer); cardLongPressTimer = null; }
     }
-    function onCardMaskClick(ev, qIdx, maskId) {
+    function onCardMaskClick(ev) {
       ev.stopPropagation();
-      if (cardLongPressFired || cardMaskDragged) { cardLongPressFired = false; cardMaskDragged = false; return; }
-      toggleSingleMask(qIdx, maskId);
+      cardLongPressFired = false;
+      cardMaskDragged = false;
     }
-    function onCardMaskContext(ev, qIdx, maskIdx) {
+    function onCardMaskContext(ev, qIdx, maskIdx, maskId) {
       ev.preventDefault();
       ev.stopPropagation();
+      toggleSingleMask(qIdx, maskId);
       showTermToast(formatMaskLabel(qIdx, maskIdx));
     }
 
@@ -2868,9 +2939,9 @@ export function generateStandaloneExamHtmlDocument(
         var isRev = cur.indexOf(m.id) !== -1;
         var rotCss = (m.angle && Math.abs(m.angle) >= 0.5) ? ('transform:rotate(' + m.angle + 'deg);transform-origin:center center;') : '';
         if (isLightbox) {
-          out += '<button type="button" data-lb-mask-id="' + esc(m.id) + '" data-lb-mask-idx="' + mIdx + '" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onclick="event.stopPropagation();toggleSingleMask(' + qIdx + ',\\'' + esc(m.id) + '\\')" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+          out += '<button type="button" data-lb-mask-id="' + esc(m.id) + '" data-lb-mask-idx="' + mIdx + '" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onclick="event.stopPropagation();" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
         } else {
-          out += '<button type="button" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onpointerdown="onCardMaskDown(event,' + qIdx + ',' + mIdx + ')" onpointermove="onCardMaskMove(event)" onpointerup="onCardMaskUp(event)" onpointerleave="onCardMaskUp()" onpointercancel="onCardMaskUp()" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ')" onclick="onCardMaskClick(event,' + qIdx + ',\\'' + esc(m.id) + '\\')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+          out += '<button type="button" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onpointerdown="onCardMaskDown(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')" onpointermove="onCardMaskMove(event)" onpointerup="onCardMaskUp(event)" onpointerleave="onCardMaskUp()" onpointercancel="onCardMaskUp()" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')" onclick="onCardMaskClick(event)">' + (isRev ? '' : (mIdx + 1)) + '</button>';
         }
       }
       return out;
@@ -2892,6 +2963,144 @@ export function generateStandaloneExamHtmlDocument(
 
     function esc(s) {
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function escRegex(s) {
+      return String(s || '').replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+    }
+
+    function highlightInlineHtml(rawText, highlightTerms) {
+      var safe = esc(rawText);
+      var cleanTerms = [];
+      var seen = {};
+      for (var i = 0; i < (highlightTerms || []).length; i++) {
+        var t = String(highlightTerms[i] || '').trim();
+        if (t.length >= 4 && t.length <= 80 && !seen[t.toLowerCase()]) {
+          seen[t.toLowerCase()] = true;
+          cleanTerms.push(esc(t));
+        }
+      }
+      cleanTerms.sort(function(a, b) { return b.length - a.length; });
+      var parts = ['(\\\\*\\\\*[^*]+\\\\*\\\\*)', '(\\\\([^()]{3,60}\\\\))'];
+      if (cleanTerms.length) parts.push('(' + cleanTerms.map(function(t) { var e = escRegex(t); return /^[A-Za-z0-9]/.test(t) && /[A-Za-z0-9]$/.test(t) ? ('\\\\b' + e + '\\\\b') : e; }).join('|') + ')');
+      var re = new RegExp(parts.join('|'), 'gi');
+      return safe.replace(re, function(m) {
+        if (m.indexOf('**') === 0 && m.slice(-2) === '**') {
+          return '<strong class="exp-kw">' + m.slice(2, -2) + '</strong>';
+        }
+        if (m.charAt(0) === '(' && m.charAt(m.length - 1) === ')') {
+          return '<span class="exp-paren">' + m + '</span>';
+        }
+        return '<span class="exp-kw">' + m + '</span>';
+      });
+    }
+
+    function formatStructuredExplanationHtml(rawText, dir, highlightTerms, isAr) {
+      var cleaned = String(rawText || '').replace(/\\r\\n/g, '\\n').trim();
+      if (!cleaned) return '';
+      var out = [];
+      var working = cleaned;
+
+      var starM = working.match(/^★\\s*([^:\\n]+:)\\s*([\\s\\S]*)$/);
+      if (starM) {
+        var badge = starM[1].replace(/:$/, '').trim();
+        var rest = starM[2].trim();
+        var splitIdx = rest.search(/\\n|\\b(?:Description|Microscopic|Gross|Key [Ff]eatures|Diagnosis|Pathogenesis|Clinical)\\s*(?:—|:)|(?:^|\\s)1\\.\\s+/);
+        var callBody = '';
+        if (splitIdx > 0) {
+          callBody = rest.slice(0, splitIdx).trim();
+          working = rest.slice(splitIdx).trim();
+        } else if (splitIdx === 0) {
+          working = rest;
+        } else {
+          callBody = rest;
+          working = '';
+        }
+        out.push('<div class="exp-callout"><div class="exp-callout-title">★ ' + esc(badge) + '</div>' + (callBody ? '<div class="exp-callout-body">' + highlightInlineHtml(callBody, highlightTerms) + '</div>' : '') + '</div>');
+      }
+
+      var trailingDiag = null;
+      if (working) {
+        var diagM = working.match(/([\\s\\S]*?)(?:\\s+|\\n|^)(Diagnosis|التشخيص)\\s*:\\s*([^\\n]+)$/i);
+        if (diagM && diagM[3].trim()) {
+          working = diagM[1].trim();
+          trailingDiag = { label: diagM[2].trim(), body: diagM[3].trim() };
+        }
+      }
+
+      function pushLineHtml(line) {
+        var c = line.trim();
+        if (!c) return;
+        var enH = c.match(/^(Description|Microscopic(?: picture| features)?|Gross(?: picture| features)?|Key [Ff]eatures|Pathogenesis|Mechanism|Clinical(?: presentation| features)?|Differentials?|Differential diagnosis|Treatment|Management|Complications?|Pearl|Note|Summary)\\s*(?:—|:|-)\\s*([\\s\\S]*)$/);
+        if (enH) {
+          out.push('<div><span class="exp-section-lbl">' + esc(enH[1]) + ':</span>' + highlightInlineHtml(enH[2], highlightTerms) + '</div>');
+          return;
+        }
+        var arH = c.match(/^(التشخيص|الوصف|السمات المجهرية|السمات العيانية|السمات الرئيسية|الآلية|العلاج|ملاحظة|التفريق التشخيصي)\\s*:\\s*([\\s\\S]*)$/);
+        if (arH) {
+          out.push('<div><span class="exp-section-lbl">' + esc(arH[1]) + ':</span>' + highlightInlineHtml(arH[2], highlightTerms) + '</div>');
+          return;
+        }
+        out.push('<div>' + highlightInlineHtml(c, highlightTerms) + '</div>');
+      }
+
+      if (working) {
+        var lines = working.split(/\\n+/);
+        var openListType = '';
+        var listHtml = '';
+        function flushList() {
+          if (!openListType) return;
+          out.push('<' + openListType + ' class="' + (openListType === 'ol' ? 'exp-ol' : 'exp-ul') + '">' + listHtml + '</' + openListType + '>');
+          openListType = '';
+          listHtml = '';
+        }
+        for (var li = 0; li < lines.length; li++) {
+          var line = lines[li].trim();
+          if (!line) continue;
+          if (/(?:^|[:—\\s])1\\.\\s+/.test(line) && /\\s2\\.\\s+/.test(line)) {
+            flushList();
+            var firstIdx = line.search(/(?:^|[:—\\s])1\\.\\s+/);
+            var prefix = line.slice(0, firstIdx).trim();
+            var listPart = line.slice(firstIdx).trim();
+            if (prefix) pushLineHtml(prefix);
+            var itemRe = /(?:^|\\s)(\\d{1,2})\\.\\s+([\\s\\S]*?)(?=(?:\\s+\\d{1,2}\\.\\s+)|$)/g;
+            var im;
+            var itemsStr = '';
+            while ((im = itemRe.exec(listPart)) !== null) {
+              var itxt = im[2].trim();
+              if (itxt) {
+                itemsStr += '<li class="exp-li"><span class="exp-num">' + esc(im[1]) + '</span><span>' + highlightInlineHtml(itxt, highlightTerms) + '</span></li>';
+              }
+            }
+            if (itemsStr) {
+              out.push('<ol class="exp-ol">' + itemsStr + '</ol>');
+              continue;
+            }
+          }
+          if (/^(?:[•●▪▸‣\\-*])\\s+/.test(line)) {
+            if (openListType && openListType !== 'ul') flushList();
+            openListType = 'ul';
+            var bTxt = line.replace(/^(?:[•●▪▸‣\\-*])\\s+/, '').trim();
+            listHtml += '<li class="exp-li"><span class="exp-dot"></span><span>' + highlightInlineHtml(bTxt, highlightTerms) + '</span></li>';
+            continue;
+          }
+          var sNum = line.match(/^(\\d{1,2})[.)]\\s+(.+)$/);
+          if (sNum) {
+            if (openListType && openListType !== 'ol') flushList();
+            openListType = 'ol';
+            listHtml += '<li class="exp-li"><span class="exp-num">' + esc(sNum[1]) + '</span><span>' + highlightInlineHtml(sNum[2].trim(), highlightTerms) + '</span></li>';
+            continue;
+          }
+          flushList();
+          pushLineHtml(line);
+        }
+        flushList();
+      }
+
+      if (trailingDiag) {
+        out.push('<div class="exp-diag"><span class="exp-diag-lbl">' + esc(trailingDiag.label) + ':</span>' + esc(trailingDiag.body) + '</div>');
+      }
+      return '<div class="exp-wrap' + (isAr ? ' exp-wrap-ar' : '') + '" dir="' + dir + '">' + out.join('') + '</div>';
     }
 
     function toggleTheme() {
@@ -3035,8 +3244,10 @@ export function generateStandaloneExamHtmlDocument(
             lbLongPressTimer = setTimeout(function() {
               if (!lbTapCandidate || lbTapCandidate.maskId !== mId) return;
               lbTapCandidate.firedLong = true;
+              try { if (navigator.vibrate) navigator.vibrate(18); } catch(e) {}
+              toggleSingleMask(lbState.qIdx, mId);
               showTermToast(formatMaskLabel(lbState.qIdx, mIdx));
-            }, 420);
+            }, 450);
           }
           var distTap = Math.hypot(t.clientX - lbLastTap.x, t.clientY - lbLastTap.y);
           if (now - lbLastTap.time < 280 && distTap < 44) {
@@ -3089,9 +3300,6 @@ export function generateStandaloneExamHtmlDocument(
           lbPan = { x: t.clientX, y: t.clientY, startX: lbState.x, startY: lbState.y };
         } else if (e.touches.length === 0) {
           if (lbLongPressTimer) { clearTimeout(lbLongPressTimer); lbLongPressTimer = null; }
-          if (lbTapCandidate && !lbTapCandidate.firedLong && lbState.qIdx >= 0) {
-            toggleSingleMask(lbState.qIdx, lbTapCandidate.maskId);
-          }
           lbTapCandidate = null;
           lbPan = null;
           if (lbState.scale <= 1.03) {
@@ -3172,12 +3380,24 @@ export function generateStandaloneExamHtmlDocument(
       return -1;
     }
 
+    function scheduleHtmlAutoAdvance(delayMs) {
+      if (!AUTO_ADVANCE || DISPLAY_MODE !== 'single' || viewMode !== 'exam' || graded) return;
+      if (autoAdvTimer) clearTimeout(autoAdvTimer);
+      autoAdvTimer = setTimeout(function() {
+        autoAdvTimer = null;
+        if (viewMode === 'exam' && !graded && currentIdx < QUESTIONS.length - 1) {
+          goNextQuestion();
+        }
+      }, delayMs);
+    }
+
     function setSelfGrade(qId, isCorrect) {
       if (!responses[qId]) responses[qId] = {};
       responses[qId].selfCorrect = isCorrect;
       responses[qId].revealed = true;
       updateQuestionCard(findQIndex(qId));
       updateProgress();
+      scheduleHtmlAutoAdvance(600);
     }
 
     function selectOpt(qId, key, isMulti) {
@@ -3191,6 +3411,7 @@ export function generateStandaloneExamHtmlDocument(
       }
       updateQuestionCard(findQIndex(qId));
       updateProgress();
+      if (!isMulti) scheduleHtmlAutoAdvance(950);
     }
 
     function revealMulti(qId) {
@@ -3278,10 +3499,26 @@ export function generateStandaloneExamHtmlDocument(
       if (counterEl) counterEl.textContent = (total ? (cur + 1) : 0) + ' / ' + total;
       if (fillEl) fillEl.style.width = (total ? Math.round(((cur + 1) / total) * 100) : 0) + '%';
       if (midEl) midEl.textContent = 'تمت الإجابة: ' + answered + ' / ' + total;
-      if (prevBtn) prevBtn.disabled = cur <= 0;
-      if (nextBtn) {
-        var isLast = cur >= total - 1;
-        nextBtn.textContent = isLast ? 'إنهاء وتصحيح' : 'التالي';
+      if (DISPLAY_MODE === 'all') {
+        if (counterEl) counterEl.textContent = answered + ' / ' + total;
+        if (fillEl) fillEl.style.width = (total ? Math.round((answered / total) * 100) : 0) + '%';
+        if (prevBtn) prevBtn.style.display = 'none';
+        if (nextBtn) {
+          nextBtn.style.display = '';
+          nextBtn.textContent = 'إنهاء وتصحيح';
+          nextBtn.onclick = function() { gradeAllExam(); };
+        }
+      } else {
+        if (prevBtn) {
+          prevBtn.style.display = '';
+          prevBtn.disabled = cur <= 0;
+        }
+        if (nextBtn) {
+          nextBtn.style.display = '';
+          var isLast = cur >= total - 1;
+          nextBtn.textContent = isLast ? 'إنهاء وتصحيح' : 'التالي';
+          nextBtn.onclick = function() { goNextQuestion(); };
+        }
       }
       if (finishTopBtn) {
         finishTopBtn.style.display = '';
@@ -3298,6 +3535,7 @@ export function generateStandaloneExamHtmlDocument(
     }
 
     function goPrevQuestion() {
+      if (autoAdvTimer) { clearTimeout(autoAdvTimer); autoAdvTimer = null; }
       if (viewMode === 'review') {
         if (reviewCursor > 0) {
           reviewCursor--;
@@ -3318,6 +3556,7 @@ export function generateStandaloneExamHtmlDocument(
     }
 
     function goNextQuestion() {
+      if (autoAdvTimer) { clearTimeout(autoAdvTimer); autoAdvTimer = null; }
       if (viewMode === 'review') {
         if (reviewCursor < reviewIndices.length - 1) {
           reviewCursor++;
@@ -3474,8 +3713,10 @@ export function generateStandaloneExamHtmlDocument(
         }
         html += '</div>';
       }
-      if (q.explanationEn) html += '<div dir="ltr" style="margin-top:0.3rem;">' + esc(q.explanationEn) + '</div>';
-      if (q.explanationAr) html += '<div dir="auto" style="margin-top:0.3rem;color:var(--muted);">' + esc(q.explanationAr) + '</div>';
+      var enTerms = (q.acceptableAnswers || []).concat((q.occlusionMasks || []).map(function(m) { return m.label || ''; }));
+      var arTerms = (q.occlusionMasks || []).map(function(m) { return m.labelAr || ''; });
+      if (q.explanationEn) html += formatStructuredExplanationHtml(q.explanationEn, 'ltr', enTerms, false);
+      if (q.explanationAr && q.explanationAr !== q.explanationEn) html += formatStructuredExplanationHtml(q.explanationAr, 'rtl', arTerms, true);
       html += '</div>';
 
       var statusBadge = '';
@@ -3505,9 +3746,9 @@ export function generateStandaloneExamHtmlDocument(
       var typeLabel = TYPE_LABELS[q.type] || q.type;
       var revealedCount = 0;
       var qMasks = q.occlusionMasks || [];
-      if (revealedMasks[q.id]) {
+      if (revealedMasks[q.id] && revealedMasks[q.id].length) {
         for (var mIdx = 0; mIdx < qMasks.length; mIdx++) {
-          if (revealedMasks[q.id][qMasks[mIdx].id]) revealedCount++;
+          if (revealedMasks[q.id].indexOf(qMasks[mIdx].id) !== -1) revealedCount++;
         }
       }
       var html = '<div id="qcard-' + i + '" class="q-card">';
@@ -3573,6 +3814,12 @@ export function generateStandaloneExamHtmlDocument(
       } else if (viewMode === 'review') {
         var idx = reviewIndices[reviewCursor];
         root.innerHTML = typeof idx === 'number' ? renderSingleQuestionCard(idx) : renderResultsPanel();
+      } else if (DISPLAY_MODE === 'all') {
+        var allHtml = '';
+        for (var ai = 0; ai < QUESTIONS.length; ai++) {
+          allHtml += renderSingleQuestionCard(ai);
+        }
+        root.innerHTML = allHtml;
       } else {
         root.innerHTML = renderSingleQuestionCard(currentIdx);
       }

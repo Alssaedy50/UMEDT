@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { SmoothImageLightbox, SmoothLightboxMedia } from './SmoothImageLightbox';
 import { SlideOcclusionEditorModal } from './SlideOcclusionEditorModal';
+import { StructuredExplanationView } from './StructuredExplanationView';
 import { SlideOcclusionPrepModal } from './SlideOcclusionPrepModal';
 import {
   DictionaryTerm,
@@ -171,6 +172,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const [randomizeOptions, setRandomizeOptions] = useState<boolean>(false);
   const [gradingMode, setGradingMode] = useState<'instant' | 'exam'>('instant');
   const [timerMode, setTimerMode] = useState<'none' | 'total' | 'per_question'>('none');
+  const [questionDisplayMode, setQuestionDisplayMode] = useState<'single' | 'all'>('single');
+  const [autoAdvanceOnAnswer, setAutoAdvanceOnAnswer] = useState<boolean>(false);
+  const autoAdvanceTimerRef = useRef<number | null>(null);
   const [timerMinutes, setTimerMinutes] = useState<number>(15);
   const [timerMinutesText, setTimerMinutesText] = useState<string>('15');
   const [perQuestionSeconds, setPerQuestionSeconds] = useState<number>(45);
@@ -646,6 +650,33 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingSeconds, sessionState, timerMode]);
 
+  // Clear pending auto-advance timer on question change or session exit
+  useEffect(() => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+    return () => {
+      if (autoAdvanceTimerRef.current !== null) {
+        window.clearTimeout(autoAdvanceTimerRef.current);
+        autoAdvanceTimerRef.current = null;
+      }
+    };
+  }, [currentIdx, sessionState]);
+
+  const scheduleAutoAdvance = (delayMs: number) => {
+    if (!autoAdvanceOnAnswer || questionDisplayMode !== 'single' || sessionState !== 'active') {
+      return;
+    }
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+    }
+    autoAdvanceTimerRef.current = window.setTimeout(() => {
+      autoAdvanceTimerRef.current = null;
+      setCurrentIdx((idx) => (idx + 1 < sessionQuestions.length ? idx + 1 : idx));
+    }, delayMs);
+  };
+
   // Reset per-question timer whenever the user navigates to another question
   useEffect(() => {
     if (sessionState === 'active' && timerMode === 'per_question' && perQuestionSeconds > 0) {
@@ -693,6 +724,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       terms,
       timerMode,
       perQuestionSeconds,
+      questionDisplayMode,
+      autoAdvanceOnAnswer,
       durationMinutes:
         timerMode === 'total' && timerMinutes > 0
           ? timerMinutes
@@ -1688,6 +1721,59 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     )}
                   </div>
 
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5" dir="rtl">
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block">
+                      تدفق الأسئلة والانتقال (Question Flow)
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setQuestionDisplayMode('single')}
+                        className={`h-9 px-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                          questionDisplayMode === 'single'
+                            ? 'bg-emerald-600 text-white border-emerald-500'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        سؤال بسؤال (منفصل)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuestionDisplayMode('all');
+                          if (timerMode === 'per_question') setTimerMode('none');
+                        }}
+                        className={`h-9 px-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                          questionDisplayMode === 'all'
+                            ? 'bg-emerald-600 text-white border-emerald-500'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        كل الأسئلة (تصفح حر)
+                      </button>
+                    </div>
+                    {questionDisplayMode === 'single' && (
+                      <button
+                        type="button"
+                        onClick={() => setAutoAdvanceOnAnswer((v) => !v)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-bold"
+                      >
+                        <span className="text-slate-700 dark:text-slate-200">
+                          الانتقال تلقائياً للسؤال التالي بعد الإجابة
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold shrink-0 ${
+                            autoAdvanceOnAnswer
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          {autoAdvanceOnAnswer ? 'مفعّل' : 'يدوي'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2 flex flex-col justify-center">
                     <button
                       type="button"
@@ -1841,6 +1927,38 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </div>
                 </div>
 
+                {questionDisplayMode === 'all' && sessionQuestions.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    {sessionQuestions.map((sq, sIdx) => {
+                      const r = userResponses[sq.id];
+                      const isAns = Boolean(
+                        r &&
+                          (r.selectedKeys.length > 0 ||
+                            r.textAnswer.trim().length > 0 ||
+                            Object.keys(r.matchingMap).length > 0 ||
+                            r.selfGrade)
+                      );
+                      const isCur = sIdx === currentIdx;
+                      return (
+                        <button
+                          key={sq.id}
+                          type="button"
+                          onClick={() => setCurrentIdx(sIdx)}
+                          className={`h-8 min-w-[32px] px-2 rounded-xl text-xs font-extrabold border shrink-0 transition-colors ${
+                            isCur
+                              ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                              : isAns
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                          }`}
+                        >
+                          {sIdx + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Question Stem & Image (Single Clean Surface — No Nested Thick Borders) */}
                 <div className="space-y-3">
                   <p
@@ -1907,11 +2025,13 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                       maskLongPressTimerRef.current = window.setTimeout(() => {
                                         if (maskPointerDraggedRef.current) return;
                                         maskLongPressFiredRef.current = true;
+                                        try { navigator.vibrate?.(18); } catch { /* ignore */ }
+                                        toggleSingleOcclusionMask(currentQuestion.id, m.id);
                                         const labelTxt =
                                           [m.label, m.labelAr].filter(Boolean).join(' — ') ||
                                           `السهم #${mIdx + 1}`;
                                         showToast(`#${mIdx + 1}: ${labelTxt}`, 'info');
-                                      }, 420);
+                                      }, 450);
                                     }}
                                     onPointerMove={(e) => {
                                       if (!maskPointerStartRef.current) return;
@@ -1953,6 +2073,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                     onContextMenu={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
+                                      toggleSingleOcclusionMask(currentQuestion.id, m.id);
                                       const labelTxt =
                                         [m.label, m.labelAr].filter(Boolean).join(' — ') ||
                                         `السهم #${mIdx + 1}`;
@@ -1960,12 +2081,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                     }}
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      if (maskLongPressFiredRef.current || maskPointerDraggedRef.current) {
-                                        maskLongPressFiredRef.current = false;
-                                        maskPointerDraggedRef.current = false;
-                                        return;
-                                      }
-                                      toggleSingleOcclusionMask(currentQuestion.id, m.id);
+                                      maskLongPressFiredRef.current = false;
+                                      maskPointerDraggedRef.current = false;
                                     }}
                                     style={{
                                       left: `${m.x}%`,
@@ -2103,6 +2220,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                       : currentUserResp.revealedInstant
                                 }
                               }));
+                              if (!isMulti) {
+                                scheduleAutoAdvance(gradingMode === 'instant' ? 1100 : 600);
+                              }
                             }}
                             className={`w-full min-h-[48px] p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3 transition-colors ${borderStyle}`}
                           >
@@ -2214,15 +2334,16 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setUserResponses((prev) => ({
                                   ...prev,
                                   [currentQuestion.id]: {
                                     ...currentUserResp,
                                     selfGrade: 'correct'
                                   }
-                                }))
-                              }
+                                }));
+                                scheduleAutoAdvance(550);
+                              }}
                               className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 border transition-colors ${
                                 currentUserResp.selfGrade === 'correct'
                                   ? 'bg-emerald-600 text-white border-emerald-600'
@@ -2234,15 +2355,16 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 setUserResponses((prev) => ({
                                   ...prev,
                                   [currentQuestion.id]: {
                                     ...currentUserResp,
                                     selfGrade: 'incorrect'
                                   }
-                                }))
-                              }
+                                }));
+                                scheduleAutoAdvance(550);
+                              }}
                               className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 border transition-colors ${
                                 currentUserResp.selfGrade === 'incorrect'
                                   ? 'bg-rose-600 text-white border-rose-600'
@@ -2387,17 +2509,26 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           </>
                         )}
                       </div>
-                      <p
-                        dir="auto"
-                        className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed text-left"
-                      >
-                        {currentQuestion.explanationEn}
-                      </p>
+                      <StructuredExplanationView
+                        text={currentQuestion.explanationEn}
+                        dir="ltr"
+                        highlightTerms={[
+                          ...(currentQuestion.acceptableAnswers || []),
+                          ...(currentQuestion.occlusionMasks || []).map((m) => m.label || '')
+                        ]}
+                      />
                       {currentQuestion.explanationAr &&
                         currentQuestion.explanationAr !== currentQuestion.explanationEn && (
-                          <p dir="auto" className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                            {currentQuestion.explanationAr}
-                          </p>
+                          <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800/70">
+                            <StructuredExplanationView
+                              text={currentQuestion.explanationAr}
+                              dir="rtl"
+                              muted
+                              highlightTerms={[
+                                ...(currentQuestion.occlusionMasks || []).map((m) => m.labelAr || '')
+                              ]}
+                            />
+                          </div>
                         )}
 
                       {currentQuestion.linkedTermIds &&
@@ -2584,12 +2715,27 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             ? q.correctOptionKeys.join(', ')
                             : (q.acceptableAnswers || []).join(' | ')}
                         </p>
-                        <p
-                          dir="auto"
-                          className="text-xs text-slate-600 dark:text-slate-400 text-left"
-                        >
-                          {q.explanationEn}
-                        </p>
+                        <StructuredExplanationView
+                          text={q.explanationEn}
+                          dir="ltr"
+                          muted
+                          highlightTerms={[
+                            ...(q.acceptableAnswers || []),
+                            ...(q.occlusionMasks || []).map((m) => m.label || '')
+                          ]}
+                        />
+                        {q.explanationAr && q.explanationAr !== q.explanationEn && (
+                          <div className="pt-1.5 border-t border-slate-200/50 dark:border-slate-800/60">
+                            <StructuredExplanationView
+                              text={q.explanationAr}
+                              dir="rtl"
+                              muted
+                              highlightTerms={[
+                                ...(q.occlusionMasks || []).map((m) => m.labelAr || '')
+                              ]}
+                            />
+                          </div>
+                        )}
                       </div>
                     );
                   })}

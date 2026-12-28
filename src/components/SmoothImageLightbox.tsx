@@ -325,12 +325,14 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
           longPressTimerRef.current = window.setTimeout(() => {
             if (!tapCandidateRef.current || tapCandidateRef.current.maskId !== mId) return;
             tapCandidateRef.current.firedLong = true;
+            try { navigator.vibrate?.(18); } catch { /* ignore */ }
+            mediaRef.current?.onToggleMask?.(mId);
             const found = (mediaRef.current?.occlusionMasks || []).find((m) => m.id === mId);
             const labelText = found
               ? [found.label, found.labelAr].filter(Boolean).join(' — ') || `السهم #${mIdx + 1}`
               : `السهم #${mIdx + 1}`;
             showTermBanner(`#${mIdx + 1}: ${labelText}`);
-          }, 420);
+          }, 450);
         }
         const now = Date.now();
         const tapDist = Math.hypot(t0.clientX - lastTapRef.current.x, t0.clientY - lastTapRef.current.y);
@@ -432,9 +434,6 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         if (longPressTimerRef.current !== null) {
           window.clearTimeout(longPressTimerRef.current);
           longPressTimerRef.current = null;
-        }
-        if (tapCandidateRef.current && !tapCandidateRef.current.firedLong) {
-          mediaRef.current?.onToggleMask?.(tapCandidateRef.current.maskId);
         }
         tapCandidateRef.current = null;
         panStartRef.current = null;
@@ -543,11 +542,11 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
                     data-lb-mask-idx={idx}
                     onClick={(e) => {
                       e.stopPropagation();
-                      media.onToggleMask?.(m.id);
                     }}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      media.onToggleMask?.(m.id);
                       const labelText = [m.label, m.labelAr].filter(Boolean).join(' — ') || `السهم #${idx + 1}`;
                       showTermBanner(`#${idx + 1}: ${labelText}`);
                     }}
