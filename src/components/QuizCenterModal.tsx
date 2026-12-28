@@ -22,12 +22,14 @@ import {
   Send,
   Share2,
   Image as ImageIcon,
+  Pencil,
   ZoomIn,
   ThumbsUp,
   ThumbsDown
 } from 'lucide-react';
 import { SmoothImageLightbox, SmoothLightboxMedia } from './SmoothImageLightbox';
 import { SlideOcclusionEditorModal } from './SlideOcclusionEditorModal';
+import { SlideOcclusionPrepModal } from './SlideOcclusionPrepModal';
 import {
   DictionaryTerm,
   TopicArticle,
@@ -208,6 +210,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     imageSrc: string;
     masks: SlideOcclusionMask[];
   } | null>(null);
+  const [prepSlidesMode, setPrepSlidesMode] = useState<'scope' | 'staged' | null>(null);
   const maskLongPressTimerRef = useRef<number | null>(null);
   const maskLongPressFiredRef = useRef<boolean>(false);
   const maskPointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -872,6 +875,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const [manualQuestionEn, setManualQuestionEn] = useState<string>('');
   const [manualQuestionAr, setManualQuestionAr] = useState<string>('');
   const [manualImageUrl, setManualImageUrl] = useState<string>('');
+  const [manualOcclusionMasks, setManualOcclusionMasks] = useState<SlideOcclusionMask[]>([]);
+  const [isEditingManualMasks, setIsEditingManualMasks] = useState<boolean>(false);
   const [manualImageCaption, setManualImageCaption] = useState<string>('');
   const [manualImageSpotterMode, setManualImageSpotterMode] = useState<boolean>(true);
 
@@ -944,6 +949,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
         questionAr: manualQuestionAr || undefined,
         imageUrl: manualImageUrl || undefined,
         imageCaption: manualImageCaption.trim() || undefined,
+        occlusionMasks: manualOcclusionMasks.length > 0 ? manualOcclusionMasks : undefined,
         options:
           manualType === 'image_based' && manualImageSpotterMode
             ? []
@@ -995,6 +1001,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     setManualExplanationEn('');
     setManualExplanationAr('');
     setManualAcceptableText('');
+    setManualImageUrl('');
+    setManualImageCaption('');
+    setManualOcclusionMasks([]);
     setValidationReport(null);
     showToast('Question validated and saved to the question bank.');
   };
@@ -1442,18 +1451,29 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={slidesCountInScope === 0}
-                    onClick={() => setOnlySlidesMode((prev) => !prev)}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors shrink-0 disabled:opacity-40 ${
-                      onlySlidesMode
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500/60'
-                    }`}
-                  >
-                    {onlySlidesMode ? 'مفعّل: السلايدات فقط ✓' : `تصفية السلايدات (${slidesCountInScope})`}
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                    <button
+                      type="button"
+                      disabled={slidesCountInScope === 0}
+                      onClick={() => setPrepSlidesMode('scope')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold border bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/10 transition-colors shrink-0 disabled:opacity-40 inline-flex items-center gap-1.5"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>تجهيز وإخفاء المسميات</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={slidesCountInScope === 0}
+                      onClick={() => setOnlySlidesMode((prev) => !prev)}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors shrink-0 disabled:opacity-40 ${
+                        onlySlidesMode
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-500/60'
+                      }`}
+                    >
+                      {onlySlidesMode ? 'مفعّل: السلايدات فقط ✓' : `تصفية السلايدات (${slidesCountInScope})`}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Quiz Settings Grid */}
@@ -2758,12 +2778,28 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       </div>
 
                       {manualImageUrl && (
-                        <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 max-h-40 flex items-center justify-center">
-                          <img
-                            src={manualImageUrl}
-                            alt="Slide preview"
-                            className="max-h-40 object-contain"
-                          />
+                        <div className="space-y-1.5">
+                          <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 max-h-40 flex items-center justify-center">
+                            <img
+                              src={manualImageUrl}
+                              alt="Slide preview"
+                              className="max-h-40 object-contain"
+                            />
+                          </div>
+                          <div className="flex items-center justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setIsEditingManualMasks(true)}
+                              className="h-8 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold inline-flex items-center gap-1.5"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>
+                                {manualOcclusionMasks.length > 0
+                                  ? `تعديل تغطية المسميات (${manualOcclusionMasks.length})`
+                                  : 'تغطية مسميات الصورة قبل الحفظ'}
+                              </span>
+                            </button>
+                          </div>
                         </div>
                       )}
 
@@ -3094,13 +3130,25 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                   </h4>
 
                   {stagedPreviewQuestions.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleCommitStagedQuestions}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
-                    >
-                      Confirm & Save Questions ({stagedPreviewQuestions.length})
-                    </button>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {stagedPreviewQuestions.some((sq) => Boolean(sq.imageUrl?.trim())) && (
+                        <button
+                          type="button"
+                          onClick={() => setPrepSlidesMode('staged')}
+                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>تجهيز السلايدات قبل الحفظ</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleCommitStagedQuestions}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950 text-xs font-extrabold"
+                      >
+                        Confirm & Save Questions ({stagedPreviewQuestions.length})
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -3302,6 +3350,31 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
           }
         }}
         onClose={() => setEditingOcclusionState(null)}
+      />
+      <SlideOcclusionEditorModal
+        isOpen={isEditingManualMasks && Boolean(manualImageUrl)}
+        imageSrc={manualImageUrl}
+        initialMasks={manualOcclusionMasks}
+        onSave={(updated) => {
+          setManualOcclusionMasks(updated);
+          setIsEditingManualMasks(false);
+        }}
+        onClose={() => setIsEditingManualMasks(false)}
+      />
+      <SlideOcclusionPrepModal
+        isOpen={Boolean(prepSlidesMode)}
+        slides={prepSlidesMode === 'staged' ? stagedPreviewQuestions : baseScopeQuestions}
+        onUpdateQuestionMasks={(qId, updatedMasks) => {
+          const cleanMasks = updatedMasks.length > 0 ? updatedMasks : undefined;
+          if (prepSlidesMode === 'staged') {
+            setStagedPreviewQuestions((prev) =>
+              prev.map((q) => (q.id === qId ? { ...q, occlusionMasks: cleanMasks } : q))
+            );
+          } else {
+            handleSaveEditedOcclusionMasks(qId, updatedMasks);
+          }
+        }}
+        onClose={() => setPrepSlidesMode(null)}
       />
     </div>
   );
