@@ -689,12 +689,12 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       questions: sourcePool,
       attempts,
       terms,
+      timerMode,
+      perQuestionSeconds,
       durationMinutes:
         timerMode === 'total' && timerMinutes > 0
           ? timerMinutes
-          : timerMode === 'per_question' && perQuestionSeconds > 0
-            ? Math.max(1, Math.ceil((perQuestionSeconds * sourcePool.length) / 60))
-            : activeExamPackage?.durationMinutes || 0
+          : activeExamPackage?.durationMinutes || 0
     });
     const safeSlug = (activeExamPackage?.id || selectedTopicId || selectedSubjectId || selectedBlockId || 'Quiz')
       .replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1948,7 +1948,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                     className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
                                       isMaskRev
                                         ? 'bg-transparent border-emerald-400/45 border-dashed'
-                                        : 'bg-slate-950/95 border-emerald-400/75 shadow-xs'
+                                        : 'bg-slate-950 border-emerald-400/75 shadow-xs'
                                     }`}
                                   >
                                     {!isMaskRev && (

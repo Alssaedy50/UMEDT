@@ -562,7 +562,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
                     className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
                       isRevealed
                         ? 'bg-transparent border-emerald-400/45 border-dashed'
-                        : 'bg-slate-950/95 border-emerald-400/75 shadow-sm'
+                        : 'bg-slate-950 border-emerald-400/75 shadow-sm'
                     }`}
                   >
                     {!isRevealed && (

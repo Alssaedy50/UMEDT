@@ -2050,6 +2050,8 @@ export interface StandaloneExamExportParams {
   attempts?: QuizAttemptRecord[];
   terms?: DictionaryTerm[];
   durationMinutes?: number;
+  timerMode?: 'none' | 'total' | 'per_question';
+  perQuestionSeconds?: number;
   passingScorePercent?: number;
 }
 
@@ -2071,6 +2073,12 @@ export function generateStandaloneExamHtmlDocument(
     typeof params.durationMinutes === 'number'
       ? params.durationMinutes
       : params.exam?.durationMinutes || 0;
+  const timerMode =
+    params.timerMode || (durationMinutes > 0 ? 'total' : 'none');
+  const perQuestionSeconds =
+    typeof params.perQuestionSeconds === 'number' && params.perQuestionSeconds > 0
+      ? params.perQuestionSeconds
+      : 45;
   const passingPercent =
     typeof params.passingScorePercent === 'number'
       ? params.passingScorePercent
@@ -2290,7 +2298,7 @@ export function generateStandaloneExamHtmlDocument(
       justify-content: center;
       border-radius: 4px;
       border: 1px solid rgba(52, 211, 153, 0.78);
-      background: rgba(2, 6, 23, 0.95);
+      background: #020617;
       color: #6ee7b7;
       font-size: 10px;
       font-weight: 800;
@@ -2503,38 +2511,154 @@ export function generateStandaloneExamHtmlDocument(
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 0.45rem;
-      margin-top: 0.6rem;
+      gap: 0.5rem;
+      margin-top: 1rem;
     }
+    .progress-track {
+      position: sticky;
+      top: 47px;
+      z-index: 39;
+      width: 100%;
+      height: 3px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+    .exam-counter {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 0.24rem 0.55rem;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .exam-title-sub {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 0 0 0.5rem 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    body.has-bottombar .container {
+      padding-bottom: 5.2rem;
+    }
+    .bottombar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 0.55rem 0.75rem max(0.55rem, env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+    .bottombar.hidden { display: none; }
+    .bottombar-inner {
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+    .nav-btn {
+      min-width: 92px;
+      padding: 0.55rem 0.9rem;
+      font-size: 0.82rem;
+      border-radius: 0.75rem;
+    }
+    .nav-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+    .bottom-mid {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .result-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1.15rem;
+      padding: 1.35rem 1rem;
+      text-align: center;
+    }
+    .result-score {
+      font-size: 2.35rem;
+      font-weight: 900;
+      line-height: 1.1;
+      margin: 0.25rem 0 0.35rem;
+    }
+    .result-badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      margin-bottom: 0.9rem;
+    }
+    .result-badge.pass { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+    .result-badge.fail { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); }
+    .result-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.5rem;
+      margin: 0.85rem 0 0.4rem;
+    }
+    .stat-tile {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 0.85rem;
+      padding: 0.65rem 0.4rem;
+    }
+    .stat-val { font-size: 1.05rem; font-weight: 900; }
+    .stat-lbl { font-size: 0.7rem; color: var(--muted); font-weight: 700; margin-top: 0.1rem; }
   </style>
 </head>
-<body>
+<body class="has-bottombar">
   <header class="topbar">
-    <div class="brand">UMEDT Exam</div>
+    <div style="display:flex;align-items:center;gap:0.45rem;min-width:0;">
+      <span id="topCounter" class="exam-counter">1 / ${targetQuestions.length}</span>
+      <div class="brand" dir="auto">${escapeHtml(titleEn)}</div>
+    </div>
     <div class="controls">
-      <span id="timerBadge" class="btn" style="display:${durationMinutes > 0 ? 'inline-flex' : 'none'}">⏱ ${durationMinutes}:00</span>
-      <button type="button" id="themeToggleBtn" class="btn btn-icon" title="Toggle Theme" aria-label="Toggle Theme" onclick="toggleTheme()">☀️</button>
-      <button type="button" class="btn btn-icon" title="Reset Exam" aria-label="Reset Exam" onclick="resetExam()">↺</button>
-      <button type="button" class="btn btn-primary" onclick="gradeAllExam()">تصحيح الكل</button>
+      <button type="button" id="timerBadge" class="btn" title="إيقاف / استكمال المؤقت" onclick="toggleExamTimer()">⏱ ${
+          timerMode === 'per_question'
+            ? `${Math.floor(perQuestionSeconds / 60)}:${String(perQuestionSeconds % 60).padStart(2, '0')}`
+            : timerMode === 'total' && durationMinutes > 0
+              ? `${durationMinutes}:00`
+              : '00:00'
+        }</button>
+      <button type="button" id="themeToggleBtn" class="btn btn-icon" title="تغيير المظهر" aria-label="Toggle Theme" onclick="toggleTheme()">☀️</button>
+      <button type="button" id="finishTopBtn" class="btn btn-primary" onclick="handleTopPrimaryAction()">إنهاء</button>
     </div>
   </header>
+  <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
 
   <main class="container">
-    <section class="hero">
-      <h1 dir="auto">${escapeHtml(titleEn)}</h1>
-      ${titleAr && titleAr !== titleEn ? `<p dir="auto">${escapeHtml(titleAr)}</p>` : ''}
-      <div class="status-strip">
-        <span id="progressText">Answered: 0 / ${targetQuestions.length}</span>
-        <span id="scoreText">Passing: ${passingPercent}%</span>
-      </div>
-    </section>
-
-    <div id="finalResultBox" class="result-box"></div>
+    ${titleAr && titleAr !== titleEn ? `<p class="exam-title-sub" dir="auto">${escapeHtml(titleAr)}</p>` : ''}
     <div id="examRoot"></div>
     ${
       attempts.length > 0
-        ? `<section class="hero" style="margin-top:0.85rem;">
-            <h2 style="font-size:0.92rem;margin:0 0 0.45rem 0;">Previous Attempts (${attempts.length})</h2>
+        ? `<section id="prevAttemptsBox" class="hero" style="margin-top:0.85rem;display:none;">
+            <h2 style="font-size:0.9rem;margin:0 0 0.45rem 0;">المحاولات السابقة (${attempts.length})</h2>
             ${attempts
               .slice(0, 10)
               .map(
@@ -2548,6 +2672,14 @@ export function generateStandaloneExamHtmlDocument(
         : ''
     }
   </main>
+
+  <nav id="bottomBar" class="bottombar" dir="rtl">
+    <div class="bottombar-inner">
+      <button type="button" id="prevBtn" class="btn nav-btn" onclick="goPrevQuestion()">السابق</button>
+      <div id="bottomMid" class="bottom-mid">تمت الإجابة: 0 / ${targetQuestions.length}</div>
+      <button type="button" id="nextBtn" class="btn btn-primary nav-btn" onclick="goNextQuestion()">التالي</button>
+    </div>
+  </nav>
 
   <div id="termToast" class="term-toast" dir="auto"></div>
 
@@ -2573,6 +2705,9 @@ export function generateStandaloneExamHtmlDocument(
     var QUESTIONS = ${embeddedQuestionsJson};
     var PASSING = ${passingPercent};
     var DURATION_MIN = ${durationMinutes};
+    var TIMER_MODE = '${timerMode}';
+    var PER_Q_SEC = ${perQuestionSeconds};
+    var timerPaused = false;
     var TYPE_LABELS = {
       single_choice: 'Single Choice',
       multiple_select: 'Multiple Select',
@@ -2586,7 +2721,12 @@ export function generateStandaloneExamHtmlDocument(
     var revealedMasks = {};
     var graded = false;
     var showMistakesOnly = false;
-    var remainingSec = DURATION_MIN > 0 ? DURATION_MIN * 60 : null;
+    var viewMode = 'exam';
+    var currentIdx = 0;
+    var reviewIndices = [];
+    var reviewCursor = 0;
+    var totalElapsedSec = 0;
+    var remainingSec = TIMER_MODE === 'per_question' ? PER_Q_SEC : (TIMER_MODE === 'total' && DURATION_MIN > 0 ? DURATION_MIN * 60 : 0);
     var termToastTimer = null;
     var cardLongPressTimer = null;
     var cardLongPressFired = false;
@@ -3040,44 +3180,161 @@ export function generateStandaloneExamHtmlDocument(
       updateProgress();
     }
 
-    function updateProgress() {
+    function countAnswered() {
       var answered = 0;
       for (var i = 0; i < QUESTIONS.length; i++) {
         var r = responses[QUESTIONS[i].id];
         if (r && ((r.keys && r.keys.length) || (r.text && r.text.trim()) || (r.match && Object.keys(r.match).length) || typeof r.selfCorrect === 'boolean')) answered++;
       }
-      document.getElementById('progressText').textContent = 'Answered: ' + answered + ' / ' + QUESTIONS.length;
+      return answered;
     }
 
-    function toggleMistakesFilter() {
-      showMistakesOnly = !showMistakesOnly;
-      for (var i = 0; i < QUESTIONS.length; i++) {
-        var card = document.getElementById('qcard-' + i);
-        if (!card) continue;
-        var isOk = evaluateQ(QUESTIONS[i], responses[QUESTIONS[i].id]);
-        card.className = 'q-card' + (showMistakesOnly && isOk ? ' hidden-by-filter' : '');
+    function formatClock(totalSec) {
+      var sec = Math.max(0, totalSec | 0);
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function updateProgress() {
+      var total = QUESTIONS.length;
+      var counterEl = document.getElementById('topCounter');
+      var fillEl = document.getElementById('progressFill');
+      var midEl = document.getElementById('bottomMid');
+      var prevBtn = document.getElementById('prevBtn');
+      var nextBtn = document.getElementById('nextBtn');
+      var finishTopBtn = document.getElementById('finishTopBtn');
+      var bottomBar = document.getElementById('bottomBar');
+      var prevAttemptsBox = document.getElementById('prevAttemptsBox');
+
+      if (viewMode === 'results') {
+        if (counterEl) counterEl.textContent = 'النتيجة';
+        if (fillEl) fillEl.style.width = '100%';
+        if (bottomBar) bottomBar.className = 'bottombar hidden';
+        document.body.className = '';
+        if (finishTopBtn) finishTopBtn.style.display = 'none';
+        if (prevAttemptsBox) prevAttemptsBox.style.display = 'block';
+        return;
       }
-      var btn = document.getElementById('mistakesFilterBtn');
-      if (btn) btn.textContent = showMistakesOnly ? 'عرض كل الأسئلة' : 'عرض الأخطاء فقط';
+
+      if (prevAttemptsBox) prevAttemptsBox.style.display = 'none';
+      if (bottomBar) bottomBar.className = 'bottombar';
+      document.body.className = 'has-bottombar';
+
+      if (viewMode === 'review') {
+        var rTotal = reviewIndices.length || 1;
+        var pos = reviewCursor + 1;
+        if (counterEl) counterEl.textContent = 'مراجعة ' + pos + ' / ' + rTotal;
+        if (fillEl) fillEl.style.width = Math.round((pos / rTotal) * 100) + '%';
+        if (midEl) midEl.textContent = (showMistakesOnly ? 'الأخطاء: ' : 'مراجعة: ') + pos + ' / ' + rTotal;
+        if (prevBtn) prevBtn.disabled = reviewCursor <= 0;
+        if (nextBtn) {
+          var isLastRev = reviewCursor >= rTotal - 1;
+          nextBtn.textContent = isLastRev ? 'النتيجة' : 'التالي';
+        }
+        if (finishTopBtn) {
+          finishTopBtn.style.display = '';
+          finishTopBtn.textContent = 'النتيجة';
+        }
+        return;
+      }
+
+      var cur = Math.min(currentIdx, Math.max(0, total - 1));
+      var answered = countAnswered();
+      if (counterEl) counterEl.textContent = (total ? (cur + 1) : 0) + ' / ' + total;
+      if (fillEl) fillEl.style.width = (total ? Math.round(((cur + 1) / total) * 100) : 0) + '%';
+      if (midEl) midEl.textContent = 'تمت الإجابة: ' + answered + ' / ' + total;
+      if (prevBtn) prevBtn.disabled = cur <= 0;
+      if (nextBtn) {
+        var isLast = cur >= total - 1;
+        nextBtn.textContent = isLast ? 'إنهاء وتصحيح' : 'التالي';
+      }
+      if (finishTopBtn) {
+        finishTopBtn.style.display = '';
+        finishTopBtn.textContent = 'إنهاء';
+      }
+    }
+
+    function handleTopPrimaryAction() {
+      if (viewMode === 'review') {
+        showResultsScreen();
+      } else {
+        gradeAllExam();
+      }
+    }
+
+    function goPrevQuestion() {
+      if (viewMode === 'review') {
+        if (reviewCursor > 0) {
+          reviewCursor--;
+          renderAll();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+      if (currentIdx > 0) {
+        currentIdx--;
+        if (TIMER_MODE === 'per_question') {
+          remainingSec = PER_Q_SEC;
+          renderTimerBadge();
+        }
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function goNextQuestion() {
+      if (viewMode === 'review') {
+        if (reviewCursor < reviewIndices.length - 1) {
+          reviewCursor++;
+          renderAll();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          showResultsScreen();
+        }
+        return;
+      }
+      if (currentIdx < QUESTIONS.length - 1) {
+        currentIdx++;
+        if (TIMER_MODE === 'per_question') {
+          remainingSec = PER_Q_SEC;
+          renderTimerBadge();
+        }
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        gradeAllExam();
+      }
+    }
+
+    function startReview(mistakesOnly) {
+      showMistakesOnly = !!mistakesOnly;
+      reviewIndices = [];
+      for (var i = 0; i < QUESTIONS.length; i++) {
+        var isOk = evaluateQ(QUESTIONS[i], responses[QUESTIONS[i].id]);
+        if (!showMistakesOnly || !isOk) reviewIndices.push(i);
+      }
+      if (!reviewIndices.length) {
+        showTermToast('لا توجد أخطاء للمراجعة');
+        return;
+      }
+      reviewCursor = 0;
+      viewMode = 'review';
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showResultsScreen() {
+      viewMode = 'results';
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function gradeAllExam() {
       graded = true;
       showMistakesOnly = false;
-      var okCount = 0;
-      for (var i = 0; i < QUESTIONS.length; i++) {
-        if (evaluateQ(QUESTIONS[i], responses[QUESTIONS[i].id])) okCount++;
-      }
-      var wrongCount = QUESTIONS.length - okCount;
-      var pct = QUESTIONS.length > 0 ? Math.round((okCount / QUESTIONS.length) * 100) : 0;
-      var passed = pct >= PASSING;
-      var box = document.getElementById('finalResultBox');
-      box.className = 'result-box visible';
-      box.innerHTML = '<h2 style="margin:0 0 0.25rem 0;font-size:1.05rem;">Final Score: ' + pct + '% (' + okCount + ' / ' + QUESTIONS.length + ')</h2>' +
-        '<p style="margin:0;font-weight:700;font-size:0.84rem;">' + (passed ? '✅ Passed (Required: ' + PASSING + '%)' : '⚠️ Needs Review (Required: ' + PASSING + '%)') + '</p>' +
-        (wrongCount > 0 ? '<div class="result-actions"><button type="button" id="mistakesFilterBtn" class="btn" onclick="toggleMistakesFilter()">عرض الأخطاء فقط (' + wrongCount + ')</button></div>' : '');
-      document.getElementById('scoreText').textContent = 'Score: ' + pct + '%';
-      for (var j = 0; j < QUESTIONS.length; j++) updateQuestionCard(j);
+      viewMode = 'results';
+      renderAll();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -3086,10 +3343,16 @@ export function generateStandaloneExamHtmlDocument(
       revealedMasks = {};
       graded = false;
       showMistakesOnly = false;
-      remainingSec = DURATION_MIN > 0 ? DURATION_MIN * 60 : null;
-      document.getElementById('finalResultBox').className = 'result-box';
-      document.getElementById('scoreText').textContent = 'Passing: ' + PASSING + '%';
+      viewMode = 'exam';
+      currentIdx = 0;
+      reviewIndices = [];
+      reviewCursor = 0;
+      totalElapsedSec = 0;
+      timerPaused = false;
+      remainingSec = TIMER_MODE === 'per_question' ? PER_Q_SEC : (TIMER_MODE === 'total' && DURATION_MIN > 0 ? DURATION_MIN * 60 : 0);
+      renderTimerBadge();
       renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function buildQuestionInteractionHtml(q, i) {
@@ -3122,7 +3385,9 @@ export function generateStandaloneExamHtmlDocument(
           }
           html += '</select></div>';
         }
-        html += '<button type="button" class="btn" style="margin-top:0.45rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Matches</button>';
+        if (!showExp) {
+          html += '<button type="button" class="btn" style="margin-top:0.45rem;" onclick="revealMulti(\\'' + esc(q.id) + '\\')">Check Matches</button>';
+        }
       } else {
         html += '<div class="opts">';
         for (var oIdx = 0; oIdx < (q.options || []).length; oIdx++) {
@@ -3180,55 +3445,145 @@ export function generateStandaloneExamHtmlDocument(
       if (statusEl) statusEl.innerHTML = built.statusBadge;
       var bodyEl = document.getElementById('qbody-' + i);
       if (bodyEl) bodyEl.innerHTML = built.bodyHtml;
-      var card = document.getElementById('qcard-' + i);
-      if (card) card.className = 'q-card' + (showMistakesOnly && built.isOk ? ' hidden-by-filter' : '');
+    }
+
+    function renderSingleQuestionCard(i) {
+      var q = QUESTIONS[i];
+      var built = buildQuestionInteractionHtml(q, i);
+      var typeLabel = TYPE_LABELS[q.type] || q.type;
+      var revealedCount = 0;
+      var qMasks = q.occlusionMasks || [];
+      if (revealedMasks[q.id]) {
+        for (var mIdx = 0; mIdx < qMasks.length; mIdx++) {
+          if (revealedMasks[q.id][qMasks[mIdx].id]) revealedCount++;
+        }
+      }
+      var html = '<div id="qcard-' + i + '" class="q-card">';
+      html += '<div class="q-meta"><span>Question ' + (i + 1) + ' of ' + QUESTIONS.length + ' · ' + esc(typeLabel) + '</span><span id="qstatus-' + i + '">' + built.statusBadge + '</span></div>';
+      html += '<p class="q-stem-en" dir="ltr">' + esc(q.questionEn) + '</p>';
+      if (q.questionAr) html += '<p class="q-stem-ar" dir="auto">' + esc(q.questionAr) + '</p>';
+      if (q.imageUrl && (q.imageUrl.indexOf('http') === 0 || q.imageUrl.indexOf('data:') === 0)) {
+        var qMasksLen = qMasks.length;
+        html += '<div class="q-img-wrap"><div class="q-img-frame" onclick="openSlideLightbox(' + i + ')">';
+        html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="Clinical slide" />';
+        html += '<div id="qmasks-' + i + '">' + buildMasksOverlayHtml(i, false) + '</div>';
+        html += '</div></div>';
+        html += '<div class="slide-mini-bar">';
+        if (qMasksLen > 0) {
+          var allRev = revealedCount === qMasksLen;
+          html += '<button type="button" id="qeye-' + i + '" class="slide-mini-btn' + (allRev ? ' active' : '') + '" title="إظهار / إخفاء أسماء الأسهم" onclick="toggleAllMasks(' + i + ')">👁 <span>' + revealedCount + '/' + qMasksLen + '</span></button>';
+        }
+        html += '<button type="button" class="slide-mini-btn" title="تكبير السلايد" onclick="openSlideLightbox(' + i + ')">🔍</button>';
+        html += '</div>';
+      }
+      html += '<div id="qbody-' + i + '">' + built.bodyHtml + '</div>';
+      html += '</div>';
+      return html;
+    }
+
+    function renderResultsPanel() {
+      var okCount = 0;
+      for (var i = 0; i < QUESTIONS.length; i++) {
+        if (evaluateQ(QUESTIONS[i], responses[QUESTIONS[i].id])) okCount++;
+      }
+      var wrongCount = QUESTIONS.length - okCount;
+      var pct = QUESTIONS.length > 0 ? Math.round((okCount / QUESTIONS.length) * 100) : 0;
+      var passed = pct >= PASSING;
+      var html = '<div class="result-panel" dir="rtl">';
+      html += '<div style="font-size:0.82rem;color:var(--muted);font-weight:700;">نتيجة التقييم النهائي</div>';
+      html += '<div class="result-score" style="color:' + (passed ? 'var(--accent)' : 'var(--danger)') + ';">' + pct + '%</div>';
+      html += '<div class="result-badge ' + (passed ? 'pass' : 'fail') + '">' + (passed ? 'ناجح · الحد الأدنى ' + PASSING + '%' : 'يحتاج مراجعة · الحد الأدنى ' + PASSING + '%') + '</div>';
+      html += '<div class="result-stats">';
+      html += '<div class="stat-tile"><div class="stat-val" style="color:#10b981;">' + okCount + '</div><div class="stat-lbl">إجابات صحيحة</div></div>';
+      html += '<div class="stat-tile"><div class="stat-val" style="color:#f43f5e;">' + wrongCount + '</div><div class="stat-lbl">أخطاء</div></div>';
+      html += '<div class="stat-tile"><div class="stat-val">' + formatClock(totalElapsedSec) + '</div><div class="stat-lbl">الوقت المستغرق</div></div>';
+      html += '</div>';
+      html += '<div class="result-actions">';
+      if (wrongCount > 0) {
+        html += '<button type="button" class="btn btn-primary" onclick="startReview(true)">مراجعة الأخطاء فقط (' + wrongCount + ')</button>';
+      }
+      html += '<button type="button" class="btn" onclick="startReview(false)">مراجعة كل الأسئلة</button>';
+      html += '<button type="button" class="btn" onclick="resetExam()">إعادة الاختبار</button>';
+      html += '</div>';
+      html += '</div>';
+      return html;
     }
 
     function renderAll() {
       var root = document.getElementById('examRoot');
       if (!QUESTIONS.length) {
         root.innerHTML = '<div class="q-card">No questions are currently available in this exam.</div>';
+        updateProgress();
         return;
       }
-      var html = '';
-      for (var i = 0; i < QUESTIONS.length; i++) {
-        var q = QUESTIONS[i];
-        var built = buildQuestionInteractionHtml(q, i);
-        var typeLabel = TYPE_LABELS[q.type] || q.type;
-        html += '<div id="qcard-' + i + '" class="q-card">';
-        html += '<div class="q-meta"><span>Question ' + (i + 1) + ' of ' + QUESTIONS.length + ' · ' + esc(typeLabel) + '</span><span id="qstatus-' + i + '">' + built.statusBadge + '</span></div>';
-        html += '<p class="q-stem-en" dir="ltr">' + esc(q.questionEn) + '</p>';
-        if (q.questionAr) html += '<p class="q-stem-ar" dir="auto">' + esc(q.questionAr) + '</p>';
-        if (q.imageUrl && (q.imageUrl.indexOf('http') === 0 || q.imageUrl.indexOf('data:') === 0)) {
-          var qMasksLen = (q.occlusionMasks || []).length;
-          html += '<div class="q-img-wrap"><div class="q-img-frame" onclick="openSlideLightbox(' + i + ')">';
-          html += '<img class="q-img" src="' + esc(q.imageUrl) + '" alt="Clinical slide" />';
-          html += '<div id="qmasks-' + i + '">' + buildMasksOverlayHtml(i, false) + '</div>';
-          html += '</div></div>';
-          html += '<div class="slide-mini-bar">';
-          if (qMasksLen > 0) {
-            html += '<button type="button" id="qeye-' + i + '" class="slide-mini-btn" title="إظهار / إخفاء أسماء الأسهم" onclick="toggleAllMasks(' + i + ')">👁 <span>0/' + qMasksLen + '</span></button>';
-          }
-          html += '<button type="button" class="slide-mini-btn" title="تكبير السلايد" onclick="openSlideLightbox(' + i + ')">🔍</button>';
-          html += '</div>';
-        }
-        html += '<div id="qbody-' + i + '">' + built.bodyHtml + '</div>';
-        html += '</div>';
+      if (viewMode === 'results') {
+        root.innerHTML = renderResultsPanel();
+      } else if (viewMode === 'review') {
+        var idx = reviewIndices[reviewCursor];
+        root.innerHTML = typeof idx === 'number' ? renderSingleQuestionCard(idx) : renderResultsPanel();
+      } else {
+        root.innerHTML = renderSingleQuestionCard(currentIdx);
       }
-      root.innerHTML = html;
       updateProgress();
     }
 
-    if (remainingSec !== null) {
-      setInterval(function() {
-        if (graded || remainingSec === null) return;
+    function renderTimerBadge() {
+      var el = document.getElementById('timerBadge');
+      if (!el) return;
+      var sec = Math.max(0, remainingSec | 0);
+      el.textContent = (timerPaused ? '⏸ ' : '⏱ ') + formatClock(sec);
+      if (TIMER_MODE === 'per_question') {
+        el.style.color = sec <= 5 ? '#fb7185' : sec <= 10 ? '#fbbf24' : '';
+      } else if (TIMER_MODE === 'total' && DURATION_MIN > 0) {
+        el.style.color = sec <= 15 ? '#fb7185' : sec <= 60 ? '#fbbf24' : '';
+      } else {
+        el.style.color = '';
+      }
+    }
+    function toggleExamTimer() {
+      if (viewMode !== 'exam') return;
+      timerPaused = !timerPaused;
+      renderTimerBadge();
+    }
+    document.addEventListener('keydown', function(e) {
+      var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (document.getElementById('slideLightbox').className.indexOf('open') !== -1) return;
+      if (viewMode === 'results') return;
+      if (e.key === 'ArrowRight') goNextQuestion();
+      else if (e.key === 'ArrowLeft') goPrevQuestion();
+    });
+
+    renderTimerBadge();
+    setInterval(function() {
+      if (graded || timerPaused || viewMode !== 'exam') return;
+      totalElapsedSec++;
+      if (TIMER_MODE === 'total' && DURATION_MIN > 0) {
         if (remainingSec <= 0) { gradeAllExam(); return; }
         remainingSec--;
-        var m = Math.floor(remainingSec / 60);
-        var s = remainingSec % 60;
-        document.getElementById('timerBadge').textContent = '⏱ ' + m + ':' + (s < 10 ? '0' : '') + s;
-      }, 1000);
-    }
+        renderTimerBadge();
+        if (remainingSec <= 0) { gradeAllExam(); }
+      } else if (TIMER_MODE === 'per_question') {
+        if (remainingSec > 0) remainingSec--;
+        renderTimerBadge();
+        if (remainingSec <= 0) {
+          if (currentIdx < QUESTIONS.length - 1) {
+            currentIdx++;
+            remainingSec = PER_Q_SEC;
+            showTermToast('انتهى وقت السؤال — تم الانتقال للسؤال التالي ⏱');
+            renderTimerBadge();
+            renderAll();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            showTermToast('انتهى وقت السؤال الأخير ⏱');
+            gradeAllExam();
+          }
+        }
+      } else {
+        remainingSec++;
+        renderTimerBadge();
+      }
+    }, 1000);
 
     renderAll();
   </script>
