@@ -46,7 +46,7 @@ object NativeQuizEngine {
 
     private val AR_TASHKEEL_REGEX = Regex("[\u064B-\u065F\u0670\u0640]")
     private val AR_ALEF_REGEX = Regex("[أإآٱ]")
-    private val EXT_PUNCT_REGEX = Regex("[.,;:!?'"()\[\]{}\-_/\\،؛؟]+")
+    private val EXT_PUNCT_REGEX = Regex("""[.,;:!?'"()\[\]{}\-_/\\،؛؟]+""")
 
     private fun cleanFreeText(raw: String): String {
         return raw
