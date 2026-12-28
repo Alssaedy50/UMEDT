@@ -74,6 +74,7 @@ import {
 
 interface QuizCenterModalProps {
   isOpen: boolean;
+  pureExamMode?: boolean;
   onClose: () => void;
   blocks: MedicalBlock[];
   subjects: MedicalSubject[];
@@ -116,6 +117,7 @@ function shuffleArray<T>(items: T[]): T[] {
 
 export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   isOpen,
+  pureExamMode = false,
   onClose,
   blocks,
   subjects,
@@ -1191,7 +1193,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
         {/* Segmented Control Tabs - Hidden during active quiz for full-screen focus */}
         {!(activeTab === 'runner' && sessionState === 'active') && (
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+        <div className={`grid ${pureExamMode ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800`}>
           <button
             type="button"
             onClick={() => setActiveTab('runner')}
@@ -1203,6 +1205,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
           >
             Start Quiz
           </button>
+          {!pureExamMode && (
           <button
             type="button"
             onClick={() => setActiveTab('builder')}
@@ -1214,6 +1217,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
           >
             Add Questions
           </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('history')}
@@ -2000,21 +2004,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                 </span>
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingOcclusionState({
-                                  questionId: currentQuestion.id,
-                                  imageSrc: activeSrc,
-                                  masks: qMasks
-                                })
-                              }
-                              className="h-7 w-7 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-500 inline-flex items-center justify-center transition-colors"
-                              title="تغطية أو تعديل أسماء الأسهم"
-                              aria-label="Edit arrow occlusion masks"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
+
                             <button
                               type="button"
                               onClick={() =>

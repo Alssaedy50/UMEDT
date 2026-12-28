@@ -99,6 +99,7 @@ import {
 import { AiContentGuideModal } from './AiContentGuideModal';
 import { QuizCenterModal } from './QuizCenterModal';
 import { DrugImportWorkflowModal } from './DrugImportWorkflowModal';
+import { QuestionImportWorkflowModal } from './QuestionImportWorkflowModal';
 import { DrugPromptGeneratorModal } from './DrugPromptGeneratorModal';
 import { loadMindMaps, MIND_MAPS_UPDATED_EVENT } from '../services/mindMapStorageService';
 
@@ -366,6 +367,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     'manual_term' | 'file_upload' | 'paste_text' | 'permanent_delete' | null
   >(null);
   const [isDrugImportModalOpen, setIsDrugImportModalOpen] = useState(false);
+  const [isQuestionImportModalOpen, setIsQuestionImportModalOpen] = useState(false);
+  const [aiGuideInitialMode, setAiGuideInitialMode] = useState<'topic' | 'questions' | undefined>(undefined);
   const [isDrugPromptModalOpen, setIsDrugPromptModalOpen] = useState(false);
 
   useAndroidBackHandler(
@@ -2654,6 +2657,66 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Unified Question Banks & Exams Import Section */}
+            <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      Question Banks &amp; Exams
+                    </h3>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      Unified import for all question formats · Formats: ZIP (with slides) · JSON · TXT · CSV
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsQuestionImportModalOpen(true)}
+                  className="group p-4 rounded-2xl border-2 border-indigo-500/35 hover:border-indigo-500 bg-indigo-500/5 hover:bg-indigo-500/10 text-left transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      Import Questions (Any Format)
+                    </h4>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      Upload .zip slides, .json, .txt, .csv or paste questions directly
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                    <Upload className="w-5 h-5" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAiGuideInitialMode('questions');
+                    setIsAiGuideOpen(true);
+                  }}
+                  className="group p-4 rounded-2xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500/60 bg-slate-50/80 dark:bg-slate-950/70 text-left transition-all flex items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      Generate Questions Prompt
+                    </h4>
+                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      Create an AI prompt for MCQs &amp; Practical Slide Spotters
+                    </p>
+                  </div>
+                  <div className="w-10 h-10 rounded-2xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -3407,6 +3470,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       <AiContentGuideModal
         isOpen={isAiGuideOpen}
+        initialMode={aiGuideInitialMode}
         onClose={() => setIsAiGuideOpen(false)}
         onOpenPasteModal={(targetType) => {
           if (targetType) setImportDataType(targetType);
@@ -3427,6 +3491,21 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         onOpenDrugPromptGenerator={() => setIsDrugPromptModalOpen(true)}
         onNavigateToDrugsDictionary={onOpenDrugsDictionary}
         showToast={(msg, type) => showToast?.(msg, type)}
+      />
+
+      <QuestionImportWorkflowModal
+        isOpen={isQuestionImportModalOpen}
+        onClose={() => setIsQuestionImportModalOpen(false)}
+        blocks={loadMedicalBlocks()}
+        subjects={loadMedicalSubjects()}
+        topics={topics}
+        terms={terms}
+        existingQuestions={loadQuizQuestions(topics, terms)}
+        onCommitQuestions={(merged, addedCount) => {
+          saveQuizQuestions(merged);
+          showToast(`تم استيراد وحفظ ${addedCount} سؤال جديد في استوديو الاختبارات.`);
+        }}
+        showToast={showToast}
       />
 
       <DrugPromptGeneratorModal

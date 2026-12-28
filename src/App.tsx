@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Info,
   BookOpen,
+  ClipboardCheck,
   Settings,
   GitFork,
   Copy,
@@ -112,6 +113,9 @@ import type { LibrarySubMode, StagedTermItem } from './components/LibraryView';
 const TopicsHub = lazy(() =>
   import('./components/TopicsHub').then((m) => ({ default: m.TopicsHub }))
 );
+const ExamStudioView = lazy(() =>
+  import('./components/ExamStudioView').then((m) => ({ default: m.ExamStudioView }))
+);
 const MindMapStudioModal = lazy(() =>
   import('./components/MindMapStudioModal').then((m) => ({ default: m.MindMapStudioModal }))
 );
@@ -193,13 +197,15 @@ import {
   clearLocallyRemovedRegistry
 } from './services/cloudLibrarySyncService';
 
-type MainTab = 'home' | 'topics' | 'mindmaps' | 'library' | 'settings';
+type MainTab = 'home' | 'topics' | 'exams' | 'mindmaps' | 'library' | 'settings';
 
 const ROUTE_TO_TAB: Record<string, MainTab> = {
   '/': 'home',
   '/home': 'home',
   '/search': 'home',
   '/topics': 'topics',
+  '/exams': 'exams',
+  '/exam-studio': 'exams',
   '/translator': 'topics',
   '/mindmaps': 'mindmaps',
   '/mindmap': 'mindmaps',
@@ -213,6 +219,7 @@ const ROUTE_TO_TAB: Record<string, MainTab> = {
 const TAB_TO_HASH: Record<MainTab, string> = {
   home: '#home',
   topics: '#topics',
+  exams: '#exams',
   mindmaps: '#mindmaps',
   library: '#library',
   settings: '#settings'
@@ -221,6 +228,7 @@ const TAB_TO_HASH: Record<MainTab, string> = {
 const PAGE_LABELS: Record<MainTab, string> = {
   home: 'Dictionary',
   topics: 'Topics',
+  exams: 'Exams',
   mindmaps: 'Maps',
   library: 'Library',
   settings: 'Settings'
@@ -232,6 +240,7 @@ function isValidMainTab(val: string | null): val is MainTab {
   return (
     val === 'home' ||
     val === 'topics' ||
+    val === 'exams' ||
     val === 'mindmaps' ||
     val === 'library' ||
     val === 'settings'
@@ -3843,6 +3852,19 @@ export default function App() {
           </AppErrorBoundary>
         )}
 
+        {activeTab === 'exams' && (
+          <AppErrorBoundary sectionName="استوديو الاختبارات">
+          <Suspense fallback={<TabLoadingFallback />}>
+          <ExamStudioView
+            topics={topics}
+            terms={terms}
+            showToast={showToast}
+            onSubPageOpenChange={setIsSubPageOpen}
+          />
+          </Suspense>
+          </AppErrorBoundary>
+        )}
+
         {activeTab === 'mindmaps' && (
           <AppErrorBoundary sectionName="الخرائط الذهنية">
           <Suspense fallback={<TabLoadingFallback />}>
@@ -4108,12 +4130,13 @@ export default function App() {
           aria-label="Primary Navigation"
           className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/90 dark:border-slate-800 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_-8px_rgba(0,0,0,0.12)]"
         >
-          <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
+          <div className="max-w-2xl mx-auto grid grid-cols-6 gap-0.5 px-1.5 py-1.5">
             {(
               [
                 { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings },
                 { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
                 { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
+                { id: 'exams', label: 'Exams', ariaLabel: PAGE_LABELS.exams, icon: ClipboardCheck },
                 { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
                 { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search }
               ] as const
