@@ -1113,7 +1113,7 @@ export function normalizeQuestionStemKey(raw?: string): string {
 export function computeQuestionIdentityFingerprint(
   q: Pick<
     UnifiedQuizQuestion,
-    'type' | 'questionEn' | 'options' | 'acceptableAnswers' | 'matchingPairs'
+    'type' | 'questionEn' | 'options' | 'acceptableAnswers' | 'matchingPairs' | 'imageUrl' | 'imageCaption'
   >
 ): string {
   try {
@@ -1148,6 +1148,27 @@ export function computeQuestionIdentityFingerprint(
 
   if (typeKey === 'true_false') {
     return `${typeKey}::${stemKey}`;
+  }
+
+  if (typeKey === 'image_based') {
+    const optsKey = (q.options || [])
+      .map((o) => normalizeTextToken(o.textEn))
+      .filter(Boolean)
+      .sort()
+      .join('|');
+    const ansKey = (q.acceptableAnswers || [])
+      .map((a) => normalizeTextToken(a))
+      .filter(Boolean)
+      .sort()
+      .join('|');
+    const capKey = normalizeTextToken(q.imageCaption || '');
+    const imgRaw = String(q.imageUrl || '').trim();
+    const imgKey = imgRaw
+      ? imgRaw.startsWith('data:')
+        ? `data:${imgRaw.length}:${imgRaw.slice(0, 48)}:${imgRaw.slice(-32)}`
+        : imgRaw.toLowerCase()
+      : '';
+    return `${typeKey}::${stemKey}::${optsKey}::${ansKey}::${capKey}::${imgKey}`;
   }
 
   const optsKey = (q.options || [])
@@ -1194,6 +1215,11 @@ export function isQuestionContentEquivalent(
     return false;
   }
   if (incoming.imageUrl && incoming.imageUrl.trim() && !existing.imageUrl?.trim()) {
+    return false;
+  }
+  const inMasksLen = Array.isArray(incoming.occlusionMasks) ? incoming.occlusionMasks.length : 0;
+  const exMasksLen = Array.isArray(existing.occlusionMasks) ? existing.occlusionMasks.length : 0;
+  if (inMasksLen > 0 && inMasksLen !== exMasksLen) {
     return false;
   }
   if (incoming.topicId && !existing.topicId) {
@@ -1382,8 +1408,17 @@ function mergeSingleQuestionRecord(
   return {
     ...existing,
     questionAr: existing.questionAr?.trim() ? existing.questionAr : incoming.questionAr,
-    imageUrl: existing.imageUrl?.trim() ? existing.imageUrl : incoming.imageUrl,
+    imageUrl:
+      incoming.occlusionMasks && incoming.occlusionMasks.length > 0 && incoming.imageUrl?.trim()
+        ? incoming.imageUrl
+        : existing.imageUrl?.trim()
+          ? existing.imageUrl
+          : incoming.imageUrl,
     imageCaption: existing.imageCaption?.trim() ? existing.imageCaption : incoming.imageCaption,
+    occlusionMasks:
+      incoming.occlusionMasks && incoming.occlusionMasks.length > 0
+        ? incoming.occlusionMasks
+        : existing.occlusionMasks,
     explanationEn:
       existing.explanationEn?.trim() && existing.explanationEn !== 'Correct answer verified.'
         ? existing.explanationEn

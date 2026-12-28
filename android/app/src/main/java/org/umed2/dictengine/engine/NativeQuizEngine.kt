@@ -44,12 +44,41 @@ object NativeQuizEngine {
         return normalizeTextToken(withoutPrefix)
     }
 
+    private val AR_TASHKEEL_REGEX = Regex("[\u064B-\u065F\u0670\u0640]")
+    private val AR_ALEF_REGEX = Regex("[أإآٱ]")
+    private val EXT_PUNCT_REGEX = Regex("[.,;:!?'"()\[\]{}\-_/\\،؛؟]+")
+
     private fun cleanFreeText(raw: String): String {
         return raw
             .trim()
             .lowercase(Locale.ROOT)
-            .replace(FREE_TEXT_PUNCT_REGEX, " ")
+            .replace(AR_TASHKEEL_REGEX, "")
+            .replace(AR_ALEF_REGEX, "ا")
+            .replace("ة", "ه")
+            .replace("ى", "ي")
+            .replace(EXT_PUNCT_REGEX, " ")
             .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+    }
+
+    private fun isFuzzyMedicalMatch(userClean: String, accClean: String): Boolean {
+        if (userClean.isEmpty() || accClean.isEmpty()) return false
+        if (userClean == accClean) return true
+        if (accClean.length >= 3 && userClean.contains(accClean)) return true
+        if (accClean.length < 6 || kotlin.math.abs(userClean.length - accClean.length) > 1) return false
+        val m = userClean.length
+        val n = accClean.length
+        val prev = IntArray(n + 1) { it }
+        val curr = IntArray(n + 1)
+        for (i in 1..m) {
+            curr[0] = i
+            for (j in 1..n) {
+                val cost = if (userClean[i - 1] == accClean[j - 1]) 0 else 1
+                curr[j] = minOf(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+            }
+            for (j in 0..n) prev[j] = curr[j]
+        }
+        return prev[n] <= 1
     }
 
     private fun firstNonNullString(arr: JSONArray?): String? {
@@ -87,7 +116,30 @@ object NativeQuizEngine {
             } else {
                 JSONObject(userResponseJson)
             }
+            val selfGrade = if (userResponse.has("selfGrade") && !userResponse.isNull("selfGrade")) {
+                userResponse.optString("selfGrade", "")
+            } else ""
+            if (selfGrade == "correct") return true
+            if (selfGrade == "incorrect") return false
+
             val type = question.optString("type", "")
+            val optsArr = question.optJSONArray("options")
+            val isImageSpotter = type == "image_based" && (optsArr == null || optsArr.length() < 2)
+
+            if (type == "fill_blank" || type == "short_answer" || isImageSpotter) {
+                val rawUser = if (userResponse.has("textAnswer") && !userResponse.isNull("textAnswer")) {
+                    userResponse.optString("textAnswer", "")
+                } else ""
+                val cleanUser = cleanFreeText(rawUser)
+                if (cleanUser.isEmpty()) return false
+                val acceptable = question.optJSONArray("acceptableAnswers") ?: return false
+                for (i in 0 until acceptable.length()) {
+                    if (acceptable.isNull(i)) continue
+                    val acc = cleanFreeText(acceptable.optString(i, ""))
+                    if (isFuzzyMedicalMatch(cleanUser, acc)) return true
+                }
+                return false
+            }
 
             when (type) {
                 "single_choice", "true_false", "image_based" -> {
@@ -188,6 +240,43 @@ object NativeQuizEngine {
 
                 "true_false" -> "$typeKey::$stemKey"
 
+                "image_based" -> {
+                    val options = q.optJSONArray("options")
+                    val optsList = ArrayList<String>()
+                    if (options != null) {
+                        for (i in 0 until options.length()) {
+                            val o = options.optJSONObject(i) ?: continue
+                            val token = normalizeTextToken(o.optString("textEn", ""))
+                            if (token.isNotEmpty()) optsList.add(token)
+                        }
+                    }
+                    optsList.sort()
+
+                    val acceptable = q.optJSONArray("acceptableAnswers")
+                    val ansList = ArrayList<String>()
+                    if (acceptable != null) {
+                        for (i in 0 until acceptable.length()) {
+                            if (acceptable.isNull(i)) continue
+                            val token = normalizeTextToken(acceptable.optString(i, ""))
+                            if (token.isNotEmpty()) ansList.add(token)
+                        }
+                    }
+                    ansList.sort()
+
+                    val capKey = normalizeTextToken(trimmedField(q, "imageCaption"))
+                    val imgRaw = trimmedField(q, "imageUrl")
+                    val imgKey = if (imgRaw.isEmpty()) {
+                        ""
+                    } else if (imgRaw.startsWith("data:")) {
+                        val head = imgRaw.take(48)
+                        val tail = if (imgRaw.length > 32) imgRaw.takeLast(32) else imgRaw
+                        "data:${imgRaw.length}:$head:$tail"
+                    } else {
+                        imgRaw.lowercase(Locale.ROOT)
+                    }
+                    "$typeKey::$stemKey::${optsList.joinToString("|")}::${ansList.joinToString("|")}::$capKey::$imgKey"
+                }
+
                 else -> {
                     val options = q.optJSONArray("options")
                     val list = ArrayList<String>()
@@ -242,6 +331,11 @@ object NativeQuizEngine {
             if (trimmedField(incoming, "imageUrl").isNotEmpty() &&
                 trimmedField(existing, "imageUrl").isEmpty()
             ) {
+                return false
+            }
+            val inMasks = incoming.optJSONArray("occlusionMasks")?.length() ?: 0
+            val exMasks = existing.optJSONArray("occlusionMasks")?.length() ?: 0
+            if (inMasks > 0 && inMasks != exMasks) {
                 return false
             }
             if (hasNonEmptyField(incoming, "topicId") && !hasNonEmptyField(existing, "topicId")) {
