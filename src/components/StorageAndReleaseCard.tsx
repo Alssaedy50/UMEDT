@@ -159,7 +159,8 @@ export const StorageAndReleaseCard: React.FC<{
     const evictableKeys = [
       'umed_unified_cloud_mirror_v1',
       'dictengine_term_explanations_cache_v1',
-      'dictengine_recent_search_cache_v1'
+      'dictengine_recent_search_cache_v1',
+      'umedt_last_release_check_v1'
     ];
     try {
       for (const key of evictableKeys) {
@@ -393,14 +394,25 @@ export const StorageAndReleaseCard: React.FC<{
                 <span>تثبيت الآن</span>
               </button>
             ) : releaseState.status === 'update_available' ? (
-              <button
-                type="button"
-                onClick={() => startInAppApkUpdate()}
-                className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>تحميل وتثبيت</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => startInAppApkUpdate()}
+                  className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>تحميل وتثبيت</span>
+                </button>
+                <button
+                  type="button"
+                  title="فحص وجود إصدار أحدث"
+                  aria-label="فحص وجود إصدار أحدث"
+                  onClick={() => void handleCheckLatestRelease()}
+                  className="h-9 w-9 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 inline-flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              </>
             ) : (
               <button
                 type="button"

@@ -166,7 +166,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const [randomizeQuestions, setRandomizeQuestions] = useState<boolean>(true);
   const [randomizeOptions, setRandomizeOptions] = useState<boolean>(false);
   const [gradingMode, setGradingMode] = useState<'instant' | 'exam'>('instant');
-  const [timerMinutes, setTimerMinutes] = useState<number>(0); // 0 = untimed
+  const [timerMode, setTimerMode] = useState<'none' | 'total' | 'per_question'>('none');
+  const [timerMinutes, setTimerMinutes] = useState<number>(15);
+  const [perQuestionSeconds, setPerQuestionSeconds] = useState<number>(45);
 
   const [sessionState, setSessionState] = useState<'setup' | 'active' | 'finished'>(
     'setup'
@@ -187,6 +189,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   >({});
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [questionRemainingSeconds, setQuestionRemainingSeconds] = useState<number | null>(null);
   const [completedAttempt, setCompletedAttempt] = useState<QuizAttemptRecord | null>(
     null
   );
@@ -293,7 +296,12 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       setScopeType('block');
     }
     const examDur = initialExam.durationMinutes || 0;
-    setTimerMinutes(examDur);
+    if (examDur > 0) {
+      setTimerMode('total');
+      setTimerMinutes(examDur);
+    } else {
+      setTimerMode('none');
+    }
     setGradingMode('exam');
 
     const questionBankMap = new Map<string, UnifiedQuizQuestion>();
@@ -463,10 +471,11 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       setElapsedSeconds((prev) => prev + 1);
       setRemainingSeconds((prev) => {
         if (prev === null) return null;
-        if (prev <= 1) {
-          return 0;
-        }
-        return prev - 1;
+        return prev <= 1 ? 0 : prev - 1;
+      });
+      setQuestionRemainingSeconds((prev) => {
+        if (prev === null) return null;
+        return prev <= 1 ? 0 : prev - 1;
       });
     }, 1000);
 
@@ -559,7 +568,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     setUserResponses({});
     setRevealedMasksByQuestion({});
     setElapsedSeconds(0);
-    setRemainingSeconds(timerMinutes > 0 ? timerMinutes * 60 : null);
+    setRemainingSeconds(timerMode === 'total' && timerMinutes > 0 ? timerMinutes * 60 : null);
+    setQuestionRemainingSeconds(timerMode === 'per_question' && perQuestionSeconds > 0 ? perQuestionSeconds : null);
     setCompletedAttempt(null);
     setSessionState('active');
   };
@@ -623,11 +633,32 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   };
 
   useEffect(() => {
-    if (sessionState === 'active' && remainingSeconds === 0) {
+    if (sessionState === 'active' && timerMode === 'total' && remainingSeconds === 0) {
       finishAndGradeQuizSession();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remainingSeconds, sessionState]);
+  }, [remainingSeconds, sessionState, timerMode]);
+
+  // Reset per-question timer whenever the user navigates to another question
+  useEffect(() => {
+    if (sessionState === 'active' && timerMode === 'per_question' && perQuestionSeconds > 0) {
+      setQuestionRemainingSeconds(perQuestionSeconds);
+    }
+  }, [currentIdx, sessionState, timerMode, perQuestionSeconds]);
+
+  // Auto-advance (or finish on last question) when per-question timer expires
+  useEffect(() => {
+    if (sessionState !== 'active' || timerMode !== 'per_question' || questionRemainingSeconds !== 0) {
+      return;
+    }
+    if (currentIdx + 1 < sessionQuestions.length) {
+      showToast('انتهى وقت السؤال — تم الانتقال للسؤال التالي', 'info');
+      setCurrentIdx((idx) => idx + 1);
+    } else {
+      finishAndGradeQuizSession();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionRemainingSeconds, sessionState, timerMode]);
 
   const buildInteractiveExamExportPayload = (sourcePool: UnifiedQuizQuestion[]) => {
     const scopeTitleAr = activeExamPackage
@@ -653,7 +684,12 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
       questions: sourcePool,
       attempts,
       terms,
-      durationMinutes: timerMinutes > 0 ? timerMinutes : activeExamPackage?.durationMinutes || 0
+      durationMinutes:
+        timerMode === 'total' && timerMinutes > 0
+          ? timerMinutes
+          : timerMode === 'per_question' && perQuestionSeconds > 0
+            ? Math.max(1, Math.ceil((perQuestionSeconds * sourcePool.length) / 60))
+            : activeExamPackage?.durationMinutes || 0
     });
     const safeSlug = (activeExamPackage?.id || selectedTopicId || selectedSubjectId || selectedBlockId || 'Quiz')
       .replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1494,21 +1530,106 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     </select>
                   </div>
 
-                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400 block">
-                      Timer (Optional)
+                      التوقيت (Timer)
                     </label>
-                    <select
-                      value={timerMinutes}
-                      onChange={(e) => setTimerMinutes(Number(e.target.value))}
-                      className="w-full min-h-[42px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white"
-                    >
-                      <option value={0}>Untimed (Open)</option>
-                      <option value={5}>5 minutes</option>
-                      <option value={10}>10 minutes</option>
-                      <option value={20}>20 minutes</option>
-                      <option value={35}>35 minutes</option>
-                    </select>
+                    <div className="grid grid-cols-3 gap-1.5" dir="rtl">
+                      {(
+                        [
+                          { id: 'none', label: 'بدون توقيت' },
+                          { id: 'total', label: 'وقت كلي' },
+                          { id: 'per_question', label: 'لكل سؤال' }
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setTimerMode(opt.id)}
+                          className={`h-9 px-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                            timerMode === opt.id
+                              ? 'bg-emerald-600 text-white border-emerald-500'
+                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {timerMode === 'total' && (
+                      <div className="space-y-1.5 pt-0.5" dir="rtl">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {[5, 10, 15, 20, 30, 45, 60].map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => setTimerMinutes(m)}
+                              className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border ${
+                                timerMinutes === m
+                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/50'
+                                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                              }`}
+                            >
+                              {m} د
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                            مدة مخصصة (بالدقائق):
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={300}
+                            value={timerMinutes}
+                            onChange={(e) =>
+                              setTimerMinutes(Math.max(1, Math.min(300, Number(e.target.value) || 1)))
+                            }
+                            className="w-20 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold text-center text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {timerMode === 'per_question' && (
+                      <div className="space-y-1.5 pt-0.5" dir="rtl">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {[20, 30, 45, 60, 90, 120].map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => setPerQuestionSeconds(sec)}
+                              className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border ${
+                                perQuestionSeconds === sec
+                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/50'
+                                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
+                              }`}
+                            >
+                              {sec} ث
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                            مدة مخصصة (بالثواني):
+                          </span>
+                          <input
+                            type="number"
+                            min={10}
+                            max={600}
+                            value={perQuestionSeconds}
+                            onChange={(e) =>
+                              setPerQuestionSeconds(
+                                Math.max(10, Math.min(600, Number(e.target.value) || 10))
+                              )
+                            }
+                            className="w-20 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold text-center text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2 flex flex-col justify-center">
@@ -1624,15 +1745,35 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                     </span>
                   </div>
                   <div className="flex items-center gap-2.5 font-mono tabular-nums shrink-0">
-                    <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
-                      <Clock className="w-3.5 h-3.5 text-emerald-500" />
-                      {remainingSeconds !== null
-                        ? `${Math.floor(remainingSeconds / 60)}:${String(
-                            remainingSeconds % 60
+                    <span
+                      className={`flex items-center gap-1 ${
+                        timerMode === 'per_question' && questionRemainingSeconds !== null
+                          ? questionRemainingSeconds <= 5
+                            ? 'text-rose-500 font-extrabold'
+                            : questionRemainingSeconds <= 10
+                              ? 'text-amber-500 font-extrabold'
+                              : 'text-emerald-600 dark:text-emerald-400 font-bold'
+                          : timerMode === 'total' && remainingSeconds !== null
+                            ? remainingSeconds <= 15
+                              ? 'text-rose-500 font-extrabold'
+                              : remainingSeconds <= 60
+                                ? 'text-amber-500 font-extrabold'
+                                : 'text-slate-600 dark:text-slate-300'
+                            : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      {timerMode === 'per_question' && questionRemainingSeconds !== null
+                        ? `${Math.floor(questionRemainingSeconds / 60)}:${String(
+                            questionRemainingSeconds % 60
                           ).padStart(2, '0')}`
-                        : `${Math.floor(elapsedSeconds / 60)}:${String(
-                            elapsedSeconds % 60
-                          ).padStart(2, '0')}`}
+                        : timerMode === 'total' && remainingSeconds !== null
+                          ? `${Math.floor(remainingSeconds / 60)}:${String(
+                              remainingSeconds % 60
+                            ).padStart(2, '0')}`
+                          : `${Math.floor(elapsedSeconds / 60)}:${String(
+                              elapsedSeconds % 60
+                            ).padStart(2, '0')}`}
                     </span>
                     <button
                       type="button"

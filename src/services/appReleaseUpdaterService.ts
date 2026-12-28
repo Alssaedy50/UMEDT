@@ -43,7 +43,7 @@ interface NativeUpdaterBridge {
 const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/Alssaedy50/UMEDT/releases/latest';
 const DISMISSED_TAG_KEY = 'umedt_dismissed_update_banner_tag_v1';
 const LAST_CHECK_CACHE_KEY = 'umedt_last_release_check_v1';
-const AUTO_CHECK_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes
+const AUTO_CHECK_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes
 
 type Listener = (state: AppReleaseUpdateState) => void;
 const listeners = new Set<Listener>();
