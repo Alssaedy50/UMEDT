@@ -168,7 +168,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const [gradingMode, setGradingMode] = useState<'instant' | 'exam'>('instant');
   const [timerMode, setTimerMode] = useState<'none' | 'total' | 'per_question'>('none');
   const [timerMinutes, setTimerMinutes] = useState<number>(15);
+  const [timerMinutesText, setTimerMinutesText] = useState<string>('15');
   const [perQuestionSeconds, setPerQuestionSeconds] = useState<number>(45);
+  const [perQuestionSecondsText, setPerQuestionSecondsText] = useState<string>('45');
 
   const [sessionState, setSessionState] = useState<'setup' | 'active' | 'finished'>(
     'setup'
@@ -1564,7 +1566,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             <button
                               key={m}
                               type="button"
-                              onClick={() => setTimerMinutes(m)}
+                              onClick={() => { setTimerMinutes(m); setTimerMinutesText(String(m)); }}
                               className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border ${
                                 timerMinutes === m
                                   ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/50'
@@ -1579,14 +1581,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
                             مدة مخصصة (بالدقائق):
                           </span>
-                          <input
-                            type="number"
+                          <MobileSafeNumericInput
                             min={1}
                             max={300}
-                            value={timerMinutes}
-                            onChange={(e) =>
-                              setTimerMinutes(Math.max(1, Math.min(300, Number(e.target.value) || 1)))
-                            }
+                            fallbackOnBlur={15}
+                            value={timerMinutesText}
+                            onRawChange={setTimerMinutesText}
+                            onNumberChange={(parsed) => {
+                              if (parsed !== null && parsed >= 1) {
+                                setTimerMinutes(Math.min(300, parsed));
+                              }
+                            }}
                             className="w-20 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold text-center text-slate-900 dark:text-white"
                           />
                         </div>
@@ -1600,7 +1605,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                             <button
                               key={sec}
                               type="button"
-                              onClick={() => setPerQuestionSeconds(sec)}
+                              onClick={() => { setPerQuestionSeconds(sec); setPerQuestionSecondsText(String(sec)); }}
                               className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border ${
                                 perQuestionSeconds === sec
                                   ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/50'
@@ -1615,16 +1620,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 shrink-0">
                             مدة مخصصة (بالثواني):
                           </span>
-                          <input
-                            type="number"
+                          <MobileSafeNumericInput
                             min={10}
                             max={600}
-                            value={perQuestionSeconds}
-                            onChange={(e) =>
-                              setPerQuestionSeconds(
-                                Math.max(10, Math.min(600, Number(e.target.value) || 10))
-                              )
-                            }
+                            fallbackOnBlur={45}
+                            value={perQuestionSecondsText}
+                            onRawChange={setPerQuestionSecondsText}
+                            onNumberChange={(parsed) => {
+                              if (parsed !== null && parsed >= 10) {
+                                setPerQuestionSeconds(Math.min(600, parsed));
+                              }
+                            }}
                             className="w-20 h-8 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold text-center text-slate-900 dark:text-white"
                           />
                         </div>
