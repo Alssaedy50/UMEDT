@@ -684,10 +684,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
     const built = generateStandaloneExamHtmlDocument({
       titleAr: scopeTitleAr,
-      titleEn: activeExamPackage?.titleEn || 'UMEDT Interactive Medical Exam',
+      titleEn: activeExamPackage?.titleEn || scopeTitleAr || 'UMEDT Interactive Medical Exam',
       exam: activeExamPackage,
       questions: sourcePool,
-      attempts,
+      attempts: [],
       terms,
       timerMode,
       perQuestionSeconds,

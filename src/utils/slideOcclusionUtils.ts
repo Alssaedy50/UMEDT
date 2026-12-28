@@ -44,7 +44,7 @@ export function normalizeOcclusionMasks(
   options?: NormalizeOcclusionOptions
 ): SlideOcclusionMask[] {
   if (!Array.isArray(rawInput) || rawInput.length === 0) return [];
-  const padPct = typeof options?.padBox2dPct === 'number' ? Math.max(0, options.padBox2dPct) : 0.7;
+  const padPct = typeof options?.padBox2dPct === 'number' ? Math.max(0, options.padBox2dPct) : 0.25;
 
   const parsed: SlideOcclusionMask[] = [];
 

@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   AlertCircle,
   Square,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Minimize2
 } from 'lucide-react';
 import { SlideOcclusionMask, UnifiedQuizQuestion } from '../types/lexicon';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { getLocalMediaRecord } from '../services/mediaStorageService';
 import { detectSlideOcclusionMasksWithAiAsync } from '../services/slideOcclusionAiService';
+import { refineOcclusionMasksToTextInkAsync } from '../utils/slideOcclusionTightener';
 import { SlideOcclusionEditorModal } from './SlideOcclusionEditorModal';
 
 interface SlideOcclusionPrepModalProps {
@@ -197,6 +199,57 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
     });
   };
 
+  const handleBatchTightenMasks = async () => {
+    const maskedSlides = imageSlides.filter((q) => (q.occlusionMasks?.length || 0) > 0);
+    if (isBatchRunning || maskedSlides.length === 0) return;
+    cancelBatchRef.current = false;
+    setIsBatchRunning(true);
+    let updatedSlides = 0;
+    let totalRefined = 0;
+    let totalRotated = 0;
+    let totalRemovedEmpty = 0;
+
+    for (let i = 0; i < maskedSlides.length; i += 1) {
+      if (cancelBatchRef.current) break;
+      const q = maskedSlides[i];
+      setBatchProgress({
+        current: i + 1,
+        total: maskedSlides.length,
+        maskedNow: updatedSlides,
+        errors: 0,
+        lastMessage: `جاري تضييق وتنظيف المربعات: سلايد ${i + 1} من ${maskedSlides.length}...`
+      });
+      const imgSrc = await resolveSingleImageAsync(q);
+      if (!imgSrc || !q.occlusionMasks?.length) continue;
+      const res = await refineOcclusionMasksToTextInkAsync(imgSrc, q.occlusionMasks, {
+        dropEmptyMasks: true
+      });
+      if (res.refinedCount > 0 || res.removedEmptyCount > 0) {
+        onUpdateQuestionMasks(q.id, res.masks);
+        updatedSlides += 1;
+        totalRefined += res.refinedCount;
+        totalRotated += res.rotatedCount;
+        totalRemovedEmpty += res.removedEmptyCount;
+      }
+    }
+
+    setIsBatchRunning(false);
+    const summaryParts: string[] = [];
+    if (totalRefined > 0) summaryParts.push(`تضييق ${totalRefined} مربع على النص`);
+    if (totalRotated > 0) summaryParts.push(`تدوير ${totalRotated} نص مائل`);
+    if (totalRemovedEmpty > 0) summaryParts.push(`إزالة ${totalRemovedEmpty} مربع فارغ بدون كتابة`);
+    setBatchProgress({
+      current: maskedSlides.length,
+      total: maskedSlides.length,
+      maskedNow: updatedSlides,
+      errors: 0,
+      lastMessage:
+        summaryParts.length > 0
+          ? `تم ${summaryParts.join(' + ')} في ${updatedSlides} سلايد ✓`
+          : 'جميع المربعات الحالية مضبوطة بدقة على حدود النص بالفعل ✓'
+    });
+  };
+
   const handleOpenEditorForSlide = async (q: UnifiedQuizQuestion) => {
     const src = await resolveSingleImageAsync(q);
     if (!src) return;
@@ -253,15 +306,28 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
               <span>إيقاف</span>
             </button>
           ) : (
-            <button
-              type="button"
-              disabled={unmaskedSlides.length === 0}
-              onClick={() => void handleBatchAutoMask()}
-              className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-40"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>تغطية غير المغطّى تلقائياً (AI)</span>
-            </button>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {maskedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleBatchTightenMasks()}
+                  className="h-8 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>تضييق الكل على النص</span>
+                </button>
+              )}
+              {unmaskedSlides.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleBatchAutoMask()}
+                  className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>تغطية غير المغطّى (AI)</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 

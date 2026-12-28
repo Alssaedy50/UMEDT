@@ -10,11 +10,13 @@ import {
   Tag,
   Sparkles,
   Loader2,
-  RotateCw
+  RotateCw,
+  Minimize2
 } from 'lucide-react';
 import { SlideOcclusionMask } from '../types/lexicon';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { detectSlideOcclusionMasksWithAiAsync } from '../services/slideOcclusionAiService';
+import { refineOcclusionMasksToTextInkAsync } from '../utils/slideOcclusionTightener';
 
 interface SlideOcclusionEditorModalProps {
   isOpen: boolean;
@@ -300,6 +302,29 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
     });
   };
 
+  const handleTightenMasksToText = async () => {
+    if (masks.length === 0 || isDetectingAi) return;
+    setIsDetectingAi(true);
+    const res = await refineOcclusionMasksToTextInkAsync(imageSrc, masks);
+    setIsDetectingAi(false);
+    if (res.refinedCount > 0 || res.removedEmptyCount > 0) {
+      setMasks(res.masks);
+      const parts: string[] = [];
+      if (res.refinedCount > 0) parts.push(`تضييق ${res.refinedCount} مربع على النص`);
+      if (res.rotatedCount > 0) parts.push(`تدوير ${res.rotatedCount} نص مائل`);
+      if (res.removedEmptyCount > 0) parts.push(`إزالة ${res.removedEmptyCount} مربع فارغ بدون كتابة`);
+      setAiStatusMsg({
+        type: 'success',
+        text: `تم ${parts.join(' + ')} — اضغط حفظ لتأكيد التعديل`
+      });
+    } else {
+      setAiStatusMsg({
+        type: 'info',
+        text: 'المربعات الحالية مضبوطة بالفعل على حدود النص.'
+      });
+    }
+  };
+
   const selectedMask = masks.find((m) => m.id === selectedId) || null;
 
   const updateSelectedField = (
@@ -551,6 +576,15 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
             <Sparkles className="w-3.5 h-3.5" />
           )}
           <span>{isDetectingAi ? 'جاري الكشف...' : 'كشف تلقائي AI'}</span>
+        </button>
+        <button
+          type="button"
+          disabled={isDetectingAi || masks.length === 0}
+          onClick={() => void handleTightenMasksToText()}
+          className="h-8 px-3 rounded-full bg-sky-600/20 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/40 text-xs font-extrabold inline-flex items-center gap-1.5 disabled:opacity-40"
+        >
+          <Minimize2 className="w-3.5 h-3.5" />
+          <span>تضييق على النص</span>
         </button>
         <button
           type="button"

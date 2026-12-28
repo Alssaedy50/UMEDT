@@ -6,6 +6,7 @@ import {
   loadAiExplanationConfig
 } from './termExplanationService';
 import { normalizeOcclusionMasks } from '../utils/slideOcclusionUtils';
+import { refineOcclusionMasksToTextInkAsync } from '../utils/slideOcclusionTightener';
 
 export interface AiDetectSlideMasksResult {
   ok: boolean;
@@ -22,10 +23,10 @@ const VISION_MASK_PROMPT = [
   '2. Format each detected text label as:',
   '   {"box_2d":[ymin,xmin,ymax,xmax],"label":"exact English text","labelAr":"الترجمة الطبية العربية الدقيقة","angle":0}',
   '3. Use normalized integer coordinates on a 0 to 1000 scale: ymin, xmin, ymax, xmax.',
-  '4. Cover 100% of every character of the text label tightly so zero letters remain exposed.',
-  '5. NEVER cover arrow shafts, arrow tips, pointers, or the underlying anatomical/histological tissue itself — cover ONLY the text words!',
-  '6. If a single label spans 2-3 wrapped lines pointing to one structure, cover that multi-line label block as ONE box.',
-  '7. If a text label is tilted/diagonal, estimate its rotation angle in degrees (-45 to +45); otherwise set angle to 0.',
+  '4. TIGHT-FIT TEXT INK ONLY: Hug the exact outer ink pixels of the printed characters with almost zero empty tissue margin around the text — NEVER inflate a box into surrounding histology/anatomy tissue.',
+  '5. NEVER place a box on empty tissue, stained cells, blank background, arrow shafts, arrow tips, or areas without readable printed text — cover ONLY actual printed words/letters!',
+  '6. NEVER merge two separate labels into one wide box. If a single label wraps tightly onto 2 lines directly stacked, cover that tight text block only.',
+  '7. DIAGONAL / TILTED TEXT: If a text label is rotated/diagonal (e.g., tilted -35 deg along a vessel wall), DO NOT return a huge axis-aligned square! Instead return the tight rotated strip dimensions using {"x":0-100,"y":0-100,"w":text_length_pct,"h":line_height_pct,"angle":-35,"label":"...","labelAr":"..."} so only the thin rotated text strip is covered.',
   '8. Ignore tiny photographer/copyright watermarks in extreme corners unless they state the diagnosis.',
   '9. If there are NO text labels on the slide, return [].'
 ].join('\n');
@@ -220,13 +221,14 @@ export async function detectSlideOcclusionMasksWithAiAsync(
           .join('\n') || '';
 
       const rawArr = extractJsonArrayFromAiText(text);
-      const masks = normalizeOcclusionMasks(rawArr, `ai-${Date.now()}`, {
-        padBox2dPct: 0.75,
+      const rawMasks = normalizeOcclusionMasks(rawArr, `ai-${Date.now()}`, {
+        padBox2dPct: 0.25,
         sortReadingOrder: true
       });
+      const refined = await refineOcclusionMasksToTextInkAsync(imageSrc, rawMasks);
       return {
         ok: true,
-        masks,
+        masks: refined.masks,
         sourceLabel: `Gemini Vision (${model})`
       };
     } else {
@@ -276,13 +278,14 @@ export async function detectSlideOcclusionMasksWithAiAsync(
       const data = await res.json();
       const text = data?.choices?.[0]?.message?.content || '';
       const rawArr = extractJsonArrayFromAiText(text);
-      const masks = normalizeOcclusionMasks(rawArr, `ai-${Date.now()}`, {
-        padBox2dPct: 0.75,
+      const rawMasks = normalizeOcclusionMasks(rawArr, `ai-${Date.now()}`, {
+        padBox2dPct: 0.25,
         sortReadingOrder: true
       });
+      const refined = await refineOcclusionMasksToTextInkAsync(imageSrc, rawMasks);
       return {
         ok: true,
-        masks,
+        masks: refined.masks,
         sourceLabel: `AI Vision (${model})`
       };
     }

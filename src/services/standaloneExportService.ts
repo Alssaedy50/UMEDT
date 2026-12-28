@@ -2655,22 +2655,7 @@ export function generateStandaloneExamHtmlDocument(
   <main class="container">
     ${titleAr && titleAr !== titleEn ? `<p class="exam-title-sub" dir="auto">${escapeHtml(titleAr)}</p>` : ''}
     <div id="examRoot"></div>
-    ${
-      attempts.length > 0
-        ? `<section id="prevAttemptsBox" class="hero" style="margin-top:0.85rem;display:none;">
-            <h2 style="font-size:0.9rem;margin:0 0 0.45rem 0;">المحاولات السابقة (${attempts.length})</h2>
-            ${attempts
-              .slice(0, 10)
-              .map(
-                (a) =>
-                  `<div style="font-size:0.78rem;padding:0.35rem 0;border-top:1px solid var(--border);">
-                    <strong dir="auto">${escapeHtml(a.title)}</strong> — ${a.scorePercent}% (${a.correctCount}/${a.totalQuestions}) · ${escapeHtml(a.completedAt.slice(0, 10))}
-                  </div>`
-              )
-              .join('')}
-          </section>`
-        : ''
-    }
+    <section id="prevAttemptsBox" class="hero" dir="rtl" style="margin-top:0.85rem;display:none;"></section>
   </main>
 
   <nav id="bottomBar" class="bottombar" dir="rtl">
@@ -2720,8 +2705,57 @@ export function generateStandaloneExamHtmlDocument(
     var responses = {};
     var revealedMasks = {};
     var graded = false;
+    var attemptRecorded = false;
     var showMistakesOnly = false;
     var viewMode = 'exam';
+    var EXAM_STORAGE_KEY = (function() {
+      var sig = ${JSON.stringify(titleEn)} + '|' + QUESTIONS.length + '|' + QUESTIONS.map(function(q) { return q.id; }).join(',');
+      var h = 2166136261;
+      for (var i = 0; i < sig.length; i++) {
+        h ^= sig.charCodeAt(i);
+        h = (h * 16777619) >>> 0;
+      }
+      return 'umedt_exam_attempts_' + h.toString(16);
+    })();
+    function loadLocalAttempts() {
+      try {
+        var raw = window.localStorage ? window.localStorage.getItem(EXAM_STORAGE_KEY) : null;
+        var parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) { return []; }
+    }
+    function saveLocalAttempt(entry) {
+      try {
+        if (!window.localStorage) return;
+        var list = loadLocalAttempts();
+        list.unshift(entry);
+        if (list.length > 20) list = list.slice(0, 20);
+        window.localStorage.setItem(EXAM_STORAGE_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+    function renderLocalAttemptsBox() {
+      var box = document.getElementById('prevAttemptsBox');
+      if (!box) return;
+      if (viewMode !== 'results') {
+        box.style.display = 'none';
+        return;
+      }
+      var list = loadLocalAttempts();
+      if (!list.length) {
+        box.style.display = 'none';
+        return;
+      }
+      var html = '<h2 style="font-size:0.88rem;margin:0 0 0.45rem 0;">محاولاتك في هذا الاختبار (' + list.length + ')</h2>';
+      for (var i = 0; i < list.length; i++) {
+        var a = list[i];
+        var num = list.length - i;
+        html += '<div style="font-size:0.78rem;padding:0.4rem 0;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">' +
+          '<span><strong>المحاولة #' + num + '</strong> · ' + a.pct + '% (' + a.ok + '/' + a.total + ')</span>' +
+          '<span style="color:var(--muted);">⏱ ' + esc(a.elapsed) + ' · ' + esc(a.date) + '</span></div>';
+      }
+      box.innerHTML = html;
+      box.style.display = 'block';
+    }
     var currentIdx = 0;
     var reviewIndices = [];
     var reviewCursor = 0;
@@ -3213,7 +3247,7 @@ export function generateStandaloneExamHtmlDocument(
         if (bottomBar) bottomBar.className = 'bottombar hidden';
         document.body.className = '';
         if (finishTopBtn) finishTopBtn.style.display = 'none';
-        if (prevAttemptsBox) prevAttemptsBox.style.display = 'block';
+        renderLocalAttemptsBox();
         return;
       }
 
@@ -3333,6 +3367,23 @@ export function generateStandaloneExamHtmlDocument(
     function gradeAllExam() {
       graded = true;
       showMistakesOnly = false;
+      if (!attemptRecorded && QUESTIONS.length > 0) {
+        attemptRecorded = true;
+        var okNow = 0;
+        for (var i = 0; i < QUESTIONS.length; i++) {
+          if (evaluateQ(QUESTIONS[i], responses[QUESTIONS[i].id])) okNow++;
+        }
+        var pctNow = Math.round((okNow / QUESTIONS.length) * 100);
+        var d = new Date();
+        var dateStr = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        saveLocalAttempt({
+          pct: pctNow,
+          ok: okNow,
+          total: QUESTIONS.length,
+          elapsed: formatClock(totalElapsedSec),
+          date: dateStr
+        });
+      }
       viewMode = 'results';
       renderAll();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3342,6 +3393,7 @@ export function generateStandaloneExamHtmlDocument(
       responses = {};
       revealedMasks = {};
       graded = false;
+      attemptRecorded = false;
       showMistakesOnly = false;
       viewMode = 'exam';
       currentIdx = 0;
@@ -3613,7 +3665,7 @@ export function generateStandaloneExamZipArchiveBytes(
     data: {
       exams: params.exam ? [params.exam] : [],
       quizQuestions: params.questions,
-      quizAttempts: params.attempts || []
+      quizAttempts: []
     }
   };
 

@@ -451,7 +451,7 @@ export const GranularExportModal: React.FC<GranularExportModalProps> = ({
           titleEn: selectedExam?.titleEn || 'UMEDT Interactive Medical Exam',
           exam: selectedExam,
           questions: targetQuestions,
-          attempts,
+          attempts: [],
           terms
         });
         fileName = `UMEDT_Exam_${safeSlug}_Standalone.html`;
