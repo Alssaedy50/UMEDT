@@ -11,6 +11,8 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -48,6 +50,7 @@ object NativeEcgEngine {
         for (v in centered) zeroLag += v.toDouble() * v.toDouble()
         if (zeroLag <= 1.0) return Pair(-1f, 0.0)
 
+        val corrs = DoubleArray(maxLag + 1)
         var bestLag = -1
         var bestCorr = 0.0
         for (lag in minLag..maxLag) {
@@ -57,12 +60,32 @@ object NativeEcgEngine {
                 sum += centered[i].toDouble() * centered[i + lag].toDouble()
             }
             val normCorr = sum / (zeroLag * (limit.toDouble() / n.toDouble()))
+            corrs[lag] = normCorr
             if (normCorr > bestCorr) {
                 bestCorr = normCorr
                 bestLag = lag
             }
         }
-        if (bestLag > 0 && bestCorr >= 0.30) {
+        if (bestLag > 0 && bestCorr >= 0.28) {
+            // Harmonic aliasing guard: if lag/2 or lag/3 is a strong fundamental peak, snap to it
+            for (div in intArrayOf(3, 2)) {
+                val sub = bestLag / div
+                if (sub >= minLag + 1) {
+                    var subBestLag = sub
+                    var subBestCorr = -1.0
+                    for (cand in max(minLag, sub - 2)..min(maxLag, sub + 2)) {
+                        if (corrs[cand] > subBestCorr) {
+                            subBestCorr = corrs[cand]
+                            subBestLag = cand
+                        }
+                    }
+                    if (subBestCorr >= max(0.25, bestCorr * 0.76)) {
+                        bestLag = subBestLag
+                        bestCorr = subBestCorr
+                        break
+                    }
+                }
+            }
             return Pair(bestLag.toFloat() / 5.0f, bestCorr)
         }
         return Pair(-1f, bestCorr)
@@ -118,7 +141,12 @@ object NativeEcgEngine {
                 ?: return errorJson("Failed to decode ECG bitmap")
 
             // Optional fine deskew rotation (-10..+10 deg) on already-small bitmap
+            val origW = bitmap.width
+            val origH = bitmap.height
             val safeRot = rotationDeg.coerceIn(-12.0, 12.0)
+            val rotRad = Math.toRadians(safeRot)
+            val cosR = cos(rotRad)
+            val sinR = sin(rotRad)
             if (abs(safeRot) >= 0.25) {
                 val matrix = Matrix().apply { postRotate(safeRot.toFloat()) }
                 val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
@@ -169,12 +197,16 @@ object NativeEcgEngine {
             val rowEnergy = FloatArray(h)
             val gridColProfile = FloatArray(w)
             val gridRowProfile = FloatArray(h)
+            val grayGridColProfile = FloatArray(w)
+            val grayGridRowProfile = FloatArray(h)
             val marginX = max(2, (w * 0.03f).roundToInt())
+            var colorGridEnergy = 0.0
 
             for (y in 0 until h) {
                 val rowOff = y * w
                 var rSum = 0f
                 var gRowSum = 0f
+                var grayGRowSum = 0f
                 for (x in 0 until w) {
                     val c = pixels[rowOff + x]
                     val r = Color.red(c)
@@ -186,14 +218,26 @@ object NativeEcgEngine {
                     val isRedPinkGrid = (r - g > 16 && r - b > 12 && lum > 72f)
                     val isGreenCyanGrid = ((g - r > 18 || b - r > 22) && lum > 85f)
 
-                    if (isRedPinkGrid && redExcess > 18f) {
-                        gridColProfile[x] += redExcess
-                        gRowSum += redExcess
-                    }
-
                     val maxCh = max(r, max(g, b))
                     val minCh = min(r, min(g, b))
                     val saturation = maxCh - minCh
+
+                    if (isRedPinkGrid && redExcess > 14f) {
+                        gridColProfile[x] += redExcess
+                        gRowSum += redExcess
+                        colorGridEnergy += redExcess.toDouble()
+                    } else if (isGreenCyanGrid) {
+                        val gcExcess = max(g - r, b - r).toFloat()
+                        if (gcExcess > 16f) {
+                            gridColProfile[x] += gcExcess
+                            gRowSum += gcExcess
+                            colorGridEnergy += gcExcess.toDouble()
+                        }
+                    } else if (lum >= darkThresh && lum < bgLum - 8f && saturation < 36) {
+                        val faintGrid = (bgLum - lum).coerceIn(0f, 60f)
+                        grayGridColProfile[x] += faintGrid
+                        grayGRowSum += faintGrid
+                    }
 
                     val score = when {
                         isRedPinkGrid || isGreenCyanGrid -> 0f
@@ -211,6 +255,7 @@ object NativeEcgEngine {
                 }
                 rowEnergy[y] = rSum
                 gridRowProfile[y] = gRowSum
+                grayGridRowProfile[y] = grayGRowSum
             }
 
             // Step 2: Dual-Axis 2D Autocorrelation Grid-Pitch Calibration (X and Y independently)
@@ -219,13 +264,17 @@ object NativeEcgEngine {
             val estWidthMm = (safeSpeed * safeDur).toFloat()
             val estPxPerMm = w.toFloat() / estWidthMm
 
+            val useGrayGrid = colorGridEnergy < (w.toDouble() * h.toDouble() * 0.25)
+            val activeColProfile = if (useGrayGrid) grayGridColProfile else gridColProfile
+            val activeRowProfile = if (useGrayGrid) grayGridRowProfile else gridRowProfile
+
             val (candPxMmX, _) = detectGridPitchPx(
-                gridColProfile,
+                activeColProfile,
                 max(8, (w / 60.0).roundToInt()),
                 min(w / 5, (w / 7.0).roundToInt())
             )
             val (candPxMmY, _) = detectGridPitchPx(
-                gridRowProfile,
+                activeRowProfile,
                 max(8, (h / 55.0).roundToInt()),
                 min(h / 4, (h / 6.0).roundToInt())
             )
@@ -698,9 +747,18 @@ object NativeEcgEngine {
             if (qtcMs >= 480) bump("torsades", 42)
             if (scoreMap.isEmpty()) bump("nsr", 30)
 
-            val rankedPatterns = scoreMap.entries.sortedByDescending { it.value }.map { it.key }
+            val rankedEntries = scoreMap.entries.sortedByDescending { it.value }.take(3)
             val suspectedPatterns = JSONArray()
-            for (p in rankedPatterns.take(3)) suspectedPatterns.put(p)
+            val differentialScores = JSONArray()
+            for (entry in rankedEntries) {
+                suspectedPatterns.put(entry.key)
+                differentialScores.put(
+                    JSONObject().apply {
+                        put("id", entry.key)
+                        put("score", entry.value.coerceIn(10, 99))
+                    }
+                )
+            }
 
             val findingsAr = JSONArray()
             val findingsEn = JSONArray()
@@ -753,7 +811,24 @@ object NativeEcgEngine {
                 samplesArr.put(round2(bestVal.toDouble()))
             }
 
-            // Normalized image-space overlay trace [xNorm, yNorm] for 1:1 visual verification over original photo
+            // Map rotated bitmap coordinates inversely back to original unrotated image space [0..1]
+            fun toOrigNorm(rx: Double, ry: Double): Pair<Double, Double> {
+                if (abs(safeRot) < 0.25) {
+                    return Pair(
+                        (rx / origW.toDouble()).coerceIn(0.0, 1.0),
+                        (ry / origH.toDouble()).coerceIn(0.0, 1.0)
+                    )
+                }
+                val dxRot = rx - fullW * 0.5
+                val dyRot = ry - fullH * 0.5
+                val origX = origW * 0.5 + (dxRot * cosR + dyRot * sinR)
+                val origY = origH * 0.5 + (-dxRot * sinR + dyRot * cosR)
+                return Pair(
+                    (origX / origW.toDouble()).coerceIn(0.0, 1.0),
+                    (origY / origH.toDouble()).coerceIn(0.0, 1.0)
+                )
+            }
+
             val ovPoints = min(w, 320)
             val overlayNormX = JSONArray()
             val overlayNormY = JSONArray()
@@ -769,15 +844,17 @@ object NativeEcgEngine {
                         bestK = k
                     }
                 }
-                overlayNormX.put(round4((xStart + bestK).toDouble() / fullW.toDouble()))
-                overlayNormY.put(round4(smoothY[bestK].toDouble() / fullH.toDouble()))
+                val (nx, ny) = toOrigNorm((xStart + bestK).toDouble(), smoothY[bestK].toDouble())
+                overlayNormX.put(round4(nx))
+                overlayNormY.put(round4(ny))
             }
 
             val rPeakNormX = JSONArray()
             val rPeakNormY = JSONArray()
             for (pk in peakCols) {
-                rPeakNormX.put(round4((xStart + pk).toDouble() / fullW.toDouble()))
-                rPeakNormY.put(round4(smoothY[pk].toDouble() / fullH.toDouble()))
+                val (rx, ry) = toOrigNorm((xStart + pk).toDouble(), smoothY[pk].toDouble())
+                rPeakNormX.put(round4(rx))
+                rPeakNormY.put(round4(ry))
             }
 
             val rPeaksArr = JSONArray()
@@ -826,6 +903,7 @@ object NativeEcgEngine {
             result.put("findingsAr", findingsAr)
             result.put("findingsEn", findingsEn)
             result.put("suspectedPatterns", suspectedPatterns)
+            result.put("differentialScores", differentialScores)
             result.put("confidencePercent", confidence)
             return result.toString()
         } catch (e: Exception) {

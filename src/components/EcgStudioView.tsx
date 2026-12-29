@@ -78,6 +78,91 @@ const DRILL_MODES: ReadonlyArray<{
   { id: 'rapid_osce', label: 'OSCE', icon: Zap }
 ];
 
+
+interface ScannedLeadSnapshot {
+  tag: 'II' | 'V1' | 'V2_V4' | 'V5_V6' | 'III_aVF';
+  label: string;
+  hr: number;
+  isRegular: boolean;
+  pWaveRatio: number;
+  prMs: number;
+  qrsMs: number;
+  qtcMs: number;
+  stMm: number;
+  tToR: number;
+}
+
+function synthesizeMultiLeadFindings(leads: ScannedLeadSnapshot[]): {
+  consensusHr: number;
+  consensusQrs: number;
+  primaryConclusion: string;
+  bullets: string[];
+} {
+  const validHrs = leads.map((l) => l.hr).filter((h) => h > 0).sort((a, b) => a - b);
+  const consensusHr = validHrs.length > 0 ? validHrs[Math.floor(validHrs.length / 2)] : 0;
+  const qrsSorted = leads.map((l) => l.qrsMs).sort((a, b) => a - b);
+  const consensusQrs = qrsSorted[Math.floor(qrsSorted.length / 2)] || 90;
+
+  const byTag = new Map(leads.map((l) => [l.tag, l]));
+  const stElev = leads.filter((l) => l.stMm >= 1.2);
+  const stDepr = leads.filter((l) => l.stMm <= -1.0);
+  const bullets: string[] = [];
+  let primaryConclusion = 'Multi-Lead Rhythm & Interval Consensus';
+
+  const hasInf = (byTag.get('II')?.stMm ?? 0) >= 1.2 || (byTag.get('III_aVF')?.stMm ?? 0) >= 1.2;
+  const hasAnt = (byTag.get('V2_V4')?.stMm ?? 0) >= 1.5;
+  const hasLat = (byTag.get('V5_V6')?.stMm ?? 0) >= 1.2;
+
+  if (hasInf && (byTag.get('II')?.stMm ?? 0) >= 1.2 && (byTag.get('III_aVF')?.stMm ?? 0) >= 1.2) {
+    primaryConclusion = 'Inferior Territory ST Elevation (II + III/aVF)';
+    bullets.push('Contiguous inferior ST elevation detected across Lead II and III/aVF — evaluate for Inferior STEMI (RCA/LCx).');
+  } else if (hasAnt && hasLat) {
+    primaryConclusion = 'Anterolateral ST Elevation (V2–V4 + V5–V6/I)';
+    bullets.push('Contiguous anterolateral ST elevation across precordial/lateral leads — evaluate for LAD/LCx STEMI.');
+  } else if (hasAnt) {
+    primaryConclusion = 'Anterior Territory ST Elevation (V2–V4)';
+    bullets.push('Localized anterior ST elevation in V2–V4 — evaluate for Anterior STEMI (LAD).');
+  } else if (stElev.length >= 3 && stDepr.length === 0) {
+    primaryConclusion = 'Diffuse Non-Territorial ST Elevation';
+    bullets.push('ST elevation across multiple non-contiguous leads without reciprocal depression — consider Acute Pericarditis.');
+  }
+
+  if (stElev.length >= 1 && stDepr.length >= 1) {
+    bullets.push(
+      `Reciprocal ST depression (${stDepr.map((d) => `${d.label} ${d.stMm.toFixed(1)}mm`).join(', ')}) strengthens Acute STEMI over Pericarditis.`
+    );
+  }
+
+  if (consensusQrs >= 120) {
+    const v1 = byTag.get('V1');
+    const v56 = byTag.get('V5_V6');
+    if (v1 || v56) {
+      bullets.push(
+        `Wide QRS consensus (~${consensusQrs} ms) with ${v1 ? 'V1' : ''}${v1 && v56 ? ' + ' : ''}${v56 ? 'V5–V6' : ''} sampled — inspect V1 (rSR\' favors RBBB; deep broad S favors LBBB) & V6.`
+      );
+    } else {
+      bullets.push(`Wide QRS consensus (~${consensusQrs} ms) — add V1 or V5–V6 to distinguish RBBB vs LBBB.`);
+    }
+  }
+
+  const irregCount = leads.filter((l) => !l.isRegular).length;
+  const avgPRatio = leads.reduce((s, l) => s + l.pWaveRatio, 0) / Math.max(1, leads.length);
+  if (irregCount >= Math.ceil(leads.length / 2) && avgPRatio < 0.45 && consensusQrs < 120) {
+    if (primaryConclusion === 'Multi-Lead Rhythm & Interval Consensus') {
+      primaryConclusion = 'Atrial Fibrillation Pattern (Multi-Lead Confirmed)';
+    }
+    bullets.push('Irregularly irregular R-R intervals with absent P-waves confirmed across multiple leads.');
+  }
+
+  if (bullets.length === 0) {
+    bullets.push(
+      `Consistent across ${leads.length} leads: median HR ~${consensusHr || '--'} bpm, QRS ~${consensusQrs} ms, no contiguous ischemic ST shift.`
+    );
+  }
+
+  return { consensusHr, consensusQrs, primaryConclusion, bullets };
+}
+
 interface BankQuizOption {
   id: string;
   label: string;
@@ -200,6 +285,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [analysis, setAnalysis] = useState<EcgImageAnalysisResult | null>(null);
   const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'overlay' | 'crop'>('digitized');
   const [saveTitle, setSaveTitle] = useState('');
+  const [scannedLeads, setScannedLeads] = useState<ScannedLeadSnapshot[]>([]);
 
   // Local ECG Case Bank + Bank Quiz Mode
   const [savedCases, setSavedCases] = useState<SavedEcgCase[]>(() => loadSavedEcgCases());
@@ -356,6 +442,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
         setCropLeftPct(0);
         setCropRightPct(100);
         setScanRotationDeg(0);
+        setScannedLeads([]);
         void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, null, 0);
       }
     };
@@ -928,11 +1015,6 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       src={uploadedDataUrl}
                       alt="Uploaded ECG 1:1 Overlay"
                       className="w-full h-auto block"
-                      style={
-                        Math.abs(scanRotationDeg) > 0.05
-                          ? { transform: `rotate(${scanRotationDeg}deg)` }
-                          : undefined
-                      }
                     />
                     <svg
                       viewBox="0 0 1000 1000"
@@ -1077,6 +1159,40 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         </button>
                       </div>
                     </div>
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      {(
+                        [
+                          { label: 'Rhythm II', top: 72, bottom: 98, left: 0, right: 100 },
+                          { label: 'Row 1', top: 6, bottom: 32, left: 0, right: 100 },
+                          { label: 'Row 2', top: 30, bottom: 56, left: 0, right: 100 },
+                          { label: 'Row 3', top: 52, bottom: 76, left: 0, right: 100 },
+                          { label: 'V1–V3', top: 10, bottom: 72, left: 48, right: 76 }
+                        ] as const
+                      ).map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setUseCustomCrop(true);
+                            setCropTopPct(preset.top);
+                            setCropBottomPct(preset.bottom);
+                            setCropLeftPct(preset.left);
+                            setCropRightPct(preset.right);
+                            void runOfflineImageAnalysis(
+                              uploadedDataUrl,
+                              scanSpeedMmSec,
+                              scanDurationSec,
+                              scanBandMode,
+                              { top: preset.top, bottom: preset.bottom, left: preset.left, right: preset.right },
+                              scanRotationDeg
+                            );
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-[10px] font-bold"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="text-[10px] text-slate-500 space-y-0.5">
                         <span>Top ({cropTopPct}%)</span>
@@ -1187,6 +1303,150 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Multi-Lead Scan Assist (Combine 2+ Leads from the same 12-Lead Sheet) */}
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                    Multi-Lead Synthesis ({scannedLeads.length} captured)
+                  </span>
+                  {scannedLeads.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setScannedLeads([])}
+                      className="text-[10px] font-bold text-slate-400 hover:text-rose-500"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mr-0.5">
+                    Tag current crop:
+                  </span>
+                  {(
+                    [
+                      { tag: 'II', label: 'II' },
+                      { tag: 'III_aVF', label: 'III/aVF' },
+                      { tag: 'V1', label: 'V1' },
+                      { tag: 'V2_V4', label: 'V2–V4' },
+                      { tag: 'V5_V6', label: 'V5–V6/I' }
+                    ] as const
+                  ).map((item) => {
+                    const already = scannedLeads.some((l) => l.tag === item.tag);
+                    return (
+                      <button
+                        key={item.tag}
+                        type="button"
+                        onClick={() => {
+                          const snap: ScannedLeadSnapshot = {
+                            tag: item.tag,
+                            label: item.label,
+                            hr: analysis.heartRateBpm,
+                            isRegular: analysis.isRegular,
+                            pWaveRatio: analysis.pWaveRatio ?? 0.5,
+                            prMs: analysis.prMs ?? 0,
+                            qrsMs: analysis.qrsMs,
+                            qtcMs: analysis.qtcMs ?? 0,
+                            stMm: analysis.stDeviationMm,
+                            tToR: analysis.tToRRatio ?? 0
+                          };
+                          setScannedLeads((prev) => [
+                            ...prev.filter((x) => x.tag !== item.tag),
+                            snap
+                          ]);
+                          showToast(`Captured ${item.label} for Multi-Lead synthesis`, 'success');
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-colors ${
+                          already
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-emerald-500/15'
+                        }`}
+                      >
+                        {already ? `✓ ${item.label}` : `+ ${item.label}`}
+                      </button>
+                    );
+                  })}
+                </div>
+                {scannedLeads.length >= 2 && (() => {
+                  const syn = synthesizeMultiLeadFindings(scannedLeads);
+                  return (
+                    <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-500/30 p-2.5 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-emerald-800 dark:text-emerald-300">
+                          {syn.primaryConclusion}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                          HR ~{syn.consensusHr || '--'} • QRS {syn.consensusQrs}ms
+                        </span>
+                      </div>
+                      {syn.bullets.map((b, bi) => (
+                        <p key={bi} className="text-[10px] text-slate-700 dark:text-slate-200 leading-relaxed">
+                          • {b}
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {analysis.suspectedPatterns && analysis.suspectedPatterns.length > 0 && (
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                      Ranked Educational Differentials
+                    </span>
+                    <span className="text-[9px] font-bold text-slate-400">
+                      Single-Lead Algorithmic Match
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {analysis.suspectedPatterns.slice(0, 3).map((patId, idx) => {
+                      const cond = ECG_CONDITIONS.find((c) => c.id === patId);
+                      if (!cond) return null;
+                      const scoreObj = analysis.differentialScores?.find((d) => d.id === patId);
+                      const badgeLabel = idx === 0 ? 'Primary' : idx === 1 ? 'Consider' : 'Rule Out';
+                      const badgeCls =
+                        idx === 0
+                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                          : idx === 1
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                      return (
+                        <div
+                          key={patId}
+                          className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold ${badgeCls}`}>
+                                {badgeLabel}{scoreObj ? ` • ${scoreObj.score}%` : ''}
+                              </span>
+                              <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                {cond.nameEn}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {cond.subtitleEn}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExplorerCondId(cond.id);
+                              setExplorerLayout('12lead');
+                              setStudioTab('explorer');
+                            }}
+                            className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold shrink-0"
+                          >
+                            12-Lead
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
                 <StructuredExplanationView

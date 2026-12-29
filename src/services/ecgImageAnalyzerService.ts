@@ -37,6 +37,7 @@ export interface EcgImageAnalysisResult {
   findingsAr: string[];
   findingsEn: string[];
   suspectedPatterns: string[];
+  differentialScores?: Array<{ id: string; score: number }>;
   confidencePercent: number;
 }
 
