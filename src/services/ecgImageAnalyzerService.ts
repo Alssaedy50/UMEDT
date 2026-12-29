@@ -9,7 +9,9 @@ export interface EcgImageAnalysisResult {
   durationSec: number;
   paperSpeedMmPerSec: number;
   gridCalibrated?: boolean;
+  grid2DLocked?: boolean;
   pxPerMm?: number;
+  pxPerMmY?: number;
   bandTopRatio: number;
   bandBottomRatio: number;
   cropLeftRatio?: number;
@@ -28,6 +30,10 @@ export interface EcgImageAnalysisResult {
   rPeaksCount: number;
   rPeaksMm: number[];
   samplesMmY: number[];
+  overlayNormX?: number[];
+  overlayNormY?: number[];
+  rPeakNormX?: number[];
+  rPeakNormY?: number[];
   findingsAr: string[];
   findingsEn: string[];
   suspectedPatterns: string[];
@@ -57,6 +63,17 @@ interface UmedBridgeWithEcg {
     cropBottomRatio: number,
     cropLeftRatio: number,
     cropRightRatio: number
+  ) => string;
+  analyzeEcgImageOfflinePro?: (
+    base64Image: string,
+    paperSpeedMmPerSec: number,
+    stripDurationSec: number,
+    bandMode: string,
+    cropTopRatio: number,
+    cropBottomRatio: number,
+    cropLeftRatio: number,
+    cropRightRatio: number,
+    rotationDeg: number
   ) => string;
 }
 
@@ -145,6 +162,7 @@ export async function analyzeEcgImageOffline(
     cropBottomRatio?: number;
     cropLeftRatio?: number;
     cropRightRatio?: number;
+    rotationDeg?: number;
   }
 ): Promise<EcgImageAnalysisResult> {
   const speed = options?.paperSpeedMmPerSec ?? 25;
@@ -154,12 +172,34 @@ export async function analyzeEcgImageOffline(
   const cropBottom = options?.cropBottomRatio ?? -1;
   const cropLeft = options?.cropLeftRatio ?? -1;
   const cropRight = options?.cropRightRatio ?? -1;
+  const rotationDeg = options?.rotationDeg ?? 0;
+
+  // Yield 1 animation frame so the UI loading spinner paints smoothly before native processing
+  await new Promise<void>((resolve) => setTimeout(resolve, 24));
 
   // 1. Prefer Native Kotlin Engine on Android (100% Offline)
   try {
     const bridge = (window as unknown as { UMEDAndroidBridge?: UmedBridgeWithEcg })
       .UMEDAndroidBridge;
-    if (bridge && typeof bridge.analyzeEcgImageOfflineWithCrop === 'function') {
+    if (bridge && typeof bridge.analyzeEcgImageOfflinePro === 'function') {
+      const raw = bridge.analyzeEcgImageOfflinePro(
+        dataUrl,
+        speed,
+        duration,
+        bandMode,
+        cropTop,
+        cropBottom,
+        cropLeft,
+        cropRight,
+        rotationDeg
+      );
+      if (raw) {
+        const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
+        if (parsed && typeof parsed.ok === 'boolean') {
+          return parsed;
+        }
+      }
+    } else if (bridge && typeof bridge.analyzeEcgImageOfflineWithCrop === 'function') {
       const raw = bridge.analyzeEcgImageOfflineWithCrop(
         dataUrl,
         speed,

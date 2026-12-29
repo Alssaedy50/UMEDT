@@ -795,6 +795,29 @@ class MainActivity : BridgeActivity() {
         )
 
         @JavascriptInterface
+        fun analyzeEcgImageOfflinePro(
+            base64Image: String?,
+            paperSpeedMmPerSec: Double,
+            stripDurationSec: Double,
+            bandMode: String?,
+            cropTopRatio: Double,
+            cropBottomRatio: Double,
+            cropLeftRatio: Double,
+            cropRightRatio: Double,
+            rotationDeg: Double
+        ): String = NativeEcgEngine.analyzeEcgImageOffline(
+            base64Image = base64Image,
+            paperSpeedMmPerSec = paperSpeedMmPerSec,
+            stripDurationSec = stripDurationSec,
+            bandMode = bandMode ?: "auto",
+            cropTopRatio = cropTopRatio,
+            cropBottomRatio = cropBottomRatio,
+            cropLeftRatio = cropLeftRatio,
+            cropRightRatio = cropRightRatio,
+            rotationDeg = rotationDeg
+        )
+
+        @JavascriptInterface
         fun setScreenOrientation(mode: String?) {
             val m = (mode ?: "unspecified").lowercase().trim()
             runOnUiThread {

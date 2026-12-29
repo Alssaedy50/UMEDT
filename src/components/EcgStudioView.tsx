@@ -193,9 +193,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [useCustomCrop, setUseCustomCrop] = useState(false);
   const [cropTopPct, setCropTopPct] = useState(60);
   const [cropBottomPct, setCropBottomPct] = useState(88);
+  const [cropLeftPct, setCropLeftPct] = useState(0);
+  const [cropRightPct, setCropRightPct] = useState(100);
+  const [scanRotationDeg, setScanRotationDeg] = useState(0);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<EcgImageAnalysisResult | null>(null);
-  const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'photo'>('digitized');
+  const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'overlay' | 'crop'>('digitized');
   const [saveTitle, setSaveTitle] = useState('');
 
   // Local ECG Case Bank + Bank Quiz Mode
@@ -301,17 +304,26 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     speed: number = scanSpeedMmSec,
     duration: number = scanDurationSec,
     band: EcgScanBandMode = scanBandMode,
-    customCrop?: { top: number; bottom: number } | null
+    customCrop?: { top: number; bottom: number; left: number; right: number } | null,
+    rotationDeg: number = scanRotationDeg
   ) => {
     setIsAnalyzing(true);
     try {
-      const applyCrop = customCrop !== undefined ? customCrop : (useCustomCrop ? { top: cropTopPct, bottom: cropBottomPct } : null);
+      const applyCrop =
+        customCrop !== undefined
+          ? customCrop
+          : useCustomCrop
+            ? { top: cropTopPct, bottom: cropBottomPct, left: cropLeftPct, right: cropRightPct }
+            : null;
       const res = await analyzeEcgImageOffline(dataUrl, {
         paperSpeedMmPerSec: speed,
         stripDurationSec: duration,
         bandMode: band,
         cropTopRatio: applyCrop ? applyCrop.top / 100 : -1,
-        cropBottomRatio: applyCrop ? applyCrop.bottom / 100 : -1
+        cropBottomRatio: applyCrop ? applyCrop.bottom / 100 : -1,
+        cropLeftRatio: applyCrop ? applyCrop.left / 100 : -1,
+        cropRightRatio: applyCrop ? applyCrop.right / 100 : -1,
+        rotationDeg
       });
       setAnalysis(res);
       if (res.ok) {
@@ -341,7 +353,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       if (dataUrl) {
         setUploadedDataUrl(dataUrl);
         setUseCustomCrop(false);
-        void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, null);
+        setCropLeftPct(0);
+        setCropRightPct(100);
+        setScanRotationDeg(0);
+        void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, null, 0);
       }
     };
     reader.readAsDataURL(file);
@@ -853,35 +868,50 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
           {uploadedDataUrl && analysis && analysis.ok && digitizedStrip && !isAnalyzing && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                   <button
                     type="button"
                     onClick={() => setScannerDisplayMode('digitized')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold ${
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold ${
                       scannerDisplayMode === 'digitized'
                         ? 'bg-rose-600 text-white'
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    Interactive Trace
+                    Trace
                   </button>
                   <button
                     type="button"
-                    onClick={() => setScannerDisplayMode('photo')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold ${
-                      scannerDisplayMode === 'photo'
+                    onClick={() => setScannerDisplayMode('overlay')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold ${
+                      scannerDisplayMode === 'overlay'
                         ? 'bg-rose-600 text-white'
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    Original Photo
+                    1:1 Overlay
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScannerDisplayMode('crop')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold ${
+                      scannerDisplayMode === 'crop'
+                        ? 'bg-rose-600 text-white'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Crop & Tilt
                   </button>
                 </div>
 
                 <span className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold whitespace-nowrap">
-                  {analysis.gridCalibrated ? 'Grid Locked' : 'Est. Scale'} •{' '}
-                  {analysis.confidencePercent}%
+                  {analysis.grid2DLocked
+                    ? '2D Grid Locked'
+                    : analysis.gridCalibrated
+                      ? 'Grid Locked'
+                      : 'Est. Scale'}{' '}
+                  • {analysis.confidencePercent}%
                 </span>
               </div>
 
@@ -891,72 +921,236 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   showCalipersDefault={true}
                   showVisualClue={true}
                 />
+              ) : scannerDisplayMode === 'overlay' ? (
+                <div className="space-y-2">
+                  <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
+                    <img
+                      src={uploadedDataUrl}
+                      alt="Uploaded ECG 1:1 Overlay"
+                      className="w-full h-auto block"
+                      style={
+                        Math.abs(scanRotationDeg) > 0.05
+                          ? { transform: `rotate(${scanRotationDeg}deg)` }
+                          : undefined
+                      }
+                    />
+                    <svg
+                      viewBox="0 0 1000 1000"
+                      preserveAspectRatio="none"
+                      className="pointer-events-none absolute inset-0 w-full h-full"
+                    >
+                      <rect
+                        x={(analysis.cropLeftRatio ?? 0) * 1000}
+                        y={analysis.bandTopRatio * 1000}
+                        width={Math.max(40, ((analysis.cropRightRatio ?? 1) - (analysis.cropLeftRatio ?? 0)) * 1000)}
+                        height={Math.max(40, (analysis.bandBottomRatio - analysis.bandTopRatio) * 1000)}
+                        fill="rgba(16, 185, 129, 0.08)"
+                        stroke="rgba(52, 211, 153, 0.75)"
+                        strokeWidth="2.5"
+                        strokeDasharray="8 6"
+                      />
+                      {analysis.overlayNormX &&
+                        analysis.overlayNormY &&
+                        analysis.overlayNormX.length > 2 && (
+                          <polyline
+                            fill="none"
+                            stroke="#22d3ee"
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={analysis.overlayNormX
+                              .map((nx, idx) => `${(nx * 1000).toFixed(1)},${((analysis.overlayNormY?.[idx] ?? 0.5) * 1000).toFixed(1)}`)
+                              .join(' ')}
+                          />
+                        )}
+                      {analysis.rPeakNormX &&
+                        analysis.rPeakNormY &&
+                        analysis.rPeakNormX.map((rx, idx) => (
+                          <circle
+                            key={`rpk-${idx}`}
+                            cx={rx * 1000}
+                            cy={(analysis.rPeakNormY?.[idx] ?? 0.5) * 1000}
+                            r="7"
+                            fill="#f59e0b"
+                            stroke="#020617"
+                            strokeWidth="2"
+                          />
+                        ))}
+                    </svg>
+                  </div>
+                  <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-1 rounded-full bg-cyan-400 inline-block" />
+                        Digitized Trace
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                        R-Peaks ({analysis.rPeaksCount})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setScannerDisplayMode('crop')}
+                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold"
+                    >
+                      Adjust Crop / Tilt
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="space-y-2">
                   <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
-                    <img src={uploadedDataUrl} alt="Uploaded ECG" className="w-full h-auto block" />
+                    <img
+                      src={uploadedDataUrl}
+                      alt="Uploaded ECG Crop Preview"
+                      className="w-full h-auto block"
+                      style={
+                        Math.abs(scanRotationDeg) > 0.05
+                          ? { transform: `rotate(${scanRotationDeg}deg)` }
+                          : undefined
+                      }
+                    />
                     <div
-                      className="pointer-events-none absolute inset-x-0 border-y-2 border-emerald-400 bg-emerald-400/15"
+                      className="pointer-events-none absolute border-2 border-emerald-400 bg-emerald-400/15"
                       style={{
                         top: `${useCustomCrop ? cropTopPct : analysis.bandTopRatio * 100}%`,
                         height: `${
                           useCustomCrop
                             ? Math.max(8, cropBottomPct - cropTopPct)
                             : (analysis.bandBottomRatio - analysis.bandTopRatio) * 100
+                        }%`,
+                        left: `${useCustomCrop ? cropLeftPct : (analysis.cropLeftRatio ?? 0) * 100}%`,
+                        width: `${
+                          useCustomCrop
+                            ? Math.max(12, cropRightPct - cropLeftPct)
+                            : ((analysis.cropRightRatio ?? 1) - (analysis.cropLeftRatio ?? 0)) * 100
                         }%`
                       }}
                     />
                   </div>
                   <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                      <span>Crop Lead Row ({useCustomCrop ? `${cropTopPct}%–${cropBottomPct}%` : 'Auto'})</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const top = Math.min(cropTopPct, cropBottomPct - 10);
-                          const bot = Math.max(cropBottomPct, top + 10);
-                          setUseCustomCrop(true);
-                          setCropTopPct(top);
-                          setCropBottomPct(bot);
-                          void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, { top, bottom: bot });
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold"
-                      >
-                        Apply Crop
-                      </button>
+                      <span>
+                        4-Edge Crop & Tilt ({scanRotationDeg >= 0 ? `+${scanRotationDeg.toFixed(1)}°` : `${scanRotationDeg.toFixed(1)}°`})
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUseCustomCrop(false);
+                            setCropTopPct(60);
+                            setCropBottomPct(88);
+                            setCropLeftPct(0);
+                            setCropRightPct(100);
+                            setScanRotationDeg(0);
+                            void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, null, 0);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold"
+                        >
+                          Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const top = Math.min(cropTopPct, cropBottomPct - 10);
+                            const bot = Math.max(cropBottomPct, top + 10);
+                            const left = Math.min(cropLeftPct, cropRightPct - 15);
+                            const right = Math.max(cropRightPct, left + 15);
+                            setUseCustomCrop(true);
+                            setCropTopPct(top);
+                            setCropBottomPct(bot);
+                            setCropLeftPct(left);
+                            setCropRightPct(right);
+                            void runOfflineImageAnalysis(
+                              uploadedDataUrl,
+                              scanSpeedMmSec,
+                              scanDurationSec,
+                              scanBandMode,
+                              { top, bottom: bot, left, right },
+                              scanRotationDeg
+                            );
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold"
+                        >
+                          Apply
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="text-[10px] text-slate-500 space-y-0.5">
-                        <span>Top</span>
+                        <span>Top ({cropTopPct}%)</span>
                         <input
                           type="range"
                           min={0}
                           max={85}
                           value={cropTopPct}
                           onChange={(e) => {
-                            const v = Number(e.target.value);
+                            const val = Number(e.target.value);
                             setUseCustomCrop(true);
-                            setCropTopPct(Math.min(v, cropBottomPct - 10));
+                            setCropTopPct(Math.min(val, cropBottomPct - 10));
                           }}
                           className="w-full accent-emerald-600"
                         />
                       </label>
                       <label className="text-[10px] text-slate-500 space-y-0.5">
-                        <span>Bottom</span>
+                        <span>Bottom ({cropBottomPct}%)</span>
                         <input
                           type="range"
                           min={15}
                           max={100}
                           value={cropBottomPct}
                           onChange={(e) => {
-                            const v = Number(e.target.value);
+                            const val = Number(e.target.value);
                             setUseCustomCrop(true);
-                            setCropBottomPct(Math.max(v, cropTopPct + 10));
+                            setCropBottomPct(Math.max(val, cropTopPct + 10));
                           }}
                           className="w-full accent-emerald-600"
                         />
                       </label>
+                      <label className="text-[10px] text-slate-500 space-y-0.5">
+                        <span>Left ({cropLeftPct}%)</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={80}
+                          value={cropLeftPct}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setUseCustomCrop(true);
+                            setCropLeftPct(Math.min(val, cropRightPct - 15));
+                          }}
+                          className="w-full accent-sky-600"
+                        />
+                      </label>
+                      <label className="text-[10px] text-slate-500 space-y-0.5">
+                        <span>Right ({cropRightPct}%)</span>
+                        <input
+                          type="range"
+                          min={20}
+                          max={100}
+                          value={cropRightPct}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setUseCustomCrop(true);
+                            setCropRightPct(Math.max(val, cropLeftPct + 15));
+                          }}
+                          className="w-full accent-sky-600"
+                        />
+                      </label>
                     </div>
+                    <label className="block text-[10px] text-slate-500 space-y-0.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+                      <span>Fine Deskew / Tilt ({scanRotationDeg >= 0 ? `+${scanRotationDeg.toFixed(1)}°` : `${scanRotationDeg.toFixed(1)}°`})</span>
+                      <input
+                        type="range"
+                        min={-10}
+                        max={10}
+                        step={0.5}
+                        value={scanRotationDeg}
+                        onChange={(e) => setScanRotationDeg(Number(e.target.value))}
+                        className="w-full accent-rose-600"
+                      />
+                    </label>
                   </div>
                 </div>
               )}
