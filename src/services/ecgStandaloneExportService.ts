@@ -208,7 +208,17 @@ function prepareCasePayload(
 
   const guidedSession = buildEcgGuidedSessionFromBankCase(c);
 
-  if (guidedSession?.strip) {
+  if (Array.isArray(c.digitizedLeads) && c.digitizedLeads.length > 0) {
+    layout = c.digitizedLayout || (c.digitizedLeads.length >= 4 ? '12lead' : 'rhythm_ii');
+    widthMm = c.digitizedWidthMm || 260;
+    heightMm = c.digitizedHeightMm || (c.digitizedLeads.some((l) => l.gridCol === -1) ? 112 : 84);
+    leads = c.digitizedLeads.map((l) => ({
+      leadName: l.leadName,
+      gridCol: l.gridCol,
+      gridRow: l.gridRow,
+      pathD: l.pathD
+    }));
+  } else if (guidedSession?.strip) {
     layout = guidedSession.strip.layout;
     widthMm = guidedSession.strip.widthMm;
     heightMm = guidedSession.strip.heightMm;
@@ -608,7 +618,7 @@ function renderEcgMedia(c) {
     var lx = l.gridCol === -1 ? 11.5 : 11.5 + l.gridCol * colW;
     var ly = l.gridRow * rowH + 4.4;
     return '<path d="' + esc(l.pathD) + '" fill="none" stroke="' + traceColor + '" stroke-width="0.44" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" fill="' + labelColor + '" font-size="3.1" font-family="monospace" font-weight="800">' + esc(l.leadName) + '</text>';
+      '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="start" direction="ltr" fill="' + labelColor + '" font-size="3.1" font-family="monospace" font-weight="800">' + esc(l.leadName) + '</text>';
   }).join('');
 
   var svgWidthPct = Math.round(zoomLevel * 100);
@@ -620,7 +630,7 @@ function renderEcgMedia(c) {
       '</div>' +
       '<div class="ecg-viewport">' +
         '<div class="ecg-svg-wrap" style="width:' + svgWidthPct + '%;">' +
-          '<svg id="ecgSvg" class="ecg-svg" viewBox="0 0 ' + c.widthMm + ' ' + c.heightMm + '">' +
+          '<svg id="ecgSvg" class="ecg-svg" dir="ltr" viewBox="0 0 ' + c.widthMm + ' ' + c.heightMm + '">' +
             '<defs>' +
               '<pattern id="gs" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="' + gridSmall + '" stroke-width="0.1"/></pattern>' +
               '<pattern id="gl" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#gs)"/><path d="M 5 0 L 0 0 0 5" fill="none" stroke="' + gridLarge + '" stroke-width="0.2"/></pattern>' +

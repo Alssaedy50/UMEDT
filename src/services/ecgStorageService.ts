@@ -35,6 +35,9 @@ export interface SavedEcgCase {
   }>;
   digitizedSamplesMmY?: number[];
   digitizedWidthMm?: number;
+  digitizedHeightMm?: number;
+  digitizedLayout?: '12lead' | 'rhythm_ii';
+  digitizedLeads?: Array<{ leadName: string; gridCol: number; gridRow: number; pathD: string }>;
   rPeaksMm?: number[];
   heartRateBpm?: number;
   prMs?: number;

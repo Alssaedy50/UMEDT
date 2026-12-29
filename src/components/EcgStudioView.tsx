@@ -281,7 +281,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   // Offline Image-to-Interactive-ECG Digitizer state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadedDataUrl, setUploadedDataUrl] = useState<string | null>(null);
-  const [scanDurationSec, setScanDurationSec] = useState<number>(6);
+  const [scanDurationSec, setScanDurationSec] = useState<number>(10);
   const [scanSpeedMmSec, setScanSpeedMmSec] = useState<number>(25);
   const [scanBandMode, setScanBandMode] = useState<EcgScanBandMode>('auto');
   const [useCustomCrop, setUseCustomCrop] = useState(false);
@@ -508,7 +508,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
   const run12LeadGridAnalysis = async (
     dataUrl: string,
-    mode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows',
+    mode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows',
     box: { top: number; bottom: number; left: number; right: number },
     rotDeg: number,
     speedOverride?: number
@@ -538,11 +538,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           ? ECG_CONDITIONS.find((c) => c.id === res.synthesis?.primaryConditionId)
           : undefined;
         const primaryLabel =
-          res.synthesis?.primaryConclusion && res.synthesis.primaryConclusion !== 'Normal Sinus Rhythm'
-            ? res.synthesis.primaryConclusion
-            : synCond
-              ? `${synCond.nameEn} (12-Lead Scan)`
-              : res.synthesis?.primaryConclusion || 'Scanned 12-Lead ECG';
+          res.synthesis?.primaryConclusion?.trim() ||
+          (synCond ? `${synCond.nameEn} (12-Lead Scan)` : 'Scanned 12-Lead ECG');
         setSaveTitle(primaryLabel);
         setScannerDisplayMode('overlay');
         const okCount = res.leads.filter((l) => l.analysis.ok).length;
@@ -658,24 +655,40 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       if (Object.keys(map).length > 0) perLeadOverrides = map;
     }
 
-    const qtcFVal = syn?.consensusQtcF || analysis.qtcFMs || undefined;
-    const prVal = syn?.consensusPr || analysis.prMs || undefined;
-    const hrVal = syn?.consensusHr || analysis.heartRateBpm;
-    const qrsVal = syn?.consensusQrs || analysis.qrsMs;
+    const qtcFVal = syn ? (syn.consensusQtcF || undefined) : (analysis.qtcFMs || undefined);
+    const prVal = syn ? (syn.consensusPr || undefined) : (analysis.prMs || undefined);
+    const hrVal = syn ? syn.consensusHr : analysis.heartRateBpm;
+    const qrsVal = syn ? syn.consensusQrs : analysis.qrsMs;
+    const stVal = syn ? syn.consensusStMm : analysis.stDeviationMm;
+    const regVal = syn ? syn.consensusRegular : analysis.isRegular;
+    const cvVal = syn ? syn.consensusRrCvPercent : analysis.rrCvPercent;
     const diffs = syn?.differentials?.length
       ? syn.differentials
       : (analysis.suspectedPatterns || [])
           .map((id) => ECG_CONDITIONS.find((c) => c.id === id)?.nameEn)
           .filter((x): x is string => Boolean(x));
 
+    const strip12 = grid12Result?.ok ? grid12Result.strip12Lead : null;
+    const digitizedLeads = strip12?.leads?.length
+      ? strip12.leads.map((l) => ({
+          leadName: l.leadName,
+          gridCol: l.gridCol,
+          gridRow: l.gridRow,
+          pathD: l.pathD
+        }))
+      : undefined;
+
     const item: SavedEcgCase = {
       id: `ecg-photo-${Date.now()}`,
-      titleEn: saveTitle.trim() || (primaryCond ? `${primaryCond.nameEn} (Scanned)` : 'Scanned ECG Strip'),
-      titleAr: saveTitle.trim() || 'Scanned ECG Strip',
+      titleEn: saveTitle.trim() || syn?.primaryConclusion || (primaryCond ? `${primaryCond.nameEn} (Scanned)` : 'Scanned ECG Strip'),
+      titleAr: saveTitle.trim() || syn?.primaryConclusion || 'Scanned ECG Strip',
       source: 'digitized_photo',
       imageDataUrl: uploadedDataUrl || undefined,
       digitizedSamplesMmY: analysis.samplesMmY,
-      digitizedWidthMm: analysis.widthMm,
+      digitizedWidthMm: strip12 ? strip12.widthMm : analysis.widthMm,
+      digitizedHeightMm: strip12 ? strip12.heightMm : undefined,
+      digitizedLayout: digitizedLeads ? '12lead' : 'rhythm_ii',
+      digitizedLeads,
       rPeaksMm: analysis.rPeaksMm,
       heartRateBpm: hrVal,
       prMs: prVal,
@@ -683,13 +696,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       qtcMs: analysis.qtcMs || undefined,
       qtcFMs: qtcFVal,
       paperSpeedMmPerSec: analysis.paperSpeedMmPerSec || scanSpeedMmSec,
-      isRegular: analysis.isRegular,
-      rrCvPercent: analysis.rrCvPercent,
+      isRegular: regVal,
+      rrCvPercent: cvVal,
       axisLabel: syn?.axisLabel && !syn.axisLabel.includes('pending') ? syn.axisLabel : undefined,
-      stDeviationMm: analysis.stDeviationMm,
+      stDeviationMm: stVal,
       perLeadOverrides,
       differentialsEn: diffs.length > 0 ? diffs : undefined,
-      explanationEn: `Description: Offline digitized analysis — HR ~${hrVal} bpm, QRS ~${qrsVal} ms${prVal ? `, PR ~${prVal} ms` : ''}${qtcFVal ? `, QTcF ~${qtcFVal} ms` : ''}, ST ${analysis.stDeviationMm >= 0 ? '+' : ''}${Number(analysis.stDeviationMm).toFixed(1)} mm. ${syn ? syn.bullets.join(' ') : analysis.findingsEn.join(' ')}`,
+      explanationEn: `Description: Offline digitized analysis — HR ~${hrVal || '--'} bpm (${regVal ? 'Regular' : 'Irregular'}), QRS ~${qrsVal || '--'} ms${prVal ? `, PR ~${prVal} ms` : ''}${qtcFVal ? `, QTcF ~${qtcFVal} ms` : ''}, ST (J+20ms) ${stVal >= 0 ? '+' : ''}${Number(stVal).toFixed(1)} mm. ${syn ? syn.bullets.join(' ') : analysis.findingsEn.join(' ')}`,
       explanationAr: '',
       highYieldEn:
         primaryCond?.highYieldEn ||
@@ -1329,6 +1342,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       [
                         { id: 'grid_4x3', label: '12-Lead (4×3)' },
                         { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
+                        { id: 'grid_4x3_3rhythm', label: '6-Row (3+3)' },
                         { id: 'stacked_4_rows', label: '4-Row Stack' },
                         { id: 'single', label: 'Single / Custom' }
                       ] as const
@@ -1775,6 +1789,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         [
                           { id: 'grid_4x3', label: '12-Lead (4×3)' },
                           { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
+                        { id: 'grid_4x3_3rhythm', label: '6-Row (3+3)' },
                           { id: 'stacked_4_rows', label: '4-Row Stack' },
                           { id: 'single', label: 'Single / Custom' }
                         ] as const
@@ -1918,58 +1933,67 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-5 gap-1">
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
-                  <div className="text-[9px] text-slate-400 font-bold">HR</div>
-                  <div className="text-[11px] font-mono font-black text-rose-600 dark:text-rose-400">
-                    {analysis.heartRateBpm || '--'}
-                  </div>
+              {grid12Result?.ok && grid12Result.synthesis?.lowResWarning && (
+                <div className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3 py-2 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                  Thumbnail / Estimated Scale: دقة الصورة منخفضة أو الشبكة تقديرية — تم كبح استدعاءات Wide QRS و BBB و Bradycardia الحساسة للزمن؛ ارفع صورة أعلى دقة للحصول على قياس دقيق.
                 </div>
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
-                  <div className="text-[9px] text-slate-400 font-bold">PR</div>
-                  <div className="text-[11px] font-mono font-black text-violet-600 dark:text-violet-400">
-                    {analysis.prMs ? `${analysis.prMs}` : '--'}
+              )}
+
+              {(() => {
+                const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
+                const displayHr = syn12 ? syn12.consensusHr : analysis.heartRateBpm;
+                const displayPr = syn12 ? syn12.consensusPr : analysis.prMs;
+                const displayQrs = syn12 ? syn12.consensusQrs : analysis.qrsMs;
+                const displayQtc = syn12 ? syn12.consensusQtcF : (analysis.qtcFMs || analysis.qtcMs || 0);
+                const displayQtcLabel = syn12 ? 'QTcF' : (analysis.qtcFMs ? 'QTcF' : 'QTc');
+                const displaySt = syn12 ? syn12.consensusStMm : analysis.stDeviationMm;
+                return (
+                  <div className="grid grid-cols-5 gap-1">
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                      <div className="text-[9px] text-slate-400 font-bold">HR</div>
+                      <div className="text-[11px] font-mono font-black text-rose-600 dark:text-rose-400">
+                        {displayHr || '--'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                      <div className="text-[9px] text-slate-400 font-bold">PR</div>
+                      <div className="text-[11px] font-mono font-black text-violet-600 dark:text-violet-400">
+                        {displayPr ? `${displayPr}` : '--'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                      <div className="text-[9px] text-slate-400 font-bold">QRS</div>
+                      <div className="text-[11px] font-mono font-black text-sky-600 dark:text-sky-400">
+                        {displayQrs || '--'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                      <div className="text-[9px] text-slate-400 font-bold">{displayQtcLabel}</div>
+                      <div className="text-[11px] font-mono font-black text-emerald-600 dark:text-emerald-400">
+                        {displayQtc ? `${displayQtc}` : '--'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                      <div className="text-[9px] text-slate-400 font-bold">ST mm</div>
+                      <div className="text-[11px] font-mono font-black text-amber-600 dark:text-amber-400">
+                        {displaySt >= 0 ? `+${Number(displaySt).toFixed(1)}` : Number(displaySt).toFixed(1)}
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
-                  <div className="text-[9px] text-slate-400 font-bold">QRS</div>
-                  <div className="text-[11px] font-mono font-black text-sky-600 dark:text-sky-400">
-                    {grid12Result?.ok && grid12Result.synthesis?.consensusQrs
-                      ? grid12Result.synthesis.consensusQrs
-                      : analysis.qrsMs}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
-                  <div className="text-[9px] text-slate-400 font-bold">
-                    {grid12Result?.ok && grid12Result.synthesis?.consensusQtcF
-                      ? 'QTcF'
-                      : analysis.qtcFMs
-                        ? 'QTcF'
-                        : 'QTc'}
-                  </div>
-                  <div className="text-[11px] font-mono font-black text-emerald-600 dark:text-emerald-400">
-                    {grid12Result?.ok && grid12Result.synthesis?.consensusQtcF
-                      ? `${grid12Result.synthesis.consensusQtcF}`
-                      : analysis.qtcFMs
-                        ? `${analysis.qtcFMs}`
-                        : analysis.qtcMs
-                          ? `${analysis.qtcMs}`
-                          : '--'}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
-                  <div className="text-[9px] text-slate-400 font-bold">ST mm</div>
-                  <div className="text-[11px] font-mono font-black text-amber-600 dark:text-amber-400">
-                    {analysis.stDeviationMm >= 0 ? `+${Number(analysis.stDeviationMm).toFixed(1)}` : Number(analysis.stDeviationMm).toFixed(1)}
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Multi-Lead Synthesis (auto-populated from 12-Lead Grid scan, or manual snapshots) */}
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
-                    Multi-Lead Synthesis ({grid12Result?.ok ? `${grid12Result.leads.filter((l) => l.analysis.ok).length} leads` : `${scannedLeads.length} captured`})
+                    Multi-Lead Synthesis ({(() => {
+                      if (!grid12Result?.ok) return `${scannedLeads.length} captured`;
+                      const okLeads = grid12Result.leads.filter((l) => l.analysis.ok);
+                      const hasRhythmOk = okLeads.some((l) => l.leadName === 'Rhythm II');
+                      const stdCount = okLeads.filter((l) => l.leadName !== 'Rhythm II').length;
+                      return hasRhythmOk ? `${stdCount} leads + Rhythm II` : `${stdCount} leads`;
+                    })()})
                   </span>
                   {scannedLeads.length > 0 && !grid12Result?.ok && (
                     <button
@@ -2087,68 +2111,90 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 )}
               </div>
 
-              {analysis.suspectedPatterns && analysis.suspectedPatterns.length > 0 && (
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
-                      Educational Differentials
-                    </span>
-                    <span className="text-[9px] font-bold text-slate-400">
-                      Rule-Based Match (Not Clinical %)
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {analysis.suspectedPatterns.slice(0, 3).map((patId, idx) => {
-                      const cond = ECG_CONDITIONS.find((c) => c.id === patId);
-                      if (!cond) return null;
-                      const scoreObj = analysis.differentialScores?.find((d) => d.id === patId);
-                      const tier = scoreObj?.tier || (idx === 0 ? 'strong' : idx === 1 ? 'consider' : 'rule_out');
-                      const badgeLabel = tier === 'strong' ? 'Strong Match' : tier === 'consider' ? 'Consider' : 'Rule Out';
-                      const badgeCls =
-                        tier === 'strong'
-                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                          : tier === 'consider'
-                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-                      return (
-                        <div
-                          key={patId}
-                          className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold ${badgeCls}`}>
-                                {badgeLabel}
-                              </span>
-                              <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                                {cond.nameEn}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                              {cond.subtitleEn}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setExplorerCondId(cond.id);
-                              setExplorerLayout('12lead');
-                              setStudioTab('explorer');
-                            }}
-                            className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold shrink-0"
+              {(() => {
+                const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
+                const activeDiffs =
+                  syn12 && syn12.consensusDifferentials && syn12.consensusDifferentials.length > 0
+                    ? syn12.consensusDifferentials
+                    : (analysis.suspectedPatterns || []).slice(0, 3).map((id, i) => {
+                        const sc = analysis.differentialScores?.find((d) => d.id === id);
+                        return {
+                          id,
+                          score: sc?.score ?? (i === 0 ? 75 : 50),
+                          tier: sc?.tier ?? (i === 0 ? 'strong' : i === 1 ? 'consider' : 'rule_out')
+                        };
+                      });
+                if (activeDiffs.length === 0) return null;
+                return (
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                        Educational Differentials
+                      </span>
+                      <span className="text-[9px] font-bold text-slate-400">
+                        {syn12 ? '12-Lead Consensus Match' : 'Rule-Based Match (Not Clinical %)'}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {activeDiffs.slice(0, 3).map((diffObj) => {
+                        const cond = ECG_CONDITIONS.find((c) => c.id === diffObj.id);
+                        if (!cond) return null;
+                        const tier = diffObj.tier;
+                        const badgeLabel = tier === 'strong' ? 'Strong Match' : tier === 'consider' ? 'Consider' : 'Rule Out';
+                        const badgeCls =
+                          tier === 'strong'
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            : tier === 'consider'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                        return (
+                          <div
+                            key={diffObj.id}
+                            className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 flex items-center justify-between gap-2"
                           >
-                            12-Lead
-                          </button>
-                        </div>
-                      );
-                    })}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold ${badgeCls}`}>
+                                  {badgeLabel}
+                                </span>
+                                <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                  {cond.nameEn}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                {cond.subtitleEn}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExplorerCondId(cond.id);
+                                setExplorerLayout('12lead');
+                                setStudioTab('explorer');
+                              }}
+                              className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold shrink-0"
+                            >
+                              12-Lead
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
                 <StructuredExplanationView
-                  text={`Description: ${analysis.findingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ')}\n★ HIGH-YIELD: Educational offline measurement aid — always verify clinically on the complete 12-Lead ECG.`}
+                  text={(() => {
+                    const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
+                    if (syn12) {
+                      const stStr = `${syn12.consensusStMm >= 0 ? '+' : ''}${syn12.consensusStMm.toFixed(1)} mm`;
+                      const summaryLine = `1. Multi-Lead Consensus: ${syn12.primaryConclusion}. 2. Rate & Rhythm: HR ~${syn12.consensusHr || '--'} bpm (${syn12.consensusRegular ? 'Regular' : 'Irregular'}, CV ${syn12.consensusRrCvPercent}%). 3. Intervals: PR ${syn12.consensusPr ? `~${syn12.consensusPr} ms` : '--'} • QRS ~${syn12.consensusQrs || '--'} ms (${syn12.consensusQrs >= 120 ? 'Wide' : 'Narrow'}) • QTcF ${syn12.consensusQtcF ? `~${syn12.consensusQtcF} ms` : '--'} • ST (J+20ms): ${stStr}. 4. ${syn12.bullets.join(' ')}`;
+                      return `Description: ${summaryLine}\n★ HIGH-YIELD: Educational offline measurement aid — always verify clinically on the complete 12-Lead ECG.`;
+                    }
+                    return `Description: ${analysis.findingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ')}\n★ HIGH-YIELD: Educational offline measurement aid — always verify clinically on the complete 12-Lead ECG.`;
+                  })()}
                 />
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">

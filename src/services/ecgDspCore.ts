@@ -36,6 +36,8 @@ export interface EcgDspSignalOutput {
   prVarMs: number;
   qrsMs: number;
   qrsNetMm: number;
+  qrsMaxPosMm?: number;
+  qrsMinNegMm?: number;
   hasTerminalRPrime: boolean;
   qtMs: number;
   qtcMs: number; // Bazett
@@ -71,7 +73,7 @@ export interface EcgGridCalibration {
 }
 
 export interface EcgLayoutDetection {
-  suggestedLayout: 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
+  suggestedLayout: 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
   detectedRows: number;
   cropTopRatio: number;
   cropBottomRatio: number;
@@ -96,13 +98,19 @@ export interface EcgMultiLeadSynthesis {
   consensusQrs: number;
   consensusQtcF: number;
   consensusPr: number;
+  consensusStMm: number;
+  consensusRegular: boolean;
+  consensusRrCvPercent: number;
   axisLabel: string;
   axisQuadrant: 'normal' | 'lad' | 'rad' | 'extreme' | 'unknown';
   bundleBranch: 'rbbb' | 'lbbb' | 'ivcd' | 'none';
   territory: 'anterior' | 'inferior' | 'lateral' | 'anterolateral' | 'pericarditis' | 'lm_3vd' | 'none';
+  sgarbossaPositive?: boolean;
+  lowResWarning?: boolean;
   primaryConclusion: string;
   primaryConditionId: string;
   differentials: string[];
+  consensusDifferentials: EcgDifferentialItem[];
   bullets: string[];
 }
 
@@ -118,6 +126,8 @@ export interface EcgLeadForSynthesis {
   prVarMs?: number;
   qrsMs: number;
   qrsNetMm?: number;
+  qrsMaxPosMm?: number;
+  qrsMinNegMm?: number;
   hasTerminalRPrime?: boolean;
   qtcFMs?: number;
   qtcMs?: number;
@@ -127,6 +137,9 @@ export interface EcgLeadForSynthesis {
   flutterScore?: number;
   pvcCount?: number;
   pacCount?: number;
+  rPeaksCount?: number;
+  pxPerMm?: number;
+  gridCalibrated?: boolean;
   suspectedPatterns?: string[];
   clippedEdge?: boolean;
 }
@@ -455,6 +468,9 @@ export function detectLayoutAndFooter(
 
   if (aspect >= 2.7 && bands.length <= 1) {
     return { suggestedLayout: 'single', detectedRows: 1, cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
+  }
+  if (bands.length >= 6) {
+    return { suggestedLayout: 'grid_4x3_3rhythm', detectedRows: 6, cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
   }
   if (bands.length >= 4 || (aspect >= 1.1 && aspect <= 1.75)) {
     return { suggestedLayout: 'grid_4x3_rhythm', detectedRows: Math.max(4, bands.length), cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
@@ -1201,12 +1217,19 @@ export function analyzeSignalFromTrace(params: {
   for (let x = 0; x < w; x += 1) {
     signalMmRaw[x] = clamp(signalPx[x] / verticalPxPerMm, -16, 22);
   }
-  // Suppress printed lead-label text spikes in the left 6.5% edge of multi-lead cells (e.g., V1, V4, V5, V6)
+  // Boundary & Label Guard: suppress printed lead-label text spikes (e.g. 'I', 'V1'..'V6') on left 5.5%
+  // AND vertical column divider spikes on right 5.0% of multi-lead cells so axis & RVH are never corrupted.
   if (leadNameHint && leadNameHint !== 'Rhythm II' && w >= 60) {
-    const edgeGuardCols = Math.min(Math.round(w * 0.065), Math.round(0.15 * safeSpeed * pxPerMmX));
-    for (let x = 0; x < edgeGuardCols; x += 1) {
-      if (Math.abs(signalMmRaw[x]) > 4.5) {
-        signalMmRaw[x] *= 0.25;
+    const leftGuardCols = Math.min(Math.round(w * 0.055), Math.round(0.14 * safeSpeed * pxPerMmX));
+    const rightGuardCols = Math.min(Math.round(w * 0.050), Math.round(0.13 * safeSpeed * pxPerMmX));
+    for (let x = 0; x < leftGuardCols; x += 1) {
+      if (Math.abs(signalMmRaw[x]) > 3.5) {
+        signalMmRaw[x] *= 0.18;
+      }
+    }
+    for (let x = Math.max(leftGuardCols, w - rightGuardCols); x < w; x += 1) {
+      if (Math.abs(signalMmRaw[x]) > 3.5) {
+        signalMmRaw[x] *= 0.18;
       }
     }
   }
@@ -1272,9 +1295,16 @@ export function analyzeSignalFromTrace(params: {
   }
 
   // Normalize voltage to standard 10 mm/mV if 5 mm/mV or 20 mm/mV gain pulse confirmed
+  // Also flatten detected Left & Right calibration pulses so they never leak into rendered V4-V6 / Rhythm II!
   const gainScale = detectedGainMmPerMv === 5 ? 2.0 : detectedGainMmPerMv === 20 ? 0.5 : 1.0;
   let signalMm = new Float32Array(w);
-  for (let x = 0; x < w; x += 1) signalMm[x] = clamp(signalMmRaw[x] * gainScale, -18, 22);
+  for (let x = 0; x < w; x += 1) {
+    if ((leftPulse.found && x < calPulseEndCol) || (rightPulse.found && x >= trimRight)) {
+      signalMm[x] = 0;
+    } else {
+      signalMm[x] = clamp(signalMmRaw[x] * gainScale, -18, 22);
+    }
+  }
 
   // Pan-Tompkins++ Steep-Slope QRS Energy Detector
   const diffSpan = Math.max(1, Math.min(3, Math.round(0.014 * safeSpeed * pxPerMmX)));
@@ -1329,7 +1359,7 @@ export function analyzeSignalFromTrace(params: {
           bestX = k;
         }
       }
-      if (bestAbs >= 1.4) {
+      if (bestAbs >= 1.1) {
         const cand: CandPeak = { x: bestX, signedVal: signalMm[bestX], absVal: bestAbs, energy: bestEn };
         if (rawCands.length === 0 || bestX - rawCands[rawCands.length - 1].x >= minPeakDistPx) {
           rawCands.push(cand);
@@ -1479,7 +1509,7 @@ export function analyzeSignalFromTrace(params: {
   const isVfib = looksChaotic && !isTorsades;
 
   // Helper: multi-lobe QRS delineation that ALSO stops cleanly at flat elevated ST plateaus (STEMI J-point!)
-  const delineateQrs = (sig: Float32Array, pk: number): { left: number; right: number; netMm: number; terminalRPrime: boolean } => {
+  const delineateQrs = (sig: Float32Array, pk: number): { left: number; right: number; netMm: number; maxPos: number; minNeg: number; terminalRPrime: boolean } => {
     const maxHalf = Math.max(6, Math.round(0.115 * safeSpeed * pxPerMmX)); // 115 ms each side (prevents walking into P/T waves)
     const settleLen = Math.max(2, Math.round(0.016 * safeSpeed * pxPerMmX)); // 16 ms quiet plateau
     const minFromPk = Math.max(2, Math.round(0.018 * safeSpeed * pxPerMmX));
@@ -1557,18 +1587,36 @@ export function analyzeSignalFromTrace(params: {
 
     let maxPos = 0;
     let minNeg = 0;
-    let negBeforePos = false;
     let seenPosEarly = false;
     let seenNegMid = false;
+    let rPrimePeakVal = 0;
+    let rPrimePeakIdx = -1;
     for (let k = left; k <= right; k += 1) {
       const v = sig[k];
       if (v > maxPos) maxPos = v;
       if (v < minNeg) minNeg = v;
-      if (!seenNegMid && v > 1.0) seenPosEarly = true;
-      if (seenPosEarly && v < -0.9) seenNegMid = true;
-      if (seenNegMid && v > 1.5 && k > left + (right - left) * 0.45) negBeforePos = true;
+      if (!seenNegMid && v > 0.9) seenPosEarly = true;
+      if (seenPosEarly && v < -0.8) seenNegMid = true;
+      if (seenNegMid && v > 1.5 && k > left + (right - left) * 0.45) {
+        if (v > rPrimePeakVal) {
+          rPrimePeakVal = v;
+          rPrimePeakIdx = k;
+        }
+      }
     }
-    return { left, right, netMm: maxPos + minNeg, terminalRPrime: negBeforePos };
+    // True terminal R' (rSR' in RBBB) must descend back toward baseline after peak AND not be a deep QS/rS LBBB complex!
+    let rPrimeReturns = false;
+    if (rPrimePeakIdx > 0) {
+      for (let k = rPrimePeakIdx + 1; k <= Math.min(activeEnd - 1, right + 2); k += 1) {
+        if (sig[k] <= rPrimePeakVal - 0.8 || sig[k] <= 0.6) {
+          rPrimeReturns = true;
+          break;
+        }
+      }
+    }
+    const netMmVal = maxPos + minNeg;
+    const negBeforePos = rPrimePeakIdx > 0 && rPrimeReturns && netMmVal > -2.0;
+    return { left, right, netMm: netMmVal, maxPos, minNeg, terminalRPrime: negBeforePos };
   };
 
   // Stage 2 Baseline Removal: Piecewise-linear T-P / P-R anchor baseline (preserves true ST elevation/depression!)
@@ -1631,6 +1679,9 @@ export function analyzeSignalFromTrace(params: {
   // Beat-by-beat Wave Delineation
   const qrsList: number[] = [];
   const qrsNetList: number[] = [];
+  const qrsInteriorNetList: number[] = [];
+  const qrsMaxPosList: number[] = [];
+  const qrsMinNegList: number[] = [];
   const stList: number[] = [];
   const stShapeVotes: EcgStShape[] = [];
   const prList: number[] = [];
@@ -1652,13 +1703,18 @@ export function analyzeSignalFromTrace(params: {
   for (let i = 0; i < peakCols.length; i += 1) {
     const pk = peakCols[i];
     const absR = Math.abs(signalMm[pk]);
-    if (absR < 1.3) continue;
+    if (absR < 1.1) continue;
 
     const d = delineateQrs(signalMm, pk);
     const qrsMsVal = clamp((d.right - d.left) * msPerPx, 45, 240);
     qrsList.push(qrsMsVal);
     qrsNetList.push(d.netMm);
-    if (d.terminalRPrime) rPrimeVotes += 1;
+    qrsMaxPosList.push(d.maxPos);
+    qrsMinNegList.push(d.minNeg);
+    const isMultiLeadCell = Boolean(leadNameHint && leadNameHint !== 'Rhythm II');
+    const isInteriorBeat = !isMultiLeadCell || (pk >= w * 0.05 && pk <= w * 0.95);
+    if (isInteriorBeat) qrsInteriorNetList.push(d.netMm);
+    if (d.terminalRPrime && isInteriorBeat) rPrimeVotes += 1;
 
     // Mask only tight QRS spike for Atrial Flutter F-wave periodicity check
     const blankL = Math.max(0, d.left - Math.round(0.01 * safeSpeed * pxPerMmX));
@@ -1713,14 +1769,14 @@ export function analyzeSignalFromTrace(params: {
       }
     }
 
-    // ST measurement guarded strictly before T-wave upslope!
+    // ACC/AHA & ESC standard ST measurement at J-point / J+20ms (strictly before T-wave upslope!)
     const jtMs = bestTX > jPoint ? (bestTX - jPoint) * msPerPx : 180;
-    const stOffsetMs = heartRateBpm > 100 || jtMs < 165 ? Math.max(16, Math.min(36, jtMs * 0.24)) : 48;
+    const stOffsetMs = clamp(Math.min(20, jtMs * 0.14), 12, 20);
     let stIdx = Math.min(activeEnd - 1, jPoint + Math.round((stOffsetMs / 1000) * safeSpeed * pxPerMmX));
-    if (bestTX > jPoint + 4) {
-      stIdx = Math.min(stIdx, Math.max(jPoint + 1, bestTX - Math.round(0.075 * safeSpeed * pxPerMmX)));
+    if (bestTX > jPoint + 3) {
+      stIdx = Math.min(stIdx, Math.max(jPoint + 1, bestTX - Math.round(0.065 * safeSpeed * pxPerMmX)));
     }
-    const stAvgEnd = Math.min(activeEnd - 1, stIdx + Math.max(1, Math.round(0.016 * safeSpeed * pxPerMmX)));
+    const stAvgEnd = Math.min(activeEnd - 1, stIdx + Math.max(1, Math.round(0.012 * safeSpeed * pxPerMmX)));
     let stSum = 0;
     let stCnt = 0;
     for (let k = stIdx; k <= stAvgEnd; k += 1) {
@@ -1853,7 +1909,10 @@ export function analyzeSignalFromTrace(params: {
   flutterScore = round2(clamp(flutterScore, 0, 1));
 
   const qrsMs = qrsList.length > 0 ? Math.round(medianOf(qrsList)) : 0;
-  const qrsNetMm = qrsNetList.length > 0 ? round1(medianOf(qrsNetList)) : 0;
+  const qrsNetSource = qrsInteriorNetList.length > 0 ? qrsInteriorNetList : qrsNetList;
+  const qrsNetMm = qrsNetSource.length > 0 ? round1(medianOf(qrsNetSource)) : 0;
+  const qrsMaxPosMm = qrsMaxPosList.length > 0 ? round1(medianOf(qrsMaxPosList)) : 0;
+  const qrsMinNegMm = qrsMinNegList.length > 0 ? round1(medianOf(qrsMinNegList)) : 0;
   const hasTerminalRPrime = peakCols.length > 0 && rPrimeVotes >= Math.ceil(peakCols.length * 0.5);
   const stDeviationMm = stList.length > 0 ? round1(medianOf(stList)) : 0;
   const convexCnt = stShapeVotes.filter((s) => s === 'convex').length;
@@ -1928,15 +1987,17 @@ export function analyzeSignalFromTrace(params: {
     if (pvcCount >= 1) bump('pvc', 68);
     if (pacCount >= 1) bump('pac', 64);
     if (prMs > 0 && prMs < 118 && qrsMs >= 108 && isRegular && pWaveRatio >= 0.6) bump('wpw', 70);
-    if (stDeviationMm >= 1.5) {
+    const singleLooksLbbb = qrsMs >= 120 && isV1 && qrsNetMm < -1.0 && !hasTerminalRPrime;
+    const singleSgarbossaRatio = singleLooksLbbb && qrsMinNegMm < -1.0 ? stDeviationMm / Math.abs(qrsMinNegMm) : 0;
+    const stElevThresh = isV1 ? 2.0 : 1.0;
+    if (stDeviationMm >= stElevThresh && (!singleLooksLbbb || singleSgarbossaRatio > 0.25)) {
       if (isInfLead) bump('stemi_inferior', 78);
       else bump('stemi_anterior', 74);
-      if (stShape === 'concave') bump('pericarditis', 72);
-      else bump('pericarditis', 42);
-    } else if (stDeviationMm <= -1.0) {
+      if (stShape === 'concave' && stDeviationMm < 2.5) bump('pericarditis', 58);
+    } else if (stDeviationMm <= -1.0 && !singleLooksLbbb) {
       bump('hypokalemia', 52);
     }
-    if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && Math.abs(pAmpMm) < 2.2 && qrsMs < 140) bump('hyperkalemia', 72);
+    if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && qrsMs < 120 && !singleLooksLbbb) bump('hyperkalemia', 72);
     if (qtcFMs >= 470 || qtcMs >= 490) bump('torsades', 58);
     if (scoreMap.size === 0) bump('nsr', 25);
   }
@@ -2000,7 +2061,7 @@ export function analyzeSignalFromTrace(params: {
   if (!looksChaotic) {
     const stSign = stDeviationMm >= 0 ? '+' : '';
     findingsEn.push(
-      `ST (${heartRateBpm > 100 ? 'J+40ms' : 'J+60ms'}): ${stSign}${stDeviationMm.toFixed(1)} mm${stDeviationMm >= 1.0 ? ` (${stShape})` : ''}.`
+      `ST (J+20ms): ${stSign}${stDeviationMm.toFixed(1)} mm${stDeviationMm >= 1.0 ? ` (${stShape})` : ''}.`
     );
   }
 
@@ -2042,6 +2103,8 @@ export function analyzeSignalFromTrace(params: {
     prVarMs,
     qrsMs,
     qrsNetMm,
+    qrsMaxPosMm,
+    qrsMinNegMm,
     hasTerminalRPrime,
     qtMs,
     qtcMs,
@@ -2125,17 +2188,41 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
   const bullets: string[] = [];
   const differentials: string[] = [];
 
+  // Low-resolution / uncalibrated thumbnail guard (pxPerMm < 2.0 or uncalibrated)
+  const pxVals = valid.map((l) => l.pxPerMm).filter((v): v is number => typeof v === 'number' && v > 0);
+  const minOrMedPx = pxVals.length > 0 ? medianOf(pxVals) : 4.0;
+  const anyCalibrated = valid.some((l) => l.gridCalibrated !== false);
+  const lowResWarning = (pxVals.length > 0 && minOrMedPx < 2.0) || !anyCalibrated;
+
   const hrs = valid.map((l) => l.heartRateBpm).filter((h) => h > 0);
-  // Prefer long Rhythm II for rate/regularity consensus when available!
   const rhythmII = byName.get('Rhythm II');
-  const consensusHr = rhythmII && rhythmII.heartRateBpm > 0 ? rhythmII.heartRateBpm : Math.round(medianOf(hrs));
-  const consensusQrs = Math.round(medianOf(valid.map((l) => l.qrsMs).filter((q) => q > 0)));
+  const rhythmHasValidRate = Boolean(rhythmII && rhythmII.heartRateBpm > 0 && (rhythmII.rPeaksCount ?? 2) >= 2);
+  const consensusHr = rhythmHasValidRate && rhythmII ? rhythmII.heartRateBpm : Math.round(medianOf(hrs));
+
+  const nonClipped = valid.filter((l) => !l.clippedEdge);
+  const qrsPool = (nonClipped.length >= 3 ? nonClipped : valid).map((l) => l.qrsMs).filter((q) => q > 0);
+  const consensusQrs = Math.round(medianOf(qrsPool));
   const qtcList = valid.filter((l) => !l.clippedEdge && (l.qtcFMs || l.qtcMs || 0) > 0).map((l) => l.qtcFMs || l.qtcMs || 0);
   const consensusQtcF = Math.round(medianOf(qtcList));
   const prList = valid.filter((l) => !l.clippedEdge && l.prMs > 0).map((l) => l.prMs);
-  const consensusPr = Math.round(medianOf(prList));
+  let consensusPr = Math.round(medianOf(prList));
 
-  // 1. Electrical Axis (Two-Lead Rule + Lead II confirm)
+  const irregLeads = valid.filter((l) => !l.isRegular).length;
+  const consensusRegular = rhythmHasValidRate && rhythmII ? rhythmII.isRegular : irregLeads < Math.ceil(valid.length * 0.5);
+  const rrCvList = valid.filter((l) => l.heartRateBpm > 0).map((l) => l.rrCvPercent);
+  const consensusRrCvPercent = rhythmHasValidRate && rhythmII ? rhythmII.rrCvPercent : round1(medianOf(rrCvList));
+  const avgP = valid.length > 0 ? valid.reduce((s, l) => s + l.pWaveRatio, 0) / valid.length : 0;
+  const globalP = rhythmHasValidRate && rhythmII ? rhythmII.pWaveRatio : avgP;
+  const maxFlutter = Math.max(0, ...valid.map((l) => l.flutterScore ?? 0));
+  const avgTR = valid.length > 0 ? valid.reduce((s, l) => s + (l.tToRRatio ?? 0), 0) / valid.length : 0;
+  const prVarList = valid.filter((l) => !l.clippedEdge && typeof l.prVarMs === 'number' && l.prVarMs > 0).map((l) => l.prVarMs as number);
+  const consensusPrVar = prVarList.length > 0 ? medianOf(prVarList) : 0;
+
+  if (lowResWarning) {
+    bullets.push('Low-resolution / estimated scale detected — time-sensitive Wide QRS / BBB / Severe Bradycardia calls suppressed.');
+  }
+
+  // 1. Electrical Axis (Two-Lead Rule + Lead II confirmation using cleaned interior-beat qrsNetMm)
   const leadI = byName.get('I');
   const leadII = byName.get('II') || rhythmII;
   const leadAVF = byName.get('aVF');
@@ -2161,163 +2248,302 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     bullets.push(`Electrical axis: ${axisLabel} (I net ${leadI.qrsNetMm >= 0 ? '+' : ''}${leadI.qrsNetMm} mm, aVF net ${leadAVF.qrsNetMm >= 0 ? '+' : ''}${leadAVF.qrsNetMm} mm).`);
   }
 
-  // 2. Contiguous ST Territory & Reciprocal Check
+  // 2. MANDATORY BBB CLASSIFIER FIRST (must run BEFORE ST/STEMI rules!)
+  let bundleBranch: EcgMultiLeadSynthesis['bundleBranch'] = 'none';
+  const v1Lead = byName.get('V1');
+  const v2Lead = byName.get('V2');
+  const v5Lead = byName.get('V5');
+  const v6Lead = byName.get('V6');
+  const latUprightLead = v6Lead || v5Lead || leadI || byName.get('aVL');
+  if (!lowResWarning && consensusQrs >= 120 && consensusHr < 135) {
+    const v1DeepNeg = Boolean(v1Lead && (v1Lead.qrsNetMm ?? 0) < -1.0 && !v1Lead.hasTerminalRPrime);
+    const v2DeepNeg = Boolean(v2Lead && (v2Lead.qrsNetMm ?? 0) < -1.5);
+    const latPos = !latUprightLead || (latUprightLead.qrsNetMm ?? 0) > 0.5 || (leadI && (leadI.qrsNetMm ?? 0) > 0.5) || (byName.get('aVL') && (byName.get('aVL')!.qrsNetMm ?? 0) > 0.5);
+    if (v1DeepNeg && (latPos || v2DeepNeg)) {
+      bundleBranch = 'lbbb';
+      bullets.push(`Wide QRS (~${consensusQrs} ms) with deep QS/rS in V1${v2DeepNeg ? '/V2' : ''} and broad upright R in lateral leads confirms LBBB.`);
+    } else if (v1Lead?.hasTerminalRPrime || (v1Lead && v1Lead.qrsMs >= 120 && (v1Lead.qrsNetMm ?? 0) > 0.8)) {
+      bundleBranch = 'rbbb';
+      bullets.push(`Wide QRS (~${consensusQrs} ms) with terminal R' / upright complex in V1 favors RBBB.`);
+    } else {
+      bundleBranch = 'ivcd';
+      bullets.push(`Wide QRS (~${consensusQrs} ms) — non-specific intraventricular conduction delay (IVCD).`);
+    }
+  }
+
+  // 3. ST Territory & Modified Sgarbossa Gate (ACC/AHA & ESC: V2-V3 >= 2.0 mm, other leads >= 1.0 mm)
   const stOf = (name: string) => byName.get(name)?.stDeviationMm ?? 0;
-  const antElev = ['V1', 'V2', 'V3', 'V4'].filter((n) => byName.has(n) && stOf(n) >= 1.5);
-  const infElev = ['II', 'III', 'aVF'].filter((n) => byName.has(n) && stOf(n) >= 1.2);
-  const latElev = ['I', 'aVL', 'V5', 'V6'].filter((n) => byName.has(n) && stOf(n) >= 1.2);
-  const allElev = valid.filter((l) => l.leadName !== 'aVR' && l.leadName !== 'Rhythm II' && l.stDeviationMm >= 1.2);
+  const meetsStElev = (name: string): boolean => {
+    if (!byName.has(name)) return false;
+    const thresh = name === 'V2' || name === 'V3' ? 2.0 : 1.0;
+    return stOf(name) >= thresh;
+  };
+  const antElev = ['V1', 'V2', 'V3', 'V4'].filter(meetsStElev);
+  const infElev = ['II', 'III', 'aVF'].filter(meetsStElev);
+  const latElev = ['I', 'aVL', 'V5', 'V6'].filter(meetsStElev);
+  const allElev = valid.filter((l) => l.leadName !== 'aVR' && l.leadName !== 'Rhythm II' && meetsStElev(l.leadName));
   const infDepr = ['II', 'III', 'aVF'].filter((n) => byName.has(n) && stOf(n) <= -0.9);
   const latDepr = ['I', 'aVL'].filter((n) => byName.has(n) && stOf(n) <= -0.9);
-  const diffDepr = valid.filter((l) => l.leadName !== 'aVR' && l.stDeviationMm <= -1.0);
+  const diffDepr = valid.filter((l) => l.leadName !== 'aVR' && l.leadName !== 'Rhythm II' && l.stDeviationMm <= -1.0);
   const concaveCount = allElev.filter((l) => l.stShape === 'concave').length;
   const convexCount = allElev.filter((l) => l.stShape === 'convex').length;
 
   let territory: EcgMultiLeadSynthesis['territory'] = 'none';
-  let primaryConclusion = 'Normal / Non-Ischemic Multi-Lead Consensus';
-  let primaryConditionId = 'nsr';
+  let sgarbossaPositive = false;
 
-  if (byName.has('aVR') && stOf('aVR') >= 1.0 && diffDepr.length >= 4) {
-    territory = 'lm_3vd';
-    primaryConclusion = 'aVR ST Elevation + Diffuse Depression (LM / 3-Vessel Pattern)';
-    primaryConditionId = 'stemi_anterior';
-    bullets.push(`Lead aVR elevation (+${stOf('aVR').toFixed(1)} mm) with diffuse depression across ${diffDepr.length} leads — evaluate urgently for Left Main / severe 3-vessel ischemia.`);
-    differentials.push('Left Main / 3-Vessel Disease', 'Subendocardial Ischemia');
-  } else if (antElev.length >= 2 && latElev.length >= 2) {
-    territory = 'anterolateral';
-    primaryConclusion = 'Anterolateral ST Elevation (V1–V4 + Lateral)';
-    primaryConditionId = 'stemi_anterior';
-    bullets.push(`Contiguous ST elevation in ${[...antElev, ...latElev].join(', ')}${infDepr.length >= 1 ? ` with reciprocal depression in ${infDepr.join(', ')}` : ''}.`);
-    differentials.push('Anterolateral STEMI (Proximal LAD)', 'Acute Pericarditis');
-  } else if (antElev.length >= 2) {
-    territory = 'anterior';
-    primaryConclusion = 'Anterior Territory ST Elevation (LAD)';
-    primaryConditionId = 'stemi_anterior';
-    bullets.push(`Contiguous ST elevation in ${antElev.join(', ')}${infDepr.length >= 1 ? ` with reciprocal inferior depression (${infDepr.join(', ')})` : ''}.`);
-    differentials.push('Anterior STEMI (LAD)', 'Early Repolarization');
-  } else if (infElev.length >= 2) {
-    territory = 'inferior';
-    primaryConclusion = 'Inferior Territory ST Elevation (RCA/LCx)';
-    primaryConditionId = 'stemi_inferior';
-    bullets.push(`Contiguous ST elevation in ${infElev.join(', ')}${latDepr.length >= 1 ? ` with reciprocal depression in ${latDepr.join(', ')}` : ''}.`);
-    differentials.push('Inferior STEMI (RCA/LCx)', 'Acute Pericarditis');
-  } else if (allElev.length >= 4 && infDepr.length === 0 && latDepr.length === 0 && concaveCount >= convexCount) {
-    territory = 'pericarditis';
-    primaryConclusion = 'Diffuse Concave ST Elevation (Pericarditis Pattern)';
-    primaryConditionId = 'pericarditis';
-    bullets.push(`Diffuse ST elevation across ${allElev.length} leads without reciprocal depression (aVR ST ${stOf('aVR').toFixed(1)} mm) — favors Acute Pericarditis.`);
-    differentials.push('Acute Pericarditis', 'Benign Early Repolarization');
-  } else if (latElev.length >= 2) {
-    territory = 'lateral';
-    primaryConclusion = 'Lateral Territory ST Elevation (LCx)';
-    primaryConditionId = 'stemi_anterior';
-    bullets.push(`Contiguous lateral ST elevation in ${latElev.join(', ')}.`);
-    differentials.push('Lateral STEMI (LCx)');
-  }
-
-  // 3. Bundle Branch Block differentiation (RBBB vs LBBB)
-  let bundleBranch: EcgMultiLeadSynthesis['bundleBranch'] = 'none';
-  const v1Lead = byName.get('V1');
-  const v5Lead = byName.get('V5');
-  const v6Lead = byName.get('V6') || byName.get('I');
-  if (consensusQrs >= 120 && consensusHr < 135) {
-    if (v1Lead?.hasTerminalRPrime || (v1Lead && v1Lead.qrsMs >= 120 && (v1Lead.qrsNetMm ?? 0) > 0.8)) {
-      bundleBranch = 'rbbb';
-      if (territory === 'none') {
-        primaryConclusion = 'Right Bundle Branch Block (RBBB)';
-        primaryConditionId = 'rbbb';
+  if (bundleBranch === 'lbbb') {
+    // LBBB Appropriate Discordance & Modified Sgarbossa Criteria Gate:
+    // Standard STEMI, Pericarditis, and Hyperkalemia rules are DISABLED in LBBB!
+    const sgarbossaReasons: string[] = [];
+    for (const l of valid) {
+      if (l.leadName === 'aVR' || l.leadName === 'Rhythm II' || l.clippedEdge) continue;
+      const net = l.qrsNetMm ?? 0;
+      const st = l.stDeviationMm;
+      // Criterion 1: Concordant ST elevation >= 1.0 mm in lead with positive QRS
+      if (net > 1.0 && st >= 1.0) {
+        sgarbossaReasons.push(`Concordant ST elevation in ${l.leadName} (+${st.toFixed(1)} mm)`);
       }
-      bullets.push(`Wide QRS (~${consensusQrs} ms) with terminal R' / upright complex in V1 favors RBBB.`);
-    } else if (v1Lead && (v1Lead.qrsNetMm ?? 0) < -1.0 && (!v6Lead || (v6Lead.qrsNetMm ?? 0) > 1.0)) {
-      bundleBranch = 'lbbb';
-      if (territory === 'none') {
-        primaryConclusion = 'Left Bundle Branch Block (LBBB)';
-        primaryConditionId = 'lbbb';
+      // Criterion 2: Concordant ST depression <= -1.0 mm in V1-V3
+      if ((l.leadName === 'V1' || l.leadName === 'V2' || l.leadName === 'V3') && net < -1.0 && st <= -1.0) {
+        sgarbossaReasons.push(`Concordant ST depression in ${l.leadName} (${st.toFixed(1)} mm)`);
       }
-      bullets.push(`Wide QRS (~${consensusQrs} ms) with deep negative QS/rS in V1 and upright broad R in V6/I favors LBBB.`);
+      // Criterion 3 (Modified Sgarbossa): Excessively discordant ST elevation ST / |S| > 0.25 in V1-V3
+      if ((l.leadName === 'V1' || l.leadName === 'V2' || l.leadName === 'V3') && net < -1.0 && st >= 1.0) {
+        const sDepth = Math.abs(l.qrsMinNegMm ?? net);
+        if (sDepth >= 2.0 && st / sDepth > 0.25) {
+          sgarbossaReasons.push(`Excessive discordant ST/|S| = ${(st / sDepth).toFixed(2)} (>0.25) in ${l.leadName}`);
+        }
+      }
+    }
+    if (sgarbossaReasons.length > 0) {
+      sgarbossaPositive = true;
+      territory = 'anterior';
+      bullets.push(`Modified Sgarbossa POSITIVE in LBBB (${sgarbossaReasons.slice(0, 2).join('; ')}) — evaluate urgently for acute MI.`);
     } else {
-      bundleBranch = 'ivcd';
-      bullets.push(`Wide QRS (~${consensusQrs} ms) — inspect V1 & V6 morphology to distinguish RBBB vs LBBB.`);
+      bullets.push('Appropriate LBBB ST-T discordance (Modified Sgarbossa negative — standard STEMI, Pericarditis & Hyperkalemia rules suppressed).');
+    }
+  } else {
+    if (byName.has('aVR') && stOf('aVR') >= 1.0 && diffDepr.length >= 4) {
+      territory = 'lm_3vd';
+      bullets.push(`Lead aVR elevation (+${stOf('aVR').toFixed(1)} mm) with diffuse depression across ${diffDepr.length} leads — evaluate urgently for Left Main / severe 3-vessel ischemia.`);
+    } else if (antElev.length >= 2 && latElev.length >= 2) {
+      territory = 'anterolateral';
+      bullets.push(`Contiguous ST elevation (J+20ms) in ${[...antElev, ...latElev].join(', ')}${infDepr.length >= 1 ? ` with reciprocal depression in ${infDepr.join(', ')}` : ''}.`);
+    } else if (antElev.length >= 2) {
+      territory = 'anterior';
+      bullets.push(`Contiguous ST elevation (J+20ms) in ${antElev.join(', ')}${infDepr.length >= 1 ? ` with reciprocal inferior depression (${infDepr.join(', ')})` : ''}.`);
+    } else if (infElev.length >= 2) {
+      territory = 'inferior';
+      bullets.push(`Contiguous ST elevation (J+20ms) in ${infElev.join(', ')}${latDepr.length >= 1 ? ` with reciprocal depression in ${latDepr.join(', ')}` : ''}.`);
+    } else if (allElev.length >= 4 && infDepr.length === 0 && latDepr.length === 0 && concaveCount >= convexCount) {
+      territory = 'pericarditis';
+      bullets.push(`Diffuse concave ST elevation across ${allElev.length} leads without reciprocal depression (aVR ST ${stOf('aVR').toFixed(1)} mm) — favors Acute Pericarditis.`);
+    } else if (latElev.length >= 2) {
+      territory = 'lateral';
+      bullets.push(`Contiguous lateral ST elevation (J+20ms) in ${latElev.join(', ')}.`);
     }
   }
 
-  // 3b. Right Atrial Enlargement (P pulmonale: tall peaked P >= 2.5 mm in II/III/aVF) & RVH (RAD + tall R in V1 / deep S in V5-V6)
+  // 4. Rhythm Classification (Emergencies / Major Arrhythmias)
+  const isTorsades = valid.some((l) => l.suspectedPatterns?.[0] === 'torsades' && l.heartRateBpm === 0);
+  const isVfib = !isTorsades && valid.some((l) => l.suspectedPatterns?.[0] === 'vfib' && l.heartRateBpm === 0);
+  const isVtach = !lowResWarning && consensusQrs >= 120 && consensusHr >= 135 && consensusRegular;
+  const isChb =
+    !lowResWarning &&
+    consensusHr > 0 &&
+    consensusHr <= 46 &&
+    consensusRegular &&
+    (consensusPrVar >= 35 || valid.some((l) => l.suspectedPatterns?.[0] === 'av_block_3'));
+  const isAfib = !consensusRegular && globalP < 0.45 && consensusRrCvPercent >= 12;
+  const isAflutter = !isAfib && maxFlutter >= 0.40 && consensusQrs < 120;
+  const isSvt = !isAfib && !isAflutter && consensusHr >= 145 && consensusRegular && globalP < 0.45 && consensusQrs < 120;
+
+  if (isAfib || isAflutter || isChb || isVtach || isTorsades || isVfib) {
+    consensusPr = 0;
+  }
+
+  // 5. Right Atrial Enlargement (P pulmonale) & RVH (blocked during AFib/Flutter)
   const infLeadsForP = ['II', 'III', 'aVF', 'Rhythm II']
     .map((n) => byName.get(n))
     .filter((l): l is EcgLeadForSynthesis => Boolean(l && !l.clippedEdge && l.pWaveRatio >= 0.45 && (l.pAmpMm ?? 0) >= 2.5));
   const maxInfPAmp = infLeadsForP.reduce((mx, l) => Math.max(mx, l.pAmpMm ?? 0), 0);
-  const hasPPulmonale = maxInfPAmp >= 2.5;
+  const hasPPulmonale = !isAfib && !isAflutter && maxInfPAmp >= 2.5;
   const v1DominantR = Boolean(v1Lead && (v1Lead.qrsNetMm ?? 0) >= 0.6);
   const lateralDeepS = Boolean((v5Lead && (v5Lead.qrsNetMm ?? 0) <= -0.5) || (v6Lead && (v6Lead.qrsNetMm ?? 0) <= -0.5));
-  const hasRvhPattern = axisQuadrant === 'rad' && (v1DominantR || lateralDeepS);
+  const hasRvhPattern = axisQuadrant === 'rad' && bundleBranch !== 'rbbb' && (v1DominantR || lateralDeepS);
 
   if (hasPPulmonale) {
     bullets.push(`Tall peaked inferior P-waves (up to +${maxInfPAmp.toFixed(1)} mm in ${infLeadsForP.map((l) => l.leadName).join(', ')}) — classic P pulmonale (Right Atrial Enlargement).`);
-    differentials.push('P pulmonale (Right Atrial Enlargement)');
   }
   if (hasRvhPattern) {
     bullets.push(`Right Axis Deviation with ${v1DominantR ? 'dominant R in V1' : ''}${v1DominantR && lateralDeepS ? ' and ' : ''}${lateralDeepS ? 'deep S in V5/V6' : ''} — favors Right Ventricular Hypertrophy (RVH).`);
-    differentials.push('Right Ventricular Hypertrophy (RVH)');
   }
-  if (territory === 'none' && bundleBranch === 'none' && (hasPPulmonale || hasRvhPattern)) {
+
+  // 6. STRICT CLINICAL PRIORITY HIERARCHY & MUTUAL EXCLUSION LAYER
+  // Priority: Life-Threatening/Major Arrhythmias > Acute STEMI (or Sgarbossa+ LBBB) > BBB > Hypertrophy/Axis > Conduction/Electrolytes/Sinus
+  let primaryConclusion = 'Normal Sinus Rhythm';
+  let primaryConditionId = 'nsr';
+  const consensusDifferentials: EcgDifferentialItem[] = [];
+  const addDiff = (id: string, label: string, score: number, tier: EcgMatchTier) => {
+    if (!consensusDifferentials.some((d) => d.id === id)) {
+      consensusDifferentials.push({ id, score, tier });
+    }
+    if (!differentials.includes(label)) {
+      differentials.push(label);
+    }
+  };
+
+  if (isTorsades) {
+    primaryConclusion = 'Polymorphic Undulating Rhythm — Rule Out Torsades';
+    primaryConditionId = 'torsades';
+    addDiff('torsades', 'Torsades de Pointes', 92, 'strong');
+    addDiff('vfib', 'Ventricular Fibrillation', 54, 'consider');
+  } else if (isVfib) {
+    primaryConclusion = 'Chaotic Undulating Rhythm — Rule Out V-Fib';
+    primaryConditionId = 'vfib';
+    addDiff('vfib', 'Ventricular Fibrillation', 92, 'strong');
+    addDiff('torsades', 'Torsades de Pointes', 48, 'consider');
+  } else if (isVtach) {
+    primaryConclusion = `Wide-Complex Tachycardia (~${consensusHr} bpm) — Rule Out VTach`;
+    primaryConditionId = 'vtach';
+    addDiff('vtach', 'Ventricular Tachycardia (VTach)', 88, 'strong');
+    addDiff('svt', 'SVT with Aberrancy', 52, 'consider');
+  } else if (isChb) {
+    primaryConclusion = `Complete Heart Block (3rd-Degree AV Block • ~${consensusHr} bpm)`;
+    primaryConditionId = 'av_block_3';
+    bullets.push(`Severe regular bradycardia (~${consensusHr} bpm) with AV dissociation / variable PR — evaluate urgently for Complete Heart Block.`);
+    addDiff('av_block_3', 'Complete Heart Block (3rd-Degree)', 88, 'strong');
+    addDiff('sinus_brady', 'Severe Sinus / Junctional Bradycardia', 46, 'rule_out');
+  } else if (isAfib) {
+    primaryConclusion = bundleBranch !== 'none'
+      ? `Atrial Fibrillation + ${bundleBranch.toUpperCase()} (~${consensusHr || '--'} bpm)`
+      : `Atrial Fibrillation (~${consensusHr || '--'} bpm)`;
+    primaryConditionId = 'afib';
+    bullets.push(`Irregularly irregular R-R intervals (CV ${consensusRrCvPercent}%) with absent/inconsistent P-waves across leads.`);
+    addDiff('afib', 'Atrial Fibrillation', 88, 'strong');
+    if (bundleBranch === 'lbbb') addDiff('lbbb', 'Left Bundle Branch Block (LBBB)', 76, 'strong');
+    else if (bundleBranch === 'rbbb') addDiff('rbbb', 'Right Bundle Branch Block (RBBB)', 76, 'strong');
+    addDiff('aflutter', 'Atrial Flutter (Variable Block)', 42, 'rule_out');
+  } else if (isAflutter) {
+    primaryConclusion = `Atrial Flutter Pattern (Sawtooth F-Waves • ~${consensusHr || '--'} bpm)`;
+    primaryConditionId = 'aflutter';
+    bullets.push(`Periodic baseline flutter waves detected (index ${maxFlutter.toFixed(2)}).`);
+    addDiff('aflutter', 'Atrial Flutter', 84, 'strong');
+    addDiff('afib', 'Atrial Fibrillation', 44, 'rule_out');
+  } else if (isSvt) {
+    primaryConclusion = `Regular Narrow-Complex Tachycardia — SVT (~${consensusHr} bpm)`;
+    primaryConditionId = 'svt';
+    addDiff('svt', 'Supraventricular Tachycardia (SVT)', 82, 'strong');
+    addDiff('sinus_tachy', 'Sinus Tachycardia', 46, 'rule_out');
+  } else if (territory !== 'none') {
+    // Acute STEMI / Pericarditis / Sgarbossa+ LBBB (mutually exclusive: reciprocal depression excludes Pericarditis!)
+    if (bundleBranch === 'lbbb' && sgarbossaPositive) {
+      primaryConclusion = 'LBBB + Positive Modified Sgarbossa (Suspect Acute MI)';
+      primaryConditionId = 'stemi_anterior';
+      addDiff('stemi_anterior', 'Acute MI in LBBB (Modified Sgarbossa+)', 88, 'strong');
+      addDiff('lbbb', 'Left Bundle Branch Block (LBBB)', 82, 'strong');
+    } else if (territory === 'lm_3vd') {
+      primaryConclusion = 'aVR ST Elevation + Diffuse Depression (LM / 3-Vessel Pattern)';
+      primaryConditionId = 'stemi_anterior';
+      addDiff('stemi_anterior', 'Left Main / 3-Vessel Ischemia', 86, 'strong');
+    } else if (territory === 'anterolateral') {
+      primaryConclusion = 'Anterolateral Territory ST Elevation (Proximal LAD)';
+      primaryConditionId = 'stemi_anterior';
+      addDiff('stemi_anterior', 'Anterolateral STEMI (Proximal LAD)', 86, 'strong');
+      if (infDepr.length === 0) addDiff('pericarditis', 'Acute Pericarditis', 42, 'rule_out');
+    } else if (territory === 'anterior') {
+      primaryConclusion = 'Anterior Territory ST Elevation (LAD)';
+      primaryConditionId = 'stemi_anterior';
+      addDiff('stemi_anterior', 'Anterior STEMI (LAD)', 86, 'strong');
+      if (infDepr.length === 0) addDiff('pericarditis', 'Early Repolarization / Pericarditis', 42, 'rule_out');
+    } else if (territory === 'inferior') {
+      primaryConclusion = 'Inferior Territory ST Elevation (RCA/LCx)';
+      primaryConditionId = 'stemi_inferior';
+      addDiff('stemi_inferior', 'Inferior STEMI (RCA/LCx)', 86, 'strong');
+      if (latDepr.length === 0) addDiff('pericarditis', 'Acute Pericarditis', 40, 'rule_out');
+    } else if (territory === 'lateral') {
+      primaryConclusion = 'Lateral Territory ST Elevation (LCx)';
+      primaryConditionId = 'stemi_anterior';
+      addDiff('stemi_anterior', 'Lateral STEMI (LCx)', 82, 'strong');
+    } else if (territory === 'pericarditis') {
+      primaryConclusion = 'Diffuse Concave ST Elevation (Pericarditis Pattern)';
+      primaryConditionId = 'pericarditis';
+      addDiff('pericarditis', 'Acute Pericarditis', 82, 'strong');
+      addDiff('nsr', 'Benign Early Repolarization', 48, 'consider');
+    }
+  } else if (bundleBranch === 'lbbb') {
+    primaryConclusion = 'Left Bundle Branch Block (LBBB)';
+    primaryConditionId = 'lbbb';
+    addDiff('lbbb', 'Left Bundle Branch Block (LBBB)', 88, 'strong');
+    if (consensusPr > 205) addDiff('av_block_1', 'First-Degree AV Block', 56, 'consider');
+  } else if (bundleBranch === 'rbbb') {
+    primaryConclusion = 'Right Bundle Branch Block (RBBB)';
+    primaryConditionId = 'rbbb';
+    addDiff('rbbb', 'Right Bundle Branch Block (RBBB)', 86, 'strong');
+    if (consensusPr > 205) addDiff('av_block_1', 'First-Degree AV Block', 56, 'consider');
+  } else if (bundleBranch === 'ivcd') {
+    primaryConclusion = `Wide QRS / IVCD (~${consensusQrs} ms)`;
+    primaryConditionId = 'lbbb';
+    addDiff('lbbb', 'Intraventricular Conduction Delay (IVCD)', 72, 'strong');
+  } else if (hasPPulmonale || hasRvhPattern) {
     primaryConclusion = hasPPulmonale && hasRvhPattern
       ? 'P pulmonale (RAE) + Right Axis Deviation / RVH Pattern'
       : hasPPulmonale
         ? `P pulmonale (Right Atrial Enlargement • P +${maxInfPAmp.toFixed(1)} mm)`
         : 'Right Ventricular Hypertrophy (RVH) + Right Axis Deviation';
     primaryConditionId = 'nsr';
+    if (hasPPulmonale) differentials.push('P pulmonale (Right Atrial Enlargement)');
+    if (hasRvhPattern) differentials.push('Right Ventricular Hypertrophy (RVH)');
+    addDiff('nsr', primaryConclusion, 78, 'strong');
+  } else if (consensusPr > 205 && consensusRegular && globalP >= 0.55) {
+    primaryConclusion = `First-Degree AV Block (PR ~${consensusPr} ms)`;
+    primaryConditionId = 'av_block_1';
+    addDiff('av_block_1', 'First-Degree AV Block', 84, 'strong');
+  } else if (avgTR >= 0.64 && !hasPPulmonale && consensusQrs < 120) {
+    primaryConclusion = 'Tall Peaked T-Waves — Evaluate Hyperkalemia';
+    primaryConditionId = 'hyperkalemia';
+    addDiff('hyperkalemia', 'Hyperkalemia (Peaked T-Waves)', 78, 'strong');
+  } else if (consensusHr > 100 && consensusRegular) {
+    primaryConclusion = `Sinus Tachycardia (~${consensusHr} bpm)`;
+    primaryConditionId = 'sinus_tachy';
+    addDiff('sinus_tachy', 'Sinus Tachycardia', 82, 'strong');
+  } else if (!lowResWarning && consensusHr > 0 && consensusHr < 60 && consensusRegular) {
+    primaryConclusion = `Sinus Bradycardia (~${consensusHr} bpm)`;
+    primaryConditionId = 'sinus_brady';
+    addDiff('sinus_brady', 'Sinus Bradycardia', 82, 'strong');
+  } else {
+    primaryConclusion = consensusHr > 0 ? `Normal Sinus Rhythm (~${consensusHr} bpm)` : 'Normal / Non-Ischemic Multi-Lead Consensus';
+    primaryConditionId = 'nsr';
+    addDiff('nsr', 'Normal Sinus Rhythm', 82, 'strong');
   }
 
-  // 4. Rhythm consensus (when no overriding territorial STEMI / BBB)
-  const irregLeads = valid.filter((l) => !l.isRegular).length;
-  const avgP = valid.length > 0 ? valid.reduce((s, l) => s + l.pWaveRatio, 0) / valid.length : 0;
-  const maxFlutter = Math.max(0, ...valid.map((l) => l.flutterScore ?? 0));
-  const avgTR = valid.length > 0 ? valid.reduce((s, l) => s + (l.tToRRatio ?? 0), 0) / valid.length : 0;
-  const isGlobalIrreg = rhythmII ? !rhythmII.isRegular : irregLeads >= Math.ceil(valid.length * 0.5);
-  const globalP = rhythmII ? rhythmII.pWaveRatio : avgP;
-
-  if (valid.some((l) => l.suspectedPatterns?.[0] === 'torsades' && l.heartRateBpm === 0)) {
-    primaryConclusion = 'Polymorphic Undulating Rhythm — Rule Out Torsades';
-    primaryConditionId = 'torsades';
-  } else if (valid.some((l) => l.suspectedPatterns?.[0] === 'vfib' && l.heartRateBpm === 0)) {
-    primaryConclusion = 'Chaotic Undulating Rhythm — Rule Out V-Fib';
-    primaryConditionId = 'vfib';
-  } else if (consensusQrs >= 120 && consensusHr >= 135 && !isGlobalIrreg) {
-    primaryConclusion = `Wide-Complex Tachycardia (~${consensusHr} bpm) — Rule Out VTach`;
-    primaryConditionId = 'vtach';
-  } else if (territory === 'none' && bundleBranch === 'none' && !hasPPulmonale && !hasRvhPattern) {
-    if (isGlobalIrreg && globalP < 0.45 && consensusQrs < 120) {
-      primaryConclusion = 'Atrial Fibrillation Pattern (Multi-Lead Confirmed)';
-      primaryConditionId = 'afib';
-      bullets.push('Irregularly irregular R-R intervals with absent/inconsistent P-waves across leads.');
-    } else if (maxFlutter >= 0.38 && consensusQrs < 120) {
-      primaryConclusion = 'Atrial Flutter Pattern (Sawtooth F-Waves)';
-      primaryConditionId = 'aflutter';
-      bullets.push(`Periodic baseline flutter waves detected (index ${maxFlutter.toFixed(2)}).`);
-    } else if (consensusPr > 205 && !isGlobalIrreg && globalP >= 0.55) {
-      primaryConclusion = `First-Degree AV Block (PR ~${consensusPr} ms)`;
-      primaryConditionId = 'av_block_1';
-    } else if (avgTR >= 0.62 && consensusQrs < 140) {
-      primaryConclusion = 'Tall Peaked T-Waves — Evaluate Hyperkalemia';
-      primaryConditionId = 'hyperkalemia';
-    } else if (consensusHr >= 145 && !isGlobalIrreg && globalP < 0.45 && consensusQrs < 120) {
-      primaryConclusion = `Regular Narrow-Complex Tachycardia (~${consensusHr} bpm)`;
-      primaryConditionId = 'svt';
-    } else if (consensusHr > 100 && !isGlobalIrreg) {
-      primaryConclusion = `Sinus Tachycardia (~${consensusHr} bpm)`;
-      primaryConditionId = 'sinus_tachy';
-    } else if (consensusHr > 0 && consensusHr < 60 && !isGlobalIrreg) {
-      primaryConclusion = `Sinus Bradycardia (~${consensusHr} bpm)`;
-      primaryConditionId = 'sinus_brady';
-    } else if (consensusHr >= 60 && consensusHr <= 100 && !isGlobalIrreg && globalP >= 0.55) {
-      primaryConclusion = `Normal Sinus Rhythm (~${consensusHr} bpm)`;
-      primaryConditionId = 'nsr';
-    }
+  // Consensus ST (Single Source of Truth across Top KPI, Multi-Lead Synthesis & Description)
+  let consensusStMm = 0;
+  if (territory === 'anterior' || territory === 'anterolateral') {
+    const vals = [...antElev, ...latElev].map((n) => stOf(n));
+    consensusStMm = vals.length > 0 ? round1(Math.max(...vals)) : 0;
+  } else if (territory === 'inferior') {
+    const vals = infElev.map((n) => stOf(n));
+    consensusStMm = vals.length > 0 ? round1(Math.max(...vals)) : 0;
+  } else if (territory === 'lateral') {
+    const vals = latElev.map((n) => stOf(n));
+    consensusStMm = vals.length > 0 ? round1(Math.max(...vals)) : 0;
+  } else if (territory === 'lm_3vd') {
+    consensusStMm = round1(stOf('aVR'));
+  } else if (territory === 'pericarditis') {
+    consensusStMm = round1(medianOf(allElev.map((l) => l.stDeviationMm)));
+  } else if (bundleBranch === 'lbbb' && !sgarbossaPositive) {
+    consensusStMm = 0;
+  } else {
+    const cleanSts = valid
+      .filter((l) => !l.clippedEdge && l.leadName !== 'aVR' && Math.abs(l.stDeviationMm) < 6.0)
+      .map((l) => l.stDeviationMm);
+    consensusStMm = cleanSts.length > 0 ? round1(medianOf(cleanSts)) : 0;
   }
 
-  if (consensusQtcF >= 470) {
+  if (consensusQtcF >= 470 && !isTorsades && !isVfib) {
     bullets.push(`Prolonged QTcF (~${consensusQtcF} ms Fridericia) — review medications & electrolytes (risk for Torsades).`);
-    differentials.push('Long QT / Torsades Risk');
+    if (bundleBranch !== 'lbbb') addDiff('torsades', 'Long QT / Torsades Risk', 52, 'consider');
   }
 
   if (bullets.length === 0) {
@@ -2329,13 +2555,19 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     consensusQrs,
     consensusQtcF,
     consensusPr,
+    consensusStMm,
+    consensusRegular,
+    consensusRrCvPercent,
     axisLabel,
     axisQuadrant,
     bundleBranch,
     territory,
+    sgarbossaPositive,
+    lowResWarning,
     primaryConclusion,
     primaryConditionId,
     differentials,
+    consensusDifferentials: consensusDifferentials.slice(0, 3),
     bullets
   };
 }

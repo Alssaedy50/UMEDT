@@ -44,6 +44,8 @@ export interface EcgImageAnalysisResult {
   prVarMs?: number;
   qrsMs: number;
   qrsNetMm?: number;
+  qrsMaxPosMm?: number;
+  qrsMinNegMm?: number;
   hasTerminalRPrime?: boolean;
   qtMs?: number;
   qtcMs?: number;
@@ -71,7 +73,7 @@ export interface EcgImageAnalysisResult {
 }
 
 export type EcgScanBandMode = 'auto' | 'top' | 'middle' | 'bottom';
-export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
+export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
 
 export interface Ecg12LeadCellResult {
   leadName: string;
@@ -86,7 +88,7 @@ export interface Ecg12LeadCellResult {
 
 export interface Ecg12LeadScanResult {
   ok: boolean;
-  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
+  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
   leads: Ecg12LeadCellResult[];
   strip12Lead: EcgGeneratedStrip | null;
   primaryAnalysis: EcgImageAnalysisResult | null;
@@ -487,7 +489,7 @@ export async function analyzeEcgImageOffline(
   }
 ): Promise<EcgImageAnalysisResult> {
   const speed = options?.paperSpeedMmPerSec ?? 25;
-  const duration = options?.stripDurationSec ?? 6;
+  const duration = options?.stripDurationSec ?? 10;
   const bandMode: EcgScanBandMode = options?.bandMode ?? 'auto';
   const cropTop = options?.cropTopRatio ?? -1;
   const cropBottom = options?.cropBottomRatio ?? -1;
@@ -625,6 +627,8 @@ async function analyzeEcgImageCanvasOffline(
       prVarMs: out.prVarMs,
       qrsMs: out.qrsMs,
       qrsNetMm: out.qrsNetMm,
+      qrsMaxPosMm: out.qrsMaxPosMm,
+      qrsMinNegMm: out.qrsMinNegMm,
       hasTerminalRPrime: out.hasTerminalRPrime,
       qtMs: out.qtMs,
       qtcMs: out.qtcMs,
@@ -751,7 +755,7 @@ export function build12LeadStripFromGridScan(
 export async function analyzeEcg12LeadGridOffline(
   dataUrl: string,
   options: {
-    layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
+    layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
     paperSpeedMmPerSec?: number;
     cropTopRatio: number;
     cropBottomRatio: number;
@@ -773,11 +777,11 @@ export async function analyzeEcg12LeadGridOffline(
   try {
     const bridge = getBridge();
     if (bridge && typeof bridge.analyzeEcg12LeadGridOffline === 'function') {
-      const raw = bridge.analyzeEcg12LeadGridOffline(dataUrl, options.layoutMode, speed, top, bottom, left, right, rot);
+      const raw = options.layoutMode !== 'grid_4x3_3rhythm' ? bridge.analyzeEcg12LeadGridOffline(dataUrl, options.layoutMode, speed, top, bottom, left, right, rot) : null;
       if (raw) {
         const parsed = JSON.parse(raw) as {
           ok: boolean;
-          layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
+          layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
           leads: Ecg12LeadCellResult[];
           globalPxPerMm?: number;
           globalPxPerMmY?: number;
@@ -819,7 +823,7 @@ export async function analyzeEcg12LeadGridOffline(
       true
     );
 
-    const rowCount = options.layoutMode === 'grid_4x3' ? 3 : 4;
+    const rowCount = options.layoutMode === 'grid_4x3' ? 3 : options.layoutMode === 'grid_4x3_3rhythm' ? 6 : 4;
     const rowH = (bottom - top) / rowCount;
     const colW = (right - left) / 4;
     const cells: Ecg12LeadCellResult[] = [];
@@ -882,6 +886,8 @@ export async function analyzeEcg12LeadGridOffline(
             prVarMs: out.prVarMs,
             qrsMs: out.qrsMs,
             qrsNetMm: out.qrsNetMm,
+            qrsMaxPosMm: out.qrsMaxPosMm,
+            qrsMinNegMm: out.qrsMinNegMm,
             hasTerminalRPrime: out.hasTerminalRPrime,
             qtMs: out.qtMs,
             qtcMs: out.qtcMs,
@@ -939,6 +945,9 @@ export async function analyzeEcg12LeadGridOffline(
       }
       if (options.layoutMode === 'grid_4x3_rhythm') {
         scanCell('Rhythm II', -1, 3, top + 3 * rowH, bottom, left, right);
+      } else if (options.layoutMode === 'grid_4x3_3rhythm') {
+        // 6-row sheet (3 lead rows + 3 rhythm strips e.g. V1, II, V5): choose the middle rhythm strip (row 4) as Rhythm II!
+        scanCell('Rhythm II', -1, 3, top + 4 * rowH, top + 5 * rowH, left, right);
       }
     }
 
@@ -962,7 +971,7 @@ export async function analyzeEcg12LeadGridOffline(
 
 function finalize12LeadResult(
   leads: Ecg12LeadCellResult[],
-  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows',
+  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows',
   speed: number,
   meta: {
     globalPxPerMm?: number;
@@ -995,7 +1004,12 @@ function finalize12LeadResult(
           prVarMs: c.analysis.prVarMs,
           qrsMs: c.analysis.qrsMs,
           qrsNetMm: c.analysis.qrsNetMm,
+          qrsMaxPosMm: c.analysis.qrsMaxPosMm,
+          qrsMinNegMm: c.analysis.qrsMinNegMm,
           hasTerminalRPrime: c.analysis.hasTerminalRPrime,
+          rPeaksCount: c.analysis.rPeaksCount,
+          pxPerMm: c.analysis.pxPerMm || meta.globalPxPerMm,
+          gridCalibrated: c.analysis.gridCalibrated ?? meta.gridCalibrated,
           qtcFMs: c.analysis.qtcFMs,
           qtcMs: c.analysis.qtcMs,
           stDeviationMm: c.analysis.stDeviationMm,
