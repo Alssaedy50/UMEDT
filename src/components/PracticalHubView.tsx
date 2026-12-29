@@ -44,7 +44,7 @@ const DrugPromptGeneratorModal = lazy(() =>
   import('./DrugPromptGeneratorModal').then((m) => ({ default: m.DrugPromptGeneratorModal }))
 );
 
-export type PracticalSectionId = 'training' | 'exams' | 'ecg' | 'mindmaps' | 'drugs' | 'whiteboard';
+export type PracticalSectionId = 'training' | 'slides' | 'exams' | 'ecg' | 'mindmaps' | 'drugs' | 'whiteboard';
 
 export interface PracticalSectionConfig {
   id: PracticalSectionId;
@@ -174,10 +174,11 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   const computeCounts = () => {
     const allQs = loadQuizQuestions(topics, terms);
     const slidesCount = allQs.filter((q) => Boolean(q.imageUrl?.trim())).length;
+    const theoreticalCount = allQs.length - slidesCount;
     return {
       training: 2,
       slides: slidesCount,
-      exams: allQs.length,
+      exams: theoreticalCount,
       ecg: ECG_CONDITIONS.length,
       mindmaps: loadMindMaps().length,
       drugs: loadDrugs().length,
@@ -229,7 +230,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
         return;
       }
       if (activeSection !== null) {
-        if ((activeSection === 'ecg' || activeSection === 'exams') && returnToTraining) {
+        if ((activeSection === 'ecg' || activeSection === 'slides') && returnToTraining) {
           setReturnToTraining(false);
           setActiveSection('training');
           setInnerSubPageOpen(false);
@@ -243,7 +244,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   );
 
   const closeSection = () => {
-    if ((activeSection === 'ecg' || activeSection === 'exams') && returnToTraining) {
+    if ((activeSection === 'ecg' || activeSection === 'slides') && returnToTraining) {
       setReturnToTraining(false);
       setActiveSection('training');
       setInnerSubPageOpen(false);
@@ -331,7 +332,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
             type="button"
             onClick={() => {
               setReturnToTraining(true);
-              setActiveSection('exams');
+              setActiveSection('slides');
             }}
             className="w-full group text-left rounded-2xl bg-white dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 p-4 shadow-xs hover:shadow-md hover:border-indigo-400/70 transition-all active:scale-[0.99] space-y-2"
           >
@@ -411,6 +412,49 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
     );
   }
 
+  if (activeSection === 'slides') {
+    return (
+      <div dir="ltr" className="space-y-2 pb-6">
+        <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={closeSection}
+              aria-label="Back to Practical Training"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4" />
+            </div>
+            <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+              Practical Slides
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenLibraryImport}
+            title="Import / Export Library"
+            aria-label="Import and Export"
+            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+          >
+            <Upload className="w-4 h-4" />
+          </button>
+        </header>
+        <Suspense fallback={<SectionLoadingFallback />}>
+          <ExamStudioView
+            topics={topics}
+            terms={terms}
+            scope="practical_slides"
+            showToast={showToast}
+            onSubPageOpenChange={setInnerSubPageOpen}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
   if (activeSection === 'exams') {
     return (
       <div dir="ltr" className="space-y-2 pb-6">
@@ -445,6 +489,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
           <ExamStudioView
             topics={topics}
             terms={terms}
+            scope="theoretical"
             showToast={showToast}
             onSubPageOpenChange={setInnerSubPageOpen}
           />
@@ -599,6 +644,8 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
     switch (id) {
       case 'training':
         return `${counts.training} trainers`;
+      case 'slides':
+        return `${counts.slides} slides`;
       case 'exams':
         return `${counts.exams.toLocaleString()} Qs`;
       case 'ecg':

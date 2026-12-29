@@ -43,9 +43,12 @@ import { SlideOcclusionEditorModal } from './SlideOcclusionEditorModal';
 import { QuestionImportWorkflowModal } from './QuestionImportWorkflowModal';
 import { AiContentGuideModal } from './AiContentGuideModal';
 
+export type ExamStudioScope = 'all' | 'theoretical' | 'practical_slides';
+
 interface ExamStudioViewProps {
   topics: TopicArticle[];
   terms: DictionaryTerm[];
+  scope?: ExamStudioScope;
   showToast: (message: string, tone?: 'success' | 'info') => void;
   onSubPageOpenChange?: (isOpen: boolean) => void;
 }
@@ -106,12 +109,14 @@ function createEmptyDraft(topicId = ''): QuestionEditorDraft {
 export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
   topics,
   terms,
+  scope = 'all',
   showToast,
   onSubPageOpenChange
 }) => {
   const [questions, setQuestions] = useState<UnifiedQuizQuestion[]>(() => loadQuizQuestions(topics, terms));
   const [attempts, setAttempts] = useState<QuizAttemptRecord[]>(() => loadQuizAttempts());
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState<boolean>(false);
 
   // Studio Popups & Modals
   const [activeExamBank, setActiveExamBank] = useState<QuestionBankGroup | null>(null);
@@ -172,12 +177,22 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
     saveQuizAttempts(next);
   };
 
-  // Group questions into clean banks by Topic, or by independent bank name (sourceLabel) when unassigned
+  const scopedQuestions = useMemo(() => {
+    if (scope === 'theoretical') {
+      return questions.filter((q) => !q.imageUrl?.trim());
+    }
+    if (scope === 'practical_slides') {
+      return questions.filter((q) => Boolean(q.imageUrl?.trim()));
+    }
+    return questions;
+  }, [questions, scope]);
+
+  // Group scoped questions into clean banks by Topic, or by independent bank name (sourceLabel) when unassigned
   const banks = useMemo<QuestionBankGroup[]>(() => {
     const topicMap = new Map(topics.map((t) => [t.id, t]));
     const grouped = new Map<string, { title: string; list: UnifiedQuizQuestion[]; topic?: TopicArticle }>();
 
-    for (const q of questions) {
+    for (const q of scopedQuestions) {
       if (q.topicId && topicMap.has(q.topicId)) {
         const topic = topicMap.get(q.topicId)!;
         const entry = grouped.get(topic.id) || { title: topic.title, list: [], topic };
@@ -225,7 +240,7 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
 
     result.sort((a, b) => b.questions.length - a.questions.length);
     return result;
-  }, [questions, topics, subjects, attempts]);
+  }, [scopedQuestions, topics, subjects, attempts]);
 
   const filteredBanks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -250,11 +265,6 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
     );
   }, [managingBank, bankQuestionSearch]);
 
-  const totalSlides = useMemo(
-    () => questions.filter((q) => Boolean(q.imageUrl?.trim())).length,
-    [questions]
-  );
-
   const handleUpdateQuestionMasks = (questionId: string, nextMasks: SlideOcclusionMask[]) => {
     const cleanMasks = nextMasks.length > 0 ? nextMasks : undefined;
     const next = questions.map((q) =>
@@ -276,7 +286,9 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
 
   const openEditorForQuestion = async (q?: UnifiedQuizQuestion, defaultTopicId = '') => {
     if (!q) {
-      setEditorDraft(createEmptyDraft(defaultTopicId));
+      const base = createEmptyDraft(defaultTopicId);
+      if (scope === 'practical_slides') base.type = 'image_based';
+      setEditorDraft(base);
       return;
     }
     let previewSrc = q.imageUrl || '';
@@ -472,140 +484,183 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
     }
   };
 
-  return (
-    <div dir="rtl" className="space-y-4 pb-6">
-      {/* Studio Header Card */}
-      <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Layers className="w-5 h-5" />
-              </div>
-              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                استوديو الاختبارات
-              </h1>
-            </div>
-            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-              {banks.length} بنك · {questions.length} سؤال · {totalSlides} سلايد عملي — إدارة البنوك وتجهيز السلايدات في مكان واحد منفصل عن شاشة الاختبار
-            </p>
-          </div>
+  const isSlidesScope = scope === 'practical_slides';
+  const accentBtnClass = isSlidesScope
+    ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+    : 'bg-emerald-600 hover:bg-emerald-500 text-white';
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => void openEditorForQuestion(undefined, '')}
-              className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              <span>إضافة سؤال</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsImportModalOpen(true)}
-              className="h-9 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-extrabold inline-flex items-center gap-1.5"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>استيراد أسئلة</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsAiGuideOpen(true)}
-              className="h-9 px-3.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-xs font-extrabold inline-flex items-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>توليد بالذكاء الاصطناعي</span>
-            </button>
-          </div>
+  return (
+    <div dir="rtl" className="space-y-3 pb-6">
+      {/* Compact Single-Row Toolbar (Search + Count Pill + Popover Actions) */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <MobileSafeInput
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            placeholder={isSlidesScope ? 'بحث في الشرائح...' : 'بحث في البنوك...'}
+            className="w-full h-9 pr-8 pl-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+          />
         </div>
 
-        {/* Search Banks */}
-        {banks.length > 0 && (
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <MobileSafeInput
-              value={searchQuery}
-              onValueChange={setSearchQuery}
-              placeholder="ابحث في بنوك الأسئلة..."
-              className="w-full h-10 pr-10 pl-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
-            />
-          </div>
-        )}
-      </section>
+        <span
+          className="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[11px] font-extrabold text-slate-600 dark:text-slate-300 inline-flex items-center shrink-0"
+          title={`${banks.length} بنك · ${scopedQuestions.length} سؤال`}
+        >
+          {scopedQuestions.length}
+        </span>
 
-      {/* Question Banks Grid */}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsActionMenuOpen((v) => !v)}
+            title="إضافة أو استيراد"
+            aria-label="إجراءات البنك"
+            className={`w-9 h-9 rounded-xl inline-flex items-center justify-center shadow-xs transition-colors ${accentBtnClass}`}
+          >
+            <Plus className={`w-4 h-4 transition-transform ${isActionMenuOpen ? 'rotate-45' : ''}`} />
+          </button>
+
+          {isActionMenuOpen && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setIsActionMenuOpen(false)} />
+              <div className="absolute left-0 top-10 z-40 w-44 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsActionMenuOpen(false);
+                    void openEditorForQuestion(undefined, '');
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                >
+                  <Plus className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span>{isSlidesScope ? 'إضافة شريحة' : 'إضافة سؤال'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsActionMenuOpen(false);
+                    setIsImportModalOpen(true);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                >
+                  <Upload className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  <span>استيراد بنك</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsActionMenuOpen(false);
+                    setIsAiGuideOpen(true);
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>توليد AI</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Compact Question Banks List */}
       {filteredBanks.length === 0 ? (
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-            <Layers className="w-6 h-6" />
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 text-center space-y-3">
+          <div className={`w-10 h-10 mx-auto rounded-xl flex items-center justify-center ${isSlidesScope ? 'bg-indigo-500/12 text-indigo-500' : 'bg-emerald-500/12 text-emerald-500'}`}>
+            {isSlidesScope ? <ImageIcon className="w-5 h-5" /> : <Layers className="w-5 h-5" />}
           </div>
-          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-            {questions.length === 0 ? 'لا توجد بنوك أسئلة بعد' : 'لا توجد نتائج مطابقة للبحث'}
-          </h2>
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            ابدأ باستيراد ملف أسئلة (ZIP / JSON / TXT / CSV) أو إضافة أسئلة يدوياً لتظهر هنا كبنوك منظمة جاهزة للاختبار والتصدير.
+          <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+            {scopedQuestions.length === 0
+              ? isSlidesScope
+                ? 'لا توجد بنوك شرائح عملية بعد'
+                : 'لا توجد بنوك أسئلة نظرية بعد'
+              : 'لا توجد نتائج مطابقة'}
           </p>
+          {scopedQuestions.length === 0 && (
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsImportModalOpen(true)}
+                className={`h-8 px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 ${accentBtnClass}`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>استيراد</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void openEditorForQuestion(undefined, '')}
+                className="h-8 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-extrabold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>إضافة</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {filteredBanks.map((bank) => (
             <article
               key={bank.id}
-              className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-3.5"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-3 shadow-xs space-y-2.5"
             >
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2
-                      className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug"
-                      dir="auto"
-                    >
-                      {bank.title}
-                    </h2>
-                    {bank.subtitle && (
-                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate" dir="ltr">
-                        {bank.subtitle}
-                      </div>
-                    )}
-                  </div>
-                  {typeof bank.lastScorePercent === 'number' && (
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 text-[11px] font-extrabold shrink-0">
-                      آخر نتيجة: {bank.lastScorePercent}%
-                    </span>
-                  )}
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <h2
+                    className="text-sm font-extrabold text-slate-900 dark:text-white truncate"
+                    dir="auto"
+                  >
+                    {bank.title}
+                  </h2>
                 </div>
-
-                <div className="flex items-center gap-2 flex-wrap text-[11px] font-bold">
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                    {bank.questions.length} سؤال
+                <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-extrabold">
+                  <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                    {bank.questions.length} س
                   </span>
                   {bank.slidesCount > 0 && (
                     <span
-                      className={`px-2.5 py-1 rounded-lg inline-flex items-center gap-1 ${
+                      className={`px-2 py-0.5 rounded-lg inline-flex items-center gap-1 ${
                         bank.maskedSlidesCount === bank.slidesCount
                           ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
                           : 'bg-amber-500/12 text-amber-600 dark:text-amber-400'
                       }`}
+                      title={`الشرائح المغطاة: ${bank.maskedSlidesCount}/${bank.slidesCount}`}
                     >
                       <ImageIcon className="w-3 h-3" />
-                      <span>
-                        السلايدات: {bank.maskedSlidesCount}/{bank.slidesCount} مغطّى
-                      </span>
+                      <span>{bank.maskedSlidesCount}/{bank.slidesCount}</span>
+                    </span>
+                  )}
+                  {typeof bank.lastScorePercent === 'number' && (
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                      {bank.lastScorePercent}%
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Bank Actions */}
-              <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-800">
+              {/* Compact Icon-First Action Bar */}
+              <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
                 <button
                   type="button"
                   onClick={() => setActiveExamBank(bank)}
-                  className="flex-1 min-w-[110px] h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                  className={`flex-1 h-8 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${accentBtnClass}`}
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>بدء الاختبار</span>
+                  <span>{isSlidesScope ? 'تدريب' : 'بدء'}</span>
                 </button>
+
+                {bank.slidesCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPrepBank(bank)}
+                    className="h-8 w-8 rounded-xl bg-indigo-500/12 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 inline-flex items-center justify-center shrink-0"
+                    title="تجهيز أقنعة الشرائح"
+                    aria-label="تجهيز أقنعة الشرائح"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -613,33 +668,22 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
                     setManagingBankId(bank.id);
                     setBankQuestionSearch('');
                   }}
-                  className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold inline-flex items-center gap-1.5"
+                  className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center shrink-0"
+                  title="إدارة الأسئلة"
+                  aria-label="إدارة الأسئلة"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>إدارة الأسئلة</span>
                 </button>
-
-                {bank.slidesCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setPrepBank(bank)}
-                    className="h-9 px-3 rounded-xl bg-sky-500/12 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-extrabold inline-flex items-center gap-1.5"
-                    title="تجهيز وتضييق إخفاء مسميات السلايدات"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    <span>تجهيز السلايدات</span>
-                  </button>
-                )}
 
                 <button
                   type="button"
                   disabled={isExportingBankId === bank.id}
                   onClick={() => void handleExportBankHtml(bank)}
-                  className="h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center disabled:opacity-50"
-                  title="تصدير اختبار متصفح مستقل (HTML)"
-                  aria-label="Export Standalone HTML Exam"
+                  className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+                  title="تصدير HTML مستقل"
+                  aria-label="تصدير HTML مستقل"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download className="w-3.5 h-3.5" />
                 </button>
               </div>
             </article>
@@ -657,11 +701,19 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
           subjects={subjects}
           topics={topics}
           terms={terms}
-          questions={questions}
+          questions={activeExamBank.questions}
           attempts={attempts}
-          initialScopeType={activeExamBank.topicId ? 'topic' : 'all'}
+          initialScopeType="all"
           initialTopicId={activeExamBank.topicId}
-          onSaveQuestions={persistQuestions}
+          onSaveQuestions={(updatedBankQs) => {
+            const byId = new Map(updatedBankQs.map((q) => [q.id, q]));
+            const existingIds = new Set(questions.map((q) => q.id));
+            const merged = questions.map((q) => byId.get(q.id) || q);
+            for (const uq of updatedBankQs) {
+              if (!existingIds.has(uq.id)) merged.unshift(uq);
+            }
+            persistQuestions(merged);
+          }}
           onSaveAttempt={(attempt) => persistAttempts([attempt, ...attempts])}
           onDeleteQuestion={handleDeleteQuestion}
           onOpenTermDetail={() => {}}

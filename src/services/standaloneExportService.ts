@@ -25,6 +25,7 @@ import { resolveTermsForTopics } from './exportDownloadService';
 import { base64ToUint8Array } from '../utils/downloadHelper';
 import type { MindMapDocument } from '../types/mindMap';
 import { loadMindMaps } from './mindMapStorageService';
+import { resolveSlideQuestionMeta } from '../utils/slideOcclusionUtils';
 
 export interface StandaloneExportParams {
   scope:
@@ -2095,20 +2096,26 @@ export function generateStandaloneExamHtmlDocument(
   const attempts = params.attempts || [];
 
   const embeddedQuestionsJson = JSON.stringify(
-    targetQuestions.map((q) => ({
-      id: q.id,
-      type: q.type,
-      questionEn: q.questionEn,
-      questionAr: q.questionAr || '',
-      imageUrl: q.imageUrl || '',
-      occlusionMasks: q.occlusionMasks || [],
-      options: q.options || [],
-      correctOptionKeys: q.correctOptionKeys || [],
-      acceptableAnswers: q.acceptableAnswers || [],
-      matchingPairs: q.matchingPairs || [],
-      explanationEn: q.explanationEn || '',
-      explanationAr: q.explanationAr || ''
-    }))
+    targetQuestions.map((q) => {
+      const slideMeta = resolveSlideQuestionMeta(q);
+      return {
+        id: q.id,
+        type: q.type,
+        questionEn: q.questionEn,
+        questionAr: q.questionAr || '',
+        imageUrl: q.imageUrl || '',
+        occlusionMasks: q.occlusionMasks || [],
+        slideQuestionKind: slideMeta.kind,
+        targetMaskIds: slideMeta.targetMaskIds,
+        targetNumbers: slideMeta.targetNumbers,
+        options: q.options || [],
+        correctOptionKeys: q.correctOptionKeys || [],
+        acceptableAnswers: q.acceptableAnswers || [],
+        matchingPairs: q.matchingPairs || [],
+        explanationEn: q.explanationEn || '',
+        explanationAr: q.explanationAr || ''
+      };
+    })
   )
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e');
@@ -2259,32 +2266,80 @@ export function generateStandaloneExamHtmlDocument(
       font-weight: 800;
       margin-bottom: 0.35rem;
     }
+    .q-slide-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+      margin: 0.15rem 0 0.45rem;
+    }
+    .q-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.18rem 0.52rem;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      line-height: 1.25;
+      white-space: nowrap;
+    }
+    .q-pill-identify {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+    }
+    .q-pill-target {
+      background: #f59e0b;
+      color: #0f172a;
+      border: 1px solid #fef3c7;
+    }
+    .q-pill-concept {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    html[data-theme="light"] .q-pill-identify {
+      background: rgba(245, 158, 11, 0.14);
+      color: #b45309;
+      border-color: rgba(217, 119, 6, 0.45);
+    }
+    html[data-theme="light"] .q-pill-concept {
+      background: rgba(2, 132, 199, 0.12);
+      color: #0369a1;
+      border-color: rgba(2, 132, 199, 0.35);
+    }
     .q-stem-en {
       font-weight: 800;
       font-size: 0.94rem;
-      text-align: left;
-      direction: ltr;
+      text-align: start;
       margin: 0.2rem 0 0.35rem;
       line-height: 1.5;
     }
     .q-stem-ar {
       color: var(--muted);
       font-size: 0.84rem;
+      direction: rtl;
+      text-align: right;
       margin: 0 0 0.55rem 0;
     }
     .q-img-wrap {
-      margin: 0.6rem 0 0.25rem;
+      margin: 0.55rem 0 0.25rem;
+      padding: 6px;
       text-align: center;
       background: #020617;
       border-radius: 0.85rem;
-      overflow: hidden;
+      overflow: visible;
       border: 1px solid var(--border);
+      line-height: 0;
+      font-size: 0;
     }
     .q-img-frame {
       position: relative;
       display: inline-block;
       max-width: 100%;
       line-height: 0;
+      font-size: 0;
       vertical-align: top;
       cursor: zoom-in;
     }
@@ -2295,6 +2350,7 @@ export function generateStandaloneExamHtmlDocument(
       max-height: 440px;
       width: auto;
       margin: 0 auto;
+      border-radius: 0.5rem;
       user-select: none;
       -webkit-user-select: none;
     }
@@ -2304,21 +2360,61 @@ export function generateStandaloneExamHtmlDocument(
       align-items: center;
       justify-content: center;
       border-radius: 4px;
-      border: 1px solid rgba(52, 211, 153, 0.78);
+      border: 1.5px solid rgba(52, 211, 153, 0.82);
       background: #020617;
-      color: #6ee7b7;
-      font-size: 10px;
-      font-weight: 800;
-      line-height: 1;
       padding: 0;
+      margin: 0;
       cursor: pointer;
-      transition: background 0.14s ease, border-color 0.14s ease;
+      overflow: visible;
+      z-index: 2;
+      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
       -webkit-touch-callout: none;
+    }
+    .occ-mask.is-target {
+      border: 2px solid #fbbf24;
+      background: rgba(120, 53, 15, 0.94);
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45), 0 0 12px rgba(245, 158, 11, 0.55);
+      z-index: 6;
+    }
+    .occ-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 17px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: #020617;
+      border: 1px solid rgba(52, 211, 153, 0.85);
+      color: #6ee7b7;
+      font-size: 9.5px;
+      font-weight: 900;
+      line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
+      pointer-events: none;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+    }
+    .occ-mask.is-target .occ-badge {
+      background: #f59e0b;
+      border-color: #fef3c7;
+      color: #0f172a;
+      font-size: 10px;
+      min-width: 19px;
+      height: 16px;
+      box-shadow: 0 0 6px rgba(251, 191, 36, 0.75);
     }
     .occ-mask.revealed {
       background: transparent;
       border: 1px dashed rgba(52, 211, 153, 0.45);
-      color: transparent;
+      box-shadow: none;
+    }
+    .occ-mask.is-target.revealed {
+      border: 1.5px dashed rgba(251, 191, 36, 0.8);
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25);
+    }
+    .occ-mask.revealed .occ-badge {
+      display: none;
     }
     .slide-mini-bar {
       display: flex;
@@ -2762,13 +2858,13 @@ export function generateStandaloneExamHtmlDocument(
     var autoAdvTimer = null;
     var timerPaused = false;
     var TYPE_LABELS = {
-      single_choice: 'Single Choice',
-      multiple_select: 'Multiple Select',
-      true_false: 'True / False',
-      short_answer: 'Short Answer',
-      fill_blank: 'Fill in the Blank',
-      matching: 'Matching',
-      image_based: 'Practical Slide'
+      single_choice: 'اختيار من متعدد',
+      multiple_select: 'اختيار متعدد',
+      true_false: 'صح أو خطأ',
+      short_answer: 'إجابة قصيرة',
+      fill_blank: 'إكمال فراغ',
+      matching: 'توصيل',
+      image_based: 'شريحة عملية'
     };
     var responses = {};
     var revealedMasks = {};
@@ -2933,15 +3029,19 @@ export function generateStandaloneExamHtmlDocument(
       var q = QUESTIONS[qIdx];
       if (!q || !q.occlusionMasks || !q.occlusionMasks.length) return '';
       var cur = revealedMasks[q.id] || [];
+      var targets = q.slideQuestionKind === 'conceptual' ? [] : (q.targetMaskIds || []);
       var out = '';
       for (var mIdx = 0; mIdx < q.occlusionMasks.length; mIdx++) {
         var m = q.occlusionMasks[mIdx];
         var isRev = cur.indexOf(m.id) !== -1;
+        var isTarget = targets.indexOf(m.id) !== -1;
+        var cls = 'occ-mask' + (isTarget ? ' is-target' : '') + (isRev ? ' revealed' : '');
+        var badgeHtml = isRev ? '' : '<span class="occ-badge">' + (mIdx + 1) + '</span>';
         var rotCss = (m.angle && Math.abs(m.angle) >= 0.5) ? ('transform:rotate(' + m.angle + 'deg);transform-origin:center center;') : '';
         if (isLightbox) {
-          out += '<button type="button" data-lb-mask-id="' + esc(m.id) + '" data-lb-mask-idx="' + mIdx + '" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onclick="event.stopPropagation();" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+          out += '<button type="button" data-lb-mask-id="' + esc(m.id) + '" data-lb-mask-idx="' + mIdx + '" class="' + cls + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onclick="event.stopPropagation();" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')">' + badgeHtml + '</button>';
         } else {
-          out += '<button type="button" class="occ-mask' + (isRev ? ' revealed' : '') + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onpointerdown="onCardMaskDown(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')" onpointermove="onCardMaskMove(event)" onpointerup="onCardMaskUp(event)" onpointerleave="onCardMaskUp()" onpointercancel="onCardMaskUp()" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')" onclick="onCardMaskClick(event)">' + (isRev ? '' : (mIdx + 1)) + '</button>';
+          out += '<button type="button" class="' + cls + '" style="left:' + m.x + '%;top:' + m.y + '%;width:' + m.w + '%;height:' + m.h + '%;' + rotCss + '" onpointerdown="onCardMaskDown(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')" onpointermove="onCardMaskMove(event)" onpointerup="onCardMaskUp(event)" onpointerleave="onCardMaskUp()" onpointercancel="onCardMaskUp()" oncontextmenu="onCardMaskContext(event,' + qIdx + ',' + mIdx + ',\\'' + esc(m.id) + '\\')" onclick="onCardMaskClick(event)">' + badgeHtml + '</button>';
         }
       }
       return out;
@@ -3700,7 +3800,7 @@ export function generateStandaloneExamHtmlDocument(
           } else if (picked) {
             cls += ' selected';
           }
-          html += '<button type="button" class="' + cls + '" onclick="selectOpt(\\'' + esc(q.id) + '\\', \\'' + esc(opt.key) + '\\', ' + (isMulti ? 'true' : 'false') + ')"><strong>' + esc(opt.key) + '.</strong> ' + esc(opt.textEn) + (opt.textAr ? ' — ' + esc(opt.textAr) : '') + '</button>';
+          html += '<button type="button" dir="auto" style="text-align:start;" class="' + cls + '" onclick="selectOpt(\\'' + esc(q.id) + '\\', \\'' + esc(opt.key) + '\\', ' + (isMulti ? 'true' : 'false') + ')"><strong>' + esc(opt.key) + '.</strong> ' + esc(opt.textEn) + (opt.textAr ? ' — ' + esc(opt.textAr) : '') + '</button>';
         }
         html += '</div>';
         if (isMulti && !showExp) {
@@ -3711,7 +3811,7 @@ export function generateStandaloneExamHtmlDocument(
       var primaryAns = (q.correctOptionKeys || []).length ? q.correctOptionKeys.join(', ') : ((q.acceptableAnswers || [])[0] || '');
       html += '<div class="q-exp' + (showExp ? ' visible' : '') + '">';
       if (primaryAns) {
-        html += '<div class="ans-primary" dir="auto">Answer: ' + esc(primaryAns) + '</div>';
+        html += '<div class="ans-primary" dir="auto">الإجابة الصحيحة: ' + esc(primaryAns) + '</div>';
       }
       var enTerms = (q.acceptableAnswers || []).concat((q.occlusionMasks || []).map(function(m) { return m.label || ''; }));
       var arTerms = (q.occlusionMasks || []).map(function(m) { return m.labelAr || ''; });
@@ -3724,7 +3824,7 @@ export function generateStandaloneExamHtmlDocument(
         if (pendingSelf) {
           statusBadge = '<span style="color:var(--info)">بانتظار التقييم الذاتي</span>';
         } else {
-          statusBadge = '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ Correct' : '✕ Incorrect') + '</span>';
+          statusBadge = '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ صحيح' : '✕ خطأ') + '</span>';
         }
       }
       return { bodyHtml: html, statusBadge: statusBadge, isOk: isOk };
@@ -3752,9 +3852,21 @@ export function generateStandaloneExamHtmlDocument(
         }
       }
       var html = '<div id="qcard-' + i + '" class="q-card">';
-      html += '<div class="q-meta"><span>Question ' + (i + 1) + ' of ' + QUESTIONS.length + ' · ' + esc(typeLabel) + '</span><span id="qstatus-' + i + '">' + built.statusBadge + '</span></div>';
-      html += '<p class="q-stem-en" dir="ltr">' + esc(q.questionEn) + '</p>';
-      if (q.questionAr) html += '<p class="q-stem-ar" dir="auto">' + esc(q.questionAr) + '</p>';
+      html += '<div class="q-meta" dir="rtl"><span>سؤال ' + (i + 1) + ' / ' + QUESTIONS.length + ' · ' + esc(typeLabel) + '</span><span id="qstatus-' + i + '">' + built.statusBadge + '</span></div>';
+      if (qMasks.length > 0) {
+        html += '<div class="q-slide-pills" dir="rtl">';
+        if (q.slideQuestionKind === 'identify') {
+          html += '<span class="q-pill q-pill-identify">🎯 تحديد على الصورة · Identify</span>';
+          if (q.targetNumbers && q.targetNumbers.length) {
+            html += '<span class="q-pill q-pill-target">المطلوب: ' + q.targetNumbers.map(function(n) { return '#' + n; }).join(' ، ') + '</span>';
+          }
+        } else {
+          html += '<span class="q-pill q-pill-concept">🧠 سؤال فهم على العينة · Conceptual</span>';
+        }
+        html += '</div>';
+      }
+      html += '<p class="q-stem-en" dir="auto">' + esc(q.questionEn) + '</p>';
+      if (q.questionAr && q.questionAr !== q.questionEn) html += '<p class="q-stem-ar" dir="rtl">' + esc(q.questionAr) + '</p>';
       if (q.imageUrl && (q.imageUrl.indexOf('http') === 0 || q.imageUrl.indexOf('data:') === 0)) {
         var qMasksLen = qMasks.length;
         html += '<div class="q-img-wrap"><div class="q-img-frame" onclick="openSlideLightbox(' + i + ')">';

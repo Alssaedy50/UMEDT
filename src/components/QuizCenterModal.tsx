@@ -716,7 +716,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
             ? blocks.find((b) => b.id === selectedBlockId)?.titleEn ||
               blocks.find((b) => b.id === selectedBlockId)?.titleAr ||
               'Medical Block Exam'
-            : 'Interactive Medical Exam — UMEDT';
+            : ((sourcePool[0]?.sourceLabel || '').replace(/\.(zip|json|csv|txt)$/i, '').trim() || 'UMEDT Exam');
 
     const built = generateStandaloneExamHtmlDocument({
       titleAr: scopeTitleAr,

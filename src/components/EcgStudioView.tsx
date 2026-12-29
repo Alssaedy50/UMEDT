@@ -68,7 +68,10 @@ import {
   buildEcgCaseXml,
   parseEcgCaseXml
 } from '../services/ecgXmlPackageService';
-import { buildStandaloneEcgHtml } from '../services/ecgStandaloneExportService';
+import {
+  buildStandaloneEcgHtmlAsync,
+  buildSingleEcgCaseHtmlAsync
+} from '../services/ecgStandaloneExportService';
 import { prepareAndDownloadFile } from '../utils/downloadHelper';
 import { EcgInteractiveViewer } from './EcgInteractiveViewer';
 import { EcgGuidedCoachPanel } from './EcgGuidedCoachPanel';
@@ -717,13 +720,37 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   };
 
   const handleExportStandaloneHtml = async () => {
-    const html = buildStandaloneEcgHtml(savedCases, 'UMEDT 12-Lead ECG Practice');
+    const html = await buildStandaloneEcgHtmlAsync(savedCases, 'UMEDT 12-Lead ECG Studio');
     const res = await prepareAndDownloadFile({
-      filename: `UMEDT-ECG-Offline-Practice-${new Date().toISOString().slice(0, 10)}.html`,
+      filename: `UMEDT-ECG-Offline-Studio-${new Date().toISOString().slice(0, 10)}.html`,
       content: html,
       mime: 'text/html;charset=utf-8'
     });
-    showToast(res.verified ? 'Exported standalone offline HTML ECG practice' : 'Exported HTML', 'success');
+    showToast(res.verified ? 'Exported interactive 12-Lead ECG HTML Studio' : 'Exported HTML', 'success');
+  };
+
+  const handleExportCaseHtml = async (targetCase: SavedEcgCase) => {
+    try {
+      const html = await buildSingleEcgCaseHtmlAsync(targetCase);
+      const slug = (targetCase.titleEn || targetCase.id || 'ecg-case')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || 'ecg-case';
+      const res = await prepareAndDownloadFile({
+        filename: `${slug}.ecg.html`,
+        mime: 'text/html;charset=utf-8',
+        content: html
+      });
+      showToast(
+        res.verified
+          ? 'Exported interactive ECG HTML (12-Lead + Photo + 7-Step Coach)'
+          : 'Exported ECG HTML file',
+        'success'
+      );
+    } catch {
+      showToast('Failed to export ECG HTML file', 'info');
+    }
   };
 
   const handleExportCaseXml = async (targetCase: SavedEcgCase) => {
@@ -2374,6 +2401,16 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   </span>
                   <button
                     type="button"
+                    onClick={() => void handleExportCaseHtml(activeBankCase)}
+                    title="Export Interactive Standalone ECG HTML"
+                    aria-label="Export ECG HTML"
+                    className="h-8 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold flex items-center gap-1 shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>HTML</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleExportCaseXml(activeBankCase)}
                     title="Share / Export Complete ECG XML"
                     aria-label="Share ECG XML"
@@ -2703,6 +2740,15 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     </button>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleExportCaseHtml(c)}
+                        title="Export Interactive ECG HTML"
+                        aria-label="Export HTML"
+                        className="w-8 h-8 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-center shrink-0"
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleExportCaseXml(c)}
