@@ -66,6 +66,18 @@ export interface EcgConditionDefinition {
   differentialPairIds?: EcgConditionId[];
 }
 
+export interface EcgLeadMorphologyOverride {
+  stMm?: number;
+  tScale?: number;
+  qDepthMm?: number;
+  rScale?: number;
+  sScale?: number;
+  pPresent?: boolean;
+  abnormal?: boolean;
+  findingEn?: string;
+  findingAr?: string;
+}
+
 export interface EcgLeadTrace {
   leadName: string;
   /** Column (0..3) and row (0..2) in 4x3 12-lead matrix, or col=-1 row=3 for full-width rhythm strip */
@@ -672,7 +684,8 @@ function buildLeadProfile(
   leadName: StandardLeadName,
   gridCol: number,
   gridRow: number,
-  cond: EcgConditionDefinition
+  cond: EcgConditionDefinition,
+  override?: EcgLeadMorphologyOverride
 ): LeadProfile {
   // Base physiological 12-lead amplitudes (mV) for normal sinus axis & V1-V6 R-wave progression
   const baseMap: Record<
@@ -737,6 +750,28 @@ function buildLeadProfile(
     if (leadName === 'aVF' || leadName === 'III') {
       b.rAmp = 0.25;
       b.sAmp = -0.95;
+    }
+  }
+
+  if (override) {
+    if (typeof override.stMm === 'number' && Number.isFinite(override.stMm)) {
+      stMm = Math.max(-6, Math.min(8, override.stMm));
+    }
+    if (typeof override.tScale === 'number' && Number.isFinite(override.tScale)) {
+      const clampedT = Math.max(-2.5, Math.min(3.0, override.tScale));
+      b.tMult = Math.abs(b.tMult || 0.8) * clampedT;
+    }
+    if (typeof override.qDepthMm === 'number' && Number.isFinite(override.qDepthMm) && override.qDepthMm > 0) {
+      b.qAmp = -Math.min(0.8, override.qDepthMm / 10);
+    }
+    if (typeof override.rScale === 'number' && Number.isFinite(override.rScale)) {
+      b.rAmp = b.rAmp * Math.max(0.1, Math.min(2.8, override.rScale));
+    }
+    if (typeof override.sScale === 'number' && Number.isFinite(override.sScale)) {
+      b.sAmp = b.sAmp * Math.max(0.1, Math.min(2.8, override.sScale));
+    }
+    if (override.pPresent === false) {
+      b.pMult = 0;
     }
   }
 
@@ -864,9 +899,16 @@ export function generateEcgStrip(
     layout?: EcgLeadLayout;
     durationSec?: number;
     overrideHr?: number;
+    overridePrMs?: number;
+    overrideQrsMs?: number;
+    overrideAxisLabel?: string;
+    perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
   }
 ): EcgGeneratedStrip {
-  const condition = ECG_CONDITIONS.find((c) => c.id === conditionId) || ECG_CONDITIONS[0];
+  const baseCond = ECG_CONDITIONS.find((c) => c.id === conditionId) || ECG_CONDITIONS[0];
+  const condition: EcgConditionDefinition = options?.overrideAxisLabel
+    ? { ...baseCond, axisLabelEn: options.overrideAxisLabel }
+    : baseCond;
   const seed = options?.seed ?? Math.floor(Date.now() % 1000000) + Math.floor(Math.random() * 9999);
   const rand = createPrng(seed);
   const layout: EcgLeadLayout = options?.layout || '12lead';
@@ -889,12 +931,17 @@ export function generateEcgStrip(
       : Math.round(hrMin + rand() * (hrMax - hrMin)));
 
   const prMs =
-    condition.prMsRange[1] > 0
-      ? Math.round(condition.prMsRange[0] + rand() * (condition.prMsRange[1] - condition.prMsRange[0]))
-      : 0;
-  const qrsMs = Math.round(
-    condition.qrsMsRange[0] + rand() * (condition.qrsMsRange[1] - condition.qrsMsRange[0])
-  );
+    typeof options?.overridePrMs === 'number' && options.overridePrMs >= 0
+      ? Math.round(options.overridePrMs)
+      : condition.prMsRange[1] > 0
+        ? Math.round(condition.prMsRange[0] + rand() * (condition.prMsRange[1] - condition.prMsRange[0]))
+        : 0;
+  const qrsMs =
+    typeof options?.overrideQrsMs === 'number' && options.overrideQrsMs >= 50
+      ? Math.round(Math.min(220, options.overrideQrsMs))
+      : Math.round(
+          condition.qrsMsRange[0] + rand() * (condition.qrsMsRange[1] - condition.qrsMsRange[0])
+        );
 
   const totalMs = durationSec * 1000;
   const baseRrMs = 60000 / Math.max(30, heartRateBpm);
@@ -1010,28 +1057,29 @@ export function generateEcgStrip(
     return mv;
   };
 
+  const ov = options?.perLeadOverrides;
   const leadProfiles: LeadProfile[] =
     layout === '12lead'
       ? [
           // Row 0: I | aVR | V1 | V4
-          buildLeadProfile('I', 0, 0, condition),
-          buildLeadProfile('aVR', 1, 0, condition),
-          buildLeadProfile('V1', 2, 0, condition),
-          buildLeadProfile('V4', 3, 0, condition),
+          buildLeadProfile('I', 0, 0, condition, ov?.I),
+          buildLeadProfile('aVR', 1, 0, condition, ov?.aVR),
+          buildLeadProfile('V1', 2, 0, condition, ov?.V1),
+          buildLeadProfile('V4', 3, 0, condition, ov?.V4),
           // Row 1: II | aVL | V2 | V5
-          buildLeadProfile('II', 0, 1, condition),
-          buildLeadProfile('aVL', 1, 1, condition),
-          buildLeadProfile('V2', 2, 1, condition),
-          buildLeadProfile('V5', 3, 1, condition),
+          buildLeadProfile('II', 0, 1, condition, ov?.II),
+          buildLeadProfile('aVL', 1, 1, condition, ov?.aVL),
+          buildLeadProfile('V2', 2, 1, condition, ov?.V2),
+          buildLeadProfile('V5', 3, 1, condition, ov?.V5),
           // Row 2: III | aVF | V3 | V6
-          buildLeadProfile('III', 0, 2, condition),
-          buildLeadProfile('aVF', 1, 2, condition),
-          buildLeadProfile('V3', 2, 2, condition),
-          buildLeadProfile('V6', 3, 2, condition),
+          buildLeadProfile('III', 0, 2, condition, ov?.III),
+          buildLeadProfile('aVF', 1, 2, condition, ov?.aVF),
+          buildLeadProfile('V3', 2, 2, condition, ov?.V3),
+          buildLeadProfile('V6', 3, 2, condition, ov?.V6),
           // Row 3: Full-width Rhythm Strip (Lead II)
-          buildLeadProfile('Rhythm II', -1, 3, condition)
+          buildLeadProfile('Rhythm II', -1, 3, condition, ov?.['Rhythm II'] || ov?.II)
         ]
-      : [buildLeadProfile('Rhythm II', -1, 0, condition)];
+      : [buildLeadProfile('Rhythm II', -1, 0, condition, ov?.['Rhythm II'] || ov?.II)];
 
   const colSpanSec = durationSec / 4; // 2.5 s per column in 12-lead
   const leads: EcgLeadTrace[] = leadProfiles.map((prof) => {

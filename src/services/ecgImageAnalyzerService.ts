@@ -610,3 +610,219 @@ async function analyzeEcgImageCanvasOffline(
     };
   }
 }
+
+export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm';
+
+export interface Ecg12LeadCellResult {
+  leadName: string;
+  gridCol: number;
+  gridRow: number;
+  topRatio: number;
+  bottomRatio: number;
+  leftRatio: number;
+  rightRatio: number;
+  analysis: EcgImageAnalysisResult;
+}
+
+export interface Ecg12LeadScanResult {
+  ok: boolean;
+  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
+  leads: Ecg12LeadCellResult[];
+  strip12Lead: EcgGeneratedStrip | null;
+  primaryAnalysis: EcgImageAnalysisResult | null;
+}
+
+const GRID_12_CELLS: ReadonlyArray<{ leadName: string; col: number; row: number }> = [
+  { leadName: 'I', col: 0, row: 0 },
+  { leadName: 'aVR', col: 1, row: 0 },
+  { leadName: 'V1', col: 2, row: 0 },
+  { leadName: 'V4', col: 3, row: 0 },
+  { leadName: 'II', col: 0, row: 1 },
+  { leadName: 'aVL', col: 1, row: 1 },
+  { leadName: 'V2', col: 2, row: 1 },
+  { leadName: 'V5', col: 3, row: 1 },
+  { leadName: 'III', col: 0, row: 2 },
+  { leadName: 'aVF', col: 1, row: 2 },
+  { leadName: 'V3', col: 2, row: 2 },
+  { leadName: 'V6', col: 3, row: 2 }
+];
+
+export function build12LeadStripFromGridScan(
+  cells: Ecg12LeadCellResult[],
+  primary: EcgImageAnalysisResult | null
+): EcgGeneratedStrip | null {
+  const validCells = cells.filter((c) => c.analysis.ok && c.analysis.samplesMmY.length > 4);
+  if (validCells.length === 0) return null;
+
+  const calOffsetMm = 10;
+  const colWidthMm = 62.5; // 2.5s @ 25 mm/s
+  const widthMm = calOffsetMm + colWidthMm * 4;
+  const rowHeightMm = 28;
+  const hasRhythm = validCells.some((c) => c.gridCol === -1);
+  const heightMm = rowHeightMm * (hasRhythm ? 4 : 3);
+
+  const leads = validCells.map((cell) => {
+    const isFull = cell.gridCol === -1;
+    const rowTopMm = cell.gridRow * rowHeightMm;
+    const baselineMm = rowTopMm + rowHeightMm * 0.62;
+    const xOriginMm = isFull ? calOffsetMm : calOffsetMm + cell.gridCol * colWidthMm;
+    const spanMm = isFull ? colWidthMm * 4 : colWidthMm;
+    const samples = cell.analysis.samplesMmY;
+    const n = Math.max(2, samples.length);
+
+    const segs: string[] = [];
+    if (isFull || cell.gridCol === 0) {
+      segs.push(
+        `M 0 ${baselineMm.toFixed(2)} L 2 ${baselineMm.toFixed(2)} L 2 ${(baselineMm - 10).toFixed(2)} L 7 ${(baselineMm - 10).toFixed(2)} L 7 ${baselineMm.toFixed(2)} L ${calOffsetMm} ${baselineMm.toFixed(2)}`
+      );
+    }
+
+    let started = isFull || cell.gridCol === 0;
+    for (let i = 0; i < samples.length; i += 1) {
+      const xMm = xOriginMm + (i / (n - 1)) * spanMm;
+      const clamped = Math.max(-10.5, Math.min(13.5, samples[i]));
+      const yMm = Math.max(rowTopMm + 3.5, Math.min(rowTopMm + rowHeightMm - 1.5, baselineMm - clamped));
+      if (!started) {
+        segs.push(`M ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
+        started = true;
+      } else {
+        segs.push(`L ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
+      }
+    }
+
+    const rPeaksMm = (cell.analysis.rPeaksMm || [])
+      .map((p) => {
+        const frac = cell.analysis.widthMm > 1 ? p / cell.analysis.widthMm : 0;
+        return Number((xOriginMm + frac * spanMm).toFixed(2));
+      })
+      .filter((x) => x > xOriginMm && x < xOriginMm + spanMm);
+
+    return {
+      leadName: cell.leadName,
+      gridCol: cell.gridCol,
+      gridRow: cell.gridRow,
+      pathD: segs.join(' '),
+      rPeaksMm
+    };
+  });
+
+  const primaryCondId = primary?.suspectedPatterns?.[0] || 'nsr';
+  const matchedCondition =
+    ECG_CONDITIONS.find((c) => c.id === primaryCondId) || ECG_CONDITIONS[0];
+
+  return {
+    seed: Date.now() % 999999,
+    condition: matchedCondition,
+    heartRateBpm: primary?.heartRateBpm || 75,
+    prMs: primary?.prMs || 0,
+    qrsMs: primary?.qrsMs || 90,
+    rrMmAvg: primary?.heartRateBpm ? Number(((60 / primary.heartRateBpm) * 25).toFixed(2)) : 20,
+    durationSec: 10,
+    widthMm,
+    heightMm,
+    layout: '12lead',
+    leads,
+    clueRangeMm: [28, 75]
+  };
+}
+
+/**
+ * Slices a user-cropped 12-Lead ECG image box into all 12 standard lead cells
+ * (4x3 or 4x3 + Rhythm II) and runs the offline OpenCV/Kotlin digitizer on each lead independently.
+ */
+export async function analyzeEcg12LeadGridOffline(
+  dataUrl: string,
+  options: {
+    layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
+    paperSpeedMmPerSec?: number;
+    cropTopRatio: number;
+    cropBottomRatio: number;
+    cropLeftRatio: number;
+    cropRightRatio: number;
+    rotationDeg?: number;
+  }
+): Promise<Ecg12LeadScanResult> {
+  const speed = options.paperSpeedMmPerSec ?? 25;
+  const rot = options.rotationDeg ?? 0;
+  const top = Math.max(0, Math.min(0.85, options.cropTopRatio));
+  const bottom = Math.max(top + 0.15, Math.min(1, options.cropBottomRatio));
+  const left = Math.max(0, Math.min(0.85, options.cropLeftRatio));
+  const right = Math.max(left + 0.15, Math.min(1, options.cropRightRatio));
+
+  const totalH = bottom - top;
+  const totalW = right - left;
+  const rowCount = options.layoutMode === 'grid_4x3_rhythm' ? 4 : 3;
+  const rowH = totalH / rowCount;
+  const colW = totalW / 4;
+
+  const results: Ecg12LeadCellResult[] = [];
+
+  for (const cell of GRID_12_CELLS) {
+    const cTop = top + cell.row * rowH;
+    const cBot = top + (cell.row + 1) * rowH;
+    const cLeft = left + cell.col * colW;
+    const cRight = left + (cell.col + 1) * colW;
+    const res = await analyzeEcgImageOffline(dataUrl, {
+      paperSpeedMmPerSec: speed,
+      stripDurationSec: 2.5,
+      bandMode: 'auto',
+      cropTopRatio: cTop,
+      cropBottomRatio: cBot,
+      cropLeftRatio: cLeft,
+      cropRightRatio: cRight,
+      rotationDeg: rot
+    });
+    results.push({
+      leadName: cell.leadName,
+      gridCol: cell.col,
+      gridRow: cell.row,
+      topRatio: cTop,
+      bottomRatio: cBot,
+      leftRatio: cLeft,
+      rightRatio: cRight,
+      analysis: res
+    });
+  }
+
+  if (options.layoutMode === 'grid_4x3_rhythm') {
+    const rTop = top + 3 * rowH;
+    const rBot = bottom;
+    const res = await analyzeEcgImageOffline(dataUrl, {
+      paperSpeedMmPerSec: speed,
+      stripDurationSec: 10.0,
+      bandMode: 'auto',
+      cropTopRatio: rTop,
+      cropBottomRatio: rBot,
+      cropLeftRatio: left,
+      cropRightRatio: right,
+      rotationDeg: rot
+    });
+    results.push({
+      leadName: 'Rhythm II',
+      gridCol: -1,
+      gridRow: 3,
+      topRatio: rTop,
+      bottomRatio: rBot,
+      leftRatio: left,
+      rightRatio: right,
+      analysis: res
+    });
+  }
+
+  const valid = results.filter((r) => r.analysis.ok);
+  const rhythmCell = results.find((r) => r.leadName === 'Rhythm II' && r.analysis.ok);
+  const lead2Cell = results.find((r) => r.leadName === 'II' && r.analysis.ok);
+  const primaryAnalysis =
+    rhythmCell?.analysis ||
+    lead2Cell?.analysis ||
+    valid.sort((a, b) => b.analysis.confidencePercent - a.analysis.confidencePercent)[0]?.analysis ||
+    null;
+
+  return {
+    ok: valid.length > 0,
+    layoutMode: options.layoutMode,
+    leads: results,
+    strip12Lead: build12LeadStripFromGridScan(results, primaryAnalysis),
+    primaryAnalysis
+  };
+}

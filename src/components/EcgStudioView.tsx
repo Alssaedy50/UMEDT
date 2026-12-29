@@ -9,6 +9,9 @@ import {
   Compass,
   Copy,
   Cpu,
+  Eye,
+  EyeOff,
+  Grid3X3,
   Download,
   FileCode2,
   FlaskConical,
@@ -36,13 +39,17 @@ import {
   EcgLeadLayout,
   EcgQuestionMode,
   generateDynamicEcgQuestion,
-  generateEcgStrip
+  generateEcgStrip,
+  StandardLeadName
 } from '../services/ecgGeneratorService';
 import {
+  analyzeEcg12LeadGridOffline,
   analyzeEcgImageOffline,
   buildInteractiveStripFromAnalysis,
+  Ecg12LeadScanResult,
   EcgImageAnalysisResult,
-  EcgScanBandMode
+  EcgScanBandMode,
+  EcgScanLayoutMode
 } from '../services/ecgImageAnalyzerService';
 import {
   buildEcgAiPrompt,
@@ -213,6 +220,10 @@ function buildStripForSavedCase(saved: SavedEcgCase) {
     return generateEcgStrip(saved.conditionId, {
       layout: '12lead',
       overrideHr: saved.overrideHr || saved.heartRateBpm,
+      overridePrMs: saved.prMs,
+      overrideQrsMs: saved.qrsMs,
+      overrideAxisLabel: saved.axisLabel,
+      perLeadOverrides: saved.perLeadOverrides,
       seed: 2026 + saved.id.length * 17
     });
   }
@@ -252,9 +263,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
   // Prompt Generator & JSON Importer modals
   const [showPromptModal, setShowPromptModal] = useState(false);
-  const [promptTopic, setPromptTopic] = useState('Arrhythmias, AV Blocks & Acute STEMI');
-  const [promptCount, setPromptCount] = useState<number>(8);
+  const [promptMode, setPromptMode] = useState<'photo_twin' | 'topic_pack'>('photo_twin');
+  const [promptTopic, setPromptTopic] = useState('');
+  const [promptCount, setPromptCount] = useState<number>(1);
   const [promptDifficulty, setPromptDifficulty] = useState<'foundational' | 'clinical' | 'osce_hard'>('clinical');
+  const [promptDetailLevel, setPromptDetailLevel] = useState<'standard' | 'consultant'>('consultant');
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
 
@@ -283,13 +296,18 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [scanRotationDeg, setScanRotationDeg] = useState(0);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<EcgImageAnalysisResult | null>(null);
-  const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'overlay' | 'crop'>('digitized');
+  const [scanLayoutMode, setScanLayoutMode] = useState<EcgScanLayoutMode>('grid_4x3');
+  const [grid12Result, setGrid12Result] = useState<Ecg12LeadScanResult | null>(null);
+  const [selectedGridLeadName, setSelectedGridLeadName] = useState<string>('II');
+  const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'overlay' | 'crop'>('crop');
   const [saveTitle, setSaveTitle] = useState('');
   const [scannedLeads, setScannedLeads] = useState<ScannedLeadSnapshot[]>([]);
 
-  // Local ECG Case Bank + Bank Quiz Mode
+  // Local ECG Case Bank + Bank Quiz Mode + OSCE Blind Mode + Per-Lead Inspector
   const [savedCases, setSavedCases] = useState<SavedEcgCase[]>(() => loadSavedEcgCases());
   const [activeBankCase, setActiveBankCase] = useState<SavedEcgCase | null>(null);
+  const [bankBlindMode, setBankBlindMode] = useState(false);
+  const [selectedBankLead, setSelectedBankLead] = useState<StandardLeadName>('V2');
   const [bankQuizQueue, setBankQuizQueue] = useState<SavedEcgCase[] | null>(null);
   const [bankQuizIdx, setBankQuizIdx] = useState(0);
   const [bankQuizSelectedId, setBankQuizSelectedId] = useState<string | null>(null);
@@ -436,6 +454,71 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     }
   };
 
+  const run12LeadGridAnalysis = async (
+    dataUrl: string,
+    mode: 'grid_4x3' | 'grid_4x3_rhythm',
+    box: { top: number; bottom: number; left: number; right: number },
+    rotDeg: number
+  ) => {
+    setIsAnalyzing(true);
+    try {
+      const res = await analyzeEcg12LeadGridOffline(dataUrl, {
+        layoutMode: mode,
+        paperSpeedMmPerSec: scanSpeedMmSec,
+        cropTopRatio: box.top / 100,
+        cropBottomRatio: box.bottom / 100,
+        cropLeftRatio: box.left / 100,
+        cropRightRatio: box.right / 100,
+        rotationDeg: rotDeg
+      });
+      setGrid12Result(res);
+      if (res.ok && res.primaryAnalysis) {
+        setAnalysis(res.primaryAnalysis);
+        const firstOk = res.leads.find((l) => l.leadName === 'II' && l.analysis.ok) || res.leads.find((l) => l.analysis.ok);
+        if (firstOk) setSelectedGridLeadName(firstOk.leadName);
+        setScannerDisplayMode('overlay');
+        const okCount = res.leads.filter((l) => l.analysis.ok).length;
+        showToast(`Digitized ${okCount}/${res.leads.length} ECG leads offline`, 'success');
+      } else {
+        showToast('Could not detect leads inside selected grid box. Adjust crop borders.', 'info');
+      }
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleStartConfiguredScan = () => {
+    if (!uploadedDataUrl) return;
+    const top = Math.min(cropTopPct, cropBottomPct - 10);
+    const bot = Math.max(cropBottomPct, top + 10);
+    const left = Math.min(cropLeftPct, cropRightPct - 12);
+    const right = Math.max(cropRightPct, left + 12);
+    setUseCustomCrop(true);
+    setCropTopPct(top);
+    setCropBottomPct(bot);
+    setCropLeftPct(left);
+    setCropRightPct(right);
+
+    if (scanLayoutMode === 'single') {
+      setGrid12Result(null);
+      void runOfflineImageAnalysis(
+        uploadedDataUrl,
+        scanSpeedMmSec,
+        scanDurationSec,
+        scanBandMode,
+        { top, bottom: bot, left, right },
+        scanRotationDeg
+      );
+    } else {
+      void run12LeadGridAnalysis(
+        uploadedDataUrl,
+        scanLayoutMode,
+        { top, bottom: bot, left, right },
+        scanRotationDeg
+      );
+    }
+  };
+
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -444,12 +527,17 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (dataUrl) {
         setUploadedDataUrl(dataUrl);
-        setUseCustomCrop(false);
-        setCropLeftPct(0);
-        setCropRightPct(100);
+        setAnalysis(null);
+        setGrid12Result(null);
+        setUseCustomCrop(true);
+        setCropTopPct(4);
+        setCropBottomPct(96);
+        setCropLeftPct(2);
+        setCropRightPct(98);
         setScanRotationDeg(0);
         setScannedLeads([]);
-        void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, null, 0);
+        setScannerDisplayMode('crop');
+        showToast('Adjust the crop box (12-Lead or Single Lead) then tap Scan', 'info');
       }
     };
     reader.readAsDataURL(file);
@@ -959,6 +1047,177 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             </button>
           )}
 
+          {uploadedDataUrl && (!analysis || !analysis.ok) && !isAnalyzing && (
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300/70 dark:border-emerald-800/60 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Grid3X3 className="w-4 h-4 text-emerald-500" />
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                      Pre-Scan Crop & Layout
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'grid_4x3', label: '12-Lead (4×3)' },
+                        { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
+                        { id: 'single', label: 'Single / Custom' }
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setScanLayoutMode(m.id);
+                          if (m.id === 'single') {
+                            setCropTopPct(34);
+                            setCropBottomPct(62);
+                          } else {
+                            setCropTopPct(4);
+                            setCropBottomPct(96);
+                            setCropLeftPct(2);
+                            setCropRightPct(98);
+                          }
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
+                          scanLayoutMode === m.id
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
+                  <img
+                    src={uploadedDataUrl}
+                    alt="Pre-Scan ECG Crop Preview"
+                    className="w-full h-auto block"
+                    style={
+                      Math.abs(scanRotationDeg) > 0.05
+                        ? { transform: `rotate(${scanRotationDeg}deg)` }
+                        : undefined
+                    }
+                  />
+                  <div
+                    className="pointer-events-none absolute border-2 border-emerald-400 bg-emerald-400/10"
+                    style={{
+                      top: `${cropTopPct}%`,
+                      height: `${Math.max(8, cropBottomPct - cropTopPct)}%`,
+                      left: `${cropLeftPct}%`,
+                      width: `${Math.max(12, cropRightPct - cropLeftPct)}%`
+                    }}
+                  >
+                    {scanLayoutMode !== 'single' && (
+                      <div
+                        className={`w-full h-full grid grid-cols-4 ${
+                          scanLayoutMode === 'grid_4x3_rhythm' ? 'grid-rows-4' : 'grid-rows-3'
+                        }`}
+                      >
+                        {['I', 'aVR', 'V1', 'V4', 'II', 'aVL', 'V2', 'V5', 'III', 'aVF', 'V3', 'V6'].map(
+                          (ln) => (
+                            <div
+                              key={ln}
+                              className="border border-cyan-300/60 flex items-start justify-start p-0.5"
+                            >
+                              <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-cyan-300">
+                                {ln}
+                              </span>
+                            </div>
+                          )
+                        )}
+                        {scanLayoutMode === 'grid_4x3_rhythm' && (
+                          <div className="col-span-4 border border-amber-300/70 flex items-start justify-start p-0.5">
+                            <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
+                              Rhythm II
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[10px] text-slate-500 space-y-0.5">
+                    <span>Top ({cropTopPct}%)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={85}
+                      value={cropTopPct}
+                      onChange={(e) => setCropTopPct(Math.min(Number(e.target.value), cropBottomPct - 10))}
+                      className="w-full accent-emerald-600"
+                    />
+                  </label>
+                  <label className="text-[10px] text-slate-500 space-y-0.5">
+                    <span>Bottom ({cropBottomPct}%)</span>
+                    <input
+                      type="range"
+                      min={15}
+                      max={100}
+                      value={cropBottomPct}
+                      onChange={(e) => setCropBottomPct(Math.max(Number(e.target.value), cropTopPct + 10))}
+                      className="w-full accent-emerald-600"
+                    />
+                  </label>
+                  <label className="text-[10px] text-slate-500 space-y-0.5">
+                    <span>Left ({cropLeftPct}%)</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={80}
+                      value={cropLeftPct}
+                      onChange={(e) => setCropLeftPct(Math.min(Number(e.target.value), cropRightPct - 12))}
+                      className="w-full accent-sky-600"
+                    />
+                  </label>
+                  <label className="text-[10px] text-slate-500 space-y-0.5">
+                    <span>Right ({cropRightPct}%)</span>
+                    <input
+                      type="range"
+                      min={20}
+                      max={100}
+                      value={cropRightPct}
+                      onChange={(e) => setCropRightPct(Math.max(Number(e.target.value), cropLeftPct + 12))}
+                      className="w-full accent-sky-600"
+                    />
+                  </label>
+                </div>
+
+                <label className="block text-[10px] text-slate-500 space-y-0.5">
+                  <span>Tilt ({scanRotationDeg >= 0 ? `+${scanRotationDeg.toFixed(1)}°` : `${scanRotationDeg.toFixed(1)}°`})</span>
+                  <input
+                    type="range"
+                    min={-10}
+                    max={10}
+                    step={0.5}
+                    value={scanRotationDeg}
+                    onChange={(e) => setScanRotationDeg(Number(e.target.value))}
+                    className="w-full accent-rose-600"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleStartConfiguredScan}
+                  className="w-full h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <Activity className="w-4 h-4" />
+                  <span>
+                    {scanLayoutMode === 'single'
+                      ? 'Scan Selected Area (Offline)'
+                      : 'Scan All 12 Leads (Offline OpenCV)'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {uploadedDataUrl && analysis && analysis.ok && digitizedStrip && !isAnalyzing && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1018,7 +1277,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
               {scannerDisplayMode === 'digitized' ? (
                 <EcgInteractiveViewer
-                  strip={digitizedStrip}
+                  strip={grid12Result?.strip12Lead || digitizedStrip}
                   showCalipersDefault={true}
                   showVisualClue={true}
                 />
@@ -1045,33 +1304,68 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         strokeWidth="2.5"
                         strokeDasharray="8 6"
                       />
-                      {analysis.overlayNormX &&
-                        analysis.overlayNormY &&
-                        analysis.overlayNormX.length > 2 && (
-                          <polyline
-                            fill="none"
-                            stroke="#22d3ee"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            points={analysis.overlayNormX
-                              .map((nx, idx) => `${(nx * 1000).toFixed(1)},${((analysis.overlayNormY?.[idx] ?? 0.5) * 1000).toFixed(1)}`)
-                              .join(' ')}
-                          />
-                        )}
-                      {analysis.rPeakNormX &&
-                        analysis.rPeakNormY &&
-                        analysis.rPeakNormX.map((rx, idx) => (
-                          <circle
-                            key={`rpk-${idx}`}
-                            cx={rx * 1000}
-                            cy={(analysis.rPeakNormY?.[idx] ?? 0.5) * 1000}
-                            r="7"
-                            fill="#f59e0b"
-                            stroke="#020617"
-                            strokeWidth="2"
-                          />
-                        ))}
+                      {grid12Result && grid12Result.ok ? (
+                        grid12Result.leads.map((cell) => {
+                          const isSel = cell.leadName === selectedGridLeadName;
+                          const ox = cell.analysis.overlayNormX;
+                          const oy = cell.analysis.overlayNormY;
+                          return (
+                            <g key={cell.leadName}>
+                              <rect
+                                x={cell.leftRatio * 1000}
+                                y={cell.topRatio * 1000}
+                                width={Math.max(20, (cell.rightRatio - cell.leftRatio) * 1000)}
+                                height={Math.max(20, (cell.bottomRatio - cell.topRatio) * 1000)}
+                                fill={isSel ? 'rgba(34, 211, 238, 0.12)' : 'transparent'}
+                                stroke={isSel ? 'rgba(34, 211, 238, 0.95)' : 'rgba(52, 211, 153, 0.45)'}
+                                strokeWidth={isSel ? '2.5' : '1.2'}
+                              />
+                              {ox && oy && ox.length > 2 && (
+                                <polyline
+                                  fill="none"
+                                  stroke={isSel ? '#f43f5e' : '#22d3ee'}
+                                  strokeWidth={isSel ? '2.6' : '2.0'}
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  points={ox
+                                    .map((nx, idx) => `${(nx * 1000).toFixed(1)},${((oy[idx] ?? 0.5) * 1000).toFixed(1)}`)
+                                    .join(' ')}
+                                />
+                              )}
+                            </g>
+                          );
+                        })
+                      ) : (
+                        <>
+                          {analysis.overlayNormX &&
+                            analysis.overlayNormY &&
+                            analysis.overlayNormX.length > 2 && (
+                              <polyline
+                                fill="none"
+                                stroke="#22d3ee"
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                points={analysis.overlayNormX
+                                  .map((nx, idx) => `${(nx * 1000).toFixed(1)},${((analysis.overlayNormY?.[idx] ?? 0.5) * 1000).toFixed(1)}`)
+                                  .join(' ')}
+                              />
+                            )}
+                          {analysis.rPeakNormX &&
+                            analysis.rPeakNormY &&
+                            analysis.rPeakNormX.map((rx, idx) => (
+                              <circle
+                                key={`rpk-${idx}`}
+                                cx={rx * 1000}
+                                cy={(analysis.rPeakNormY?.[idx] ?? 0.5) * 1000}
+                                r="7"
+                                fill="#f59e0b"
+                                stroke="#020617"
+                                strokeWidth="2"
+                              />
+                            ))}
+                        </>
+                      )}
                     </svg>
                   </div>
                   <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300">
@@ -1093,6 +1387,38 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       Adjust Crop / Tilt
                     </button>
                   </div>
+                  {grid12Result && grid12Result.ok && (
+                    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2 space-y-1.5">
+                      <div className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400">
+                        12-Lead Inspector (Tap any lead to view its measurements):
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {grid12Result.leads.map((cell) => {
+                          const isSel = cell.leadName === selectedGridLeadName;
+                          return (
+                            <button
+                              key={cell.leadName}
+                              type="button"
+                              onClick={() => {
+                                setSelectedGridLeadName(cell.leadName);
+                                if (cell.analysis.ok) setAnalysis(cell.analysis);
+                              }}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-mono font-extrabold border ${
+                                isSel
+                                  ? 'bg-rose-600 text-white border-rose-600'
+                                  : cell.analysis.ok
+                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                                    : 'bg-slate-50 dark:bg-slate-900 text-slate-400 border-slate-200/50 dark:border-slate-800'
+                              }`}
+                            >
+                              {cell.leadName}
+                              {cell.analysis.ok ? ` (${cell.analysis.stDeviationMm >= 0 ? '+' : ''}${Number(cell.analysis.stDeviationMm).toFixed(1)})` : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -1148,32 +1474,43 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            const top = Math.min(cropTopPct, cropBottomPct - 10);
-                            const bot = Math.max(cropBottomPct, top + 10);
-                            const left = Math.min(cropLeftPct, cropRightPct - 15);
-                            const right = Math.max(cropRightPct, left + 15);
-                            setUseCustomCrop(true);
-                            setCropTopPct(top);
-                            setCropBottomPct(bot);
-                            setCropLeftPct(left);
-                            setCropRightPct(right);
-                            void runOfflineImageAnalysis(
-                              uploadedDataUrl,
-                              scanSpeedMmSec,
-                              scanDurationSec,
-                              scanBandMode,
-                              { top, bottom: bot, left, right },
-                              scanRotationDeg
-                            );
-                          }}
+                          onClick={handleStartConfiguredScan}
                           className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold"
                         >
-                          Apply
+                          {scanLayoutMode === 'single' ? 'Scan Area' : 'Scan 12-Lead'}
                         </button>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      {(
+                        [
+                          { id: 'grid_4x3', label: '12-Lead (4×3)' },
+                          { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
+                          { id: 'single', label: 'Single / Custom' }
+                        ] as const
+                      ).map((m) => (
+                        <button
+                          key={`post-${m.id}`}
+                          type="button"
+                          onClick={() => {
+                            setScanLayoutMode(m.id);
+                            setUseCustomCrop(true);
+                            if (m.id !== 'single') {
+                              setCropTopPct(4);
+                              setCropBottomPct(96);
+                              setCropLeftPct(2);
+                              setCropRightPct(98);
+                            }
+                          }}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                            scanLayoutMode === m.id
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
                       {(
                         [
                           { label: 'Rhythm II', top: 72, bottom: 98, left: 0, right: 100 },
@@ -1707,22 +2044,39 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setActiveBankCase(null)}
-                  className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"
+                  onClick={() => {
+                    setActiveBankCase(null);
+                    setBankBlindMode(false);
+                  }}
+                  className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>All Cases</span>
                 </button>
+
                 <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400 truncate">
-                  {activeBankCase.titleEn}
+                  {bankBlindMode ? 'OSCE Blind Mode (Hidden)' : activeBankCase.titleEn}
                 </span>
+
+                <button
+                  type="button"
+                  onClick={() => setBankBlindMode((v) => !v)}
+                  className={`h-8 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center gap-1 shrink-0 ${
+                    bankBlindMode
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {bankBlindMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  <span>{bankBlindMode ? 'Reveal' : 'Blind'}</span>
+                </button>
               </div>
 
               {activeBankStrip ? (
                 <EcgInteractiveViewer
                   strip={activeBankStrip}
                   showCalipersDefault={false}
-                  showVisualClue={true}
+                  showVisualClue={!bankBlindMode}
                 />
               ) : activeBankCase.imageDataUrl ? (
                 <img
@@ -1732,12 +2086,166 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 />
               ) : null}
 
-              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
-                <StructuredExplanationView
-                  text={`${activeBankCase.explanationEn}\n★ HIGH-YIELD: ${activeBankCase.highYieldEn || activeBankCase.highYieldAr}`}
-                  primaryAnswer={activeBankCase.titleEn}
-                />
-              </div>
+              {bankBlindMode ? (
+                <button
+                  type="button"
+                  onClick={() => setBankBlindMode(false)}
+                  className="w-full rounded-2xl bg-amber-500/15 border border-amber-500/40 p-4 text-center space-y-1"
+                >
+                  <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                    OSCE Blind Mode Active
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                    Inspect the 12-Lead ECG & Digital Calipers first, then tap here to reveal Per-Lead Findings & Final Diagnosis.
+                  </div>
+                </button>
+              ) : (
+                <>
+                  {/* Per-Lead 12-Lead Breakdown Card (from Photo-to-12-Lead AI Twin) */}
+                  {activeBankCase.perLeadOverrides &&
+                    Object.keys(activeBankCase.perLeadOverrides).length > 0 && (
+                      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                            Per-Lead Clinical Analysis (12-Lead Breakdown)
+                          </span>
+                          {activeBankCase.axisLabel && (
+                            <span className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                              {activeBankCase.axisLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {(
+                            ['I', 'aVR', 'V1', 'V4', 'II', 'aVL', 'V2', 'V5', 'III', 'aVF', 'V3', 'V6'] as StandardLeadName[]
+                          ).map((ln) => {
+                            const info = activeBankCase.perLeadOverrides?.[ln];
+                            const isAbn = Boolean(info?.abnormal);
+                            const isSel = selectedBankLead === ln;
+                            return (
+                              <button
+                                key={ln}
+                                type="button"
+                                onClick={() => setSelectedBankLead(ln)}
+                                className={`px-2 py-1.5 rounded-xl text-[11px] font-mono font-extrabold border transition-all ${
+                                  isSel
+                                    ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                                    : isAbn
+                                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/50'
+                                      : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                {ln}
+                                {isAbn ? ' •' : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {(() => {
+                          const det = activeBankCase.perLeadOverrides?.[selectedBankLead];
+                          if (!det) {
+                            return (
+                              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5 text-[11px] text-slate-500">
+                                Lead {selectedBankLead}: No specific abnormality recorded.
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 p-2.5 space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                                  Lead {selectedBankLead}{' '}
+                                  <span
+                                    className={`ml-1 px-1.5 py-0.5 rounded text-[9px] ${
+                                      det.abnormal
+                                        ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                                        : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                    }`}
+                                  >
+                                    {det.abnormal ? 'Abnormal' : 'Normal'}
+                                  </span>
+                                </span>
+                                <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                                  {typeof det.stMm === 'number' && (
+                                    <span>ST {det.stMm >= 0 ? `+${det.stMm}` : det.stMm}mm</span>
+                                  )}
+                                  {typeof det.qDepthMm === 'number' && det.qDepthMm > 0 && (
+                                    <span>Q {det.qDepthMm}mm</span>
+                                  )}
+                                  {typeof det.tScale === 'number' && det.tScale < 0 && <span>T-Inv</span>}
+                                </div>
+                              </div>
+                              {det.findingAr && (
+                                <p className="text-xs font-bold text-slate-800 dark:text-slate-100" dir="rtl">
+                                  {det.findingAr}
+                                </p>
+                              )}
+                              {det.findingEn && (
+                                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                  {det.findingEn}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
+
+                  {/* Final Diagnosis + Differentials + Management */}
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+                    <div className="space-y-0.5">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-500">
+                        Final Diagnosis
+                      </div>
+                      <div className="text-sm font-black text-slate-900 dark:text-white">
+                        {activeBankCase.titleEn}
+                      </div>
+                      {activeBankCase.titleAr && activeBankCase.titleAr !== activeBankCase.titleEn && (
+                        <div className="text-xs font-bold text-slate-700 dark:text-slate-200" dir="rtl">
+                          {activeBankCase.titleAr}
+                        </div>
+                      )}
+                    </div>
+
+                    {((activeBankCase.differentialsAr && activeBankCase.differentialsAr.length > 0) ||
+                      (activeBankCase.differentialsEn && activeBankCase.differentialsEn.length > 0)) && (
+                      <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-2.5 space-y-1">
+                        <div className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300">
+                          Differential Diagnoses
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(activeBankCase.differentialsEn || activeBankCase.differentialsAr || []).map(
+                            (d, i) => (
+                              <span
+                                key={`diff-${i}`}
+                                className="px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 text-[10px] font-bold text-slate-700 dark:text-slate-200 border border-amber-500/20"
+                              >
+                                {d}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeBankCase.managementAr && (
+                      <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-2.5 space-y-0.5" dir="rtl">
+                        <div className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          التدبير السريري الفوري
+                        </div>
+                        <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                          {activeBankCase.managementAr}
+                        </p>
+                      </div>
+                    )}
+
+                    <StructuredExplanationView
+                      text={`${activeBankCase.explanationEn || activeBankCase.explanationAr}\n★ HIGH-YIELD: ${activeBankCase.highYieldAr || activeBankCase.highYieldEn}`}
+                      primaryAnswer={activeBankCase.titleEn}
+                    />
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -1838,66 +2346,163 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               </button>
             </div>
 
-            <input
-              type="text"
-              value={promptTopic}
-              onChange={(e) => setPromptTopic(e.target.value)}
-              placeholder="Lecture or topic focus..."
-              className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
-            />
-
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1">
-                {[5, 8, 12, 20].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setPromptCount(n)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold ${
-                      promptCount === n
-                        ? 'bg-violet-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1">
-                {(
-                  [
-                    { id: 'foundational', label: 'Basic' },
-                    { id: 'clinical', label: 'Clinical' },
-                    { id: 'osce_hard', label: 'OSCE' }
-                  ] as const
-                ).map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setPromptDifficulty(d.id)}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-bold ${
-                      promptDifficulty === d.id
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setPromptMode('photo_twin');
+                  setPromptCount(1);
+                }}
+                className={`py-1.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                  promptMode === 'photo_twin'
+                    ? 'bg-violet-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                From Photo(s) → 12-Lead
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPromptMode('topic_pack');
+                  setPromptCount(8);
+                }}
+                className={`py-1.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                  promptMode === 'topic_pack'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Topic Pack (Bank)
+              </button>
             </div>
+
+            {promptMode === 'photo_twin' ? (
+              <>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Attach your ECG photo(s) to ChatGPT or Gemini with this prompt to get a full 12-Lead interactive JSON twin (per-lead morphology, per-lead problems, differentials & final diagnosis).
+                </p>
+
+                <input
+                  type="text"
+                  value={promptTopic}
+                  onChange={(e) => setPromptTopic(e.target.value)}
+                  placeholder="Optional clinical context (e.g. 58yo male chest pain)..."
+                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                />
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] font-bold text-slate-500 mr-1">Photos:</span>
+                    {[1, 2, 4, 8].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setPromptCount(n)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold ${
+                          promptCount === n
+                            ? 'bg-violet-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'standard', label: 'Standard' },
+                        { id: 'consultant', label: 'Consultant' }
+                      ] as const
+                    ).map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setPromptDetailLevel(d.id)}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-bold ${
+                          promptDetailLevel === d.id
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  value={promptTopic}
+                  onChange={(e) => setPromptTopic(e.target.value)}
+                  placeholder="Lecture or topic focus (e.g. AV Blocks & STEMI)..."
+                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                />
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {[5, 8, 12, 20].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setPromptCount(n)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold ${
+                          promptCount === n
+                            ? 'bg-violet-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'foundational', label: 'Basic' },
+                        { id: 'clinical', label: 'Clinical' },
+                        { id: 'osce_hard', label: 'OSCE' }
+                      ] as const
+                    ).map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setPromptDifficulty(d.id)}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-bold ${
+                          promptDifficulty === d.id
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
 
             <button
               type="button"
               onClick={async () => {
                 const text = buildEcgAiPrompt({
+                  mode: promptMode,
                   topic: promptTopic,
                   count: promptCount,
-                  difficulty: promptDifficulty
+                  difficulty: promptDifficulty,
+                  detailLevel: promptDetailLevel
                 });
                 try {
                   await navigator.clipboard.writeText(text);
-                  showToast('Copied ECG prompt to clipboard', 'success');
+                  showToast(
+                    promptMode === 'photo_twin'
+                      ? 'Copied Photo-to-12-Lead JSON prompt'
+                      : 'Copied ECG Topic Pack prompt',
+                    'success'
+                  );
                 } catch {
                   showToast('Could not access clipboard', 'info');
                 }
@@ -1906,7 +2511,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               className="w-full h-10 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold flex items-center justify-center gap-2"
             >
               <Copy className="w-4 h-4" />
-              <span>Copy Generation Prompt</span>
+              <span>
+                {promptMode === 'photo_twin'
+                  ? 'Copy Photo-to-12-Lead Prompt'
+                  : 'Copy Topic Pack Prompt'}
+              </span>
             </button>
           </div>
         </div>

@@ -1,4 +1,8 @@
-import type { EcgConditionId } from './ecgGeneratorService';
+import type {
+  EcgConditionId,
+  EcgLeadMorphologyOverride,
+  StandardLeadName
+} from './ecgGeneratorService';
 
 export interface SavedEcgCase {
   id: string;
@@ -14,8 +18,17 @@ export interface SavedEcgCase {
   digitizedWidthMm?: number;
   rPeaksMm?: number[];
   heartRateBpm?: number;
+  prMs?: number;
   qrsMs?: number;
+  qtcMs?: number;
+  axisLabel?: string;
   stDeviationMm?: number;
+  /** Per-lead 12-lead morphology overrides + clinical findings (from Photo-to-12-Lead AI Twin) */
+  perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
+  differentialsEn?: string[];
+  differentialsAr?: string[];
+  managementEn?: string;
+  managementAr?: string;
   explanationEn: string;
   explanationAr: string;
   highYieldEn?: string;
@@ -187,6 +200,55 @@ export function deleteEcgCase(id: string): SavedEcgCase[] {
   return next;
 }
 
+const STANDARD_LEAD_KEYS: StandardLeadName[] = [
+  'I',
+  'II',
+  'III',
+  'aVR',
+  'aVL',
+  'aVF',
+  'V1',
+  'V2',
+  'V3',
+  'V4',
+  'V5',
+  'V6',
+  'Rhythm II'
+];
+
+function sanitizePerLeadMap(
+  rawObj: unknown
+): Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>> | undefined {
+  if (!rawObj || typeof rawObj !== 'object') return undefined;
+  const src = rawObj as Record<string, unknown>;
+  const out: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>> = {};
+  let count = 0;
+
+  for (const key of STANDARD_LEAD_KEYS) {
+    const entry =
+      src[key] ??
+      src[key.toLowerCase()] ??
+      src[key.toUpperCase()];
+    if (!entry || typeof entry !== 'object') continue;
+    const e = entry as Record<string, unknown>;
+    const item: EcgLeadMorphologyOverride = {};
+    if (typeof e.stMm === 'number' && Number.isFinite(e.stMm)) item.stMm = e.stMm;
+    if (typeof e.tScale === 'number' && Number.isFinite(e.tScale)) item.tScale = e.tScale;
+    if (typeof e.qDepthMm === 'number' && Number.isFinite(e.qDepthMm)) item.qDepthMm = e.qDepthMm;
+    if (typeof e.rScale === 'number' && Number.isFinite(e.rScale)) item.rScale = e.rScale;
+    if (typeof e.sScale === 'number' && Number.isFinite(e.sScale)) item.sScale = e.sScale;
+    if (typeof e.pPresent === 'boolean') item.pPresent = e.pPresent;
+    if (typeof e.abnormal === 'boolean') item.abnormal = e.abnormal;
+    if (typeof e.findingEn === 'string' && e.findingEn.trim()) item.findingEn = e.findingEn.trim();
+    if (typeof e.findingAr === 'string' && e.findingAr.trim()) item.findingAr = e.findingAr.trim();
+    if (Object.keys(item).length > 0) {
+      out[key] = item;
+      count += 1;
+    }
+  }
+  return count > 0 ? out : undefined;
+}
+
 export function parseImportedEcgJson(rawJson: string): {
   cases: SavedEcgCase[];
   errors: string[];
@@ -209,23 +271,43 @@ export function parseImportedEcgJson(rawJson: string): {
           : [parsed];
 
     list.forEach((raw: Record<string, unknown>, idx: number) => {
-      const titleEn = String(raw?.titleEn || raw?.diagnosisEn || raw?.nameEn || '').trim();
-      const titleAr = String(raw?.titleAr || raw?.diagnosisAr || raw?.nameAr || titleEn).trim();
+      const titleEn = String(
+        raw?.titleEn || raw?.finalDiagnosisEn || raw?.diagnosisEn || raw?.nameEn || ''
+      ).trim();
+      const titleAr = String(
+        raw?.titleAr || raw?.finalDiagnosisAr || raw?.diagnosisAr || raw?.nameAr || titleEn
+      ).trim();
       if (!titleEn) {
-        errors.push(`Item #${idx + 1} is missing titleEn or diagnosisEn.`);
+        errors.push(`Item #${idx + 1} is missing titleEn or finalDiagnosisEn.`);
         return;
       }
+      const perLeadOverrides = sanitizePerLeadMap(raw?.perLead ?? raw?.perLeadOverrides ?? raw?.leads);
+      const differentialsEn = Array.isArray(raw?.differentialsEn)
+        ? raw.differentialsEn.map((d) => String(d).trim()).filter(Boolean)
+        : undefined;
+      const differentialsAr = Array.isArray(raw?.differentialsAr)
+        ? raw.differentialsAr.map((d) => String(d).trim()).filter(Boolean)
+        : undefined;
+
       cases.push({
         id: String(raw?.id || `ecg-imp-${Date.now()}-${idx}`),
         titleEn,
         titleAr,
         source: 'imported_json',
-        conditionId: raw?.conditionId ? (String(raw.conditionId) as EcgConditionId) : undefined,
+        conditionId: raw?.conditionId ? (String(raw.conditionId) as EcgConditionId) : 'nsr',
         overrideHr: typeof raw?.heartRateBpm === 'number' ? raw.heartRateBpm : undefined,
         imageDataUrl: typeof raw?.imageDataUrl === 'string' ? raw.imageDataUrl : undefined,
         heartRateBpm: typeof raw?.heartRateBpm === 'number' ? raw.heartRateBpm : undefined,
+        prMs: typeof raw?.prMs === 'number' ? raw.prMs : undefined,
         qrsMs: typeof raw?.qrsMs === 'number' ? raw.qrsMs : undefined,
+        qtcMs: typeof raw?.qtcMs === 'number' ? raw.qtcMs : undefined,
+        axisLabel: typeof raw?.axisLabel === 'string' ? raw.axisLabel.trim() : undefined,
         stDeviationMm: typeof raw?.stDeviationMm === 'number' ? raw.stDeviationMm : undefined,
+        perLeadOverrides,
+        differentialsEn,
+        differentialsAr,
+        managementEn: typeof raw?.managementEn === 'string' ? raw.managementEn.trim() : undefined,
+        managementAr: typeof raw?.managementAr === 'string' ? raw.managementAr.trim() : undefined,
         explanationEn: String(raw?.explanationEn || raw?.description || ''),
         explanationAr: String(raw?.explanationAr || ''),
         highYieldEn: String(raw?.highYieldEn || raw?.highYield || ''),
@@ -240,10 +322,79 @@ export function parseImportedEcgJson(rawJson: string): {
 }
 
 export function buildEcgAiPrompt(options: {
+  mode?: 'topic_pack' | 'photo_twin';
   topic: string;
   count: number;
   difficulty: 'foundational' | 'clinical' | 'osce_hard';
+  detailLevel?: 'standard' | 'consultant';
 }): string {
+  if (options.mode === 'photo_twin') {
+    const imgCount = Math.max(1, options.count || 1);
+    const depthNote =
+      options.detailLevel === 'consultant'
+        ? 'Consultant Cardiology depth: analyze every single lead (I, II, III, aVR, aVL, aVF, V1–V6) thoroughly, including subtle reciprocal changes, R-wave progression, Q-waves, T-wave polarity, axis, differentials, and immediate clinical management.'
+        : 'Focused Clinical depth: accurately report all abnormal leads, primary intervals, final diagnosis, differentials, and key high-yield pearl.';
+    const noteLine = options.topic.trim()
+      ? `Clinical Context / User Focus: "${options.topic.trim()}"`
+      : 'Clinical Context: Systematic 12-Lead ECG interpretation.';
+
+    return `You are a board-certified Consultant Cardiologist & Clinical Electrocardiographer.
+I am attaching ${imgCount} real 12-Lead ECG image(s) right below this prompt.
+${noteLine}
+Depth: ${depthNote}
+
+TASK:
+Perform a rigorous, medically accurate reading of EACH attached ECG image (${imgCount} total) and generate a single valid JSON object for direct import into the UMEDT 12-Lead Interactive ECG Simulator.
+Do NOT merge images or invent raw pixel arrays — instead, express the exact clinical morphology of every lead (I, II, III, aVR, aVL, aVF, V1, V2, V3, V4, V5, V6) using the parametric perLead fields below so UMEDT reconstructs a faithful interactive 12-Lead ECG with per-lead findings and final diagnosis.
+
+Return ONLY valid JSON matching this exact schema (no markdown commentary outside JSON):
+{
+  "cases": [
+    {
+      "id": "ecg-photo-twin-1",
+      "titleEn": "Exact Final ECG Diagnosis in English",
+      "titleAr": "التشخيص النهائي الدقيق بالعربية",
+      "conditionId": "closest base engine from: nsr, sinus_tachy, sinus_brady, sinus_arrhythmia, afib, aflutter, svt, pac, vtach, vfib, torsades, pvc, av_block_1, av_block_2_mobitz1, av_block_2_mobitz2, av_block_3, rbbb, lbbb, wpw, stemi_anterior, stemi_inferior, pericarditis, hyperkalemia, hypokalemia",
+      "heartRateBpm": 88,
+      "prMs": 160,
+      "qrsMs": 92,
+      "qtcMs": 420,
+      "axisLabel": "Normal Axis (+45 deg)",
+      "stDeviationMm": 0,
+      "perLead": {
+        "I":   { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal morphology", "findingAr": "شكل طبيعي" },
+        "II":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Upright sinus P wave", "findingAr": "موجة P جيبية طبيعية" },
+        "III": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "aVR": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Expected negative polarity", "findingAr": "قطبية سالبة طبيعية" },
+        "aVL": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "aVF": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "V1":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal rS complex", "findingAr": "مركب rS طبيعي" },
+        "V2":  { "stMm": 3.5, "tScale": 1.5, "qDepthMm": 0, "rScale": 0.4, "sScale": 1.0, "abnormal": true, "findingEn": "Convex ST elevation +3.5 mm with poor R progression", "findingAr": "ارتفاع ST محدّب +3.5 مم مع ضعف تدرّج موجة R" },
+        "V3":  { "stMm": 3.0, "tScale": 1.4, "qDepthMm": 0, "rScale": 0.5, "sScale": 1.0, "abnormal": true, "findingEn": "Convex ST elevation +3.0 mm", "findingAr": "ارتفاع ST محدّب +3.0 مم" },
+        "V4":  { "stMm": 2.0, "tScale": 1.2, "qDepthMm": 0, "rScale": 0.7, "sScale": 1.0, "abnormal": true, "findingEn": "ST elevation +2.0 mm", "findingAr": "ارتفاع ST بمقدار +2.0 مم" },
+        "V5":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "V6":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" }
+      },
+      "differentialsEn": ["Primary differential 1", "Primary differential 2"],
+      "differentialsAr": ["التشخيص التفريقي الأول", "التشخيص التفريقي الثاني"],
+      "explanationEn": "Systematic reading: 1. Rate & Rhythm 2. Axis 3. Intervals (PR/QRS/QTc) 4. Territorial ST-T & QRS changes 5. Final conclusion.",
+      "explanationAr": "قراءة منهجية كاملة: 1. المعدل والإيقاع 2. المحور 3. الفترات 4. تغيرات الليدات المصابة والمقابلة 5. الخلاصة التشخيصية.",
+      "managementAr": "أهم خطوة تدبير سريري فوري بالعربية.",
+      "highYieldAr": "معلومة امتحانية ذهبية مركزة في سطر واحد بالعربية."
+    }
+  ]
+}
+
+Strict Medical & Parameter Rules:
+- Produce exactly ${imgCount} item(s) in "cases" matching the order of attached images.
+- stMm: ST deviation in mm (+ elevation, - depression, 0 isoelectric).
+- tScale: 1.0 = normal upright T, -1.0 = inverted T, -1.5 = deep symmetric T inversion, 1.8 = hyperacute/peaked T, 0.2 = flattened T.
+- qDepthMm: 0 if no pathologic Q wave, or positive mm depth (e.g. 2.5) if pathologic Q wave is present.
+- rScale & sScale: 1.0 = normal height/depth; use <0.5 for poor R progression or low voltage, >1.5 for LVH/tall R or deep S.
+- Mark "abnormal": true ONLY on leads that actually show a real abnormality in the attached ECG image.
+- Never guess or fabricate findings not visible in the image; if a lead is cut off or unreadable, note that honestly in its findingEn/findingAr.`;
+  }
+
   return `You are a senior Cardiology & Clinical Physiology educator.
 Generate ${options.count} high-yield ECG training cases for the topic: "${options.topic || 'Core Clinical ECG & Arrhythmias'}" (Difficulty: ${options.difficulty}).
 
@@ -256,7 +407,10 @@ Return ONLY a valid JSON object matching this exact schema (no markdown commenta
       "titleAr": "التشخيص الدقيق بالعربية",
       "conditionId": "one of: nsr, sinus_tachy, sinus_brady, sinus_arrhythmia, afib, aflutter, svt, pac, vtach, vfib, torsades, pvc, av_block_1, av_block_2_mobitz1, av_block_2_mobitz2, av_block_3, rbbb, lbbb, wpw, stemi_anterior, stemi_inferior, pericarditis, hyperkalemia, hypokalemia",
       "heartRateBpm": 88,
+      "prMs": 160,
       "qrsMs": 92,
+      "qtcMs": 410,
+      "axisLabel": "Normal Axis",
       "stDeviationMm": 0,
       "explanationEn": "Description: 1. Rate & regularity 2. P wave & PR 3. QRS & ST-T morphology 4. Management",
       "explanationAr": "شرح منظم ومختصر بالعربية يوضح سبب التشخيص وأهم علامات التخطيط.",
