@@ -603,19 +603,19 @@ object NativeEcgEngine {
             if (cvCleaned) openCvUsed = true
 
             // Secondary horizontal cluster guard for any remaining non-OpenCV fallback or attached text
-            // Printed text forms wide horizontal dense ink clusters (>= 6 dark cols in 11-col window), whereas QRS spikes are narrow (1-3 cols)
-            val labelDistThresh = max(5f, states * 0.16f)
+            // Printed text (aVL, V2, V5, aVR) forms wide horizontal dense ink clusters (>= 5 dark cols in 9-col window), whereas QRS spikes are razor-thin (1-3 cols)
+            val labelDistThresh = max(3.5f, states * 0.11f)
             val rowRun = IntArray(w)
             for (s in 0 until states) {
                 if (abs(s - baseState) >= labelDistThresh) {
                     var winSum = 0
                     for (x in 0 until w) {
-                        val dark = if (colInk[x * states + s] > 42f) 1 else 0
+                        val dark = if (colInk[x * states + s] > 38f) 1 else 0
                         rowRun[x] = dark
                         winSum += dark
-                        if (x >= 11) winSum -= rowRun[x - 11]
-                        if (winSum >= 6) {
-                            val clearStart = max(0, x - 10)
+                        if (x >= 9) winSum -= rowRun[x - 9]
+                        if (winSum >= 5) {
+                            val clearStart = max(0, x - 8)
                             for (cx in clearStart..x) {
                                 colInk[cx * states + s] = 0f
                             }
@@ -632,8 +632,8 @@ object NativeEcgEngine {
                 dpPrev[s] = colInk[s] - 0.5f * abs(s - baseState)
             }
 
-            val maxJump = min(30, max(12, (states * 0.45f).roundToInt()))
-            val jumpPenalty = 0.9f
+            val maxJump = min(38, max(16, (states * 0.55f).roundToInt()))
+            val jumpPenalty = 0.8f
             val blankStepPenalty = 4.2f
 
             for (x in 1 until w) {
@@ -648,14 +648,14 @@ object NativeEcgEngine {
                 val pen = if (colHasInk) jumpPenalty else blankStepPenalty
 
                 for (s in 0 until states) {
-                    val emit = colInk[xOff + s] - 0.12f * abs(s - baseState)
+                    val emit = colInk[xOff + s] - 0.06f * abs(s - baseState)
                     val pStart = max(0, s - maxJump)
                     val pEnd = min(states - 1, s + maxJump)
                     var bestVal = -1e12f
                     var bestPrev = s
                     for (p in pStart..pEnd) {
                         val diff = abs(s - p)
-                        val jumpCost = if (diff <= 6) pen * diff else pen * 6f + 0.25f * (diff - 6)
+                        val jumpCost = if (diff <= 5) pen * diff else pen * 5f + 0.14f * (diff - 5)
                         val cost = dpPrev[p] - jumpCost
                         if (cost > bestVal) {
                             bestVal = cost
@@ -678,15 +678,23 @@ object NativeEcgEngine {
             }
 
             val rawY = FloatArray(w)
+            val traceState = IntArray(w)
             var curS = bestEndState
+            var edgeClippedCols = 0
             for (x in w - 1 downTo 0) {
-                rawY[x] = stateToY[curS]
+                traceState[x] = curS
+                val yVal = stateToY[curS]
+                rawY[x] = yVal
+                if (yVal <= 2.5f || yVal >= (h - 3.5f)) {
+                    edgeClippedCols++
+                }
                 if (x > 0) {
                     curS = backPtr[x * states + curS].toInt()
                 }
             }
+            val clippedEdge = (edgeClippedCols.toFloat() / max(1, w).toFloat()) >= 0.14f
 
-            // Step 5: 3-point median impulse filter + light smoothing + sliding median baseline removal
+            // Step 5: Peak-Preserving Denoiser (protects razor-thin 1-2px R-peaks & S-waves backed by real ink)
             val medY = FloatArray(w)
             medY[0] = rawY[0]
             medY[w - 1] = rawY[w - 1]
@@ -694,14 +702,18 @@ object NativeEcgEngine {
                 val a = rawY[x - 1]
                 val b = rawY[x]
                 val c = rawY[x + 1]
-                medY[x] = max(min(a, b), min(max(a, b), c))
+                val localMed = max(min(a, b), min(max(a, b), c))
+                val hasStrongInk = colInk[x * states + traceState[x]] > 26f
+                // Preserve real sharp QRS needle tips instead of erasing 1-px peaks with a blind median filter
+                medY[x] = if (hasStrongInk && abs(b - localMed) >= 2.0f) b else localMed
             }
 
             val smoothY = FloatArray(w)
             for (x in 0 until w) {
                 val a = max(0, x - 1)
                 val b = min(w - 1, x + 1)
-                smoothY[x] = (medY[a] + 2f * medY[x] + medY[b]) / 4f
+                val sharpPeak = abs(medY[x] - medY[a]) >= 2.2f || abs(medY[x] - medY[b]) >= 2.2f
+                smoothY[x] = if (sharpPeak) medY[x] else (medY[a] + 2f * medY[x] + medY[b]) / 4f
             }
 
             val winRadius = max(14, min(w / 6, (pxPerMmX * 8.0f).roundToInt()))
@@ -924,14 +936,14 @@ object NativeEcgEngine {
             val qrsMs = if (qrsWidthsMs.isNotEmpty()) qrsWidthsMs.sorted()[qrsWidthsMs.size / 2].roundToInt() else 90
             val stDeviationMm = if (stDeviationsMm.isNotEmpty()) round1(stDeviationsMm.sorted()[stDeviationsMm.size / 2]) else 0.0
             val pWaveRatio = if (pInspectedBeats > 0) round2(pDetectedBeats.toDouble() / pInspectedBeats.toDouble()) else 0.0
-            val prMs = if (prIntervalsMs.isNotEmpty()) prIntervalsMs.sorted()[prIntervalsMs.size / 2].roundToInt() else 0
-            val prVarMs = if (prIntervalsMs.size >= 2) {
+            val prMs = if (!clippedEdge && prIntervalsMs.isNotEmpty()) prIntervalsMs.sorted()[prIntervalsMs.size / 2].roundToInt() else 0
+            val prVarMs = if (!clippedEdge && prIntervalsMs.size >= 2) {
                 val m = prIntervalsMs.average()
                 round1(sqrt(prIntervalsMs.map { (it - m) * (it - m) }.average()))
             } else 0.0
-            val qtMs = if (qtIntervalsMs.isNotEmpty()) qtIntervalsMs.sorted()[qtIntervalsMs.size / 2].roundToInt() else 0
+            val qtMs = if (!clippedEdge && qtIntervalsMs.isNotEmpty()) qtIntervalsMs.sorted()[qtIntervalsMs.size / 2].roundToInt() else 0
             val rrSec = if (heartRateBpm > 0) 60.0 / heartRateBpm.toDouble() else 0.8
-            val qtcMs = if (qtMs > 0 && rrSec > 0.25) (qtMs / sqrt(rrSec)).roundToInt().coerceIn(300, 620) else 0
+            val qtcMs = if (!clippedEdge && qtMs > 0 && rrSec > 0.25) (qtMs / sqrt(rrSec)).roundToInt().coerceIn(300, 620) else 0
             val medTRRatio = if (tToRRatios.isNotEmpty()) round2(tToRRatios.sorted()[tToRRatios.size / 2]) else 0.0
 
             // Step 10: Classical Multi-Feature Differential Scoring Model
@@ -983,6 +995,11 @@ object NativeEcgEngine {
 
             val findingsAr = JSONArray()
             val findingsEn = JSONArray()
+
+            if (clippedEdge) {
+                findingsEn.put("Clipped Lead Warning: Waveform touches the top/bottom image border — PR/QTc suppressed. Select Mid/Bottom row or upload an uncropped strip.")
+                findingsAr.put("تنبيه: هذا السطر مقصوص عند حافة الصورة (Clipped Lead) — تم إخفاء PR/QTc غير الموثوقين. اختر سطراً آخر (Mid/Bottom) أو قص الشريط بشكل كامل.")
+            }
 
             findingsEn.put(
                 when {
@@ -1050,24 +1067,44 @@ object NativeEcgEngine {
                 )
             }
 
-            val ovPoints = min(w, 320)
+            // High-Resolution Min-Max Envelope 1:1 Overlay (~600-720 pts):
+            // Emits BOTH the highest upward peak (min y) and deepest downward trough (max y) per horizontal bucket
+            // in chronological X order so razor-thin R-peaks and deep S-waves both hug the photo 1:1.
+            val ovBins = min(w, 360)
             val overlayNormX = JSONArray()
             val overlayNormY = JSONArray()
-            for (i in 0 until ovPoints) {
-                val bStart = ((i.toLong() * w) / ovPoints).toInt().coerceIn(0, w - 1)
-                val bEnd = max(bStart, (((i + 1).toLong() * w) / ovPoints).toInt() - 1).coerceIn(bStart, w - 1)
-                var bestK = bStart
-                var bestAbs = abs(signalMm[bStart])
+            for (i in 0 until ovBins) {
+                val bStart = ((i.toLong() * w) / ovBins).toInt().coerceIn(0, w - 1)
+                val bEnd = max(bStart, (((i + 1).toLong() * w) / ovBins).toInt() - 1).coerceIn(bStart, w - 1)
+                var minK = bStart
+                var maxK = bStart
+                var minY = smoothY[bStart]
+                var maxY = smoothY[bStart]
                 for (k in bStart..bEnd) {
-                    val a = abs(signalMm[k])
-                    if (a > bestAbs) {
-                        bestAbs = a
-                        bestK = k
+                    val yk = smoothY[k]
+                    if (yk < minY) {
+                        minY = yk
+                        minK = k
+                    }
+                    if (yk > maxY) {
+                        maxY = yk
+                        maxK = k
                     }
                 }
-                val (nx, ny) = toOrigNorm((xStart + bestK).toDouble(), smoothY[bestK].toDouble())
-                overlayNormX.put(round4(nx))
-                overlayNormY.put(round4(ny))
+                if (minK == maxK || abs(maxY - minY) < 1.2f) {
+                    val (nx, ny) = toOrigNorm((xStart + minK).toDouble(), smoothY[minK].toDouble())
+                    overlayNormX.put(round4(nx))
+                    overlayNormY.put(round4(ny))
+                } else {
+                    val firstK = min(minK, maxK)
+                    val secondK = max(minK, maxK)
+                    val (nx1, ny1) = toOrigNorm((xStart + firstK).toDouble(), smoothY[firstK].toDouble())
+                    overlayNormX.put(round4(nx1))
+                    overlayNormY.put(round4(ny1))
+                    val (nx2, ny2) = toOrigNorm((xStart + secondK).toDouble(), smoothY[secondK].toDouble())
+                    overlayNormX.put(round4(nx2))
+                    overlayNormY.put(round4(ny2))
+                }
             }
 
             val rPeakNormX = JSONArray()
@@ -1081,7 +1118,7 @@ object NativeEcgEngine {
             val rPeaksArr = JSONArray()
             for (pkMm in rPeaksMm) rPeaksArr.put(round2(pkMm.toDouble()))
 
-            val confidence = when {
+            val rawConfidence = when {
                 grid2DLocked && peakCols.size >= 4 && activeCols > w * 0.50 -> 96
                 gridCalibrated && peakCols.size >= 4 && activeCols > w * 0.50 -> 92
                 peakCols.size >= 4 && activeCols > w * 0.50 -> 86
@@ -1089,6 +1126,7 @@ object NativeEcgEngine {
                 peakCols.size >= 2 -> 68
                 else -> 50
             }
+            val confidence = if (clippedEdge) min(rawConfidence, 42) else rawConfidence
 
             result.put("ok", true)
             result.put("engine", "kotlin_native")
@@ -1097,6 +1135,7 @@ object NativeEcgEngine {
             result.put("paperSpeedMmPerSec", safeSpeed)
             result.put("gridCalibrated", gridCalibrated)
             result.put("openCvUsed", openCvUsed)
+            result.put("clippedEdge", clippedEdge)
             result.put("grid2DLocked", grid2DLocked)
             result.put("pxPerMm", round1(pxPerMmX.toDouble()))
             result.put("pxPerMmY", round1(pxPerMmY.toDouble()))
