@@ -891,7 +891,7 @@ object EcgSignalDsp {
             integrated[x] = runSum / intWin
         }
 
-        val isCellLead = leadNameHint.isNotEmpty() && leadNameHint != "Rhythm II"
+        val isCellLead = !leadNameHint.isNullOrEmpty() && leadNameHint != "Rhythm II"
         val marginLeft = if (isCellLead) (w * 0.11).roundToInt() else (w * 0.03).roundToInt()
         val marginRight = if (isCellLead) (w * 0.07).roundToInt() else (w * 0.04).roundToInt()
         val activeStart = min(max(calPulseEndCol, marginLeft), max(0, trimRight - 4))
