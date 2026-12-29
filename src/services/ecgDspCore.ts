@@ -1201,6 +1201,15 @@ export function analyzeSignalFromTrace(params: {
   for (let x = 0; x < w; x += 1) {
     signalMmRaw[x] = clamp(signalPx[x] / verticalPxPerMm, -16, 22);
   }
+  // Suppress printed lead-label text spikes in the left 6.5% edge of multi-lead cells (e.g., V1, V4, V5, V6)
+  if (leadNameHint && leadNameHint !== 'Rhythm II' && w >= 60) {
+    const edgeGuardCols = Math.min(Math.round(w * 0.065), Math.round(0.15 * safeSpeed * pxPerMmX));
+    for (let x = 0; x < edgeGuardCols; x += 1) {
+      if (Math.abs(signalMmRaw[x]) > 4.5) {
+        signalMmRaw[x] *= 0.25;
+      }
+    }
+  }
 
   // True Rectangular Calibration Pulse Detector (Left & Right edges)
   // Requires flat plateau (~120–280 ms wide = 3–7 mm @ 25 mm/s) + low variance + steep flanks + near 5/10/20 mm height.
@@ -1629,6 +1638,7 @@ export function analyzeSignalFromTrace(params: {
   const pPolarityVotes: number[] = [];
   const qtList: number[] = [];
   const tToRList: number[] = [];
+  const tAmpList: number[] = [];
   let pDetected = 0;
   let pInspected = 0;
   let rPrimeVotes = 0;
@@ -1749,7 +1759,15 @@ export function analyzeSignalFromTrace(params: {
           tEndX = clamp(Math.round(slopeX + yAtSlope / maxDownSlope), bestTX + 2, tWinEnd);
         }
       }
-      const qtMsVal = clamp((tEndX - d.left) * msPerPx, 240, 660);
+      tAmpList.push(bestTAmp);
+      // Prevent T-end from bleeding into the next beat's tall P wave at HR >= 90 bpm
+      const nextPeakCol = i + 1 < peakCols.length ? peakCols[i + 1] : activeEnd;
+      const nextPSafeStop =
+        i + 1 < peakCols.length
+          ? Math.max(bestTX + 2, nextPeakCol - Math.round(0.22 * safeSpeed * pxPerMmX))
+          : tWinEnd;
+      const safeTEndX = Math.min(tEndX, nextPSafeStop);
+      const qtMsVal = clamp((safeTEndX - d.left) * msPerPx, 240, 620);
       qtList.push(qtMsVal);
     }
 
@@ -1787,8 +1805,8 @@ export function analyzeSignalFromTrace(params: {
         pAmpList.push(bestPSigned);
         pPolarityVotes.push(bestPSigned >= 0 ? 1 : -1);
         let pOnset = bestPX;
-        const pThresh = Math.max(0.18, bestPAmp * 0.25);
-        const maxBack = Math.round(0.08 * safeSpeed * pxPerMmX);
+        const pThresh = Math.max(0.22, bestPAmp * 0.32);
+        const maxBack = Math.round(0.062 * safeSpeed * pxPerMmX);
         while (pOnset > Math.max(pWinStart, bestPX - maxBack) && Math.abs(signalMm[pOnset] - prRefMm) > pThresh) {
           pOnset -= 1;
         }
@@ -1863,6 +1881,7 @@ export function analyzeSignalFromTrace(params: {
   const qtcMs = !clippedEdge && qtMs > 0 && rrSec > 0.23 ? clamp(Math.round(qtMs / Math.sqrt(rrSec)), 290, 680) : 0;
   const qtcFMs = !clippedEdge && qtMs > 0 && rrSec > 0.23 ? clamp(Math.round(qtMs / Math.cbrt(rrSec)), 290, 660) : 0;
   const tToRRatio = tToRList.length > 0 ? round2(medianOf(tToRList)) : 0;
+  const tAmpMm = tAmpList.length > 0 ? round1(medianOf(tAmpList)) : 0;
 
   // Deterministic 24-Condition Differential Scoring Model (no fake diagnostic probability %!)
   const scoreMap = new Map<string, number>();
@@ -1917,7 +1936,7 @@ export function analyzeSignalFromTrace(params: {
     } else if (stDeviationMm <= -1.0) {
       bump('hypokalemia', 52);
     }
-    if (tToRRatio >= 0.58 && qrsMs < 140) bump('hyperkalemia', 72);
+    if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && Math.abs(pAmpMm) < 2.2 && qrsMs < 140) bump('hyperkalemia', 72);
     if (qtcFMs >= 470 || qtcMs >= 490) bump('torsades', 58);
     if (scoreMap.size === 0) bump('nsr', 25);
   }

@@ -68,7 +68,12 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const tapMetaRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
 
   const colWidthMm = (strip.widthMm - 10) / 4;
-  const rowHeightMm = strip.layout === '12lead' ? strip.heightMm / 4 : strip.heightMm;
+  const numRows = useMemo(() => {
+    if (strip.layout !== '12lead') return 1;
+    const maxRow = strip.leads.reduce((mx, l) => Math.max(mx, l.gridRow), 0);
+    return Math.max(1, maxRow + 1);
+  }, [strip.layout, strip.leads]);
+  const rowHeightMm = strip.layout === '12lead' ? strip.heightMm / numRows : strip.heightMm;
 
   const activeViewBox = useMemo(() => {
     if (focusedLead) return focusedLead;
@@ -446,21 +451,23 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                     x1={x}
                     y1={0}
                     x2={x}
-                    y2={rowHeightMm * 3}
+                    y2={rowHeightMm * Math.min(3, numRows)}
                     className="stroke-rose-500/45"
                     strokeWidth="0.3"
                     strokeDasharray="1.5 1.2"
                   />
                 );
               })}
-              <line
-                x1={0}
-                y1={rowHeightMm * 3}
-                x2={strip.widthMm}
-                y2={rowHeightMm * 3}
-                className="stroke-rose-500/55"
-                strokeWidth="0.35"
-              />
+              {numRows >= 4 && (
+                <line
+                  x1={0}
+                  y1={rowHeightMm * 3}
+                  x2={strip.widthMm}
+                  y2={rowHeightMm * 3}
+                  className="stroke-rose-500/55"
+                  strokeWidth="0.35"
+                />
+              )}
             </g>
           )}
 
@@ -468,7 +475,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
           {showVisualClue && !focusedLead && (
             <rect
               x={strip.clueRangeMm[0]}
-              y={strip.layout === '12lead' ? rowHeightMm * 3 : 0}
+              y={strip.layout === '12lead' ? rowHeightMm * (numRows - 1) : 0}
               width={Math.max(8, strip.clueRangeMm[1] - strip.clueRangeMm[0])}
               height={rowHeightMm}
               className="fill-amber-400/20 stroke-amber-500/75"

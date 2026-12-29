@@ -534,7 +534,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
         const synCond = res.synthesis?.primaryConditionId
           ? ECG_CONDITIONS.find((c) => c.id === res.synthesis?.primaryConditionId)
           : undefined;
-        setSaveTitle(synCond ? `${synCond.nameEn} (12-Lead Scan)` : 'Scanned 12-Lead ECG');
+        const primaryLabel =
+          res.synthesis?.primaryConclusion && res.synthesis.primaryConclusion !== 'Normal Sinus Rhythm'
+            ? res.synthesis.primaryConclusion
+            : synCond
+              ? `${synCond.nameEn} (12-Lead Scan)`
+              : res.synthesis?.primaryConclusion || 'Scanned 12-Lead ECG';
+        setSaveTitle(primaryLabel);
         setScannerDisplayMode('overlay');
         const okCount = res.leads.filter((l) => l.analysis.ok).length;
         showToast(
@@ -1901,13 +1907,27 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
                   <div className="text-[9px] text-slate-400 font-bold">QRS</div>
                   <div className="text-[11px] font-mono font-black text-sky-600 dark:text-sky-400">
-                    {analysis.qrsMs}
+                    {grid12Result?.ok && grid12Result.synthesis?.consensusQrs
+                      ? grid12Result.synthesis.consensusQrs
+                      : analysis.qrsMs}
                   </div>
                 </div>
                 <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
-                  <div className="text-[9px] text-slate-400 font-bold">{analysis.qtcFMs ? 'QTcF' : 'QTc'}</div>
+                  <div className="text-[9px] text-slate-400 font-bold">
+                    {grid12Result?.ok && grid12Result.synthesis?.consensusQtcF
+                      ? 'QTcF'
+                      : analysis.qtcFMs
+                        ? 'QTcF'
+                        : 'QTc'}
+                  </div>
                   <div className="text-[11px] font-mono font-black text-emerald-600 dark:text-emerald-400">
-                    {analysis.qtcFMs ? `${analysis.qtcFMs}` : analysis.qtcMs ? `${analysis.qtcMs}` : '--'}
+                    {grid12Result?.ok && grid12Result.synthesis?.consensusQtcF
+                      ? `${grid12Result.synthesis.consensusQtcF}`
+                      : analysis.qtcFMs
+                        ? `${analysis.qtcFMs}`
+                        : analysis.qtcMs
+                          ? `${analysis.qtcMs}`
+                          : '--'}
                   </div>
                 </div>
                 <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
