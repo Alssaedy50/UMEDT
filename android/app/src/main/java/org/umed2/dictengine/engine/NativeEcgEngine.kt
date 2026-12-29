@@ -549,8 +549,32 @@ object NativeEcgEngine {
                     }
                     y0 += stepY
                 }
-                bestBandTop = candTop
-                bandBottom = min(h - 1, bestBandTop + bandHeight - 1)
+                // Expand band upward & downward into clear whitespace so tall R-peaks and deep S-waves are NEVER clipped,
+                // while stopping immediately if energy rises into an adjacent ECG row.
+                val maxExpand = max(8, (bandHeight * 0.28f).roundToInt())
+                var expTop = candTop
+                var minSeenTop = smoothRow[expTop]
+                for (step in 1..maxExpand) {
+                    val yy = candTop - step
+                    if (yy <= 2) break
+                    val e = smoothRow[yy]
+                    if (e > minSeenTop * 1.65f + 60f) break
+                    if (e < minSeenTop) minSeenTop = e
+                    expTop = yy
+                }
+                val rawBot = min(h - 1, candTop + bandHeight - 1)
+                var expBot = rawBot
+                var minSeenBot = smoothRow[expBot]
+                for (step in 1..maxExpand) {
+                    val yy = rawBot + step
+                    if (yy >= h - 3) break
+                    val e = smoothRow[yy]
+                    if (e > minSeenBot * 1.65f + 60f) break
+                    if (e < minSeenBot) minSeenBot = e
+                    expBot = yy
+                }
+                bestBandTop = expTop
+                bandBottom = expBot
             }
             val actualBandH = max(8, bandBottom - bestBandTop + 1)
 
@@ -781,14 +805,28 @@ object NativeEcgEngine {
                 integrated[x] = runSum / intWin
             }
 
-            val trimRight = w - max(4, (w * 0.02f).roundToInt())
+            // Also detect & mask right-edge rectangular 10mm calibration pulse (common on 12-Lead hospital sheets)
+            var trimRight = w - max(4, (w * 0.02f).roundToInt())
+            val rightScanStart = max(calPulseEndCol + 10, w - min(w / 6, (pxPerMmX * 14.0f).roundToInt()))
+            var rightFlatHigh = 0
+            var rightPulseMinX = trimRight
+            for (rx in rightScanStart until (w - 2)) {
+                if (signalMm[rx] >= 6.0f) {
+                    rightFlatHigh++
+                    if (rx < rightPulseMinX) rightPulseMinX = rx
+                }
+            }
+            if (rightFlatHigh >= max(4, (pxPerMmX * 2.5f).roundToInt()) && rightPulseMinX < trimRight) {
+                trimRight = max(calPulseEndCol + 12, rightPulseMinX - max(4, (pxPerMmX * 2.0f).roundToInt()))
+            }
+
             val activeInt = integrated.copyOfRange(min(calPulseEndCol, trimRight - 1), max(calPulseEndCol + 1, trimRight))
             activeInt.sort()
-            val intP99 = if (activeInt.isNotEmpty()) activeInt[(activeInt.size * 0.99f).toInt().coerceIn(0, activeInt.size - 1)] else 1f
+            val intP95 = if (activeInt.isNotEmpty()) activeInt[(activeInt.size * 0.95f).toInt().coerceIn(0, activeInt.size - 1)] else 1f
             val meanInt = if (activeInt.isNotEmpty()) activeInt.average().toFloat() else 0f
-            val threshold = meanInt + (intP99 - meanInt) * 0.22f
+            val threshold = meanInt + (intP95 - meanInt) * 0.16f
 
-            val minPeakDistPx = max(10, (pxPerMmX * 6.0f).roundToInt())
+            val minPeakDistPx = max(10, (pxPerMmX * 5.8f).roundToInt())
             val rawPeaks = mutableListOf<Int>()
             var x = calPulseEndCol
             while (x < trimRight) {
@@ -804,7 +842,7 @@ object NativeEcgEngine {
                             bestX = k
                         }
                     }
-                    if (bestAmp >= 1.6f) {
+                    if (bestAmp >= 1.25f) {
                         if (rawPeaks.isEmpty() || bestX - rawPeaks.last() >= minPeakDistPx) {
                             rawPeaks.add(bestX)
                         } else if (bestAmp > abs(signalMm[rawPeaks.last()])) {
@@ -820,7 +858,7 @@ object NativeEcgEngine {
             val peakCols = if (rawPeaks.size >= 3) {
                 val amps = rawPeaks.map { abs(signalMm[it]) }.sorted()
                 val medAmp = amps[amps.size / 2]
-                rawPeaks.filter { abs(signalMm[it]) >= medAmp * 0.35f }
+                rawPeaks.filter { abs(signalMm[it]) >= medAmp * 0.28f }
             } else {
                 rawPeaks
             }
