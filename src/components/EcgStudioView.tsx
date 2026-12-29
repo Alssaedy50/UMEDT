@@ -999,8 +999,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 </div>
 
                 <span className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold whitespace-nowrap">
+                  {analysis.openCvUsed ? 'OpenCV • ' : ''}
                   {analysis.grid2DLocked
-                    ? '2D Grid Locked'
+                    ? '2D Grid'
                     : analysis.gridCalibrated
                       ? 'Grid Locked'
                       : 'Est. Scale'}{' '}

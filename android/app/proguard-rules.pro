@@ -26,3 +26,7 @@
 -dontwarn kotlinx.coroutines.**
 -dontwarn com.getcapacitor.**
 -dontwarn org.apache.cordova.**
+
+# Preserve Native C++ OpenCV 4.10.0 JNI bindings
+-keep class org.opencv.** { *; }
+-dontwarn org.opencv.**

@@ -34,9 +34,12 @@ android {
         applicationId = "org.umed2.dictengine"
         minSdk = minSdkProp
         targetSdk = targetSdkProp
-        versionCode = 20864
-        versionName = "2.8.64"
+        versionCode = 20865
+        versionName = "2.8.65"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
         androidResources {
             ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
         }
@@ -105,6 +108,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:$androidxAppCompatVersionProp")
     implementation("androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersionProp")
     implementation("androidx.core:core-splashscreen:$coreSplashScreenVersionProp")
+    implementation("org.opencv:opencv:4.10.0")
     implementation(project(":capacitor-android"))
     implementation(project(":capacitor-cordova-android-plugins"))
     testImplementation("junit:junit:$junitVersionProp")

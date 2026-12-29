@@ -9,6 +9,7 @@ export interface EcgImageAnalysisResult {
   durationSec: number;
   paperSpeedMmPerSec: number;
   gridCalibrated?: boolean;
+  openCvUsed?: boolean;
   grid2DLocked?: boolean;
   pxPerMm?: number;
   pxPerMmY?: number;
