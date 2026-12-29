@@ -34,8 +34,8 @@ android {
         applicationId = "org.umed2.dictengine"
         minSdk = minSdkProp
         targetSdk = targetSdkProp
-        versionCode = 20877
-        versionName = "2.8.77"
+        versionCode = 20878
+        versionName = "2.8.78"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a")

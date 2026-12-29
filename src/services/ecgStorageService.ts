@@ -1,4 +1,9 @@
 import {
+  deleteLocalMediaRecord,
+  getLocalMediaRecord,
+  saveLocalMediaRecord
+} from './mediaStorageService';
+import {
   ECG_CONDITIONS,
   type EcgConditionId,
   type EcgLeadMorphologyOverride,
@@ -11,12 +16,23 @@ export interface SavedEcgCase {
   id: string;
   titleEn: string;
   titleAr: string;
-  source: 'physiology_lab' | 'digitized_photo' | 'imported_json' | 'custom';
+  source: 'physiology_lab' | 'digitized_photo' | 'imported_json' | 'imported_xml' | 'custom';
   /** If linked to a procedural pattern, regenerates live interactive SVG */
   conditionId?: EcgConditionId;
   overrideHr?: number;
-  /** If captured from an uploaded ECG strip image */
+  /** If captured from an uploaded ECG strip image (inline or migrated to IndexedDB) */
   imageDataUrl?: string;
+  /** IndexedDB media key for offloaded high-res ECG image (prevents localStorage 5MB overflow) */
+  imageMediaKey?: string;
+  /** Optional saved 7-step doctor reading breakdown (preserved in XML exports/imports) */
+  sevenStepNotes?: Array<{
+    stepNumber: number;
+    titleEn: string;
+    titleAr: string;
+    summary: string;
+    rationaleEn: string;
+    rationaleAr: string;
+  }>;
   digitizedSamplesMmY?: number[];
   digitizedWidthMm?: number;
   rPeaksMm?: number[];
@@ -471,4 +487,69 @@ Rules:
 - Every heartRateBpm, qrsMs, and stDeviationMm must be medically accurate for the chosen conditionId.
 - Normal HR is 60–100 bpm (Tachycardia > 100, Bradycardia < 60).
 - Precordial leads V4–V6 are placed on the LEFT 5th intercostal space.`;
+}
+
+
+/**
+ * Offloads heavy Base64 ECG photos to IndexedDB (via mediaStorageService) so
+ * localStorage never hits its 5–10 MB quota when importing many ECG cases.
+ */
+export async function saveEcgCaseWithMediaAsync(item: SavedEcgCase): Promise<SavedEcgCase[]> {
+  let toStore: SavedEcgCase = { ...item };
+  if (toStore.imageDataUrl && toStore.imageDataUrl.startsWith('data:image/')) {
+    const mediaKey = toStore.imageMediaKey || `ecg_img_${toStore.id}`;
+    try {
+      const mimeMatch = toStore.imageDataUrl.match(/^data:([^;]+);base64,/i);
+      const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+      const approxBytes = Math.round((toStore.imageDataUrl.length * 3) / 4);
+      const saved = await saveLocalMediaRecord({
+        id: mediaKey,
+        topicId: 'ecg_case_bank',
+        mediaType: 'image',
+        fileName: `${toStore.titleEn || toStore.id}.jpg`,
+        mimeType,
+        sizeBytes: approxBytes,
+        dataUrl: toStore.imageDataUrl,
+        createdAt: toStore.createdAt || new Date().toISOString()
+      });
+      if (saved.success) {
+        toStore = {
+          ...toStore,
+          imageMediaKey: mediaKey,
+          imageDataUrl: undefined
+        };
+      }
+    } catch {
+      // Fallback: keep inline imageDataUrl if IndexedDB is unavailable
+    }
+  }
+  return upsertEcgCase(toStore);
+}
+
+export async function resolveEcgCaseImageDataUrlAsync(
+  item: SavedEcgCase
+): Promise<string | undefined> {
+  if (item.imageDataUrl && item.imageDataUrl.trim()) {
+    return item.imageDataUrl;
+  }
+  if (!item.imageMediaKey) return undefined;
+  try {
+    const rec = await getLocalMediaRecord(item.imageMediaKey);
+    return rec?.dataUrl || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function deleteEcgCaseWithMediaAsync(id: string): Promise<SavedEcgCase[]> {
+  const existing = loadSavedEcgCases().find((c) => c.id === id);
+  const next = deleteEcgCase(id);
+  if (existing?.imageMediaKey) {
+    try {
+      await deleteLocalMediaRecord(existing.imageMediaKey);
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+  return next;
 }

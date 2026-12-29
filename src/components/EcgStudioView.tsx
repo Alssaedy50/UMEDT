@@ -27,6 +27,7 @@ import {
   Save,
   Sparkles,
   Trash2,
+  Share2,
   Upload,
   Wand2,
   X,
@@ -55,13 +56,18 @@ import {
 } from '../services/ecgImageAnalyzerService';
 import {
   buildEcgAiPrompt,
-  deleteEcgCase,
+  deleteEcgCaseWithMediaAsync,
   ECG_CASES_UPDATED_EVENT,
   loadSavedEcgCases,
   parseImportedEcgJson,
-  SavedEcgCase,
-  upsertEcgCase
+  resolveEcgCaseImageDataUrlAsync,
+  saveEcgCaseWithMediaAsync,
+  SavedEcgCase
 } from '../services/ecgStorageService';
+import {
+  buildEcgCaseXml,
+  parseEcgCaseXml
+} from '../services/ecgXmlPackageService';
 import { buildStandaloneEcgHtml } from '../services/ecgStandaloneExportService';
 import { prepareAndDownloadFile } from '../utils/downloadHelper';
 import { EcgInteractiveViewer } from './EcgInteractiveViewer';
@@ -299,6 +305,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [bankQuizIdx, setBankQuizIdx] = useState(0);
   const [bankQuizSelectedId, setBankQuizSelectedId] = useState<string | null>(null);
   const [bankQuizScore, setBankQuizScore] = useState(0);
+  const xmlFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [resolvedActiveBankImg, setResolvedActiveBankImg] = useState<string | undefined>(undefined);
+  const [resolvedQuizBankImg, setResolvedQuizBankImg] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const refresh = () => setSavedCases(loadSavedEcgCases());
@@ -346,6 +355,34 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   );
 
   const currentBankQuizCase = bankQuizQueue ? bankQuizQueue[bankQuizIdx] || null : null;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeBankCase) {
+      setResolvedActiveBankImg(undefined);
+      return;
+    }
+    void resolveEcgCaseImageDataUrlAsync(activeBankCase).then((url) => {
+      if (!cancelled) setResolvedActiveBankImg(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeBankCase]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentBankQuizCase) {
+      setResolvedQuizBankImg(undefined);
+      return;
+    }
+    void resolveEcgCaseImageDataUrlAsync(currentBankQuizCase).then((url) => {
+      if (!cancelled) setResolvedQuizBankImg(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentBankQuizCase]);
   const currentBankQuizStrip = useMemo(
     () => (currentBankQuizCase ? buildStripForSavedCase(currentBankQuizCase) : null),
     [currentBankQuizCase]
@@ -653,7 +690,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
         'Offline educational signal analysis — always confirm clinically on the original 12-Lead ECG.',
       createdAt: new Date().toISOString()
     };
-    setSavedCases(upsertEcgCase(item));
+    void saveEcgCaseWithMediaAsync(item).then((updated) => {
+      setSavedCases(updated);
+    });
     showToast('Saved interactive ECG case to local Bank', 'success');
   };
 
@@ -681,14 +720,68 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     showToast(res.verified ? 'Exported standalone offline HTML ECG practice' : 'Exported HTML', 'success');
   };
 
-  const handleImportJsonSubmit = () => {
-    const { cases, errors } = parseImportedEcgJson(importText);
+  const handleExportCaseXml = async (targetCase: SavedEcgCase) => {
+    try {
+      const resolvedImg = await resolveEcgCaseImageDataUrlAsync(targetCase);
+      const xml = buildEcgCaseXml(targetCase, resolvedImg);
+      const slug = (targetCase.titleEn || targetCase.id || 'ecg-case')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || 'ecg-case';
+      const res = await prepareAndDownloadFile({
+        filename: `${slug}.ecg.xml`,
+        mime: 'application/xml;charset=utf-8',
+        content: xml
+      });
+      showToast(
+        res.verified
+          ? 'Exported complete ECG XML package (Image + 7-Step Guide)'
+          : 'Exported ECG XML file',
+        'success'
+      );
+    } catch {
+      showToast('Failed to export ECG XML package', 'info');
+    }
+  };
+
+  const handleImportXmlFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const { cases, errors } = parseEcgCaseXml(text);
+      if (cases.length === 0) {
+        showToast(errors[0] || 'No valid ECG cases found in XML file', 'info');
+        return;
+      }
+      let next = loadSavedEcgCases();
+      for (const c of cases) {
+        next = await saveEcgCaseWithMediaAsync(c);
+      }
+      setSavedCases(next);
+      setStudioTab('bank');
+      showToast(`Imported ${cases.length} complete ECG XML case(s) into Bank`, 'success');
+    } catch {
+      showToast('Unable to read XML file', 'info');
+    }
+  };
+
+  const handleImportJsonSubmit = async () => {
+    const trimmed = importText.trim();
+    const isXml = trimmed.startsWith('<');
+    const { cases, errors } = isXml
+      ? parseEcgCaseXml(trimmed)
+      : parseImportedEcgJson(trimmed);
     if (cases.length === 0) {
-      showToast(errors[0] || 'No valid ECG cases found in JSON', 'info');
+      showToast(errors[0] || `No valid ECG cases found in ${isXml ? 'XML' : 'JSON'}`, 'info');
       return;
     }
     let next = loadSavedEcgCases();
-    for (const c of cases) next = upsertEcgCase(c);
+    for (const c of cases) {
+      next = await saveEcgCaseWithMediaAsync(c);
+    }
     setSavedCases(next);
     setImportText('');
     setShowImportModal(false);
@@ -2153,9 +2246,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   showCalipersDefault={false}
                   showVisualClue={bankQuizSelectedId !== null}
                 />
-              ) : currentBankQuizCase.imageDataUrl ? (
+              ) : resolvedQuizBankImg ? (
                 <img
-                  src={currentBankQuizCase.imageDataUrl}
+                  src={resolvedQuizBankImg}
                   alt="Bank ECG Case"
                   className="w-full rounded-2xl border border-slate-200 dark:border-slate-800"
                 />
@@ -2255,9 +2348,21 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   <span>All Cases</span>
                 </button>
 
-                <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400 truncate">
-                  {bankBlindMode ? 'OSCE Blind Mode (Hidden)' : activeBankCase.titleEn}
-                </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400 truncate">
+                    {bankBlindMode ? 'OSCE Blind Mode (Hidden)' : activeBankCase.titleEn}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleExportCaseXml(activeBankCase)}
+                    title="Share / Export Complete ECG XML"
+                    aria-label="Share ECG XML"
+                    className="h-8 px-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold flex items-center gap-1 shrink-0"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>XML</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"
@@ -2279,9 +2384,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   showCalipersDefault={false}
                   showVisualClue={!bankBlindMode}
                 />
-              ) : activeBankCase.imageDataUrl ? (
+              ) : resolvedActiveBankImg ? (
                 <img
-                  src={activeBankCase.imageDataUrl}
+                  src={resolvedActiveBankImg}
                   alt={activeBankCase.titleEn}
                   className="w-full rounded-2xl border border-slate-200 dark:border-slate-800"
                 />
@@ -2467,6 +2572,35 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       </div>
                     )}
 
+                    {activeBankCase.sevenStepNotes && activeBankCase.sevenStepNotes.length > 0 && (
+                      <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2">
+                        <div className="text-[11px] font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          <ListChecks className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>7-Step Systematic Breakdown</span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {activeBankCase.sevenStepNotes.map((st) => (
+                            <div
+                              key={st.stepNumber}
+                              className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2 text-[11px] space-y-0.5"
+                            >
+                              <div className="font-extrabold text-slate-900 dark:text-white">
+                                {st.stepNumber}. {st.titleEn}
+                              </div>
+                              <div className="font-semibold text-emerald-700 dark:text-emerald-300">
+                                {st.summary}
+                              </div>
+                              {st.rationaleAr && (
+                                <div dir="rtl" className="text-slate-600 dark:text-slate-300">
+                                  {st.rationaleAr}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     <StructuredExplanationView
                       text={`${activeBankCase.explanationEn || activeBankCase.explanationAr}\n★ HIGH-YIELD: ${activeBankCase.highYieldAr || activeBankCase.highYieldEn}`}
                       primaryAnswer={activeBankCase.titleEn}
@@ -2477,19 +2611,38 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {/* Bank Top Action Bar with Start Quiz */}
+              {/* Hidden XML file picker for importing complete ECG XML packages */}
+              <input
+                ref={xmlFileInputRef}
+                type="file"
+                accept=".xml,application/xml,text/xml"
+                onChange={handleImportXmlFile}
+                className="hidden"
+              />
+
+              {/* Bank Top Action Bar with Import XML & Start Quiz */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
                   {savedCases.length} Saved ECG Cases
                 </span>
-                <button
-                  type="button"
-                  onClick={startBankQuiz}
-                  className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Quiz Bank</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => xmlFileInputRef.current?.click()}
+                    className="h-9 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Import XML</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={startBankQuiz}
+                    className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Quiz Bank</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -2520,26 +2673,41 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                               ? `Lab #${idx + 1}`
                               : c.source === 'digitized_photo'
                                 ? 'Scanned'
-                                : 'Imported'}
+                                : c.source === 'imported_xml'
+                                  ? 'XML'
+                                  : 'Imported'}
                           </span>
                           {c.heartRateBpm ? <span className="font-mono">~{c.heartRateBpm} bpm</span> : null}
                         </div>
                       </div>
                     </button>
 
-                    {c.source !== 'physiology_lab' && (
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => {
-                          setSavedCases(deleteEcgCase(c.id));
-                          showToast('Deleted case from ECG Bank', 'info');
-                        }}
-                        aria-label="Delete case"
-                        className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center shrink-0"
+                        onClick={() => void handleExportCaseXml(c)}
+                        title="Share / Export as single XML file"
+                        aria-label="Export XML"
+                        className="w-8 h-8 rounded-lg text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center justify-center shrink-0"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Share2 className="w-4 h-4" />
                       </button>
-                    )}
+                      {c.source !== 'physiology_lab' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void deleteEcgCaseWithMediaAsync(c.id).then((updated) => {
+                              setSavedCases(updated);
+                              showToast('Deleted case from ECG Bank', 'info');
+                            });
+                          }}
+                          aria-label="Delete case"
+                          className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
