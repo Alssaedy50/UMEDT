@@ -1,3 +1,4 @@
+import { resolveSlideQuestionMeta } from '../utils/slideOcclusionUtils';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
@@ -14,6 +15,7 @@ import {
   Trash2,
   Eye,
   EyeOff,
+  Lock,
   Edit3,
   BookOpen,
   Award,
@@ -171,6 +173,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
   const [randomizeQuestions, setRandomizeQuestions] = useState<boolean>(true);
   const [randomizeOptions, setRandomizeOptions] = useState<boolean>(false);
   const [gradingMode, setGradingMode] = useState<'instant' | 'exam'>('instant');
+  const [lockSlideMasksInExam, setLockSlideMasksInExam] = useState(true);
   const [timerMode, setTimerMode] = useState<'none' | 'total' | 'per_question'>('none');
   const [questionDisplayMode, setQuestionDisplayMode] = useState<'single' | 'all'>('single');
   const [autoAdvanceOnAnswer, setAutoAdvanceOnAnswer] = useState<boolean>(false);
@@ -1183,6 +1186,14 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
     Boolean(currentQuestion && currentUserResp) &&
     (gradingMode === 'instant' && Boolean(currentUserResp?.revealedInstant));
 
+  const currentSlideMeta = useMemo(() => {
+    if (!currentQuestion || currentQuestion.type !== 'image_based') return null;
+    return resolveSlideQuestionMeta(currentQuestion);
+  }, [currentQuestion]);
+
+  const isSlideMaskRevealLocked =
+    gradingMode === 'exam' && lockSlideMasksInExam && !isCurrentQuestionRevealed;
+
   const isCurrentQuestionCorrect =
     currentQuestion && currentUserResp
       ? evaluateQuizQuestionAnswer(currentQuestion, currentUserResp)
@@ -1613,6 +1624,16 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                       <option value="instant">Instant feedback (per question)</option>
                       <option value="exam">Grade at end of exam</option>
                     </select>
+                    {gradingMode === 'exam' && slidesCountInScope > 0 && (
+                      <label className="flex items-center gap-2 pt-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={lockSlideMasksInExam}
+                          onChange={(e) => setLockSlideMasksInExam(e.target.checked)}
+                        />
+                        <span>قفل كشف التغطيات أثناء الاختبار</span>
+                      </label>
+                    )}
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
@@ -1961,6 +1982,26 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
 
                 {/* Question Stem & Image (Single Clean Surface — No Nested Thick Borders) */}
                 <div className="space-y-3">
+                  {currentSlideMeta && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                          currentSlideMeta.kind === 'identify'
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                            : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/40'
+                        }`}
+                      >
+                        {currentSlideMeta.kind === 'identify'
+                          ? 'تحديد على الصورة · Identify'
+                          : 'سؤال فهم على العينة · Conceptual'}
+                      </span>
+                      {currentSlideMeta.targetNumbers.length > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400/20 text-amber-800 dark:text-amber-200 border border-amber-400/50">
+                          المطلوب: {currentSlideMeta.targetNumbers.map((n) => `#${n}`).join(' ، ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <p
                     dir="auto"
                     className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-relaxed text-left"
@@ -2010,6 +2051,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                               />
                               {qMasks.map((m, mIdx) => {
                                 const isMaskRev = qRevealed.includes(m.id);
+                                const isTarget = Boolean(
+                                  m.isTarget || currentSlideMeta?.targetMaskIds.includes(m.id)
+                                );
                                 return (
                                   <button
                                     key={m.id}
@@ -2025,6 +2069,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                       maskLongPressTimerRef.current = window.setTimeout(() => {
                                         if (maskPointerDraggedRef.current) return;
                                         maskLongPressFiredRef.current = true;
+                                        if (isSlideMaskRevealLocked) {
+                                          showToast('كشف التسميات مقفل أثناء الاختبار الرسمي', 'info');
+                                          return;
+                                        }
                                         try { navigator.vibrate?.(18); } catch { /* ignore */ }
                                         toggleSingleOcclusionMask(currentQuestion.id, m.id);
                                         const labelTxt =
@@ -2073,6 +2121,10 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                     onContextMenu={(e) => {
                                       e.preventDefault();
                                       e.stopPropagation();
+                                      if (isSlideMaskRevealLocked) {
+                                        showToast('كشف التسميات مقفل أثناء الاختبار الرسمي', 'info');
+                                        return;
+                                      }
                                       toggleSingleOcclusionMask(currentQuestion.id, m.id);
                                       const labelTxt =
                                         [m.label, m.labelAr].filter(Boolean).join(' — ') ||
@@ -2092,14 +2144,24 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                       transform: m.angle ? `rotate(${m.angle}deg)` : undefined,
                                       transformOrigin: 'center center'
                                     }}
-                                    className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
+                                    className={`absolute flex items-center justify-center rounded-[4px] border overflow-visible transition-all ${
                                       isMaskRev
-                                        ? 'bg-transparent border-emerald-400/45 border-dashed'
-                                        : 'bg-slate-950 border-emerald-400/75 shadow-xs'
+                                        ? isTarget
+                                          ? 'bg-transparent border-amber-400/80 border-dashed ring-1 ring-amber-400/40'
+                                          : 'bg-transparent border-emerald-400/45 border-dashed'
+                                        : isTarget
+                                          ? 'bg-slate-950 border-amber-400 ring-1 ring-amber-400/80 shadow-md z-10'
+                                          : 'bg-slate-950/95 border-slate-500/75 shadow-xs'
                                     }`}
                                   >
                                     {!isMaskRev && (
-                                      <span className="text-[10px] font-extrabold text-emerald-300 leading-none">
+                                      <span
+                                        className={`pointer-events-none inline-flex items-center justify-center min-w-[18px] h-[16px] px-1 rounded-full text-[10px] font-black leading-none shadow-md ${
+                                          isTarget
+                                            ? 'bg-amber-400 text-slate-950 border border-amber-200'
+                                            : 'bg-slate-800 text-slate-100 border border-slate-500/80'
+                                        }`}
+                                      >
                                         {mIdx + 1}
                                       </span>
                                     )}
@@ -2127,25 +2189,35 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                         {canShowImg && (
                           <div className="flex items-center justify-end gap-1.5 px-0.5">
                             {qMasks.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => toggleAllOcclusionMasks(currentQuestion.id, qMasks)}
-                                className={`h-7 px-2 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors ${
-                                  allMasksShown
-                                    ? 'bg-emerald-600 text-white border-emerald-600'
-                                    : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                                }`}
-                                title="إظهار / إخفاء أسماء الأسهم"
-                              >
-                                {allMasksShown ? (
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Eye className="w-3.5 h-3.5" />
-                                )}
-                                <span className="font-mono text-[10px]">
-                                  {qRevealed.length}/{qMasks.length}
+                              isSlideMaskRevealLocked ? (
+                                <span
+                                  className="h-7 px-2.5 rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold inline-flex items-center gap-1"
+                                  title="كشف التسميات مقفل أثناء الاختبار الرسمي"
+                                >
+                                  <Lock className="w-3 h-3" />
+                                  <span>مقفل أثناء الاختبار</span>
                                 </span>
-                              </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleAllOcclusionMasks(currentQuestion.id, qMasks)}
+                                  className={`h-7 px-2 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 transition-colors ${
+                                    allMasksShown
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                                  }`}
+                                  title="إظهار / إخفاء أسماء الأسهم"
+                                >
+                                  {allMasksShown ? (
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5" />
+                                  )}
+                                  <span className="font-mono text-[10px]">
+                                    {qRevealed.length}/{qMasks.length}
+                                  </span>
+                                </button>
+                              )
                             )}
 
 
@@ -2207,6 +2279,17 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                                       : currentUserResp.revealedInstant
                                 }
                               }));
+                              if (
+                                gradingMode === 'instant' &&
+                                !isMulti &&
+                                currentQuestion.occlusionMasks &&
+                                currentQuestion.occlusionMasks.length > 0
+                              ) {
+                                revealAllOcclusionMasksForQuestion(
+                                  currentQuestion.id,
+                                  currentQuestion.occlusionMasks
+                                );
+                              }
                               if (!isMulti) {
                                 scheduleAutoAdvance(gradingMode === 'instant' ? 1100 : 600);
                               }
@@ -3470,6 +3553,8 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
             ? {
                 ...zoomedSlideMedia,
                 occlusionMasks: currentQuestion?.occlusionMasks,
+                targetMaskIds: currentSlideMeta?.targetMaskIds,
+                lockMasks: isSlideMaskRevealLocked,
                 revealedMaskIds: currentQuestion
                   ? revealedMasksByQuestion[currentQuestion.id] || []
                   : [],

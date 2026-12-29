@@ -526,6 +526,23 @@ function normalizeQuestionItem(
           ? raw.labelMasks
           : [];
   const normalizedMasks = normalizeOcclusionMasks(rawMasksCandidate, `mask-${idx}`);
+  const rawTargetsCandidate = Array.isArray(raw.targetMaskIds)
+    ? raw.targetMaskIds
+    : Array.isArray(raw.targetMasks)
+      ? raw.targetMasks
+      : Array.isArray(raw.highlightedMasks)
+        ? raw.highlightedMasks
+        : [];
+  const targetMaskIds = rawTargetsCandidate
+    .map((t) => String(t).trim())
+    .filter(Boolean);
+  const rawSlideKind = String(raw.slideQuestionKind || raw.slideKind || '').trim().toLowerCase();
+  const slideQuestionKind: 'identify' | 'conceptual' | undefined =
+    rawSlideKind === 'identify' || rawSlideKind === 'spotter'
+      ? 'identify'
+      : rawSlideKind === 'conceptual' || rawSlideKind === 'applied'
+        ? 'conceptual'
+        : undefined;
 
   return {
     id: String(raw.id || `imp-q-${Date.now()}-${idx}`),
@@ -535,6 +552,8 @@ function normalizeQuestionItem(
     imageUrl: resolvedImageUrl,
     imageCaption: resolvedImageCaption,
     occlusionMasks: normalizedMasks.length > 0 ? normalizedMasks : undefined,
+    ...(targetMaskIds.length > 0 ? { targetMaskIds } : {}),
+    ...(slideQuestionKind ? { slideQuestionKind } : {}),
     options,
     correctOptionKeys: correctKeys,
     matchingPairs,

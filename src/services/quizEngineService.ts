@@ -584,12 +584,18 @@ export function validateSingleQuizQuestion(
       Array.isArray(q.occlusionMasks) && q.occlusionMasks.length > 0
         ? q.occlusionMasks
         : undefined,
+    ...(Array.isArray(q.targetMaskIds) && q.targetMaskIds.length > 0
+      ? { targetMaskIds: q.targetMaskIds.map((t) => String(t).trim()).filter(Boolean) }
+      : {}),
+    ...(q.slideQuestionKind === 'identify' || q.slideQuestionKind === 'conceptual'
+      ? { slideQuestionKind: q.slideQuestionKind }
+      : {}),
     options: normalizedOptions,
     correctOptionKeys: normalizedTfKey,
     matchingPairs: q.matchingPairs,
     acceptableAnswers: q.acceptableAnswers?.map((a) => a.trim()).filter(Boolean),
     explanationEn: explanationEn || 'Correct answer verified.',
-    explanationAr: q.explanationAr?.trim() || explanationEn,
+    explanationAr: q.explanationAr?.trim() || undefined,
     blockId: q.blockId,
     subjectId: q.subjectId,
     topicId: q.topicId,
@@ -816,9 +822,34 @@ export function parseAndValidateQuestionsJsonOrCsv(
   const lowerName = fileName.toLowerCase();
   const trimmed = content.trim();
 
-  if (lowerName.endsWith('.json') || trimmed.startsWith('[') || trimmed.startsWith('{')) {
+  const firstJsonIdx = (() => {
+    const o = trimmed.indexOf('{');
+    const a = trimmed.indexOf('[');
+    if (o === -1) return a;
+    if (a === -1) return o;
+    return Math.min(o, a);
+  })();
+  const lastJsonIdx = Math.max(trimmed.lastIndexOf('}'), trimmed.lastIndexOf(']'));
+  const looksLikeEmbeddedJson =
+    firstJsonIdx !== -1 &&
+    lastJsonIdx > firstJsonIdx &&
+    /"(?:questions|questionEn|options|occlusionMasks)"\s*:/.test(trimmed);
+
+  if (
+    lowerName.endsWith('.json') ||
+    trimmed.startsWith('[') ||
+    trimmed.startsWith('{') ||
+    looksLikeEmbeddedJson
+  ) {
     try {
-      const parsed = JSON.parse(trimmed);
+      const slice =
+        firstJsonIdx !== -1 && lastJsonIdx > firstJsonIdx
+          ? trimmed.slice(firstJsonIdx, lastJsonIdx + 1)
+          : trimmed;
+      const cleanedJson = slice
+        .replace(/\\([\[\]\{\}_])/g, '$1')
+        .replace(/,\s*([}\]])/g, '$1');
+      const parsed = JSON.parse(cleanedJson);
       const rawArray: Record<string, unknown>[] = Array.isArray(parsed)
         ? parsed
         : Array.isArray(parsed.questions)
@@ -915,6 +946,21 @@ export function parseAndValidateQuestionsJsonOrCsv(
                 ? rawItem.labelMasks
                 : [];
         const normalizedOcclusionMasks = normalizeOcclusionMasks(rawMasksSource, `mask-${qNum}`);
+        const rawTargetMasks = Array.isArray(rawItem.targetMaskIds)
+          ? rawItem.targetMaskIds
+          : Array.isArray(rawItem.targetMasks)
+            ? rawItem.targetMasks
+            : Array.isArray(rawItem.highlightedMasks)
+              ? rawItem.highlightedMasks
+              : [];
+        const targetMaskIds = rawTargetMasks.map((t) => String(t).trim()).filter(Boolean);
+        const rawSlideKind = String(rawItem.slideQuestionKind || rawItem.slideKind || '').trim().toLowerCase();
+        const slideQuestionKind: 'identify' | 'conceptual' | undefined =
+          rawSlideKind === 'identify' || rawSlideKind === 'spotter'
+            ? 'identify'
+            : rawSlideKind === 'conceptual' || rawSlideKind === 'applied'
+              ? 'conceptual'
+              : undefined;
 
         const check = validateSingleQuizQuestion(
           {
@@ -932,14 +978,14 @@ export function parseAndValidateQuestionsJsonOrCsv(
                 : undefined,
             occlusionMasks:
               normalizedOcclusionMasks.length > 0 ? normalizedOcclusionMasks : undefined,
+            ...(targetMaskIds.length > 0 ? { targetMaskIds } : {}),
+            ...(slideQuestionKind ? { slideQuestionKind } : {}),
             options,
             correctOptionKeys,
             matchingPairs,
             acceptableAnswers,
             explanationEn,
-            explanationAr: rawItem.explanationAr
-              ? String(rawItem.explanationAr)
-              : explanationEn,
+            explanationAr: rawItem.explanationAr ? String(rawItem.explanationAr).trim() : undefined,
             blockId: rawItem.blockId ? String(rawItem.blockId) : defaults.blockId,
             subjectId: rawItem.subjectId ? String(rawItem.subjectId) : defaults.subjectId,
             topicId: rawItem.topicId ? String(rawItem.topicId) : defaults.topicId,
@@ -1427,6 +1473,11 @@ function mergeSingleQuestionRecord(
       incoming.occlusionMasks && incoming.occlusionMasks.length > 0
         ? incoming.occlusionMasks
         : existing.occlusionMasks,
+    targetMaskIds:
+      incoming.targetMaskIds && incoming.targetMaskIds.length > 0
+        ? incoming.targetMaskIds
+        : existing.targetMaskIds,
+    slideQuestionKind: incoming.slideQuestionKind || existing.slideQuestionKind,
     explanationEn:
       existing.explanationEn?.trim() && existing.explanationEn !== 'Correct answer verified.'
         ? existing.explanationEn

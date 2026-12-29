@@ -110,9 +110,16 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         includeSingleChoice: true,
         includeMultipleChoice: false,
         includeTrueFalse: false,
+        includeMatching: false,
+        includeFillBlank: false,
         includeShortAnswer: false,
         includeSlideSpotters: false,
         slideSpotterStyle: 'spotter' as 'spotter' | 'mcq' | 'mixed',
+        slideQuestionFocus: 'both' as 'both' | 'identify' | 'conceptual',
+        questionLanguageMode: 'en_ar_exp' as 'en_only' | 'en_ar_exp' | 'bilingual',
+        questionSourceMode: 'general' as 'general' | 'attached_only',
+        useStandaloneBank: false,
+        standaloneBankName: '',
         extraQuestionNotes: '',
         includeClinicalVignettes: true
       }),
@@ -176,6 +183,12 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const [includeTrueFalse, setIncludeTrueFalse] = useState(
     Boolean(initialGuideDraft.includeTrueFalse)
   );
+  const [includeMatching, setIncludeMatching] = useState(
+    Boolean(initialGuideDraft.includeMatching)
+  );
+  const [includeFillBlank, setIncludeFillBlank] = useState(
+    Boolean(initialGuideDraft.includeFillBlank)
+  );
   const [includeShortAnswer, setIncludeShortAnswer] = useState(
     Boolean(initialGuideDraft.includeShortAnswer)
   );
@@ -185,6 +198,57 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   const [slideSpotterStyle, setSlideSpotterStyle] = useState<'spotter' | 'mcq' | 'mixed'>(
     (initialGuideDraft.slideSpotterStyle as 'spotter' | 'mcq' | 'mixed') || 'spotter'
   );
+  const [slideQuestionFocus, setSlideQuestionFocus] = useState<'both' | 'identify' | 'conceptual'>(
+    (initialGuideDraft.slideQuestionFocus as 'both' | 'identify' | 'conceptual') || 'both'
+  );
+  const [questionLanguageMode, setQuestionLanguageMode] = useState<'en_only' | 'en_ar_exp' | 'bilingual'>(
+    (initialGuideDraft.questionLanguageMode as 'en_only' | 'en_ar_exp' | 'bilingual') ||
+      (initialGuideDraft.includeArabicTranslation ? 'en_ar_exp' : 'en_only')
+  );
+  const [questionSourceMode, setQuestionSourceMode] = useState<'general' | 'attached_only'>(
+    (initialGuideDraft.questionSourceMode as 'general' | 'attached_only') || 'general'
+  );
+  const [useStandaloneBank, setUseStandaloneBank] = useState(
+    Boolean(initialGuideDraft.useStandaloneBank)
+  );
+  const [standaloneBankName, setStandaloneBankName] = useState<string>(
+    typeof initialGuideDraft.standaloneBankName === 'string' ? initialGuideDraft.standaloneBankName : ''
+  );
+
+  const applyExamPreset = useCallback((preset: 'clinical_sba' | 'practical_ospe' | 'full_university') => {
+    if (preset === 'clinical_sba') {
+      setIncludeSingleChoice(true);
+      setIncludeMultipleChoice(true);
+      setIncludeTrueFalse(false);
+      setIncludeMatching(false);
+      setIncludeFillBlank(false);
+      setIncludeShortAnswer(false);
+      setIncludeSlideSpotters(false);
+      setIncludeClinicalVignettes(true);
+    } else if (preset === 'practical_ospe') {
+      setIncludeSingleChoice(false);
+      setIncludeMultipleChoice(false);
+      setIncludeTrueFalse(false);
+      setIncludeMatching(false);
+      setIncludeFillBlank(false);
+      setIncludeShortAnswer(true);
+      setIncludeSlideSpotters(true);
+      setSlideSpotterStyle('mixed');
+      setSlideQuestionFocus('both');
+      setIncludeClinicalVignettes(false);
+    } else {
+      setIncludeSingleChoice(true);
+      setIncludeMultipleChoice(true);
+      setIncludeTrueFalse(true);
+      setIncludeMatching(true);
+      setIncludeFillBlank(true);
+      setIncludeShortAnswer(true);
+      setIncludeSlideSpotters(true);
+      setSlideSpotterStyle('mixed');
+      setSlideQuestionFocus('both');
+      setIncludeClinicalVignettes(true);
+    }
+  }, []);
   const [extraQuestionNotes, setExtraQuestionNotes] = useState<string>(
     typeof initialGuideDraft.extraQuestionNotes === 'string' ? initialGuideDraft.extraQuestionNotes : ''
   );
@@ -230,9 +294,16 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       includeSingleChoice,
       includeMultipleChoice,
       includeTrueFalse,
+      includeMatching,
+      includeFillBlank,
       includeShortAnswer,
       includeSlideSpotters,
       slideSpotterStyle,
+      slideQuestionFocus,
+      questionLanguageMode,
+      questionSourceMode,
+      useStandaloneBank,
+      standaloneBankName,
     extraQuestionNotes,
       includeClinicalVignettes
     });
@@ -271,9 +342,16 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     includeSingleChoice,
     includeMultipleChoice,
     includeTrueFalse,
+    includeMatching,
+    includeFillBlank,
     includeShortAnswer,
     includeSlideSpotters,
     slideSpotterStyle,
+    slideQuestionFocus,
+    questionLanguageMode,
+    questionSourceMode,
+    useStandaloneBank,
+    standaloneBankName,
     extraQuestionNotes,
     includeClinicalVignettes
   ]);
@@ -356,6 +434,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     if (includeSingleChoice) types.push('single_choice');
     if (includeMultipleChoice) types.push('multiple_select');
     if (includeTrueFalse) types.push('true_false');
+    if (includeMatching) types.push('matching');
+    if (includeFillBlank) types.push('fill_blank');
     if (includeShortAnswer) types.push('short_answer');
     if (includeSlideSpotters) types.push('image_based');
     if (types.length === 0) types.push('single_choice');
@@ -364,6 +444,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     includeSingleChoice,
     includeMultipleChoice,
     includeTrueFalse,
+    includeMatching,
+    includeFillBlank,
     includeShortAnswer,
     includeSlideSpotters
   ]);
@@ -380,6 +462,16 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         '- For `true_false` items, use options `[{"key":"T","textEn":"True"},{"key":"F","textEn":"False"}]` and set `correctOptionKeys` to `["T"]` or `["F"]`.'
       );
     }
+    if (includeMatching) {
+      rules.push(
+        '- For `matching` (EMQ / Column Matching) items, set `options: []`, `correctOptionKeys: []`, and populate `matchingPairs` with 3 to 6 accurate pairs: `[{"id":"p1","leftEn":"Prompt / Finding","rightEn":"Matched Diagnosis / Structure"}]`.'
+      );
+    }
+    if (includeFillBlank) {
+      rules.push(
+        '- For `fill_blank` items, include `_____` in `questionEn`, set `options: []`, `correctOptionKeys: []`, and list all valid exact answers and synonyms in `acceptableAnswers`.'
+      );
+    }
     if (includeShortAnswer) {
       rules.push(
         '- For `short_answer` items (written / guess-and-reveal recall), set `options: []`, `correctOptionKeys: []`, and populate `acceptableAnswers` with the concise target answer plus accepted synonyms (e.g., ["Myocardial infarction", "MI"]).'
@@ -392,9 +484,22 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
           : slideSpotterStyle === 'mixed'
             ? 'Mix Practical Spotter items (`options: []`, `correctOptionKeys: []`, with `acceptableAnswers` for written or guess-and-reveal self-grading) and Slide MCQ items (with `options` and `correctOptionKeys`).'
             : 'Format each slide as a Practical Spotter: set `options: []`, `correctOptionKeys: []`, and put the exact target diagnosis/structure + accepted synonyms in `acceptableAnswers` so UMEDT runs it in Write OR Guess-and-Reveal mode.';
+      const focusInstruction =
+        slideQuestionFocus === 'identify'
+          ? 'ALL `image_based` questions MUST be direct identification spotters (`"slideQuestionKind": "identify"`): specify exact target mask IDs in `"targetMaskIds": ["m1", "m2"]` (matching mask order `#1`, `#2`, etc.) and mark those masks with `"isTarget": true`.'
+          : slideQuestionFocus === 'conceptual'
+            ? 'ALL `image_based` questions MUST be applied/conceptual slide questions (`"slideQuestionKind": "conceptual"`) testing function, pathology, clinical correlation, or underlying anatomy shown on the specimen.'
+            : 'Include a clear mix of BOTH direct identification spotters (`"slideQuestionKind": "identify"` with `"targetMaskIds": ["m1", "m2"]` and `"isTarget": true` on target masks) AND applied/conceptual slide questions (`"slideQuestionKind": "conceptual"`). ALWAYS set `"slideQuestionKind"` explicitly on every `image_based` item.';
       rules.push(
-        '- For `image_based` Practical Slides / Spotters: attach a SINGLE HIGH-RESOLUTION, crisp, uncropped, original-aspect-ratio medical image (minimum 1200px+ on the longer edge when available; never blurry thumbnails and DO NOT permanently paint black rectangles onto the image pixels) via a verified image URL or bundled full-resolution ZIP path (e.g., `"imageUrl": "images/slide-01.jpg"` preserved at original dimensions). To hide arrow text labels interactively with <5% error, include `"occlusionMasks": [{ "id": "m1", "box_2d": [240, 120, 300, 310], "label": "Structure Name", "labelAr": "الاسم بالعربي", "angle": 0 }]` using Gemini native 0-1000 `[ymin, xmin, ymax, xmax]` coordinates (or 0-100 `x,y,w,h` percentages) tightly hugging ONLY the printed text ink with minimal margin while NEVER covering arrow tips or extra tissue. ALWAYS use native 0-1000 box_2d [ymin, xmin, ymax, xmax] tightly enclosing the text characters (even for tilted text — the app auto-fits the exact rotation strip from text pixels), and NEVER merge two separate labels into one wide box or place masks on blank tissue. ' +
+        '- For `image_based` Practical Slides / Spotters: attach a SINGLE HIGH-RESOLUTION, crisp, uncropped, original-aspect-ratio medical image (minimum 1200px+ on the longer edge when available; never blurry thumbnails and DO NOT permanently paint black rectangles onto the image pixels) via a verified image URL or bundled full-resolution ZIP path (e.g., `"imageUrl": "images/slide-01.jpg"` preserved at original dimensions). To hide arrow text labels interactively with <5% error, include `"occlusionMasks": [{ "id": "m1", "box_2d": [240, 120, 300, 310], "label": "Structure Name", "labelAr": "الاسم بالعربي", "angle": 0, "isTarget": true }]` using Gemini native 0-1000 `[ymin, xmin, ymax, xmax]` coordinates (or 0-100 `x,y,w,h` percentages) tightly hugging ONLY the printed text ink with minimal margin while NEVER covering arrow tips or extra tissue. NEVER merge two separate labels into one wide box or place masks on blank tissue. ' +
+          focusInstruction +
+          ' CRITICAL NAMING RULE FOR TARGET MASKS: Refer to masked labels strictly by their numeric mask index (`#1`, `#2`, etc.) — NEVER label masks as "A" or "B" inside MCQ options (A-D) to avoid A/B collision! Example option text: `"#1: Mitral valve; #2: Pulmonary veins"`. ' +
           styleInstruction
+      );
+    }
+    if (questionSourceMode === 'attached_only') {
+      rules.push(
+        '- STRICT SOURCE-GROUNDED MODE (MANDATORY): Base ALL questions, options, answers, and explanations EXCLUSIVELY on the attached file(s), lecture PDF, notes, or slide images provided by the user. Do NOT invent facts or questions outside the supplied material.'
       );
     }
     if (extraQuestionNotes.trim()) {
@@ -404,7 +509,18 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       );
     }
     return rules;
-  }, [includeMultipleChoice, includeTrueFalse, includeShortAnswer, includeSlideSpotters, slideSpotterStyle, extraQuestionNotes]);
+  }, [
+    includeMultipleChoice,
+    includeTrueFalse,
+    includeMatching,
+    includeFillBlank,
+    includeShortAnswer,
+    includeSlideSpotters,
+    slideSpotterStyle,
+    slideQuestionFocus,
+    questionSourceMode,
+    extraQuestionNotes
+  ]);
 
   const topicPrompt = useMemo(() => {
     if (!selectedBlock || !selectedSubject) return '';
@@ -808,35 +924,56 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
 
   const questionsPrompt = useMemo(() => {
-    if (!selectedBlock || !selectedSubject || !questionTopicId.trim() || !topicTitleEn.trim() || effectiveQuestionCount < 1) return '';
+    const isStandalone = useStandaloneBank;
+    const scopeTitle = isStandalone ? standaloneBankName.trim() : topicTitleEn.trim();
+    if (effectiveQuestionCount < 1) return '';
+    if (isStandalone) {
+      if (!scopeTitle) return '';
+    } else if (!selectedBlock || !selectedSubject || !questionTopicId.trim() || !scopeTitle) {
+      return '';
+    }
+
+    const scopeSlug = slugify(isStandalone ? scopeTitle : questionTopicId) || 'bank';
+    const hierarchyFields: Record<string, unknown> = isStandalone
+      ? { sourceLabel: scopeTitle }
+      : {
+          blockId: selectedBlock!.id,
+          subjectId: selectedSubject!.id,
+          topicId: questionTopicId.trim()
+        };
+    const isBilingual = questionLanguageMode === 'bilingual';
+    const wantArExp = questionLanguageMode === 'en_ar_exp' || questionLanguageMode === 'bilingual';
     const sampleDifficulty = questionsDifficulty === 'mixed' ? 'medium' : questionsDifficulty;
     const sampleQuestions: Array<Record<string, unknown>> = [];
     const hasChoiceType = includeSingleChoice || includeMultipleChoice || includeTrueFalse;
-    if (hasChoiceType || (!includeShortAnswer && !includeSlideSpotters)) {
+
+    if (
+      hasChoiceType ||
+      (!includeMatching && !includeFillBlank && !includeShortAnswer && !includeSlideSpotters)
+    ) {
       const choiceType = includeSingleChoice
         ? 'single_choice'
         : includeMultipleChoice
           ? 'multiple_select'
           : 'true_false';
       sampleQuestions.push({
-        id: 'q-' + slugify(questionTopicId) + '-1',
+        id: 'q-' + scopeSlug + '-1',
         type: choiceType,
-        blockId: selectedBlock.id,
-        subjectId: selectedSubject.id,
-        topicId: questionTopicId.trim(),
+        ...hierarchyFields,
         difficulty: sampleDifficulty,
         questionEn: 'Clinical vignette and question?',
+        ...(isBilingual ? { questionAr: 'ترجمة عربية دقيقة للسؤال؟' } : {}),
         options:
           choiceType === 'true_false'
             ? [
-                { key: 'T', textEn: 'True' },
-                { key: 'F', textEn: 'False' }
+                { key: 'T', textEn: 'True', ...(isBilingual ? { textAr: 'صحيح' } : {}) },
+                { key: 'F', textEn: 'False', ...(isBilingual ? { textAr: 'خطأ' } : {}) }
               ]
             : [
-                { key: 'A', textEn: 'Option A' },
-                { key: 'B', textEn: 'Option B' },
-                { key: 'C', textEn: 'Option C' },
-                { key: 'D', textEn: 'Option D' }
+                { key: 'A', textEn: 'Option A', ...(isBilingual ? { textAr: 'الخيار أ' } : {}) },
+                { key: 'B', textEn: 'Option B', ...(isBilingual ? { textAr: 'الخيار ب' } : {}) },
+                { key: 'C', textEn: 'Option C', ...(isBilingual ? { textAr: 'الخيار ج' } : {}) },
+                { key: 'D', textEn: 'Option D', ...(isBilingual ? { textAr: 'الخيار د' } : {}) }
               ],
         correctOptionKeys:
           choiceType === 'true_false'
@@ -845,106 +982,177 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               ? ['A', 'C']
               : ['A'],
         explanationEn: 'Explain why the correct option is correct and why each distractor is incorrect.',
-        ...(includeArabicTranslation ? { explanationAr: 'Optional concise Arabic clinical takeaway explanation' } : {}),
+        ...(wantArExp ? { explanationAr: 'شرح عربي موجز يوضح سبب صحة الإجابة' } : {}),
+        linkedTermIds: []
+      });
+    }
+    if (includeMatching) {
+      sampleQuestions.push({
+        id: 'q-' + scopeSlug + '-' + (sampleQuestions.length + 1),
+        type: 'matching',
+        ...hierarchyFields,
+        difficulty: sampleDifficulty,
+        questionEn: 'Match each clinical finding on the left with the most likely structure or diagnosis on the right.',
+        ...(isBilingual ? { questionAr: 'طابق كل علامة في العمود الأيسر بما يناسبها في العمود الأيمن.' } : {}),
+        options: [],
+        correctOptionKeys: [],
+        matchingPairs: [
+          { id: 'p1', leftEn: 'Finding 1', rightEn: 'Structure / Diagnosis 1' },
+          { id: 'p2', leftEn: 'Finding 2', rightEn: 'Structure / Diagnosis 2' },
+          { id: 'p3', leftEn: 'Finding 3', rightEn: 'Structure / Diagnosis 3' }
+        ],
+        explanationEn: 'Briefly explain each matched pair.',
+        ...(wantArExp ? { explanationAr: 'شرح موجز لكل مطابقة' } : {}),
+        linkedTermIds: []
+      });
+    }
+    if (includeFillBlank) {
+      sampleQuestions.push({
+        id: 'q-' + scopeSlug + '-' + (sampleQuestions.length + 1),
+        type: 'fill_blank',
+        ...hierarchyFields,
+        difficulty: sampleDifficulty,
+        questionEn: 'The anterior interventricular sulcus externally overlies the _____.',
+        ...(isBilingual ? { questionAr: 'يقع الأخدود بين البطينين الأمامي خارجياً فوق _____.' } : {}),
+        options: [],
+        correctOptionKeys: [],
+        acceptableAnswers: ['Interventricular septum', 'IVS'],
+        explanationEn: 'Concise explanation of the missing term.',
+        ...(wantArExp ? { explanationAr: 'شرح موجز للمصطلح المطلوب' } : {}),
         linkedTermIds: []
       });
     }
     if (includeShortAnswer) {
       sampleQuestions.push({
-        id: 'q-' + slugify(questionTopicId) + '-' + (sampleQuestions.length + 1),
+        id: 'q-' + scopeSlug + '-' + (sampleQuestions.length + 1),
         type: 'short_answer',
-        blockId: selectedBlock.id,
-        subjectId: selectedSubject.id,
-        topicId: questionTopicId.trim(),
+        ...hierarchyFields,
         difficulty: sampleDifficulty,
         questionEn: 'Identify the primary mechanism or diagnostic term.',
+        ...(isBilingual ? { questionAr: 'اذكر الآلية الأساسية أو المصطلح التشخيصي.' } : {}),
         options: [],
         correctOptionKeys: [],
         acceptableAnswers: ['Primary answer', 'Accepted synonym'],
         explanationEn: 'Concise high-yield explanation of the correct answer.',
-        ...(includeArabicTranslation ? { explanationAr: 'شرح عربي موجز للإجابة' } : {}),
+        ...(wantArExp ? { explanationAr: 'شرح عربي موجز للإجابة' } : {}),
         linkedTermIds: []
       });
     }
     if (includeSlideSpotters) {
+      const sampleKind = slideQuestionFocus === 'conceptual' ? 'conceptual' : 'identify';
       sampleQuestions.push({
-        id: 'q-' + slugify(questionTopicId) + '-' + (sampleQuestions.length + 1),
+        id: 'q-' + scopeSlug + '-' + (sampleQuestions.length + 1),
         type: 'image_based',
-        blockId: selectedBlock.id,
-        subjectId: selectedSubject.id,
-        topicId: questionTopicId.trim(),
+        slideQuestionKind: sampleKind,
+        ...hierarchyFields,
         difficulty: sampleDifficulty,
         imageUrl: questionsOutputFormat === 'zip' ? 'images/slide-01.jpg' : 'https://verified-medical-image-url.jpg',
-        imageCaption: 'Microscopic / clinical slide showing characteristic findings',
-        questionEn: 'Identify the diagnosis or anatomical structure shown in this slide.',
+        imageCaption: 'High-resolution anatomical / histological slide',
+        occlusionMasks: [
+          { id: 'm1', box_2d: [220, 140, 270, 320], label: 'Mitral valve', labelAr: 'الصمام التاجي', angle: 0, ...(sampleKind === 'identify' ? { isTarget: true } : {}) },
+          { id: 'm2', box_2d: [380, 620, 430, 810], label: 'Pulmonary veins', labelAr: 'الأوردة الرئوية', angle: 0, ...(sampleKind === 'identify' ? { isTarget: true } : {}) }
+        ],
+        ...(sampleKind === 'identify' ? { targetMaskIds: ['m1', 'm2'] } : {}),
+        questionEn:
+          sampleKind === 'identify'
+            ? 'Identify the two anatomical structures covered by #1 and #2 on this slide.'
+            : 'Which internal structure or clinical condition corresponds to the region shown on this slide?',
+        ...(isBilingual
+          ? {
+              questionAr:
+                sampleKind === 'identify'
+                  ? 'حدد التركيبين التشريحيين المغطّيين بالرقمين #1 و#2 في هذه الصورة.'
+                  : 'ما التركيب الداخلي أو الحالة السريرية المرتبطة بالمنطقة الظاهرة في هذه العينة؟'
+            }
+          : {}),
         ...(slideSpotterStyle === 'mcq'
           ? {
               options: [
-                { key: 'A', textEn: 'Option A' },
-                { key: 'B', textEn: 'Option B' },
-                { key: 'C', textEn: 'Option C' },
-                { key: 'D', textEn: 'Option D' }
+                { key: 'A', textEn: sampleKind === 'identify' ? '#1: Mitral valve; #2: Pulmonary veins' : 'Correct clinical answer' },
+                { key: 'B', textEn: sampleKind === 'identify' ? '#1: Tricuspid valve; #2: Pulmonary arteries' : 'Plausible distractor B' },
+                { key: 'C', textEn: sampleKind === 'identify' ? '#1: Aortic valve; #2: Coronary sinus' : 'Plausible distractor C' },
+                { key: 'D', textEn: sampleKind === 'identify' ? '#1: Mitral valve; #2: Superior vena cava' : 'Plausible distractor D' }
               ],
               correctOptionKeys: ['A']
             }
           : {
               options: [],
               correctOptionKeys: [],
-              acceptableAnswers: ['Primary slide diagnosis', 'Accepted synonym']
+              acceptableAnswers: ['Mitral valve', 'Pulmonary veins']
             }),
         explanationEn: 'Describe the hallmark visual clues on the slide that confirm the answer.',
-        ...(includeArabicTranslation ? { explanationAr: 'أهم العلامات البصرية في السلايد' } : {}),
+        ...(wantArExp ? { explanationAr: 'أهم العلامات البصرية والطبية في السلايد' } : {}),
         linkedTermIds: []
       });
     }
 
     const outputContract =
       questionsOutputFormat === 'zip'
-        ? '- Create a downloadable UTF-8 archive named umedt-questions-' + slugify(questionTopicId) + '.zip containing questions.json. If file creation is unavailable, output the exact raw JSON object.'
+        ? '- Create a downloadable UTF-8 archive named umedt-questions-' + scopeSlug + '.zip containing questions.json (plus an `images/` folder for any slides). If file creation is unavailable, output the exact raw JSON object.'
         : questionsOutputFormat === 'json'
-        ? '- Return one valid UTF-8 JSON file/object ready to save as umedt-questions-' + slugify(questionTopicId) + '.json with a single "questions" array.'
+        ? '- Return one valid UTF-8 JSON file/object ready to save as umedt-questions-' + scopeSlug + '.json with a top-level "questions" array' + (isStandalone ? ' and `"bankTitle": "' + scopeTitle + '"`.' : '.')
         : '- Return exactly one raw, valid JSON object with a single "questions" array ready for direct paste. No Markdown fences, preface, commentary, or trailing text.';
+
+    const languageRule =
+      questionLanguageMode === 'bilingual'
+        ? '- BILINGUAL MODE: Provide clear academic English (`questionEn`, `options[].textEn`, `explanationEn`) AND accurate Arabic translations (`questionAr`, `options[].textAr`, `explanationAr`) for every question.'
+        : questionLanguageMode === 'en_ar_exp'
+          ? '- English MUST be used for ALL question stems (`questionEn`), options (`options[].textEn`), and primary `explanationEn`. Add Arabic ONLY as a brief essential clinical takeaway in `explanationAr` (omit `questionAr` and option `textAr`).'
+          : '- English only. Omit `questionAr`, option `textAr`, and `explanationAr` fields.';
+
+    const hierarchyBlock = isStandalone
+      ? [
+          'STANDALONE QUESTION BANK MODE (NOT LINKED TO A PRE-EXISTING TOPIC):',
+          JSON.stringify({ bankTitle: scopeTitle, sourceLabel: scopeTitle }, null, 2),
+          '- Do NOT invent blockId, subjectId, or topicId; set `"sourceLabel": "' + scopeTitle + '"` on each question and include `"bankTitle": "' + scopeTitle + '"` at the top level.'
+        ].join('\n')
+      : [
+          'EXISTING LOCAL HIERARCHY — USE THESE IDS EXACTLY:',
+          JSON.stringify(
+            {
+              block: { id: selectedBlock!.id, code: selectedBlock!.code, titleEn: selectedBlock!.titleEn },
+              subject: { id: selectedSubject!.id, blockId: selectedSubject!.blockId, code: selectedSubject!.code, titleEn: selectedSubject!.titleEn },
+              existingTopic: { id: questionTopicId.trim(), titleEn: scopeTitle }
+            },
+            null,
+            2
+          ),
+          '- Use the exact blockId, subjectId, and existing topicId above. Never create or modify blocks, subjects, or topics.'
+        ].join('\n');
 
     return [
       'You are a medical assessment specialist generating validated UMEDT question records.',
       '',
-      'EXISTING LOCAL HIERARCHY — USE THESE IDS EXACTLY:',
-      JSON.stringify(
-        {
-          block: { id: selectedBlock.id, code: selectedBlock.code, titleEn: selectedBlock.titleEn },
-          subject: { id: selectedSubject.id, blockId: selectedSubject.blockId, code: selectedSubject.code, titleEn: selectedSubject.titleEn },
-          existingTopic: { id: questionTopicId.trim(), titleEn: topicTitleEn.trim() }
-        },
-        null,
-        2
-      ),
+      hierarchyBlock,
       '',
       'QUESTION REQUEST:',
       '- Generate exactly ' + effectiveQuestionCount + ' original, clinically accurate assessment questions.',
-      '- Topic focus: ' + topicTitleEn.trim() + '.',
+      '- Scope / Title: ' + scopeTitle + '.',
       '- Allowed question types (EXACT UMEDT enum values): ' + activeQuestionTypes.join(', ') + '.',
       ...buildQuestionTypeRules(),
       '- Difficulty distribution: ' + (questionsDifficulty === 'mixed' ? 'balanced mix of easy, medium, and hard' : 'all questions set to "' + questionsDifficulty + '" difficulty') + '.',
       includeClinicalVignettes
-        ? '- Frame items as realistic clinical vignettes testing diagnosis, pathophysiology, and management.'
-        : '- Focus on direct high-yield conceptual and factual recall.',
-      '- Each question must have plausible options, valid correctOptionKeys, and a detailed English explanation addressing every distractor.',
-      includeArabicTranslation
-        ? '- English MUST be used for ALL question stems (`questionEn`), options (`options[].textEn`), and primary `explanationEn`. Add Arabic ONLY as a brief essential takeaway in `explanationAr` (omit `questionAr` and option `textAr`).'
-        : '- English only. Omit `questionAr`, option `textAr`, and `explanationAr` fields.',
+        ? '- Frame choice/written items as realistic clinical vignettes testing diagnosis, pathophysiology, and management.'
+        : '- Focus on direct high-yield conceptual, anatomical, and factual recall.',
+      '- Choice-based questions (`single_choice`, `multiple_select`, `true_false`, and MCQ-style `image_based`) MUST include plausible options with unique keys and valid `correctOptionKeys`. Non-choice types (`matching`, `fill_blank`, `short_answer`, and Spotter `image_based`) MUST use `options: []`, `correctOptionKeys: []` with `matchingPairs` or `acceptableAnswers`.',
+      '- Every question MUST include a clear `explanationEn` addressing why the correct answer is right and key distractors are wrong.',
+      languageRule,
       '',
       'STRICT UMEDT QUESTION IMPORT CONTRACT:',
       outputContract,
       '- No Markdown fences, preface, commentary, or trailing text.',
-      '- Use the exact blockId, subjectId, and existing topicId above. Never create or modify blocks, subjects, or topics.',
-      '- Each question must use the supported fields and shape shown below: id, type, blockId, subjectId, topicId, difficulty, questionEn, options, correctOptionKeys, explanationEn, linkedTermIds; `explanationAr` is optional only when requested.',
-      '- Every option must have a unique key and non-empty textEn. correctOptionKeys must contain valid existing option key(s).',
       '- Do not include dictionary terms or any unrelated record type.',
       '',
       'EXPECTED JSON SHAPE (illustrative; replace placeholders with complete questions):',
-      JSON.stringify({ questions: sampleQuestions }, null, 2)
+      JSON.stringify(
+        isStandalone ? { bankTitle: scopeTitle, questions: sampleQuestions } : { questions: sampleQuestions },
+        null,
+        2
+      )
     ].join('\n');
   }, [
+    useStandaloneBank,
+    standaloneBankName,
     selectedBlock,
     selectedSubject,
     questionTopicId,
@@ -954,14 +1162,17 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     questionsDifficulty,
     includeClinicalVignettes,
     questionsOutputFormat,
-    includeArabicTranslation,
+    questionLanguageMode,
     buildQuestionTypeRules,
     includeSingleChoice,
     includeMultipleChoice,
     includeTrueFalse,
+    includeMatching,
+    includeFillBlank,
     includeShortAnswer,
     includeSlideSpotters,
-    slideSpotterStyle
+    slideSpotterStyle,
+    slideQuestionFocus
   ]);
 
   const generatedPrompt =
@@ -1555,6 +1766,50 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 </label>
               </div>
 
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
+                  نطاق بنك الأسئلة (Bank Scope):
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setUseStandaloneBank(false)}
+                    className={`min-h-9 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
+                      !useStandaloneBank
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    مرتبط بموضوع / مادة
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUseStandaloneBank(true)}
+                    className={`min-h-9 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
+                      useStandaloneBank
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    بنك مستقل (بدون موضوع)
+                  </button>
+                </div>
+                {useStandaloneBank && (
+                  <label className="space-y-1 block pt-1">
+                    <span className="text-xs font-bold">اسم البنك المستقل (Bank Title) *</span>
+                    <MobileSafeInput
+                      value={standaloneBankName}
+                      onValueChange={setStandaloneBankName}
+                      placeholder="مثال: CVS Pathology Lab — Practical Spotters"
+                      className="w-full min-h-11 rounded-xl border border-emerald-500/40 bg-white dark:bg-slate-900 px-3 text-sm"
+                      dir="auto"
+                    />
+                  </label>
+                )}
+              </div>
+
+              {!useStandaloneBank && (
+                <>
               {availableTopicsForSubject.length > 0 ? (
                 <label className="space-y-1 block">
                   <span className="text-xs font-bold">Pick from saved topics (auto-fills ID and title)</span>
@@ -1602,6 +1857,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                   />
                 </label>
               </div>
+                </>
+              )}
 
               <div className="space-y-2 pt-1">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -1875,11 +2132,19 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                           <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
                             أنواع الأسئلة المدمجة في برومبت الموضوع (Question Types):
                           </span>
+                          <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                            <span className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400">قوالب سريعة:</span>
+                            <button type="button" onClick={() => applyExamPreset('clinical_sba')} className="px-2 py-1 rounded-lg text-[10px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">نظري سريري</button>
+                            <button type="button" onClick={() => applyExamPreset('practical_ospe')} className="px-2 py-1 rounded-lg text-[10px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">عملي وسلايدات</button>
+                            <button type="button" onClick={() => applyExamPreset('full_university')} className="px-2 py-1 rounded-lg text-[10px] font-extrabold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">شامل (كل الأنواع الـ 7)</button>
+                          </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                             {[
                               { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
-                              { label: 'Multiple Select', value: includeMultipleChoice, set: setIncludeMultipleChoice },
-                              { label: 'True / False', value: includeTrueFalse, set: setIncludeTrueFalse },
+                              { label: 'Multiple Select (متعدد الإجابات)', value: includeMultipleChoice, set: setIncludeMultipleChoice },
+                              { label: 'True / False (صح / خطأ)', value: includeTrueFalse, set: setIncludeTrueFalse },
+                              { label: 'Matching / توصيل (EMQ)', value: includeMatching, set: setIncludeMatching },
+                              { label: 'Fill in the Blank / أكمل الفراغ', value: includeFillBlank, set: setIncludeFillBlank },
                               { label: 'Short Answer / كتابة وتوقّع', value: includeShortAnswer, set: setIncludeShortAnswer },
                               { label: 'Practical Slides / سلايدات وصور', value: includeSlideSpotters, set: setIncludeSlideSpotters }
                             ].map((opt) => (
@@ -1985,58 +2250,166 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         <option value="hard">Hard / Exam-level</option>
                       </select>
                     </label>
-                    <div className="space-y-2">
-                      <span className="text-xs font-bold block">Question Types</span>
-                      {[
-                        { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
-                        { label: 'Multiple Select', value: includeMultipleChoice, set: setIncludeMultipleChoice },
-                        { label: 'True / False', value: includeTrueFalse, set: setIncludeTrueFalse },
-                        { label: 'Short Answer / كتابة وتوقّع', value: includeShortAnswer, set: setIncludeShortAnswer },
-                        { label: 'Practical Slides / سلايدات وصور', value: includeSlideSpotters, set: setIncludeSlideSpotters },
-                        { label: 'Clinical Vignettes', value: includeClinicalVignettes, set: setIncludeClinicalVignettes },
-                        { label: 'Include brief Arabic explanation for the correct answer', value: includeArabicTranslation, set: setIncludeArabicTranslation }
-                      ].map((opt) => (
-                        <label
-                          key={opt.label}
-                          className="flex min-h-10 items-center gap-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-xs font-bold cursor-pointer"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={opt.value}
-                            onChange={(event) => opt.set(event.target.checked)}
-                          />
-                          <span>{opt.label}</span>
-                        </label>
-                      ))}
+                    <div className="space-y-2.5">
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                        <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
+                          قوالب امتحانات جاهزة (Exam Presets):
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button type="button" onClick={() => applyExamPreset('clinical_sba')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">نظري سريري (SBA)</button>
+                          <button type="button" onClick={() => applyExamPreset('practical_ospe')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">عملي وسلايدات (OSPE)</button>
+                          <button type="button" onClick={() => applyExamPreset('full_university')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">جامعي شامل (الأنواع الـ 7)</button>
+                        </div>
+                      </div>
+
+                      <span className="text-xs font-bold block">أنواع الأسئلة (All 7 UMEDT Question Types)</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {[
+                          { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
+                          { label: 'Multiple Select (متعدد الإجابات)', value: includeMultipleChoice, set: setIncludeMultipleChoice },
+                          { label: 'True / False (صح / خطأ)', value: includeTrueFalse, set: setIncludeTrueFalse },
+                          { label: 'Matching / توصيل (EMQ)', value: includeMatching, set: setIncludeMatching },
+                          { label: 'Fill in the Blank / أكمل الفراغ', value: includeFillBlank, set: setIncludeFillBlank },
+                          { label: 'Short Answer / كتابة وتوقّع', value: includeShortAnswer, set: setIncludeShortAnswer },
+                          { label: 'Practical Slides / سلايدات وصور', value: includeSlideSpotters, set: setIncludeSlideSpotters },
+                          { label: 'Clinical Vignettes (حالات سريرية)', value: includeClinicalVignettes, set: setIncludeClinicalVignettes }
+                        ].map((opt) => (
+                          <label
+                            key={opt.label}
+                            className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold cursor-pointer transition-colors ${
+                              opt.value
+                                ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={opt.value}
+                              onChange={(event) => opt.set(event.target.checked)}
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+
                       {includeSlideSpotters && (
-                        <div className="p-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/25 space-y-1.5">
-                          <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 block">
-                            نمط أسئلة السلايدات والصور (Slide Mode):
+                        <div className="p-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/25 space-y-2">
+                          <div className="space-y-1">
+                            <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 block">
+                              طريقة الإجابة على السلايدات (Slide Answer Style):
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {(
+                                [
+                                  { id: 'spotter', label: 'كتابة / توقّع وإظهار (Spotter)' },
+                                  { id: 'mcq', label: 'خيارات متعددة (MCQ)' },
+                                  { id: 'mixed', label: 'مختلط' }
+                                ] as const
+                              ).map((st) => (
+                                <button
+                                  key={st.id}
+                                  type="button"
+                                  onClick={() => setSlideSpotterStyle(st.id)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                                    slideSpotterStyle === st.id
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {st.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="space-y-1 pt-1 border-t border-emerald-500/20">
+                            <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 block">
+                              طبيعة سؤال الصورة (Slide Question Focus):
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {(
+                                [
+                                  { id: 'identify', label: 'تحديد مباشر (#1، #2)' },
+                                  { id: 'conceptual', label: 'فهم وتطبيق على العينة' },
+                                  { id: 'both', label: 'مختلط (تحديد + فهم)' }
+                                ] as const
+                              ).map((fc) => (
+                                <button
+                                  key={fc.id}
+                                  type="button"
+                                  onClick={() => setSlideQuestionFocus(fc.id)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                                    slideQuestionFocus === fc.id
+                                      ? 'bg-amber-500 text-slate-950 border-amber-500'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  {fc.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                          <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
+                            مصدر الأسئلة (Source Mode):
                           </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap gap-1.5">
                             {(
                               [
-                                { id: 'spotter', label: 'كتابة / توقّع وإظهار (Spotter)' },
-                                { id: 'mcq', label: 'خيارات متعددة (MCQ)' },
-                                { id: 'mixed', label: 'مختلط' }
+                                { id: 'general', label: 'معرفة طبية عامة' },
+                                { id: 'attached_only', label: 'حصرياً من الملفات المرفقة' }
                               ] as const
-                            ).map((st) => (
+                            ).map((sm) => (
                               <button
-                                key={st.id}
+                                key={sm.id}
                                 type="button"
-                                onClick={() => setSlideSpotterStyle(st.id)}
+                                onClick={() => setQuestionSourceMode(sm.id)}
                                 className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
-                                  slideSpotterStyle === st.id
+                                  questionSourceMode === sm.id
                                     ? 'bg-emerald-600 text-white border-emerald-600'
                                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                                 }`}
                               >
-                                {st.label}
+                                {sm.label}
                               </button>
                             ))}
                           </div>
                         </div>
-                      )}
+
+                        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                          <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
+                            لغة الأسئلة (Language):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(
+                              [
+                                { id: 'en_only', label: 'إنجليزي فقط' },
+                                { id: 'en_ar_exp', label: 'إنجليزي + شرح عربي' },
+                                { id: 'bilingual', label: 'ثنائي اللغة بالكامل' }
+                              ] as const
+                            ).map((lm) => (
+                              <button
+                                key={lm.id}
+                                type="button"
+                                onClick={() => {
+                                  setQuestionLanguageMode(lm.id);
+                                  setIncludeArabicTranslation(lm.id !== 'en_only');
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                                  questionLanguageMode === lm.id
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {lm.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
                       <div className="pt-1 space-y-1">
                         <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
                           ملاحظات إضافية لتوليد الأسئلة (اختياري)

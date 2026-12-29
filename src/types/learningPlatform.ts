@@ -49,6 +49,7 @@ export interface SlideOcclusionMask {
   angle?: number;
   label?: string;
   labelAr?: string;
+  isTarget?: boolean;
 }
 
 export interface UnifiedQuizQuestion {
@@ -59,6 +60,8 @@ export interface UnifiedQuizQuestion {
   imageUrl?: string;
   imageCaption?: string;
   occlusionMasks?: SlideOcclusionMask[];
+  targetMaskIds?: string[];
+  slideQuestionKind?: 'identify' | 'conceptual';
   options: UnifiedQuizOption[];
   correctOptionKeys: string[]; // e.g. ['B'] for SBA, ['A','C'] for multiple_select, ['T'] for true_false
   matchingPairs?: UnifiedMatchingPair[];

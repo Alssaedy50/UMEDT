@@ -146,6 +146,8 @@ export function normalizeOcclusionMasks(
     const labelAr =
       typeof labelArRaw === 'string' && labelArRaw.trim() ? labelArRaw.trim() : undefined;
 
+    const isTarget = obj.isTarget === true || obj.target === true || obj.highlighted === true;
+
     const mask: SlideOcclusionMask = {
       id: typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : `${idPrefix}-${idx}`,
       x: round2(x),
@@ -154,7 +156,8 @@ export function normalizeOcclusionMasks(
       h: round2(h),
       ...(angle !== undefined ? { angle } : {}),
       ...(label ? { label } : {}),
-      ...(labelAr ? { labelAr } : {})
+      ...(labelAr ? { labelAr } : {}),
+      ...(isTarget ? { isTarget: true } : {})
     };
 
     // Deduplicate overlapping identical detections (IoU >= 0.78)
@@ -162,6 +165,7 @@ export function normalizeOcclusionMasks(
     if (dupIdx !== -1) {
       if (!parsed[dupIdx].label && mask.label) parsed[dupIdx].label = mask.label;
       if (!parsed[dupIdx].labelAr && mask.labelAr) parsed[dupIdx].labelAr = mask.labelAr;
+      if (mask.isTarget) parsed[dupIdx].isTarget = true;
       continue;
     }
 
@@ -235,4 +239,107 @@ export function isFuzzyMedicalMatch(userRaw: string, acceptableRaw: string): boo
     if (levenshteinDistance(cleanUser, cleanAcc) <= 1) return true;
   }
   return false;
+}
+
+export interface ResolvedSlideQuestionMeta {
+  kind: 'identify' | 'conceptual';
+  targetMaskIds: string[];
+  targetNumbers: number[];
+}
+
+/**
+ * Resolves whether an image-based question is a direct identification spotter ('identify')
+ * or a conceptual/applied question ('conceptual'), and identifies which mask IDs are
+ * targeted by the question — supporting both explicit metadata and backward-compatible
+ * extraction from existing imported question text (e.g., "Mask 1", "#2", "المربع 1").
+ */
+export function resolveSlideQuestionMeta(question: {
+  type?: string;
+  questionEn?: string;
+  questionAr?: string;
+  occlusionMasks?: SlideOcclusionMask[];
+  targetMaskIds?: string[];
+  slideQuestionKind?: 'identify' | 'conceptual';
+}): ResolvedSlideQuestionMeta {
+  const masks = Array.isArray(question.occlusionMasks) ? question.occlusionMasks : [];
+  const maskIdSet = new Set(masks.map((m) => m.id));
+  const resolvedIds: string[] = [];
+  const addId = (id: string) => {
+    if (maskIdSet.has(id) && !resolvedIds.includes(id)) {
+      resolvedIds.push(id);
+    }
+  };
+
+  // 1. Explicit targetMaskIds on question (supports mask.id OR 1-based numeric strings like "1", "#2")
+  if (Array.isArray(question.targetMaskIds) && question.targetMaskIds.length > 0) {
+    for (const rawRef of question.targetMaskIds) {
+      const ref = String(rawRef || '').trim();
+      if (!ref) continue;
+      if (maskIdSet.has(ref)) {
+        addId(ref);
+      } else {
+        const numMatch = ref.match(/(\d+)/);
+        if (numMatch) {
+          const idx = parseInt(numMatch[1], 10) - 1;
+          if (idx >= 0 && idx < masks.length) {
+            addId(masks[idx].id);
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Explicit isTarget flag on individual masks
+  if (resolvedIds.length === 0) {
+    for (const m of masks) {
+      if (m.isTarget) addId(m.id);
+    }
+  }
+
+  // 3. Backward-compatible auto-extraction from question text (e.g. "Mask 1", "Mask #2", "#1", "المربع 1", "رقم 2")
+  const combinedText = `${question.questionEn || ''} ${question.questionAr || ''}`;
+  if (resolvedIds.length === 0 && masks.length > 0 && combinedText.trim()) {
+    const patterns = [
+      /\b(?:masks?|labels?|arrows?|pins?|markers?)\s*#?\s*(\d{1,2})\b/gi,
+      /(?:^|[\s(])#(\d{1,2})(?=[\s),.:;؟،]|$)/g,
+      /(?:المربع|القناع|السهم|الرقم|رقم)\s*#?\s*(\d{1,2})/g
+    ];
+    for (const re of patterns) {
+      let match: RegExpExecArray | null;
+      while ((match = re.exec(combinedText)) !== null) {
+        const idx = parseInt(match[1], 10) - 1;
+        if (idx >= 0 && idx < masks.length) {
+          addId(masks[idx].id);
+        }
+      }
+    }
+  }
+
+  const targetNumbers = resolvedIds
+    .map((id) => masks.findIndex((m) => m.id === id) + 1)
+    .filter((n) => n > 0)
+    .sort((a, b) => a - b);
+
+  // Determine slide question kind
+  let kind: 'identify' | 'conceptual';
+  if (question.slideQuestionKind === 'identify' || question.slideQuestionKind === 'conceptual') {
+    kind = question.slideQuestionKind;
+  } else if (resolvedIds.length > 0) {
+    kind = 'identify';
+  } else if (
+    /\b(?:blind\s+exam\s+mode|marked\s+as|masked\s+(?:label|structure|arrow)|identify\s+the\s+(?:two\s+)?(?:target\s+)?(?:anatomical\s+)?(?:structure|label|arrow|marked|masked|pointed|highlighted)|what\s+(?:structure|anatomical\s+structure)\s+is\s+(?:marked|labeled|indicated|masked|pointed))\b/i.test(
+      combinedText
+    ) ||
+    /(?:حدد\s+التركيب|ما\s+المغطى|المربع\s+رقم|السهم\s+رقم)/.test(combinedText)
+  ) {
+    kind = 'identify';
+  } else {
+    kind = 'conceptual';
+  }
+
+  return {
+    kind,
+    targetMaskIds: resolvedIds,
+    targetNumbers
+  };
 }

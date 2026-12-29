@@ -16,6 +16,8 @@ export interface SmoothLightboxMedia {
   caption?: string;
   fileName?: string;
   occlusionMasks?: SlideOcclusionMask[];
+  targetMaskIds?: string[];
+  lockMasks?: boolean;
   revealedMaskIds?: string[];
   onToggleMask?: (maskId: string) => void;
   onToggleAllMasks?: () => void;
@@ -326,7 +328,8 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
             if (!tapCandidateRef.current || tapCandidateRef.current.maskId !== mId) return;
             tapCandidateRef.current.firedLong = true;
             try { navigator.vibrate?.(18); } catch { /* ignore */ }
-            mediaRef.current?.onToggleMask?.(mId);
+            if (mediaRef.current?.lockMasks) { showTermBanner('كشف التسميات مقفل أثناء الاختبار الرسمي'); return; }
+              mediaRef.current?.onToggleMask?.(mId);
             const found = (mediaRef.current?.occlusionMasks || []).find((m) => m.id === mId);
             const labelText = found
               ? [found.label, found.labelAr].filter(Boolean).join(' — ') || `السهم #${mIdx + 1}`
@@ -534,6 +537,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
               />
               {(media.occlusionMasks || []).map((m, idx) => {
                 const isRevealed = (media.revealedMaskIds || []).includes(m.id);
+                const isTarget = Boolean(m.isTarget || (media.targetMaskIds || []).includes(m.id));
                 return (
                   <button
                     key={m.id}
@@ -546,6 +550,10 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
                     onContextMenu={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      if (media.lockMasks) {
+                        showTermBanner('كشف التسميات مقفل أثناء الاختبار الرسمي');
+                        return;
+                      }
                       media.onToggleMask?.(m.id);
                       const labelText = [m.label, m.labelAr].filter(Boolean).join(' — ') || `السهم #${idx + 1}`;
                       showTermBanner(`#${idx + 1}: ${labelText}`);
@@ -558,14 +566,24 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
                       transform: m.angle ? `rotate(${m.angle}deg)` : undefined,
                       transformOrigin: 'center center'
                     }}
-                    className={`absolute flex items-center justify-center rounded-[4px] border transition-all ${
+                    className={`absolute flex items-center justify-center rounded-[4px] border overflow-visible transition-all ${
                       isRevealed
-                        ? 'bg-transparent border-emerald-400/45 border-dashed'
-                        : 'bg-slate-950 border-emerald-400/75 shadow-sm'
+                        ? isTarget
+                          ? 'bg-transparent border-amber-400/80 border-dashed ring-1 ring-amber-400/40'
+                          : 'bg-transparent border-emerald-400/45 border-dashed'
+                        : isTarget
+                          ? 'bg-slate-950 border-amber-400 ring-1 ring-amber-400/80 shadow-md z-10'
+                          : 'bg-slate-950/95 border-slate-500/75 shadow-xs'
                     }`}
                   >
                     {!isRevealed && (
-                      <span className="text-[10px] font-extrabold text-emerald-300 leading-none">
+                      <span
+                        className={`pointer-events-none inline-flex items-center justify-center min-w-[18px] h-[16px] px-1 rounded-full text-[10px] font-black leading-none shadow-md ${
+                          isTarget
+                            ? 'bg-amber-400 text-slate-950 border border-amber-200'
+                            : 'bg-slate-800 text-slate-100 border border-slate-500/80'
+                        }`}
+                      >
                         {idx + 1}
                       </span>
                     )}
@@ -592,7 +610,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
         className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[10000] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-white/15 shadow-2xl"
         style={{ touchAction: 'manipulation' }}
       >
-        {(media.occlusionMasks?.length || 0) > 0 && media.onToggleAllMasks && (
+        {(media.occlusionMasks?.length || 0) > 0 && media.onToggleAllMasks && !media.lockMasks && (
           <button
             type="button"
             onClick={() => media.onToggleAllMasks?.()}
