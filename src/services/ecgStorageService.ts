@@ -18,6 +18,7 @@ export interface SavedEcgCase {
   stDeviationMm?: number;
   explanationEn: string;
   explanationAr: string;
+  highYieldEn?: string;
   highYieldAr: string;
   createdAt: string;
 }
@@ -32,7 +33,7 @@ export const ECG_CASES_UPDATED_EVENT = 'umed:ecg-cases-updated';
 export const PHYSIOLOGY_LAB_STARTER_CASES: ReadonlyArray<SavedEcgCase> = [
   {
     id: 'physio-lab-01-nsr',
-    titleEn: 'Physiology Lab #1 — Normal Sinus Rhythm',
+    titleEn: 'Normal Sinus Rhythm',
     titleAr: 'ملزمة الفسيولوجي #1 — النظم الجيبي الطبيعي',
     source: 'physiology_lab',
     conditionId: 'nsr',
@@ -43,13 +44,15 @@ export const PHYSIOLOGY_LAB_STARTER_CASES: ReadonlyArray<SavedEcgCase> = [
       'Description: Regular rhythm at 75 bpm (4 large boxes between R-R). Upright P wave precedes every narrow QRS; PR = 0.16 s (4 small boxes). Normal adult HR is 60–100 bpm.',
     explanationAr:
       'إيقاع جيبي منتظم بمعدل 75 نبضة/دقيقة (4 مربعات كبيرة بين R-R) مع موجة P طبيعية قبل كل QRS ومسافة PR طبيعية.',
+    highYieldEn:
+      'Normal adult HR is 60–100 bpm; Tachycardia > 100 bpm and Bradycardia < 60 bpm.',
     highYieldAr:
       'النطاق الطبيعي للنبض 60–100 نبضة/دقيقة؛ التسرع > 100 والبطء < 60 (تصحيح علمي للخطأ المطبعي في الملزمة).',
     createdAt: '2026-01-01T00:00:00.000Z'
   },
   {
     id: 'physio-lab-02-tachy',
-    titleEn: 'Physiology Lab #2 — Sinus Tachycardia',
+    titleEn: 'Sinus Tachycardia',
     titleAr: 'ملزمة الفسيولوجي #2 — تسرع القلب الجيبي',
     source: 'physiology_lab',
     conditionId: 'sinus_tachy',
@@ -60,13 +63,15 @@ export const PHYSIOLOGY_LAB_STARTER_CASES: ReadonlyArray<SavedEcgCase> = [
       'Description: Regular narrow-complex rhythm with R-R < 3 large boxes (HR ~125 bpm > 100 bpm) and upright sinus P wave before each QRS.',
     explanationAr:
       'تسرع جيبي منتظم بمعدل ~125 نبضة/دقيقة (أقل من 3 مربعات كبيرة بين موجتي R) مع بقاء موجة P قبل كل مركب.',
+    highYieldEn:
+      'Sinus tachycardia (HR > 100 bpm) is usually secondary — always treat the underlying cause (fever, hypovolemia, pain, anemia).',
     highYieldAr:
       'تسرع القلب الجيبي يعني HR > 100 نبضة/دقيقة؛ ابحث دائماً عن السبب (حمى، نقص سوائل، فقر دم، ألم).',
     createdAt: '2026-01-01T00:00:00.000Z'
   },
   {
     id: 'physio-lab-03-brady',
-    titleEn: 'Physiology Lab #3 — Sinus Bradycardia',
+    titleEn: 'Sinus Bradycardia',
     titleAr: 'ملزمة الفسيولوجي #3 — بطء القلب الجيبي',
     source: 'physiology_lab',
     conditionId: 'sinus_brady',
@@ -77,13 +82,15 @@ export const PHYSIOLOGY_LAB_STARTER_CASES: ReadonlyArray<SavedEcgCase> = [
       'Description: Regular rhythm with R-R > 5 large boxes (HR ~48 bpm < 60 bpm), normal upright P wave before every QRS, normal PR and QRS.',
     explanationAr:
       'بطء جيبي منتظم بمعدل ~48 نبضة/دقيقة (أكثر من 5 مربعات كبيرة بين R-R) مع موجة P وPR طبيعيتين.',
+    highYieldEn:
+      'Sinus bradycardia (HR < 60 bpm): observe asymptomatic athletes; treat symptomatic cases with IV Atropine 1 mg.',
     highYieldAr:
       'البطء الجيبي يعني HR < 60 نبضة/دقيقة؛ لا يحتاج علاجاً في الرياضيين بلا أعراض، ويُعالج بالأتربين عند وجود أعراض.',
     createdAt: '2026-01-01T00:00:00.000Z'
   },
   {
     id: 'physio-lab-04-afib',
-    titleEn: 'Physiology Lab #4 — Atrial Fibrillation',
+    titleEn: 'Atrial Fibrillation',
     titleAr: 'ملزمة الفسيولوجي #4 — الرجفان الأذيني',
     source: 'physiology_lab',
     conditionId: 'afib',
@@ -94,13 +101,15 @@ export const PHYSIOLOGY_LAB_STARTER_CASES: ReadonlyArray<SavedEcgCase> = [
       'Description: Irregularly irregular R-R intervals with absent P waves and fine fibrillatory f-waves on baseline.',
     explanationAr:
       'عدم انتظام مطلق في مسافات R-R مع غياب كامل لموجات P واهتزاز دقيق في خط الأساس.',
+    highYieldEn:
+      'Classic AFib hallmark: irregularly irregular R-R intervals with absent P waves and fibrillatory baseline.',
     highYieldAr:
       'العلامة الذهبية للرجفان الأذيني: عدم انتظام مطلق + غياب موجات P.',
     createdAt: '2026-01-01T00:00:00.000Z'
   },
   {
     id: 'physio-lab-05-av1',
-    titleEn: 'Physiology Lab #5 — First-Degree AV Block',
+    titleEn: 'First-Degree AV Block',
     titleAr: 'ملزمة الفسيولوجي #5 — إحصار أذيني بطيني درجة أولى',
     source: 'physiology_lab',
     conditionId: 'av_block_1',
@@ -111,13 +120,15 @@ export const PHYSIOLOGY_LAB_STARTER_CASES: ReadonlyArray<SavedEcgCase> = [
       'Description: Fixed prolonged PR interval > 0.20 s (> 5 small boxes / 1 large box) with every P wave conducted to a QRS.',
     explanationAr:
       'تطاول ثابت في مسافة PR لأكثر من مربع كبير واحد (200 مللي ثانية) دون سقوط أي ضربة.',
+    highYieldEn:
+      'Upper normal PR limit is 0.20 s (1 large box / 200 ms); fixed prolongation with no dropped QRS = First-Degree AV Block.',
     highYieldAr:
       'الحد الأعلى الطبيعي لمسافة PR هو 0.20 ثانية (مربع كبير واحد)؛ أي تطاول ثابت فوقه = إحصار درجة أولى.',
     createdAt: '2026-01-01T00:00:00.000Z'
   },
   {
     id: 'physio-lab-06-stemi',
-    titleEn: 'Physiology Lab #6 — Acute STEMI Elevation',
+    titleEn: 'Acute Anterior STEMI',
     titleAr: 'ملزمة الفسيولوجي #6 — ارتفاع قطعة ST الحاد (STEMI)',
     source: 'physiology_lab',
     conditionId: 'stemi_anterior',
@@ -129,6 +140,8 @@ export const PHYSIOLOGY_LAB_STARTER_CASES: ReadonlyArray<SavedEcgCase> = [
       'Description: Marked convex ST-segment elevation (>= 2 mm) above isoelectric baseline indicating acute transmural myocardial injury.',
     explanationAr:
       'ارتفاع محدب واضح في قطعة ST بمقدار >= 2 ملم يدل على احتشاء عضلي حاد يستدعي التدخل الفوري.',
+    highYieldEn:
+      'Precordial V4, V5, and V6 are all placed on the LEFT 5th intercostal space (LT 5th ICS); convex ST elevation >= 2 mm requires immediate reperfusion.',
     highYieldAr:
       'تذكّر الوضع الصحيح للأقطاب الصدرية V4 وV5 وV6: كلها على الجهة اليسرى في الفراغ الوربي الخامس (LT 5th ICS).',
     createdAt: '2026-01-01T00:00:00.000Z'
@@ -199,7 +212,7 @@ export function parseImportedEcgJson(rawJson: string): {
       const titleEn = String(raw?.titleEn || raw?.diagnosisEn || raw?.nameEn || '').trim();
       const titleAr = String(raw?.titleAr || raw?.diagnosisAr || raw?.nameAr || titleEn).trim();
       if (!titleEn) {
-        errors.push(`العنصر #${idx + 1} يفتقد حقل titleEn أو diagnosisEn.`);
+        errors.push(`Item #${idx + 1} is missing titleEn or diagnosisEn.`);
         return;
       }
       cases.push({
@@ -215,12 +228,13 @@ export function parseImportedEcgJson(rawJson: string): {
         stDeviationMm: typeof raw?.stDeviationMm === 'number' ? raw.stDeviationMm : undefined,
         explanationEn: String(raw?.explanationEn || raw?.description || ''),
         explanationAr: String(raw?.explanationAr || ''),
+        highYieldEn: String(raw?.highYieldEn || raw?.highYield || ''),
         highYieldAr: String(raw?.highYieldAr || raw?.highYield || ''),
         createdAt: new Date().toISOString()
       });
     });
   } catch (err) {
-    errors.push(err instanceof Error ? err.message : 'صيغة JSON غير صالحة');
+    errors.push(err instanceof Error ? err.message : 'Invalid JSON format');
   }
   return { cases, errors };
 }

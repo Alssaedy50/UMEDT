@@ -34,7 +34,7 @@ function parseExplanationBlocks(raw: string, primaryAnswer?: string): Block[] {
   let bottomCallout: { type: 'callout'; badge: string; body: string } | null = null;
   let working = cleaned;
 
-  // 1. Extract leading ★ HIGH-YIELD / ★ متوقع callout (will be placed at the BOTTOM only!)
+  // 1. Extract leading OR trailing ★ HIGH-YIELD / ★ متوقع callout (always placed at the BOTTOM only!)
   const starMatch = working.match(/^★\s*([^:\n]+:)\s*([\s\S]*)$/);
   if (starMatch) {
     const badge = starMatch[1].replace(/:$/, '').trim();
@@ -55,6 +55,16 @@ function parseExplanationBlocks(raw: string, primaryAnswer?: string): Block[] {
     } else {
       bottomCallout = { type: 'callout', badge, body: rest };
       working = '';
+    }
+  } else {
+    const trailingStarMatch = working.match(/([\s\S]*?)\n+★\s*([^:\n]+:)\s*([\s\S]+)$/);
+    if (trailingStarMatch) {
+      working = trailingStarMatch[1].trim();
+      bottomCallout = {
+        type: 'callout',
+        badge: trailingStarMatch[2].replace(/:$/, '').trim(),
+        body: trailingStarMatch[3].trim()
+      };
     }
   }
 

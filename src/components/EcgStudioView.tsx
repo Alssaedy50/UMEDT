@@ -18,6 +18,7 @@ import {
   Layers,
   ListChecks,
   MoreVertical,
+  Play,
   RefreshCw,
   RotateCcw,
   Save,
@@ -40,7 +41,8 @@ import {
 import {
   analyzeEcgImageOffline,
   buildInteractiveStripFromAnalysis,
-  EcgImageAnalysisResult
+  EcgImageAnalysisResult,
+  EcgScanBandMode
 } from '../services/ecgImageAnalyzerService';
 import {
   buildEcgAiPrompt,
@@ -69,12 +71,91 @@ const DRILL_MODES: ReadonlyArray<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'rhythm_id', label: '12-Lead ID', icon: Activity },
+  { id: 'rhythm_id', label: '12-Lead', icon: Activity },
   { id: 'rate_calc', label: 'Rate', icon: Gauge },
-  { id: 'axis_leads', label: 'Axis & Leads', icon: Compass },
+  { id: 'axis_leads', label: 'Axis', icon: Compass },
   { id: 'guided_steps', label: '7-Step', icon: ListChecks },
   { id: 'rapid_osce', label: 'OSCE', icon: Zap }
 ];
+
+interface BankQuizOption {
+  id: string;
+  label: string;
+  isCorrect: boolean;
+}
+
+function buildBankQuizOptions(target: SavedEcgCase, allCases: SavedEcgCase[]): BankQuizOption[] {
+  const used = new Set<string>([target.titleEn.trim().toLowerCase()]);
+  const distractors: string[] = [];
+
+  for (const c of allCases) {
+    const t = c.titleEn.trim();
+    if (!used.has(t.toLowerCase())) {
+      used.add(t.toLowerCase());
+      distractors.push(t);
+    }
+    if (distractors.length >= 3) break;
+  }
+
+  for (const cond of ECG_CONDITIONS) {
+    if (distractors.length >= 3) break;
+    const t = cond.nameEn.trim();
+    if (!used.has(t.toLowerCase())) {
+      used.add(t.toLowerCase());
+      distractors.push(t);
+    }
+  }
+
+  const raw: BankQuizOption[] = [
+    { id: 'bank-correct', label: target.titleEn, isCorrect: true },
+    ...distractors.slice(0, 3).map((label, i) => ({
+      id: `bank-d-${i}`,
+      label,
+      isCorrect: false
+    }))
+  ];
+
+  // Fisher-Yates shuffle
+  for (let i = raw.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [raw[i], raw[j]] = [raw[j], raw[i]];
+  }
+  return raw;
+}
+
+function buildStripForSavedCase(saved: SavedEcgCase) {
+  if (saved.conditionId) {
+    return generateEcgStrip(saved.conditionId, {
+      layout: '12lead',
+      overrideHr: saved.overrideHr || saved.heartRateBpm,
+      seed: 2026 + saved.id.length * 17
+    });
+  }
+  if (saved.digitizedSamplesMmY && saved.digitizedSamplesMmY.length > 5) {
+    return buildInteractiveStripFromAnalysis({
+      ok: true,
+      engine: 'kotlin_native',
+      widthMm: saved.digitizedWidthMm || 150,
+      durationSec: 6,
+      paperSpeedMmPerSec: 25,
+      bandTopRatio: 0.25,
+      bandBottomRatio: 0.75,
+      heartRateBpm: saved.heartRateBpm || 75,
+      isRegular: true,
+      rrCvPercent: 5,
+      qrsMs: saved.qrsMs || 90,
+      stDeviationMm: saved.stDeviationMm || 0,
+      rPeaksCount: saved.rPeaksMm?.length || 0,
+      rPeaksMm: saved.rPeaksMm || [],
+      samplesMmY: saved.digitizedSamplesMmY,
+      findingsAr: [],
+      findingsEn: [],
+      suspectedPatterns: [],
+      confidencePercent: 85
+    });
+  }
+  return null;
+}
 
 export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   onBack,
@@ -108,14 +189,19 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [uploadedDataUrl, setUploadedDataUrl] = useState<string | null>(null);
   const [scanDurationSec, setScanDurationSec] = useState<number>(6);
   const [scanSpeedMmSec, setScanSpeedMmSec] = useState<number>(25);
+  const [scanBandMode, setScanBandMode] = useState<EcgScanBandMode>('auto');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<EcgImageAnalysisResult | null>(null);
   const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'photo'>('digitized');
   const [saveTitle, setSaveTitle] = useState('');
 
-  // Local ECG Case Bank
+  // Local ECG Case Bank + Bank Quiz Mode
   const [savedCases, setSavedCases] = useState<SavedEcgCase[]>(() => loadSavedEcgCases());
   const [activeBankCase, setActiveBankCase] = useState<SavedEcgCase | null>(null);
+  const [bankQuizQueue, setBankQuizQueue] = useState<SavedEcgCase[] | null>(null);
+  const [bankQuizIdx, setBankQuizIdx] = useState(0);
+  const [bankQuizSelectedId, setBankQuizSelectedId] = useState<string | null>(null);
+  const [bankQuizScore, setBankQuizScore] = useState(0);
 
   useEffect(() => {
     const refresh = () => setSavedCases(loadSavedEcgCases());
@@ -157,40 +243,37 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     return buildInteractiveStripFromAnalysis(analysis);
   }, [analysis]);
 
-  const activeBankStrip = useMemo(() => {
-    if (!activeBankCase) return null;
-    if (activeBankCase.conditionId) {
-      return generateEcgStrip(activeBankCase.conditionId, {
-        layout: '12lead',
-        overrideHr: activeBankCase.overrideHr || activeBankCase.heartRateBpm,
-        seed: 2026
-      });
+  const activeBankStrip = useMemo(
+    () => (activeBankCase ? buildStripForSavedCase(activeBankCase) : null),
+    [activeBankCase]
+  );
+
+  const currentBankQuizCase = bankQuizQueue ? bankQuizQueue[bankQuizIdx] || null : null;
+  const currentBankQuizStrip = useMemo(
+    () => (currentBankQuizCase ? buildStripForSavedCase(currentBankQuizCase) : null),
+    [currentBankQuizCase]
+  );
+  const currentBankQuizOptions = useMemo(
+    () => (currentBankQuizCase ? buildBankQuizOptions(currentBankQuizCase, savedCases) : []),
+    [currentBankQuizCase, savedCases]
+  );
+
+  const startBankQuiz = () => {
+    if (savedCases.length === 0) {
+      showToast('No cases available in Bank to quiz', 'info');
+      return;
     }
-    if (activeBankCase.digitizedSamplesMmY && activeBankCase.digitizedSamplesMmY.length > 5) {
-      return buildInteractiveStripFromAnalysis({
-        ok: true,
-        engine: 'kotlin_native',
-        widthMm: activeBankCase.digitizedWidthMm || 150,
-        durationSec: 6,
-        paperSpeedMmPerSec: 25,
-        bandTopRatio: 0.25,
-        bandBottomRatio: 0.75,
-        heartRateBpm: activeBankCase.heartRateBpm || 75,
-        isRegular: true,
-        rrCvPercent: 5,
-        qrsMs: activeBankCase.qrsMs || 90,
-        stDeviationMm: activeBankCase.stDeviationMm || 0,
-        rPeaksCount: activeBankCase.rPeaksMm?.length || 0,
-        rPeaksMm: activeBankCase.rPeaksMm || [],
-        samplesMmY: activeBankCase.digitizedSamplesMmY,
-        findingsAr: [],
-        findingsEn: [],
-        suspectedPatterns: [],
-        confidencePercent: 85
-      });
+    const shuffled = [...savedCases];
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    return null;
-  }, [activeBankCase]);
+    setActiveBankCase(null);
+    setBankQuizQueue(shuffled);
+    setBankQuizIdx(0);
+    setBankQuizSelectedId(null);
+    setBankQuizScore(0);
+  };
 
   const startNextQuestion = (nextMode: EcgQuestionMode = drillMode) => {
     setDrillMode(nextMode);
@@ -213,13 +296,15 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const runOfflineImageAnalysis = async (
     dataUrl: string,
     speed: number = scanSpeedMmSec,
-    duration: number = scanDurationSec
+    duration: number = scanDurationSec,
+    band: EcgScanBandMode = scanBandMode
   ) => {
     setIsAnalyzing(true);
     try {
       const res = await analyzeEcgImageOffline(dataUrl, {
         paperSpeedMmPerSec: speed,
-        stripDurationSec: duration
+        stripDurationSec: duration,
+        bandMode: band
       });
       setAnalysis(res);
       if (res.ok) {
@@ -248,7 +333,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (dataUrl) {
         setUploadedDataUrl(dataUrl);
-        void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec);
+        void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode);
       }
     };
     reader.readAsDataURL(file);
@@ -272,6 +357,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       stDeviationMm: analysis.stDeviationMm,
       explanationEn: `Description: Offline digitized analysis — HR ~${analysis.heartRateBpm} bpm, QRS ~${analysis.qrsMs} ms, ST ${analysis.stDeviationMm >= 0 ? '+' : ''}${analysis.stDeviationMm} mm. ${analysis.findingsEn.join(' ')}`,
       explanationAr: '',
+      highYieldEn:
+        primaryCond?.highYieldEn ||
+        'Offline educational signal analysis for measurement & study — always confirm clinically on the full 12-Lead ECG.',
       highYieldAr:
         primaryCond?.highYieldEn ||
         'Offline educational signal analysis for measurement & study — always confirm clinically on the full 12-Lead ECG.',
@@ -323,11 +411,25 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const isAnswered = selectedOptionId !== null;
   const accuracy = stats.answered > 0 ? Math.round((stats.correct / stats.answered) * 100) : 0;
 
+  const osceTimerBadge =
+    timeLeftSec !== null && !isAnswered ? (
+      <span
+        className={`h-7 px-2 rounded-lg font-mono text-[11px] font-black flex items-center gap-1 border whitespace-nowrap ${
+          timeLeftSec <= 7
+            ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+            : 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-400/60'
+        }`}
+      >
+        <Clock className="w-3 h-3" />
+        {timeLeftSec}s
+      </span>
+    ) : null;
+
   return (
     <div dir="ltr" className="min-h-[calc(100dvh-2rem)] pb-10 space-y-3">
-      {/* Compact Icon-First Header */}
-      <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Compact Icon-First Header — Zero Truncation & Single-Line Tabs */}
+      <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {onBack && (
             <button
               type="button"
@@ -341,20 +443,18 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
             <Activity className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              ECG Studio
-            </h1>
-            {studioTab === 'drill' && stats.answered > 0 && (
-              <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                {stats.correct}/{stats.answered} ({accuracy}%) • Streak {stats.streak}
-              </p>
-            )}
-          </div>
+          {studioTab === 'drill' && stats.answered > 0 && (
+            <span
+              title={`Accuracy ${accuracy}% • Streak ${stats.streak}`}
+              className="px-2 py-1 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono font-extrabold whitespace-nowrap"
+            >
+              {stats.correct}/{stats.answered}
+            </span>
+          )}
         </div>
 
-        {/* Icon-First 4-Tab Switcher (Active-Only Label) + Popup Menu */}
-        <div className="flex items-center gap-1 relative">
+        {/* Icon-First 4-Tab Switcher (Single-line Active Label) + Popup Menu */}
+        <div className="flex items-center gap-1 relative shrink-0">
           <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
             {(
               [
@@ -373,7 +473,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   onClick={() => setStudioTab(t.id)}
                   title={t.label}
                   aria-label={t.label}
-                  className={`h-8 px-2 rounded-lg flex items-center gap-1 text-[11px] font-extrabold transition-all ${
+                  className={`h-8 px-2.5 rounded-lg flex items-center gap-1 text-[11px] font-extrabold whitespace-nowrap transition-all ${
                     active
                       ? 'bg-rose-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300'
@@ -390,7 +490,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="ECG Studio options"
-            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0"
           >
             <MoreVertical className="w-4 h-4" />
           </button>
@@ -468,7 +568,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       {studioTab === 'drill' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
               {DRILL_MODES.map((m) => {
                 const Icon = m.icon;
                 const active = drillMode === m.id;
@@ -479,7 +579,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     onClick={() => startNextQuestion(m.id)}
                     title={m.label}
                     aria-label={m.label}
-                    className={`h-9 px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-extrabold shrink-0 transition-all border ${
+                    className={`h-9 px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-all border ${
                       active
                         ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
@@ -492,29 +592,15 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               })}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {timeLeftSec !== null && !isAnswered && (
-                <span
-                  className={`h-9 px-2.5 rounded-xl font-mono text-xs font-black flex items-center gap-1 border ${
-                    timeLeftSec <= 7
-                      ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
-                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-400/50'
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5" />
-                  {timeLeftSec}s
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => startNextQuestion(drillMode)}
-                title="Generate new ECG"
-                aria-label="New ECG question"
-                className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => startNextQuestion(drillMode)}
+              title="Generate new ECG"
+              aria-label="New ECG question"
+              className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
           </div>
 
           <EcgInteractiveViewer
@@ -523,6 +609,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             showCalipersDefault={drillMode === 'rate_calc'}
             hideAutoCalcInExam={drillMode === 'rate_calc' && !isAnswered}
             showVisualClue={isAnswered}
+            timerBadge={osceTimerBadge}
           />
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
@@ -558,8 +645,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold truncate">{opt.labelEn}</div>
-                      {opt.sublabelEn && (
-                        <div className="text-[11px] opacity-75 truncate">{opt.sublabelEn}</div>
+                      {/* Reveal differential criteria ONLY after answering (zero exam spoilers!) */}
+                      {isAnswered && opt.sublabelEn && (
+                        <div className="text-[11px] opacity-80 truncate mt-0.5">{opt.sublabelEn}</div>
                       )}
                     </div>
                     {isAnswered && opt.isCorrect && (
@@ -616,29 +704,34 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                   <Cpu className="w-4 h-4" />
                 </div>
-                <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                    Offline ECG Image Digitizer
+                    ECG Digitizer
                   </h2>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    Native Kotlin engine • Converts photo to interactive trace & measures HR, QRS, ST
-                  </p>
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold whitespace-nowrap">
+                    Offline
+                  </span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs"
-              >
-                <Camera className="w-4 h-4" />
-                <span>Upload</span>
-              </button>
+
+              {uploadedDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Upload another photo"
+                  aria-label="Upload another ECG photo"
+                  className="h-8 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>New</span>
+                </button>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-1">
                 <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Strip:</span>
                 {[3, 6, 10].map((sec) => (
@@ -647,7 +740,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     type="button"
                     onClick={() => {
                       setScanDurationSec(sec);
-                      if (uploadedDataUrl) void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, sec);
+                      if (uploadedDataUrl) {
+                        void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, sec, scanBandMode);
+                      }
                     }}
                     className={`px-2 py-1 rounded-lg text-[10px] font-mono font-extrabold ${
                       scanDurationSec === sec
@@ -668,7 +763,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     type="button"
                     onClick={() => {
                       setScanSpeedMmSec(sp);
-                      if (uploadedDataUrl) void runOfflineImageAnalysis(uploadedDataUrl, sp, scanDurationSec);
+                      if (uploadedDataUrl) {
+                        void runOfflineImageAnalysis(uploadedDataUrl, sp, scanDurationSec, scanBandMode);
+                      }
                     }}
                     className={`px-2 py-1 rounded-lg text-[10px] font-mono font-extrabold ${
                       scanSpeedMmSec === sp
@@ -677,6 +774,39 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     }`}
                   >
                     {sp}mm/s
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Lead Row Band Selector for 12-Lead Printout Photos */}
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Row:</span>
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: 'auto', label: 'Auto' },
+                    { id: 'top', label: 'Top' },
+                    { id: 'middle', label: 'Mid' },
+                    { id: 'bottom', label: 'Bottom' }
+                  ] as const
+                ).map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      setScanBandMode(b.id);
+                      if (uploadedDataUrl) {
+                        void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, b.id);
+                      }
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
+                      scanBandMode === b.id
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {b.label}
                   </button>
                 ))}
               </div>
@@ -696,7 +826,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full rounded-2xl border-2 border-dashed border-rose-300/80 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/15 p-8 flex flex-col items-center justify-center gap-2.5 text-center"
+              className="w-full rounded-2xl border-2 border-dashed border-rose-300/80 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/15 p-8 flex flex-col items-center justify-center gap-2.5 text-center hover:border-rose-500 transition-colors"
             >
               <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                 <ImageIcon className="w-6 h-6" />
@@ -706,7 +836,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   Upload any ECG photo to digitize & analyze
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  100% Offline • Auto grid suppression, R-peak detection, Digital Calipers & Fullscreen Landscape
+                  Native Kotlin Engine • Auto grid suppression, R-peak detection & Digital Calipers
                 </p>
               </div>
             </button>
@@ -904,11 +1034,129 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB 4: OFFLINE ECG CASE BANK                                        */}
+      {/* TAB 4: OFFLINE ECG CASE BANK + BANK QUIZ MODE                       */}
       {/* =================================================================== */}
       {studioTab === 'bank' && (
         <div className="space-y-3">
-          {activeBankCase ? (
+          {bankQuizQueue && currentBankQuizCase ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBankQuizQueue(null);
+                    setBankQuizSelectedId(null);
+                  }}
+                  className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Exit Quiz</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-mono font-extrabold">
+                    {bankQuizIdx + 1} / {bankQuizQueue.length}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-mono font-extrabold">
+                    Score {bankQuizScore}
+                  </span>
+                </div>
+              </div>
+
+              {currentBankQuizStrip ? (
+                <EcgInteractiveViewer
+                  key={`bq-${currentBankQuizCase.id}-${bankQuizIdx}`}
+                  strip={currentBankQuizStrip}
+                  showCalipersDefault={false}
+                  showVisualClue={bankQuizSelectedId !== null}
+                />
+              ) : currentBankQuizCase.imageDataUrl ? (
+                <img
+                  src={currentBankQuizCase.imageDataUrl}
+                  alt="Bank ECG Case"
+                  className="w-full rounded-2xl border border-slate-200 dark:border-slate-800"
+                />
+              ) : null}
+
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Identify the ECG diagnosis for this Bank case:
+                </p>
+                <div className="grid grid-cols-1 gap-2">
+                  {currentBankQuizOptions.map((opt) => {
+                    const answered = bankQuizSelectedId !== null;
+                    const picked = bankQuizSelectedId === opt.id;
+                    let cls =
+                      'bg-slate-50 dark:bg-slate-800/70 border-slate-200/90 dark:border-slate-700/80 text-slate-900 dark:text-slate-100 hover:border-rose-400';
+                    if (answered) {
+                      if (opt.isCorrect) {
+                        cls =
+                          'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200';
+                      } else if (picked) {
+                        cls =
+                          'bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-900 dark:text-rose-200';
+                      } else {
+                        cls =
+                          'bg-slate-50/60 dark:bg-slate-900/50 border-slate-200/50 dark:border-slate-800 text-slate-400';
+                      }
+                    }
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={answered}
+                        onClick={() => {
+                          setBankQuizSelectedId(opt.id);
+                          if (opt.isCorrect) setBankQuizScore((s) => s + 1);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${cls}`}
+                      >
+                        <span className="text-xs font-extrabold truncate">{opt.label}</span>
+                        {answered && opt.isCorrect && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        )}
+                        {answered && picked && !opt.isCorrect && (
+                          <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {bankQuizSelectedId !== null && (
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-900/50 p-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 truncate">
+                      {currentBankQuizCase.titleEn}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (bankQuizIdx + 1 < bankQuizQueue.length) {
+                          setBankQuizIdx((i) => i + 1);
+                          setBankQuizSelectedId(null);
+                        } else {
+                          showToast(
+                            `Bank Quiz completed: ${bankQuizScore}/${bankQuizQueue.length}`,
+                            'success'
+                          );
+                          setBankQuizQueue(null);
+                          setBankQuizSelectedId(null);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shrink-0"
+                    >
+                      {bankQuizIdx + 1 < bankQuizQueue.length ? 'Next Case' : 'Finish'}
+                    </button>
+                  </div>
+                  <StructuredExplanationView
+                    text={`${currentBankQuizCase.explanationEn}\n★ HIGH-YIELD: ${currentBankQuizCase.highYieldEn || currentBankQuizCase.highYieldAr}`}
+                    primaryAnswer={currentBankQuizCase.titleEn}
+                  />
+                </div>
+              )}
+            </div>
+          ) : activeBankCase ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <button
@@ -940,60 +1188,79 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
                 <StructuredExplanationView
-                  text={`${activeBankCase.explanationEn}\n★ HIGH-YIELD: ${activeBankCase.highYieldAr}`}
+                  text={`${activeBankCase.explanationEn}\n★ HIGH-YIELD: ${activeBankCase.highYieldEn || activeBankCase.highYieldAr}`}
                   primaryAnswer={activeBankCase.titleEn}
                 />
               </div>
             </div>
           ) : (
-            <div className="space-y-2">
-              {savedCases.map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 p-3 flex items-center justify-between gap-2"
+            <div className="space-y-2.5">
+              {/* Bank Top Action Bar with Start Quiz */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                  {savedCases.length} Saved ECG Cases
+                </span>
+                <button
+                  type="button"
+                  onClick={startBankQuiz}
+                  className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setActiveBankCase(c)}
-                    className="flex-1 min-w-0 text-left flex items-center gap-2.5"
-                  >
-                    <div className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                      {c.source === 'digitized_photo' ? (
-                        <Camera className="w-4 h-4" />
-                      ) : (
-                        <BookmarkCheck className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                        {c.titleEn}
-                      </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                        {c.source === 'physiology_lab'
-                          ? 'Starter Lab Pack'
-                          : c.source === 'digitized_photo'
-                            ? 'Scanned Photo'
-                            : 'Imported Pack'}{' '}
-                        {c.heartRateBpm ? `• ~${c.heartRateBpm} bpm` : ''}
-                      </div>
-                    </div>
-                  </button>
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Quiz Bank</span>
+                </button>
+              </div>
 
-                  {c.source !== 'physiology_lab' && (
+              <div className="space-y-2">
+                {savedCases.map((c, idx) => (
+                  <div
+                    key={c.id}
+                    className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 p-3 flex items-center justify-between gap-2"
+                  >
                     <button
                       type="button"
-                      onClick={() => {
-                        setSavedCases(deleteEcgCase(c.id));
-                        showToast('Deleted case from ECG Bank', 'info');
-                      }}
-                      aria-label="Delete case"
-                      className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center shrink-0"
+                      onClick={() => setActiveBankCase(c)}
+                      className="flex-1 min-w-0 text-left flex items-center gap-2.5"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <div className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                        {c.source === 'digitized_photo' ? (
+                          <Camera className="w-4 h-4" />
+                        ) : (
+                          <BookmarkCheck className="w-4 h-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {c.titleEn}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold text-slate-600 dark:text-slate-300">
+                            {c.source === 'physiology_lab'
+                              ? `Lab #${idx + 1}`
+                              : c.source === 'digitized_photo'
+                                ? 'Scanned'
+                                : 'Imported'}
+                          </span>
+                          {c.heartRateBpm ? <span className="font-mono">~{c.heartRateBpm} bpm</span> : null}
+                        </div>
+                      </div>
                     </button>
-                  )}
-                </div>
-              ))}
+
+                    {c.source !== 'physiology_lab' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSavedCases(deleteEcgCase(c.id));
+                          showToast('Deleted case from ECG Bank', 'info');
+                        }}
+                        aria-label="Delete case"
+                        className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

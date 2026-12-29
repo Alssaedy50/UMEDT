@@ -29,7 +29,8 @@ object NativeEcgEngine {
     fun analyzeEcgImageOffline(
         base64Image: String?,
         paperSpeedMmPerSec: Double = 25.0,
-        stripDurationSec: Double = 6.0
+        stripDurationSec: Double = 6.0,
+        bandMode: String = "auto"
     ): String {
         val result = JSONObject()
         try {
@@ -106,25 +107,38 @@ object NativeEcgEngine {
                 rowEnergy[y] = rSum
             }
 
-            // Step 2: Locate the most active horizontal ECG trace band (~28% to 70% of height if multi-lead)
-            val bandHeight = max(24, min(h, (h * 0.48f).roundToInt()))
-            var bestBandTop = max(0, (h - bandHeight) / 2)
-            var bestBandScore = -1f
-            val stepY = max(2, h / 60)
-            var y0 = 0
-            while (y0 <= h - bandHeight) {
-                var sum = 0f
-                for (yy in y0 until y0 + bandHeight) {
-                    sum += rowEnergy[yy]
+            // Step 2: Locate the horizontal ECG trace band (supports auto / top / middle / bottom)
+            val normalizedBand = bandMode.lowercase().trim()
+            val bandHeight: Int
+            var bestBandTop: Int
+            if (normalizedBand == "top") {
+                bandHeight = max(20, min(h, (h * 0.34f).roundToInt()))
+                bestBandTop = (h * 0.04f).roundToInt().coerceIn(0, max(0, h - bandHeight))
+            } else if (normalizedBand == "middle") {
+                bandHeight = max(20, min(h, (h * 0.34f).roundToInt()))
+                bestBandTop = (h * 0.33f).roundToInt().coerceIn(0, max(0, h - bandHeight))
+            } else if (normalizedBand == "bottom") {
+                bandHeight = max(20, min(h, (h * 0.34f).roundToInt()))
+                bestBandTop = (h * 0.64f).roundToInt().coerceIn(0, max(0, h - bandHeight))
+            } else {
+                bandHeight = max(24, min(h, (h * 0.48f).roundToInt()))
+                bestBandTop = max(0, (h - bandHeight) / 2)
+                var bestBandScore = -1f
+                val stepY = max(2, h / 60)
+                var y0 = 0
+                while (y0 <= h - bandHeight) {
+                    var sum = 0f
+                    for (yy in y0 until y0 + bandHeight) {
+                        sum += rowEnergy[yy]
+                    }
+                    val centerBias = 1f - 0.22f * abs((y0 + bandHeight / 2f) / h - 0.5f)
+                    val weighted = sum * centerBias
+                    if (weighted > bestBandScore) {
+                        bestBandScore = weighted
+                        bestBandTop = y0
+                    }
+                    y0 += stepY
                 }
-                // Slight preference for middle bands (avoiding top/bottom header text)
-                val centerBias = 1f - 0.22f * abs((y0 + bandHeight / 2f) / h - 0.5f)
-                val weighted = sum * centerBias
-                if (weighted > bestBandScore) {
-                    bestBandScore = weighted
-                    bestBandTop = y0
-                }
-                y0 += stepY
             }
             val bandBottom = min(h - 1, bestBandTop + bandHeight)
 

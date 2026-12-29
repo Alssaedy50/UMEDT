@@ -755,7 +755,21 @@ class MainActivity : BridgeActivity() {
         ): String = NativeEcgEngine.analyzeEcgImageOffline(
             base64Image = base64Image,
             paperSpeedMmPerSec = paperSpeedMmPerSec,
-            stripDurationSec = stripDurationSec
+            stripDurationSec = stripDurationSec,
+            bandMode = "auto"
+        )
+
+        @JavascriptInterface
+        fun analyzeEcgImageOfflineWithBand(
+            base64Image: String?,
+            paperSpeedMmPerSec: Double,
+            stripDurationSec: Double,
+            bandMode: String?
+        ): String = NativeEcgEngine.analyzeEcgImageOffline(
+            base64Image = base64Image,
+            paperSpeedMmPerSec = paperSpeedMmPerSec,
+            stripDurationSec = stripDurationSec,
+            bandMode = bandMode ?: "auto"
         )
 
         @JavascriptInterface

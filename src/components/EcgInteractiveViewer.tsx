@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Ruler, Eye, EyeOff, RotateCcw, Maximize2, X } from 'lucide-react';
-import type { EcgGeneratedStrip } from '../services/ecgGeneratorService';
+import { Ruler, Eye, EyeOff, RotateCcw, Maximize2, X, ArrowLeft } from 'lucide-react';
+import type { EcgGeneratedStrip, EcgLeadTrace } from '../services/ecgGeneratorService';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 
 interface EcgInteractiveViewerProps {
@@ -9,6 +9,15 @@ interface EcgInteractiveViewerProps {
   hideAutoCalcInExam?: boolean;
   showVisualClue?: boolean;
   compact?: boolean;
+  timerBadge?: React.ReactNode;
+}
+
+interface FocusedLeadBox {
+  leadName: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
@@ -16,18 +25,15 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   showCalipersDefault = false,
   hideAutoCalcInExam = false,
   showVisualClue = false,
-  compact = false
+  timerBadge
 }) => {
   const [calipersActive, setCalipersActive] = useState(showCalipersDefault);
   const [hideCalc, setHideCalc] = useState(hideAutoCalcInExam);
   const [fullscreenLandscape, setFullscreenLandscape] = useState(false);
+  const [focusedLead, setFocusedLead] = useState<FocusedLeadBox | null>(null);
   const [isPortraitViewport, setIsPortraitViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : true
   );
-
-  const [pinA, setPinA] = useState<number>(() => Math.min(strip.widthMm - 25, 35));
-  const [pinB, setPinB] = useState<number>(() => Math.min(strip.widthMm - 10, 55));
-  const [draggingPin, setDraggingPin] = useState<'A' | 'B' | null>(null);
 
   // Automatic 2-finger pinch zoom & double-tap zoom (no manual zoom buttons)
   const [scale, setScale] = useState(1);
@@ -37,6 +43,48 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const lastTapRef = useRef(0);
   const pinchRef = useRef<{ dist: number; startScale: number } | null>(null);
   const panDragRef = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
+
+  const colWidthMm = (strip.widthMm - 10) / 4;
+  const rowHeightMm = strip.layout === '12lead' ? strip.heightMm / 4 : strip.heightMm;
+
+  const activeViewBox = useMemo(() => {
+    if (focusedLead) {
+      return focusedLead;
+    }
+    return {
+      leadName: strip.layout === '12lead' ? '12-Lead' : 'Lead II',
+      x: 0,
+      y: 0,
+      w: strip.widthMm,
+      h: strip.heightMm
+    };
+  }, [focusedLead, strip.layout, strip.widthMm, strip.heightMm]);
+
+  const [pinA, setPinA] = useState<number>(() => Math.min(strip.widthMm - 25, 35));
+  const [pinB, setPinB] = useState<number>(() => Math.min(strip.widthMm - 10, 55));
+  const [draggingPin, setDraggingPin] = useState<'A' | 'B' | null>(null);
+
+  // Reset focus & smart caliper defaults cleanly whenever the strip or focused lead changes
+  useEffect(() => {
+    setFocusedLead(null);
+    setScale(1);
+    setPan({ x: 0, y: 0 });
+  }, [strip.seed, strip.layout]);
+
+  useEffect(() => {
+    const startX = activeViewBox.x + Math.min(18, activeViewBox.w * 0.22);
+    const span = Math.min(20, activeViewBox.w * 0.34);
+    const clampedA = Number(Math.max(activeViewBox.x + 2, startX).toFixed(1));
+    const clampedB = Number(
+      Math.min(activeViewBox.x + activeViewBox.w - 2, clampedA + span).toFixed(1)
+    );
+    setPinA(clampedA);
+    setPinB(clampedB);
+  }, [activeViewBox.x, activeViewBox.w, strip.seed]);
+
+  useEffect(() => {
+    setHideCalc(hideAutoCalcInExam);
+  }, [hideAutoCalcInExam]);
 
   useEffect(() => {
     const onResize = () => {
@@ -89,27 +137,54 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
   const clientPointToMm = (clientX: number, clientY: number, isCssRotated: boolean): number => {
     const svg = svgRef.current;
-    if (!svg) return 35;
+    if (!svg) return activeViewBox.x + 15;
     const rect = svg.getBoundingClientRect();
+    let rel = 0.5;
     if (isCssRotated) {
-      // When rotated 90deg clockwise, visual horizontal axis maps to clientY
-      if (rect.height <= 0) return 35;
-      const rel = (clientY - rect.top) / rect.height;
-      return Math.max(10, Math.min(strip.widthMm - 2, rel * strip.widthMm));
+      if (rect.height <= 0) return activeViewBox.x + 15;
+      rel = (clientY - rect.top) / rect.height;
+    } else {
+      if (rect.width <= 0) return activeViewBox.x + 15;
+      rel = (clientX - rect.left) / rect.width;
     }
-    if (rect.width <= 0) return 35;
-    const rel = (clientX - rect.left) / rect.width;
-    return Math.max(10, Math.min(strip.widthMm - 2, rel * strip.widthMm));
+    const mm = activeViewBox.x + rel * activeViewBox.w;
+    return Math.max(activeViewBox.x + 1, Math.min(activeViewBox.x + activeViewBox.w - 1, mm));
   };
 
   const isCssRotated = fullscreenLandscape && isPortraitViewport;
 
+  const focusSingleLead = (lead: EcgLeadTrace) => {
+    if (strip.layout !== '12lead') return;
+    if (lead.gridCol === -1) {
+      setFocusedLead({
+        leadName: lead.leadName,
+        x: 0,
+        y: lead.gridRow * rowHeightMm,
+        w: strip.widthMm,
+        h: rowHeightMm
+      });
+    } else {
+      const x = lead.gridCol === 0 ? 0 : 10 + lead.gridCol * colWidthMm;
+      const w = lead.gridCol === 0 ? 10 + colWidthMm : colWidthMm;
+      setFocusedLead({
+        leadName: lead.leadName,
+        x,
+        y: lead.gridRow * rowHeightMm,
+        w,
+        h: rowHeightMm
+      });
+    }
+    setScale(1);
+    setPan({ x: 0, y: 0 });
+  };
+
   const handlePointerDownSvg = (e: React.PointerEvent<SVGSVGElement>) => {
     if (calipersActive) {
       const xMm = clientPointToMm(e.clientX, e.clientY, isCssRotated);
+      const hitRadius = Math.max(4, activeViewBox.w * 0.055);
       const dA = Math.abs(xMm - pinA);
       const dB = Math.abs(xMm - pinB);
-      if (Math.min(dA, dB) < 10) {
+      if (Math.min(dA, dB) < hitRadius) {
         e.stopPropagation();
         (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
         setDraggingPin(dA <= dB ? 'A' : 'B');
@@ -191,8 +266,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
   const gridIdSmall = `ecg-gs-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
   const gridIdLarge = `ecg-gl-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
-  const colWidthMm = (strip.widthMm - 10) / 4;
-  const rowHeightMm = strip.layout === '12lead' ? strip.heightMm / 4 : strip.heightMm;
+  const pinScaleFactor = Math.max(0.35, Math.min(1, activeViewBox.w / 220));
 
   const renderEcgSvg = () => (
     <div
@@ -201,13 +275,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       className={`relative w-full overflow-hidden touch-none flex items-center justify-center ${
-        fullscreenLandscape
-          ? 'flex-1 h-full'
-          : compact
-            ? 'min-h-[140px]'
-            : strip.layout === '12lead'
-              ? 'min-h-[205px]'
-              : 'min-h-[165px]'
+        fullscreenLandscape ? 'flex-1 h-full' : ''
       }`}
     >
       <div
@@ -220,7 +288,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       >
         <svg
           ref={svgRef}
-          viewBox={`0 0 ${strip.widthMm} ${strip.heightMm}`}
+          viewBox={`${activeViewBox.x} ${activeViewBox.y} ${activeViewBox.w} ${activeViewBox.h}`}
           className="w-full h-auto max-h-full block cursor-grab active:cursor-grabbing"
           onPointerDown={handlePointerDownSvg}
           onPointerMove={handlePointerMoveSvg}
@@ -280,7 +348,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
           )}
 
           {/* Post-Answer Visual Clue Highlight */}
-          {showVisualClue && (
+          {showVisualClue && !focusedLead && (
             <rect
               x={strip.clueRangeMm[0]}
               y={strip.layout === '12lead' ? rowHeightMm * 3 : 0}
@@ -292,26 +360,49 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
             />
           )}
 
-          {/* All Leads & Labels */}
+          {/* All Leads & Tap-to-Focus Labels */}
           {strip.leads.map((lead) => {
             const labelX = lead.gridCol <= 0 ? 11.5 : 10 + lead.gridCol * colWidthMm + 1.5;
-            const labelY = lead.gridRow * rowHeightMm + 4.4;
+            const labelY = lead.gridRow * rowHeightMm + 4.1;
+            const cellX = lead.gridCol <= 0 ? 0 : 10 + lead.gridCol * colWidthMm;
+            const cellW =
+              lead.gridCol === -1
+                ? strip.widthMm
+                : lead.gridCol === 0
+                  ? 10 + colWidthMm
+                  : colWidthMm;
+            const canTapFocus = strip.layout === '12lead' && !focusedLead && !calipersActive && scale <= 1.05;
+
             return (
               <g key={`${lead.leadName}-${lead.gridCol}-${lead.gridRow}`}>
+                {canTapFocus && (
+                  <rect
+                    x={cellX}
+                    y={lead.gridRow * rowHeightMm}
+                    width={cellW}
+                    height={rowHeightMm}
+                    fill="transparent"
+                    className="cursor-pointer hover:fill-rose-500/5"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      focusSingleLead(lead);
+                    }}
+                  />
+                )}
                 <text
                   x={labelX}
                   y={labelY}
-                  fontSize={strip.layout === '12lead' ? '3.5' : '3.3'}
+                  fontSize={focusedLead ? '2.4' : strip.layout === '12lead' ? '3.3' : '3.2'}
                   fontWeight="800"
-                  className="fill-slate-900/90 dark:fill-rose-200/95 font-mono"
+                  className="fill-slate-900/90 dark:fill-rose-200/95 font-mono pointer-events-none"
                 >
                   {lead.leadName}
                 </text>
                 <path
                   d={lead.pathD}
                   fill="none"
-                  className="stroke-slate-950 dark:stroke-emerald-300"
-                  strokeWidth={strip.layout === '12lead' ? '0.52' : '0.48'}
+                  className="stroke-slate-950 dark:stroke-emerald-300 pointer-events-none"
+                  strokeWidth={focusedLead ? '0.34' : strip.layout === '12lead' ? '0.5' : '0.48'}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -324,9 +415,9 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
             <g>
               <rect
                 x={Math.min(pinA, pinB)}
-                y={0}
+                y={activeViewBox.y}
                 width={Math.abs(pinB - pinA)}
-                height={strip.heightMm}
+                height={activeViewBox.h}
                 className="fill-sky-500/15"
               />
               {[
@@ -336,16 +427,16 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                 <g key={pin.id}>
                   <line
                     x1={pin.x}
-                    y1={0}
+                    y1={activeViewBox.y}
                     x2={pin.x}
-                    y2={strip.heightMm}
+                    y2={activeViewBox.y + activeViewBox.h}
                     className="stroke-sky-600 dark:stroke-sky-400"
-                    strokeWidth="0.65"
+                    strokeWidth={0.65 * pinScaleFactor}
                   />
                   <circle
                     cx={pin.x}
-                    cy={strip.heightMm - 4}
-                    r="2.8"
+                    cy={activeViewBox.y + activeViewBox.h - 3.2 * pinScaleFactor}
+                    r={2.8 * pinScaleFactor}
                     className="fill-sky-600 dark:fill-sky-400"
                   />
                 </g>
@@ -358,13 +449,27 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   );
 
   const toolbar = (
-    <div className="flex items-center justify-between px-2.5 py-1.5 bg-rose-50/95 dark:bg-rose-950/60 border-b border-rose-200/70 dark:border-rose-900/50 shrink-0">
-      <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300">
-        <span>{strip.layout === '12lead' ? '12-Lead' : 'Lead II'}</span>
+    <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-rose-50/95 dark:bg-rose-950/60 border-b border-rose-200/70 dark:border-rose-900/50 shrink-0">
+      <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300 min-w-0">
+        {focusedLead ? (
+          <button
+            type="button"
+            onClick={() => {
+              setFocusedLead(null);
+              setScale(1);
+              setPan({ x: 0, y: 0 });
+            }}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-sans font-extrabold whitespace-nowrap"
+          >
+            <ArrowLeft className="w-3 h-3" />
+            <span>12-Lead</span>
+          </button>
+        ) : null}
+        <span className="truncate">{focusedLead ? `Lead ${focusedLead.leadName}` : strip.layout === '12lead' ? '12-Lead' : 'Lead II'}</span>
         <span className="opacity-40">•</span>
         <span>25mm/s</span>
-        <span className="opacity-40">•</span>
-        <span>10mm/mV</span>
+        <span className="opacity-40 hidden sm:inline">•</span>
+        <span className="hidden sm:inline">10mm/mV</span>
         {scale > 1.05 && (
           <>
             <span className="opacity-40">•</span>
@@ -373,7 +478,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 shrink-0">
+        {timerBadge}
         {calipersActive && (
           <button
             type="button"

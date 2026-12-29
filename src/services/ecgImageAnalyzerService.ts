@@ -24,11 +24,19 @@ export interface EcgImageAnalysisResult {
   confidencePercent: number;
 }
 
+export type EcgScanBandMode = 'auto' | 'top' | 'middle' | 'bottom';
+
 interface UmedBridgeWithEcg {
   analyzeEcgImageOffline?: (
     base64Image: string,
     paperSpeedMmPerSec: number,
     stripDurationSec: number
+  ) => string;
+  analyzeEcgImageOfflineWithBand?: (
+    base64Image: string,
+    paperSpeedMmPerSec: number,
+    stripDurationSec: number,
+    bandMode: string
   ) => string;
 }
 
@@ -108,16 +116,25 @@ export function buildInteractiveStripFromAnalysis(
  */
 export async function analyzeEcgImageOffline(
   dataUrl: string,
-  options?: { paperSpeedMmPerSec?: number; stripDurationSec?: number }
+  options?: { paperSpeedMmPerSec?: number; stripDurationSec?: number; bandMode?: EcgScanBandMode }
 ): Promise<EcgImageAnalysisResult> {
   const speed = options?.paperSpeedMmPerSec ?? 25;
   const duration = options?.stripDurationSec ?? 6;
+  const bandMode: EcgScanBandMode = options?.bandMode ?? 'auto';
 
   // 1. Prefer Native Kotlin Engine on Android (100% Offline)
   try {
     const bridge = (window as unknown as { UMEDAndroidBridge?: UmedBridgeWithEcg })
       .UMEDAndroidBridge;
-    if (bridge && typeof bridge.analyzeEcgImageOffline === 'function') {
+    if (bridge && typeof bridge.analyzeEcgImageOfflineWithBand === 'function') {
+      const raw = bridge.analyzeEcgImageOfflineWithBand(dataUrl, speed, duration, bandMode);
+      if (raw) {
+        const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
+        if (parsed && typeof parsed.ok === 'boolean') {
+          return parsed;
+        }
+      }
+    } else if (bridge && typeof bridge.analyzeEcgImageOffline === 'function' && bandMode === 'auto') {
       const raw = bridge.analyzeEcgImageOffline(dataUrl, speed, duration);
       if (raw) {
         const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
@@ -131,14 +148,14 @@ export async function analyzeEcgImageOffline(
   }
 
   // 2. Pure Offline HTML5 Canvas Fallback (exact same signal pipeline)
-  return analyzeEcgImageCanvasOffline(dataUrl, speed, duration);
+  return analyzeEcgImageCanvasOffline(dataUrl, speed, duration, bandMode);
 }
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('تعذر تحميل صورة تخطيط القلب'));
+    img.onerror = () => reject(new Error('Could not load ECG image'));
     img.src = src;
   });
 }
@@ -146,7 +163,8 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
 async function analyzeEcgImageCanvasOffline(
   dataUrl: string,
   paperSpeedMmPerSec: number,
-  stripDurationSec: number
+  stripDurationSec: number,
+  bandMode: EcgScanBandMode = 'auto'
 ): Promise<EcgImageAnalysisResult> {
   try {
     const img = await loadHtmlImage(dataUrl);
@@ -191,18 +209,29 @@ async function analyzeEcgImageCanvasOffline(
       rowEnergy[y] = rSum;
     }
 
-    const bandHeight = Math.max(24, Math.min(h, Math.round(h * 0.48)));
+    let bandHeight = Math.max(24, Math.min(h, Math.round(h * 0.48)));
     let bestBandTop = Math.max(0, Math.floor((h - bandHeight) / 2));
-    let bestBandScore = -1;
-    const stepY = Math.max(2, Math.floor(h / 60));
-    for (let y0 = 0; y0 <= h - bandHeight; y0 += stepY) {
-      let sum = 0;
-      for (let yy = y0; yy < y0 + bandHeight; yy += 1) sum += rowEnergy[yy];
-      const centerBias = 1 - 0.22 * Math.abs((y0 + bandHeight / 2) / h - 0.5);
-      const weighted = sum * centerBias;
-      if (weighted > bestBandScore) {
-        bestBandScore = weighted;
-        bestBandTop = y0;
+    if (bandMode === 'top') {
+      bandHeight = Math.max(20, Math.min(h, Math.round(h * 0.34)));
+      bestBandTop = Math.max(0, Math.min(h - bandHeight, Math.round(h * 0.04)));
+    } else if (bandMode === 'middle') {
+      bandHeight = Math.max(20, Math.min(h, Math.round(h * 0.34)));
+      bestBandTop = Math.max(0, Math.min(h - bandHeight, Math.round(h * 0.33)));
+    } else if (bandMode === 'bottom') {
+      bandHeight = Math.max(20, Math.min(h, Math.round(h * 0.34)));
+      bestBandTop = Math.max(0, Math.min(h - bandHeight, Math.round(h * 0.64)));
+    } else {
+      let bestBandScore = -1;
+      const stepY = Math.max(2, Math.floor(h / 60));
+      for (let y0 = 0; y0 <= h - bandHeight; y0 += stepY) {
+        let sum = 0;
+        for (let yy = y0; yy < y0 + bandHeight; yy += 1) sum += rowEnergy[yy];
+        const centerBias = 1 - 0.22 * Math.abs((y0 + bandHeight / 2) / h - 0.5);
+        const weighted = sum * centerBias;
+        if (weighted > bestBandScore) {
+          bestBandScore = weighted;
+          bestBandTop = y0;
+        }
       }
     }
     const bandBottom = Math.min(h - 1, bestBandTop + bandHeight);
@@ -229,7 +258,7 @@ async function analyzeEcgImageCanvasOffline(
       return {
         ok: false,
         engine: 'web_canvas_offline',
-        error: 'لم يتم رصد خط تخطيط قلب واضح؛ جرّب صورة أوضح أو قص شريطاً واحداً.',
+        error: 'No clear ECG waveform detected. Try a sharper photo or select Top/Mid/Bottom row.',
         widthMm: 150,
         durationSec: stripDurationSec,
         paperSpeedMmPerSec,

@@ -364,7 +364,7 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     qrsMsRange: [85, 100],
     stElevationMm: 0,
     tWaveScale: 1,
-    axisLabelEn: 'Normal Underlying Axis',
+    axisLabelEn: 'Normal Axis',
     keyFindingsEn: [
       'Underlying sinus rhythm interrupted by an early wide, bizarre QRS (>120 ms)',
       'No P wave precedes the premature ventricular beat',
@@ -709,9 +709,9 @@ function buildLeadProfile(
     }
   } else if (cond.id === 'stemi_inferior') {
     if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
-      stMm = leadName === 'III' ? 3.4 : 2.8;
+      stMm = leadName === 'III' ? 3.6 : 2.9;
     } else if (leadName === 'I' || leadName === 'aVL') {
-      stMm = -1.8; // Reciprocal high-lateral ST depression
+      stMm = leadName === 'aVL' ? -2.4 : -1.7; // Clear reciprocal high-lateral ST depression
     }
   } else if (cond.id === 'pericarditis') {
     if (leadName === 'aVR') {
@@ -820,12 +820,23 @@ function sampleBeatVoltageMv(
     v += gaussian(dtMs, qrsStart + 46 * qrsScale, 9 * qrsScale, prof.sAmp);
   }
 
-  // ST segment deviation
+  // ST segment deviation — anchored smoothly at J-point into T-wave onset
   if (Math.abs(prof.stMm) > 0.05) {
     const stMv = prof.stMm / 10;
-    const stCenter = qrsStart + 115 * qrsScale;
-    const stWidth = cond.id === 'pericarditis' ? 62 : 52;
-    v += gaussian(dtMs, stCenter, stWidth, stMv);
+    const jPoint = qrsStart + 52 * qrsScale;
+    if (cond.id === 'pericarditis') {
+      // Concave-upward ("saddle-shaped") ST elevation rising smoothly toward T wave
+      v += gaussian(dtMs, jPoint + 42 * qrsScale, 36 * qrsScale, stMv * 0.65);
+      v += gaussian(dtMs, jPoint + 92 * qrsScale, 46 * qrsScale, stMv * 0.85);
+    } else if (stMv > 0) {
+      // Convex ("tombstone") STEMI elevation bridging J-point smoothly into T wave
+      v += gaussian(dtMs, jPoint + 24 * qrsScale, 26 * qrsScale, stMv * 0.92);
+      v += gaussian(dtMs, jPoint + 72 * qrsScale, 44 * qrsScale, stMv * 0.95);
+    } else {
+      // Horizontal / downsloping reciprocal ST depression from J-point
+      v += gaussian(dtMs, jPoint + 26 * qrsScale, 26 * qrsScale, stMv * 0.88);
+      v += gaussian(dtMs, jPoint + 78 * qrsScale, 44 * qrsScale, stMv * 0.9);
+    }
   }
 
   // T wave
@@ -947,17 +958,18 @@ export function generateEcgStrip(
     const pol = prof.leadName === 'aVR' ? -1 : 1;
 
     if (condition.id === 'vfib') {
-      return (
-        (0.55 * Math.sin(tSec * 29 + seed) +
-          0.38 * Math.sin(tSec * 47 + seed * 0.7) +
-          0.26 * Math.cos(tSec * 19 + seed * 1.3)) *
-        pol
-      );
+      const rawVf =
+        (0.38 * Math.sin(tSec * 29 + seed) +
+          0.26 * Math.sin(tSec * 47 + seed * 0.7) +
+          0.18 * Math.cos(tSec * 19 + seed * 1.3)) *
+        pol;
+      return Math.max(-0.78, Math.min(0.78, rawVf));
     }
     if (condition.id === 'torsades') {
-      const envelope = 0.35 + 0.85 * Math.abs(Math.sin(tSec * 1.85 + seed * 0.1));
+      const envelope = 0.25 + 0.65 * Math.abs(Math.sin(tSec * 1.85 + seed * 0.1));
       const carrier = Math.sin(tSec * 22.5 + 0.5 * Math.sin(tSec * 3.1));
-      return envelope * carrier * 1.1 * pol;
+      const rawTdp = envelope * carrier * 0.86 * pol;
+      return Math.max(-0.82, Math.min(0.82, rawTdp));
     }
 
     let mv = 0;
@@ -1039,7 +1051,8 @@ export function generateEcgStrip(
     for (let tMs = tStartMs; tMs <= tEndMs; tMs += stepMs) {
       const mv = sampleAt(tMs, prof);
       const xMm = calOffsetMm + (tMs / 1000) * 25;
-      const yMm = baselineMm - mv * 10;
+      const rawYMm = baselineMm - mv * 10;
+      const yMm = Math.max(rowTopMm + 4.8, Math.min(rowTopMm + rowHeightMm - 1.2, rawYMm));
       if (!started) {
         segs.push(`M ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
         started = true;
@@ -1082,8 +1095,12 @@ export function generateEcgStrip(
     rrMmAvg = sum / (primaryPeaks.length - 1);
   }
 
-  const clueStart = primaryPeaks.length >= 2 ? Math.max(calOffsetMm + 2, primaryPeaks[1] - 10) : 25;
-  const clueEnd = Math.min(widthMm - 4, clueStart + Math.max(24, rrMmAvg + 8));
+  const minClueX = layout === '12lead' ? 30 : 28;
+  const targetPeak =
+    primaryPeaks.find((pk) => pk >= minClueX + 6) ??
+    (primaryPeaks.length >= 2 ? primaryPeaks[1] : minClueX + 10);
+  const clueStart = Math.max(minClueX, targetPeak - 8);
+  const clueEnd = Math.min(widthMm - 4, clueStart + Math.max(22, Math.min(48, rrMmAvg + 8)));
 
   return {
     seed,
@@ -1244,7 +1261,6 @@ export function generateDynamicEcgQuestion(
       {
         id: 'hr-correct',
         labelEn: `~${trueHr} bpm`,
-        sublabelEn: 'Measured via R-R interval',
         isCorrect: true
       },
       ...distractorHrs.map((hr, idx) => ({
@@ -1297,7 +1313,17 @@ export function generateDynamicEcgQuestion(
     }))
   ]);
 
-  const guidedStepsText = `1. Rate: ~${strip.heartRateBpm} bpm  •  2. Rhythm: ${target.regular ? 'Regular' : 'Irregular'}  •  3. P wave: ${target.pWavePresent ? 'Present' : 'Absent/Hidden'}\n4. PR: ${strip.prMs > 0 ? `${strip.prMs} ms` : 'Variable/None'}  •  5. QRS: ${strip.qrsMs} ms  •  6. Axis: ${target.axisLabelEn}`;
+  const stSummary =
+    Math.abs(target.stElevationMm) >= 1.5
+      ? 'ST Elevated'
+      : target.stElevationMm <= -0.5
+        ? 'ST Depressed'
+        : target.tWaveScale >= 2.0
+          ? 'Tall Peaked T'
+          : target.tWaveScale <= 0.4
+            ? 'Flattened T / U'
+            : 'Baseline';
+  const guidedStepsText = `1. Rate: ~${strip.heartRateBpm} bpm  •  2. Rhythm: ${target.regular ? 'Regular' : 'Irregular'}  •  3. P wave: ${target.pWavePresent ? 'Present' : 'Absent/Hidden'}\n4. PR: ${strip.prMs > 0 ? `${strip.prMs} ms` : 'Variable/None'}  •  5. QRS: ${strip.qrsMs} ms  •  6. Axis: ${target.axisLabelEn}  •  7. ST-T: ${stSummary}`;
 
   const promptEn =
     mode === 'guided_steps'
