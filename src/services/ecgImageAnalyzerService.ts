@@ -39,6 +39,7 @@ export interface EcgImageAnalysisResult {
   isRegular: boolean;
   rrCvPercent: number;
   pWaveRatio?: number;
+  pAmpMm?: number;
   prMs?: number;
   prVarMs?: number;
   qrsMs: number;
@@ -70,7 +71,7 @@ export interface EcgImageAnalysisResult {
 }
 
 export type EcgScanBandMode = 'auto' | 'top' | 'middle' | 'bottom';
-export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm';
+export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
 
 export interface Ecg12LeadCellResult {
   leadName: string;
@@ -85,7 +86,7 @@ export interface Ecg12LeadCellResult {
 
 export interface Ecg12LeadScanResult {
   ok: boolean;
-  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
+  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
   leads: Ecg12LeadCellResult[];
   strip12Lead: EcgGeneratedStrip | null;
   primaryAnalysis: EcgImageAnalysisResult | null;
@@ -619,6 +620,7 @@ async function analyzeEcgImageCanvasOffline(
       isRegular: out.isRegular,
       rrCvPercent: out.rrCvPercent,
       pWaveRatio: out.pWaveRatio,
+      pAmpMm: out.pAmpMm,
       prMs: out.prMs,
       prVarMs: out.prVarMs,
       qrsMs: out.qrsMs,
@@ -749,7 +751,7 @@ export function build12LeadStripFromGridScan(
 export async function analyzeEcg12LeadGridOffline(
   dataUrl: string,
   options: {
-    layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
+    layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
     paperSpeedMmPerSec?: number;
     cropTopRatio: number;
     cropBottomRatio: number;
@@ -775,7 +777,7 @@ export async function analyzeEcg12LeadGridOffline(
       if (raw) {
         const parsed = JSON.parse(raw) as {
           ok: boolean;
-          layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
+          layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
           leads: Ecg12LeadCellResult[];
           globalPxPerMm?: number;
           globalPxPerMmY?: number;
@@ -817,7 +819,7 @@ export async function analyzeEcg12LeadGridOffline(
       true
     );
 
-    const rowCount = options.layoutMode === 'grid_4x3_rhythm' ? 4 : 3;
+    const rowCount = options.layoutMode === 'grid_4x3' ? 3 : 4;
     const rowH = (bottom - top) / rowCount;
     const colW = (right - left) / 4;
     const cells: Ecg12LeadCellResult[] = [];
@@ -875,6 +877,7 @@ export async function analyzeEcg12LeadGridOffline(
             isRegular: out.isRegular,
             rrCvPercent: out.rrCvPercent,
             pWaveRatio: out.pWaveRatio,
+            pAmpMm: out.pAmpMm,
             prMs: out.prMs,
             prVarMs: out.prVarMs,
             qrsMs: out.qrsMs,
@@ -917,11 +920,26 @@ export async function analyzeEcg12LeadGridOffline(
       });
     };
 
-    for (const c of GRID_12_CELLS) {
-      scanCell(c.leadName, c.col, c.row, top + c.row * rowH, top + (c.row + 1) * rowH, left + c.col * colW, left + (c.col + 1) * colW);
-    }
-    if (options.layoutMode === 'grid_4x3_rhythm') {
-      scanCell('Rhythm II', -1, 3, top + 3 * rowH, bottom, left, right);
+    if (options.layoutMode === 'stacked_4_rows') {
+      const stackedNames = ['V1', 'V2', 'V3', 'Rhythm II'];
+      for (let rIdx = 0; rIdx < 4; rIdx += 1) {
+        scanCell(
+          stackedNames[rIdx],
+          -1,
+          rIdx,
+          top + rIdx * rowH,
+          rIdx === 3 ? bottom : top + (rIdx + 1) * rowH,
+          left,
+          right
+        );
+      }
+    } else {
+      for (const c of GRID_12_CELLS) {
+        scanCell(c.leadName, c.col, c.row, top + c.row * rowH, top + (c.row + 1) * rowH, left + c.col * colW, left + (c.col + 1) * colW);
+      }
+      if (options.layoutMode === 'grid_4x3_rhythm') {
+        scanCell('Rhythm II', -1, 3, top + 3 * rowH, bottom, left, right);
+      }
     }
 
     return finalize12LeadResult(cells, options.layoutMode, speed, {
@@ -944,7 +962,7 @@ export async function analyzeEcg12LeadGridOffline(
 
 function finalize12LeadResult(
   leads: Ecg12LeadCellResult[],
-  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm',
+  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows',
   speed: number,
   meta: {
     globalPxPerMm?: number;
@@ -972,6 +990,7 @@ function finalize12LeadResult(
           isRegular: c.analysis.isRegular,
           rrCvPercent: c.analysis.rrCvPercent,
           pWaveRatio: c.analysis.pWaveRatio ?? 0,
+          pAmpMm: c.analysis.pAmpMm ?? 0,
           prMs: c.analysis.prMs ?? 0,
           prVarMs: c.analysis.prVarMs,
           qrsMs: c.analysis.qrsMs,

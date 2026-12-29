@@ -5,6 +5,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
 import android.util.Base64
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.opencv.android.OpenCVLoader
@@ -164,6 +169,7 @@ object NativeEcgEngine {
         redMask: ByteArray,
         applyRedMask: Boolean,
         useGrayGrid: Boolean,
+        isPinkPaper: Boolean,
         w: Int,
         h: Int
     ): FloatArray? {
@@ -187,7 +193,11 @@ object NativeEcgEngine {
 
             val outBytes = ByteArray(w * h)
             diff.get(0, 0, outBytes)
-            val floor = if (useGrayGrid) 22 else 12
+            val floor = when {
+                useGrayGrid -> 22
+                isPinkPaper -> 16
+                else -> 12
+            }
             val res = FloatArray(w * h)
             for (i in 0 until w * h) {
                 if (applyRedMask && redMask[i].toInt() != 0) {
@@ -383,7 +393,8 @@ object NativeEcgEngine {
 
                 val isRedPinkGrid = r - g > 14 && r - b > 10 && lum > 68f
                 val isGreenCyanGrid = (g - r > 16 || b - r > 18) && lum > 80f
-                val isRedAnnot = r - g > 44 && r - b > 38 && r > 105 && !isPinkPaper
+                val isVividRedOnPink = isPinkPaper && r - g > 82 && r - b > 72 && r > 120 && g < 95 && b < 95
+                val isRedAnnot = (!isPinkPaper && r - g > 44 && r - b > 38 && r > 105) || isVividRedOnPink
                 if (isRedAnnot) {
                     redMask[idx] = 1
                     redAnnotCnt++
@@ -410,21 +421,29 @@ object NativeEcgEngine {
                     grayRow += faint
                 }
 
-                grayChannel[idx] = (when {
-                    isPinkPaper -> r
+                val grayVal = when {
+                    isPinkPaper -> {
+                        val isPinkGridPx = r - g > 15 && r - b > 11 && r > 140 && g > 75 && lum > 95f && !isVividRedOnPink
+                        when {
+                            isPinkGridPx -> max(r, (bgRed - 4f).roundToInt())
+                            sat < 45 && lum < bgLum - 18f -> min(r, lum.roundToInt())
+                            else -> r
+                        }
+                    }
                     isGreenPaper -> max(g, b)
                     else -> lum.roundToInt()
-                }).coerceIn(0, 255).toByte()
+                }
+                grayChannel[idx] = grayVal.coerceIn(0, 255).toByte()
             }
             gridRowProfile[y] = gRow
             grayRowProfile[y] = grayRow
         }
 
-        val applyRedMask = redAnnotCnt > 0 && redAnnotCnt < max(20, (darkInkEstCnt * 0.04f).toInt())
+        val applyRedMask = redAnnotCnt > 0 && redAnnotCnt < max(24, (darkInkEstCnt * 0.055f).toInt())
         val useGrayGrid = colorGridEnergy < (n.toDouble() * 0.22)
 
         var openCvUsed = false
-        var ink = enhanceInkWithOpenCvAdaptive(grayChannel, redMask, applyRedMask, useGrayGrid, w, h)
+        var ink = enhanceInkWithOpenCvAdaptive(grayChannel, redMask, applyRedMask, useGrayGrid, isPinkPaper, w, h)
         if (ink != null) {
             openCvUsed = true
         } else {
@@ -583,21 +602,84 @@ object NativeEcgEngine {
         return Pair(expTop, expBot)
     }
 
+    private data class EcgOcrHints(
+        val speedMmPerSec: Double? = null,
+        val gainMmPerMv: Int? = null,
+        val stackedRowLabels: List<String> = emptyList(),
+        val hasMidSheetLeads: Boolean = false
+    )
+
+    private fun runEcgHeaderOcr(pixels: IntArray, w: Int, h: Int): EcgOcrHints {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        var bmp: Bitmap? = null
+        return try {
+            bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+            val visionText = Tasks.await(recognizer.process(InputImage.fromBitmap(bmp, 0)), 1400, TimeUnit.MILLISECONDS)
+            val fullText = visionText.text ?: ""
+            val speedRegex = Regex("\\b(50|25|12\\.5)\\s*mm\\s*/\\s*s\\b", RegexOption.IGNORE_CASE)
+            val gainRegex = Regex("\\b(20|10|5)\\s*mm\\s*/\\s*mV\\b", RegexOption.IGNORE_CASE)
+            val detectedSpeed = speedRegex.find(fullText)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+            val detectedGain = gainRegex.find(fullText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+            val leadTokenRegex = Regex("^(I|II|III|aVR|aVL|aVF|V1|V2|V3|V4|V5|V6)$", RegexOption.IGNORE_CASE)
+            val leftMarginLeads = mutableListOf<Pair<Int, String>>()
+            var hasMidSheet = false
+            for (block in visionText.textBlocks) {
+                for (line in block.lines) {
+                    val box = line.boundingBox ?: continue
+                    val normText = line.text.trim().replace(" ", "")
+                    val m = leadTokenRegex.find(normText) ?: continue
+                    val canonical = when (m.value.uppercase()) {
+                        "AVR" -> "aVR"
+                        "AVL" -> "aVL"
+                        "AVF" -> "aVF"
+                        else -> m.value.uppercase()
+                    }
+                    val cxRatio = box.centerX().toDouble() / max(1, w).toDouble()
+                    if (cxRatio < 0.22) {
+                        leftMarginLeads.add(Pair(box.centerY(), canonical))
+                    } else if (cxRatio in 0.24..0.88) {
+                        hasMidSheet = true
+                    }
+                }
+            }
+            leftMarginLeads.sortBy { it.first }
+            val orderedLabels = leftMarginLeads.map { it.second }.distinct()
+            EcgOcrHints(detectedSpeed, detectedGain, orderedLabels, hasMidSheet)
+        } catch (_: Throwable) {
+            EcgOcrHints()
+        } finally {
+            try { recognizer.close() } catch (_: Throwable) {}
+            try { bmp?.recycle() } catch (_: Throwable) {}
+        }
+    }
+
     /**
-     * Quick layout preset detector (grid_4x3_rhythm vs grid_4x3 vs single) + footer exclusion box.
+     * Quick layout preset detector (grid_4x3_rhythm vs grid_4x3 vs stacked_4_rows vs single)
+     * + footer exclusion box + offline ML Kit OCR paper speed / lead header hints.
      */
     fun detectEcgLayoutOffline(base64Image: String?): String {
         return try {
             val frame = decodeAndOrientBitmap(base64Image, 0.0) ?: return errorJson("Decode failed")
             val prep = preprocessPixels(frame.pixels, frame.fullW, frame.fullH)
             val det = EcgSignalDsp.detectLayoutAndFooter(prep.rowEnergy, frame.fullW, frame.fullH)
+            val ocr = runEcgHeaderOcr(frame.pixels, frame.fullW, frame.fullH)
+
+            val isStacked4 = !ocr.hasMidSheetLeads && ocr.stackedRowLabels.size >= 3 && det.detectedRows >= 3
+            val finalLayout = if (isStacked4) "stacked_4_rows" else det.suggestedLayout
+
             JSONObject().apply {
                 put("ok", true)
-                put("suggestedLayout", det.suggestedLayout)
-                put("detectedRows", det.detectedRows)
+                put("suggestedLayout", finalLayout)
+                put("detectedRows", if (isStacked4) 4 else det.detectedRows)
                 put("cropTopRatio", EcgSignalDsp.round2(det.cropTopRatio))
                 put("cropBottomRatio", EcgSignalDsp.round2(det.cropBottomRatio))
                 put("hasFooter", det.hasFooter)
+                if (ocr.speedMmPerSec != null) put("detectedPaperSpeedMmPerSec", ocr.speedMmPerSec)
+                if (ocr.gainMmPerMv != null) put("detectedGainMmPerMv", ocr.gainMmPerMv)
+                if (ocr.stackedRowLabels.isNotEmpty()) {
+                    put("detectedRowLabels", JSONArray().apply { for (lbl in ocr.stackedRowLabels.take(4)) put(lbl) })
+                }
             }.toString()
         } catch (e: Exception) {
             errorJson(e.message ?: "Layout detection failed")
@@ -750,7 +832,11 @@ object NativeEcgEngine {
             val fullW = frame.fullW
             val fullH = frame.fullH
             val safeSpeed = paperSpeedMmPerSec.coerceIn(10.0, 50.0)
-            val normMode = if (layoutMode == "grid_4x3") "grid_4x3" else "grid_4x3_rhythm"
+            val normMode = when (layoutMode) {
+                "grid_4x3" -> "grid_4x3"
+                "stacked_4_rows" -> "stacked_4_rows"
+                else -> "grid_4x3_rhythm"
+            }
 
             val top = cropTopRatio.coerceIn(0.0, 0.85)
             val bottom = cropBottomRatio.coerceIn(top + 0.15, 1.0)
@@ -768,7 +854,7 @@ object NativeEcgEngine {
                 is12LeadGrid = true
             )
 
-            val rowCount = if (normMode == "grid_4x3_rhythm") 4 else 3
+            val rowCount = if (normMode == "grid_4x3") 3 else 4
             val totalH = bottom - top
             val totalW = right - left
             val rowH = totalH / rowCount.toDouble()
@@ -843,27 +929,42 @@ object NativeEcgEngine {
                 })
             }
 
-            for ((leadName, col, row) in GRID_12_CELLS) {
-                scanCell(
-                    leadName = leadName,
-                    col = col,
-                    row = row,
-                    cTop = top + row * rowH,
-                    cBot = top + (row + 1) * rowH,
-                    cLeft = left + col * colW,
-                    cRight = left + (col + 1) * colW
-                )
-            }
-            if (normMode == "grid_4x3_rhythm") {
-                scanCell(
-                    leadName = "Rhythm II",
-                    col = -1,
-                    row = 3,
-                    cTop = top + 3 * rowH,
-                    cBot = bottom,
-                    cLeft = left,
-                    cRight = right
-                )
+            if (normMode == "stacked_4_rows") {
+                val stackedNames = listOf("V1", "V2", "V3", "Rhythm II")
+                for (rIdx in 0 until 4) {
+                    scanCell(
+                        leadName = stackedNames[rIdx],
+                        col = -1,
+                        row = rIdx,
+                        cTop = top + rIdx * rowH,
+                        cBot = if (rIdx == 3) bottom else top + (rIdx + 1) * rowH,
+                        cLeft = left,
+                        cRight = right
+                    )
+                }
+            } else {
+                for ((leadName, col, row) in GRID_12_CELLS) {
+                    scanCell(
+                        leadName = leadName,
+                        col = col,
+                        row = row,
+                        cTop = top + row * rowH,
+                        cBot = top + (row + 1) * rowH,
+                        cLeft = left + col * colW,
+                        cRight = left + (col + 1) * colW
+                    )
+                }
+                if (normMode == "grid_4x3_rhythm") {
+                    scanCell(
+                        leadName = "Rhythm II",
+                        col = -1,
+                        row = 3,
+                        cTop = top + 3 * rowH,
+                        cBot = bottom,
+                        cLeft = left,
+                        cRight = right
+                    )
+                }
             }
 
             JSONObject().apply {

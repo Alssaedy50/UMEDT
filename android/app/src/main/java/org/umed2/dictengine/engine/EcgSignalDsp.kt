@@ -67,6 +67,7 @@ object EcgSignalDsp {
         val isRegular: Boolean,
         val rrCvPercent: Double,
         val pWaveRatio: Double,
+        val pAmpMm: Double,
         val prMs: Int,
         val prVarMs: Double,
         val qrsMs: Int,
@@ -891,7 +892,7 @@ object EcgSignalDsp {
         val p75Int = activeIntVals[(activeIntVals.size * 0.75).toInt().coerceIn(0, activeIntVals.lastIndex)]
         val p98Int = activeIntVals[(activeIntVals.size * 0.98).toInt().coerceIn(0, activeIntVals.lastIndex)]
         val robustPeak = max(p98Int, maxInt * 0.85f)
-        val threshold = max(0.02f, p75Int + (robustPeak - p75Int) * 0.28f)
+        val threshold = max(0.018f, p75Int + (robustPeak - p75Int) * 0.22f)
 
         val minPeakDistPx = max(8, (0.20 * safeSpeed * pxPerMmX).roundToInt())
         val tWaveWindowPx = (0.38 * safeSpeed * pxPerMmX).roundToInt()
@@ -952,11 +953,49 @@ object EcgSignalDsp {
             peakObjs.add(c)
         }
 
-        val peakColsList = if (peakObjs.size >= 3) {
-            val medAbs = medianOf(peakObjs.map { it.absVal.toDouble() })
+        val medAbsAll = if (peakObjs.size >= 3) medianOf(peakObjs.map { it.absVal.toDouble() }) else 2.0
+        var peakColsList = if (peakObjs.size >= 3) {
             val medEn = medianOf(peakObjs.map { it.energy.toDouble() })
-            peakObjs.filter { it.absVal >= medAbs * 0.36 && it.energy >= medEn * 0.24 }.map { it.x }
+            peakObjs.filter { it.absVal >= medAbsAll * 0.34 && it.energy >= medEn * 0.20 }.map { it.x }
         } else peakObjs.map { it.x }
+
+        // Missed-beat gap recovery for thin low-res R-peaks (e.g. 588x327 strips)
+        if (peakColsList.size >= 3) {
+            val gaps = ArrayList<Double>(peakColsList.size - 1)
+            for (i in 1 until peakColsList.size) gaps.add((peakColsList[i] - peakColsList[i - 1]).toDouble())
+            val medGap = medianOf(gaps)
+            if (medGap >= minPeakDistPx * 1.4) {
+                val recovered = ArrayList<Int>(peakColsList.size + 4)
+                recovered.add(peakColsList[0])
+                for (i in 1 until peakColsList.size) {
+                    val prevX = recovered.last()
+                    val currX = peakColsList[i]
+                    val gap = (currX - prevX).toDouble()
+                    if (gap in (medGap * 1.65)..(medGap * 2.40)) {
+                        val midX = (prevX + currX) / 2
+                        val halfSearch = max(4, (medGap * 0.26).roundToInt())
+                        val sLo = max(prevX + minPeakDistPx, midX - halfSearch)
+                        val sHi = min(currX - minPeakDistPx, midX + halfSearch)
+                        var bestX = -1
+                        var bestScore = 0.0
+                        for (k in sLo..sHi) {
+                            val a = abs(signalMm[k]).toDouble()
+                            val en = integrated[k].toDouble()
+                            if (a >= max(1.2, medAbsAll * 0.30) && en >= threshold * 0.45) {
+                                val sc = a * 0.65 + en * 0.35
+                                if (sc > bestScore) {
+                                    bestScore = sc
+                                    bestX = k
+                                }
+                            }
+                        }
+                        if (bestX >= 0) recovered.add(bestX)
+                    }
+                    recovered.add(currX)
+                }
+                peakColsList = recovered
+            }
+        }
         val peakCols = peakColsList.toIntArray()
 
         // Chaotic undulating rhythm check (V-Fib vs Torsades)
@@ -1012,9 +1051,10 @@ object EcgSignalDsp {
 
         data class QrsBounds(val left: Int, val right: Int, val netMm: Double, val terminalRPrime: Boolean)
         fun delineateQrs(sig: FloatArray, pk: Int): QrsBounds {
-            val maxHalf = max(6, (0.145 * safeSpeed * pxPerMmX).roundToInt())
+            val maxHalf = max(6, (0.115 * safeSpeed * pxPerMmX).roundToInt())
             val settleLen = max(2, (0.016 * safeSpeed * pxPerMmX).roundToInt())
             val minFromPk = max(2, (0.018 * safeSpeed * pxPerMmX).roundToInt())
+            val isNegDominant = sig[pk] < -1.5f
             val absR = max(1.5f, abs(sig[pk]))
             val ampFloor = max(0.55f, absR * 0.10f)
             val sLo = max(activeStart + 1, pk - maxHalf)
@@ -1064,6 +1104,10 @@ object EcgSignalDsp {
                 } else {
                     quiet = 0
                     right = k
+                }
+                if (isNegDominant && k - pk >= minFromPk && sig[k] >= -ampFloor * 0.6f && sl <= pkSlope * 0.36f) {
+                    right = k
+                    break
                 }
                 if (k - pk >= minFromPk && sl <= slopeFloor * 0.85f) {
                     flatPlateau++
@@ -1140,6 +1184,7 @@ object EcgSignalDsp {
         val stList = ArrayList<Double>()
         val stShapeVotes = ArrayList<String>()
         val prList = ArrayList<Double>()
+        val pAmpList = ArrayList<Double>()
         val pPolarityVotes = ArrayList<Int>()
         val qtList = ArrayList<Double>()
         val tToRList = ArrayList<Double>()
@@ -1268,12 +1313,13 @@ object EcgSignalDsp {
                     }
                 }
                 val pHalf = max(1, (0.018 * safeSpeed * pxPerMmX).roundToInt())
-                val pWidthOk = bestPAmp in 0.52..3.6 && (
-                    abs(signalMm[max(pWinStart, bestPX - pHalf)].toDouble() - prRefMm) >= bestPAmp * 0.30 ||
-                        abs(signalMm[min(pWinEnd, bestPX + pHalf)].toDouble() - prRefMm) >= bestPAmp * 0.30
+                val pWidthOk = bestPAmp in 0.52..5.5 && (
+                    abs(signalMm[max(pWinStart, bestPX - pHalf)].toDouble() - prRefMm) >= bestPAmp * 0.25 ||
+                        abs(signalMm[min(pWinEnd, bestPX + pHalf)].toDouble() - prRefMm) >= bestPAmp * 0.25
                     )
                 if (pWidthOk) {
                     pDetected++
+                    pAmpList.add(bestPSigned)
                     pPolarityVotes.add(if (bestPSigned >= 0.0) 1 else -1)
                     var pOnset = bestPX
                     val pTh = max(0.18, bestPAmp * 0.25)
@@ -1338,6 +1384,7 @@ object EcgSignalDsp {
         } else 0.0
         val fWavePolluted = !isRegular && (!pPolarityOk || prVarMs >= 28.0)
         val pWaveRatio = round2(if (fWavePolluted) min(rawPRatio, 0.30) else rawPRatio)
+        val pAmpMm = if (!clippedEdge && !fWavePolluted && pAmpList.isNotEmpty()) round1(medianOf(pAmpList)) else 0.0
         val prMs = if (!clippedEdge && !fWavePolluted && prList.isNotEmpty()) medianOf(prList).roundToInt() else 0
         val qtMs = if (!clippedEdge && qtList.isNotEmpty()) medianOf(qtList).roundToInt() else 0
         val rrSec = if (heartRateBpm > 0) 60.0 / heartRateBpm else 0.0
@@ -1468,6 +1515,7 @@ object EcgSignalDsp {
             isRegular = isRegular,
             rrCvPercent = rrCvPercent,
             pWaveRatio = pWaveRatio,
+            pAmpMm = pAmpMm,
             prMs = prMs,
             prVarMs = prVarMs,
             qrsMs = qrsMs,
@@ -1498,7 +1546,7 @@ object EcgSignalDsp {
     private fun makeError(msg: String, widthMm: Double, durationSec: Double, speed: Double): SignalOutput = SignalOutput(
         ok = false, error = msg, widthMm = round1(widthMm), durationSec = round1(durationSec), paperSpeedMmPerSec = speed,
         gridCalibrated = false, grid2DLocked = false, clippedEdge = false, pxPerMm = 0.0, pxPerMmY = 0.0,
-        detectedGainMmPerMv = 10, heartRateBpm = 0, isRegular = true, rrCvPercent = 0.0, pWaveRatio = 0.0,
+        detectedGainMmPerMv = 10, heartRateBpm = 0, isRegular = true, rrCvPercent = 0.0, pWaveRatio = 0.0, pAmpMm = 0.0,
         prMs = 0, prVarMs = 0.0, qrsMs = 0, qrsNetMm = 0.0, hasTerminalRPrime = false, qtMs = 0, qtcMs = 0, qtcFMs = 0,
         tToRRatio = 0.0, stDeviationMm = 0.0, stShape = "flat", flutterScore = 0.0, pvcCount = 0, pacCount = 0,
         rPeaksCount = 0, rPeaksCol = IntArray(0), rPeaksMm = DoubleArray(0), samplesMmY = DoubleArray(0),
@@ -1543,6 +1591,7 @@ object EcgSignalDsp {
         obj.put("isRegular", out.isRegular)
         obj.put("rrCvPercent", out.rrCvPercent)
         obj.put("pWaveRatio", out.pWaveRatio)
+        obj.put("pAmpMm", out.pAmpMm)
         obj.put("prMs", out.prMs)
         obj.put("prVarMs", out.prVarMs)
         obj.put("qrsMs", out.qrsMs)

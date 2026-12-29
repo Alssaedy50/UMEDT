@@ -529,6 +529,101 @@ function run() {
   if (Math.abs(skew) > 0.5) failures.push(`Auto-deskew false trigger on flat line: ${skew}`);
   else console.log(`PASS | Auto-deskew stability -> ${skew}°`);
 
+  // 9. v2.8.75 Regression: Dark JPEG pink major grid (R=200, G=140, B=140) + vivid red teaching arrow (193,32,38) on pink paper
+  {
+    const w9 = 720; const h9 = 180; const px9 = 4.2;
+    const rgba9 = new Uint8ClampedArray(w9 * h9 * 4);
+    const fn9 = makeRegularBeatFn({ hr: 76, pAmp: 0.37, tAmp: 0.25 }); // +3.7 mm tall P pulmonale!
+    for (let y = 0; y < h9; y += 1) {
+      for (let x = 0; x < w9; x += 1) {
+        const xm = x / px9; const ym = y / px9;
+        const big = Math.abs(xm - Math.round(xm / 5) * 5) < 0.35 || Math.abs(ym - Math.round(ym / 5) * 5) < 0.35;
+        const i = (y * w9 + x) * 4;
+        // Dark compressed JPEG pink major grid lines (R=200, G=140, B=140)
+        rgba9[i] = big ? 200 : 252;
+        rgba9[i + 1] = big ? 140 : 235;
+        rgba9[i + 2] = big ? 142 : 238;
+        rgba9[i + 3] = 255;
+      }
+    }
+    // Draw black ECG waveform
+    const baseY = Math.round(h9 * 0.60);
+    for (let x = 0; x < w9; x += 1) {
+      const tSec = x / (px9 * 25);
+      const y = Math.max(4, Math.min(h9 - 5, Math.round(baseY - fn9(tSec) * 10 * px9)));
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const yy = Math.max(0, Math.min(h9 - 1, y + dy));
+        const i = (yy * w9 + x) * 4;
+        rgba9[i] = 22; rgba9[i + 1] = 22; rgba9[i + 2] = 24;
+      }
+    }
+    // Draw vivid red teaching arrow (RGB 193,32,38) directly inside the pink strip!
+    for (let k = 0; k < 28; k += 1) {
+      const ax = 180 + k;
+      const ay = 26 + k;
+      for (let dy = -2; dy <= 2; dy += 1) {
+        const i = ((ay + dy) * w9 + ax) * 4;
+        rgba9[i] = 193; rgba9[i + 1] = 32; rgba9[i + 2] = 38;
+      }
+    }
+    const ext9 = extractInkAndGridProfilesFromRgba(rgba9, w9, h9);
+    const grid9 = calibrateGlobalGrid2D(ext9.gridColProfile, ext9.gridRowProfile, w9, h9, 25, w9 / (px9 * 25), false);
+    const trace9 = trackWaveformViterbi(ext9.ink, w9, h9, 0, h9 - 1, grid9.pxPerMmX, grid9.pxPerMmY, true);
+    const out9 = analyzeSignalFromTrace({
+      rawY: trace9.rawY, upperEnvY: trace9.upperEnvY, lowerEnvY: trace9.lowerEnvY,
+      bandTop: 0, bandBottom: h9 - 1, pxPerMmX: grid9.pxPerMmX, pxPerMmY: grid9.pxPerMmY,
+      paperSpeedMmPerSec: 25, gridCalibrated: grid9.gridCalibrated, grid2DLocked: grid9.grid2DLocked,
+      clippedEdge: trace9.clippedEdge, activeCols: trace9.activeCols, leadNameHint: 'aVF'
+    });
+    if (!out9.ok || Math.abs(out9.heartRateBpm - 76) > 5 || (out9.pAmpMm ?? 0) < 2.5) {
+      failures.push(`v2.8.75 Pink JPEG + Red Arrow + P pulmonale failed: HR=${out9.heartRateBpm}, pAmpMm=${out9.pAmpMm}, ok=${out9.ok}`);
+    } else {
+      console.log(`PASS | v2.8.75 Dark Pink JPEG + Red Arrow Mask + P pulmonale (+${out9.pAmpMm} mm) -> HR ${out9.heartRateBpm} bpm`);
+    }
+  }
+
+  // 10. v2.8.75 Regression: Deep S-wave V2 NSR with prominent T-wave (must NOT trigger false Anterior STEMI or RBBB!)
+  {
+    const deepSV2Spec: (typeof specs)[number] = {
+      name: 'V2 NSR Deep rS + Normal Prominent T',
+      w: 750, h: 220, pxPerMm: 4.5, speed: 25, paper: 'pink', leadNameHint: 'V2',
+      sampleMv: makeRegularBeatFn({ hr: 72, biphasicS: 1.35, tAmp: 0.42, stMm: 0.2 }),
+      expectedHr: 72,
+      expectedPatterns: ['nsr']
+    };
+    const rgba10 = renderEcgRgba(deepSV2Spec);
+    const ext10 = extractInkAndGridProfilesFromRgba(rgba10, deepSV2Spec.w, deepSV2Spec.h);
+    const grid10 = calibrateGlobalGrid2D(ext10.gridColProfile, ext10.gridRowProfile, deepSV2Spec.w, deepSV2Spec.h, 25, deepSV2Spec.w / (deepSV2Spec.pxPerMm * 25), false);
+    const trace10 = trackWaveformViterbi(ext10.ink, deepSV2Spec.w, deepSV2Spec.h, 0, deepSV2Spec.h - 1, grid10.pxPerMmX, grid10.pxPerMmY, true);
+    const out10 = analyzeSignalFromTrace({
+      rawY: trace10.rawY, upperEnvY: trace10.upperEnvY, lowerEnvY: trace10.lowerEnvY,
+      bandTop: 0, bandBottom: deepSV2Spec.h - 1, pxPerMmX: grid10.pxPerMmX, pxPerMmY: grid10.pxPerMmY,
+      paperSpeedMmPerSec: 25, gridCalibrated: grid10.gridCalibrated, grid2DLocked: grid10.grid2DLocked,
+      clippedEdge: trace10.clippedEdge, activeCols: trace10.activeCols, leadNameHint: 'V2'
+    });
+    if (!out10.ok || out10.qrsMs >= 120 || out10.stDeviationMm >= 1.5) {
+      failures.push(`v2.8.75 Deep S-wave V2 NSR regression failed: QRS=${out10.qrsMs} ms, ST=${out10.stDeviationMm} mm`);
+    } else {
+      console.log(`PASS | v2.8.75 Deep S-wave V2 NSR guard -> QRS ${out10.qrsMs} ms, ST ${out10.stDeviationMm >= 0 ? '+' : ''}${out10.stDeviationMm} mm`);
+    }
+  }
+
+  // 11. v2.8.75 Regression: 12-Lead Synthesis P pulmonale + RAD + RVH
+  {
+    const synRvh = synthesize12LeadFindings([
+      { leadName: 'I', ok: true, heartRateBpm: 98, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, pAmpMm: 1.0, prMs: 155, qrsMs: 88, qrsNetMm: -4.5, stDeviationMm: 0 },
+      { leadName: 'II', ok: true, heartRateBpm: 98, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, pAmpMm: 3.7, prMs: 155, qrsMs: 88, qrsNetMm: 5.5, stDeviationMm: 0 },
+      { leadName: 'aVF', ok: true, heartRateBpm: 98, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, pAmpMm: 3.5, prMs: 155, qrsMs: 88, qrsNetMm: 6.2, stDeviationMm: 0 },
+      { leadName: 'V1', ok: true, heartRateBpm: 98, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, pAmpMm: 1.4, prMs: 155, qrsMs: 90, qrsNetMm: 4.8, stDeviationMm: 0 },
+      { leadName: 'V5', ok: true, heartRateBpm: 98, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, pAmpMm: 1.0, prMs: 155, qrsMs: 90, qrsNetMm: -3.2, stDeviationMm: 0 }
+    ]);
+    if (synRvh.axisQuadrant !== 'rad' || !synRvh.primaryConclusion.includes('P pulmonale') || !synRvh.primaryConclusion.includes('RVH')) {
+      failures.push(`v2.8.75 P pulmonale + RVH synthesis failed: ${JSON.stringify(synRvh)}`);
+    } else {
+      console.log(`PASS | v2.8.75 12-Lead Synthesis P pulmonale + RAD + RVH -> "${synRvh.primaryConclusion}"`);
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);

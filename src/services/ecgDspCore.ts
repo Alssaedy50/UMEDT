@@ -31,6 +31,7 @@ export interface EcgDspSignalOutput {
   isRegular: boolean;
   rrCvPercent: number;
   pWaveRatio: number;
+  pAmpMm?: number;
   prMs: number;
   prVarMs: number;
   qrsMs: number;
@@ -70,11 +71,14 @@ export interface EcgGridCalibration {
 }
 
 export interface EcgLayoutDetection {
-  suggestedLayout: 'single' | 'grid_4x3' | 'grid_4x3_rhythm';
+  suggestedLayout: 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows';
   detectedRows: number;
   cropTopRatio: number;
   cropBottomRatio: number;
   hasFooter: boolean;
+  detectedPaperSpeedMmPerSec?: number;
+  detectedGainMmPerMv?: number;
+  detectedRowLabels?: string[];
 }
 
 export interface EcgInkExtraction {
@@ -109,6 +113,7 @@ export interface EcgLeadForSynthesis {
   isRegular: boolean;
   rrCvPercent: number;
   pWaveRatio: number;
+  pAmpMm?: number;
   prMs: number;
   prVarMs?: number;
   qrsMs: number;
@@ -583,6 +588,7 @@ export function extractInkAndGridProfilesFromRgba(
   const n = w * h;
   const sampleStep = Math.max(1, Math.floor(n / 3600));
   const lumSamples: number[] = [];
+  const redSamples: number[] = [];
   let pinkCnt = 0;
   let greenCnt = 0;
   let sCnt = 0;
@@ -593,12 +599,15 @@ export function extractInkAndGridProfilesFromRgba(
     const b = rgba[p + 2];
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     lumSamples.push(lum);
+    redSamples.push(r);
     if (r - g > 12 && r > 130) pinkCnt += 1;
     if ((g - r > 14 || b - r > 14) && Math.max(g, b) > 130) greenCnt += 1;
     sCnt += 1;
   }
   lumSamples.sort((a, b) => a - b);
+  redSamples.sort((a, b) => a - b);
   const bgLum = lumSamples.length > 4 ? clamp(lumSamples[Math.floor(lumSamples.length * 0.85)], 125, 250) : 215;
+  const bgRed = redSamples.length > 4 ? clamp(redSamples[Math.floor(redSamples.length * 0.85)], 145, 252) : 235;
   const isPinkPaper = sCnt > 10 && pinkCnt / sCnt > 0.14;
   const isGreenPaper = !isPinkPaper && sCnt > 10 && greenCnt / sCnt > 0.14;
   const darkThresh = clamp(bgLum * 0.74, 92, 178);
@@ -629,7 +638,9 @@ export function extractInkAndGridProfilesFromRgba(
 
       const isRedPinkGrid = r - g > 14 && r - b > 10 && lum > 68;
       const isGreenCyanGrid = (g - r > 16 || b - r > 18) && lum > 80;
-      const isRedAnnot = r - g > 44 && r - b > 38 && r > 105 && !isPinkPaper;
+      // Vivid red teaching arrows / markers (e.g. rgb ~ 193,32,38) are masked EVEN on pink ECG paper
+      const isVividRedOnPink = isPinkPaper && r - g > 82 && r - b > 72 && r > 120 && g < 95 && b < 95;
+      const isRedAnnot = (!isPinkPaper && r - g > 44 && r - b > 38 && r > 105) || isVividRedOnPink;
       if (isRedAnnot) {
         redMask[idx] = 1;
         redAnnotCount += 1;
@@ -656,15 +667,27 @@ export function extractInkAndGridProfilesFromRgba(
         grayRow += faint;
       }
 
-      // Color-blind grid suppression channel
-      gray[idx] = isPinkPaper ? r : isGreenPaper ? Math.max(g, b) : Math.round(lum);
+      // Color-blind grid suppression channel:
+      // Suppress JPEG-compressed dark pink major grid lines (chromatic pink with R > 140) while preserving thin achromatic black/gray R-peaks!
+      if (isPinkPaper) {
+        const isPinkGridPx = r - g > 15 && r - b > 11 && r > 140 && g > 75 && lum > 95 && !isVividRedOnPink;
+        if (isPinkGridPx) {
+          gray[idx] = Math.round(Math.max(r, bgRed - 4));
+        } else if (sat < 45 && lum < bgLum - 18) {
+          gray[idx] = Math.round(Math.min(r, lum));
+        } else {
+          gray[idx] = r;
+        }
+      } else {
+        gray[idx] = isGreenPaper ? Math.max(g, b) : Math.round(lum);
+      }
     }
     gridRowProfile[y] = gRow;
     grayGridRowProfile[y] = grayRow;
   }
 
-  // Only suppress red/orange markings if sparse (< 4% of ink) so red/orange ECG waveforms are preserved!
-  const applyRedMask = redAnnotCount > 0 && redAnnotCount < Math.max(20, darkInkEstCount * 0.04);
+  // Only suppress red/orange markings if sparse (< 5.5% of ink) so red/orange ECG waveforms are preserved!
+  const applyRedMask = redAnnotCount > 0 && redAnnotCount < Math.max(24, darkInkEstCount * 0.055);
 
   const kernelFull = Math.max(15, Math.min(55, Math.round(Math.min(w, h) * 0.08)));
   const bg = buildDownsampledBgClose(gray, w, h, kernelFull);
@@ -678,8 +701,8 @@ export function extractInkAndGridProfilesFromRgba(
       continue;
     }
     const diff = bg[i] - gray[i];
-    // Adaptive noise floor: higher threshold on gray paper suppresses light gray grid lines before directional pass
-    const floor = useGrayGrid ? 24 : 12;
+    // Adaptive noise floor: suppress faint pink JPEG residuals and gray grid lines cleanly
+    const floor = useGrayGrid ? 24 : isPinkPaper ? 16 : 12;
     ink[i] = diff > floor ? clamp((diff - floor) * 3.1, 0, 255) : 0;
   }
 
@@ -1274,7 +1297,7 @@ export function analyzeSignalFromTrace(params: {
   const p75 = activeIntVals[Math.floor(activeIntVals.length * 0.75)] ?? 0;
   const p98Int = activeIntVals[Math.floor(activeIntVals.length * 0.98)] ?? maxInt;
   const robustPeak = Math.max(p98Int, maxInt * 0.85);
-  const threshold = Math.max(0.02, p75 + (robustPeak - p75) * 0.28);
+  const threshold = Math.max(0.018, p75 + (robustPeak - p75) * 0.22);
 
   const minPeakDistPx = Math.max(8, Math.round(0.20 * safeSpeed * pxPerMmX)); // 200 ms refractory period
   const tWaveWindowPx = Math.round(0.38 * safeSpeed * pxPerMmX); // 380 ms T-wave discrimination window
@@ -1345,14 +1368,52 @@ export function analyzeSignalFromTrace(params: {
   }
 
   let peakCols: number[] = [];
+  const medAbsAll = peakObjs.length >= 3 ? medianOf(peakObjs.map((p) => p.absVal)) : 2.0;
   if (peakObjs.length >= 3) {
-    const medAbs = medianOf(peakObjs.map((p) => p.absVal));
     const medEn = medianOf(peakObjs.map((p) => p.energy));
     peakCols = peakObjs
-      .filter((p) => p.absVal >= medAbs * 0.36 && p.energy >= medEn * 0.24)
+      .filter((p) => p.absVal >= medAbsAll * 0.34 && p.energy >= medEn * 0.20)
       .map((p) => p.x);
   } else {
     peakCols = peakObjs.map((p) => p.x);
+  }
+
+  // Missed-beat gap recovery for thin low-res R-peaks (e.g. 588x327 strips):
+  // If a gap is ~2x median R-R, search the midpoint window for a slightly attenuated true R-peak.
+  if (peakCols.length >= 3) {
+    const gaps: number[] = [];
+    for (let i = 1; i < peakCols.length; i += 1) gaps.push(peakCols[i] - peakCols[i - 1]);
+    const medGap = medianOf(gaps);
+    if (medGap >= minPeakDistPx * 1.4) {
+      const recovered: number[] = [peakCols[0]];
+      for (let i = 1; i < peakCols.length; i += 1) {
+        const prevX = recovered[recovered.length - 1];
+        const currX = peakCols[i];
+        const gap = currX - prevX;
+        if (gap >= medGap * 1.65 && gap <= medGap * 2.40) {
+          const midX = Math.round((prevX + currX) * 0.5);
+          const halfSearch = Math.max(4, Math.round(medGap * 0.26));
+          const sLo = Math.max(prevX + minPeakDistPx, midX - halfSearch);
+          const sHi = Math.min(currX - minPeakDistPx, midX + halfSearch);
+          let bestX = -1;
+          let bestScore = 0;
+          for (let k = sLo; k <= sHi; k += 1) {
+            const a = Math.abs(signalMm[k]);
+            const en = integrated[k];
+            if (a >= Math.max(1.2, medAbsAll * 0.30) && en >= threshold * 0.45) {
+              const sc = a * 0.65 + en * 0.35;
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestX = k;
+              }
+            }
+          }
+          if (bestX >= 0) recovered.push(bestX);
+        }
+        recovered.push(currX);
+      }
+      peakCols = recovered;
+    }
   }
 
   // Compute preliminary R-R CV so regular monomorphic VTach is NEVER misclassified as chaotic V-Fib!
@@ -1410,9 +1471,10 @@ export function analyzeSignalFromTrace(params: {
 
   // Helper: multi-lobe QRS delineation that ALSO stops cleanly at flat elevated ST plateaus (STEMI J-point!)
   const delineateQrs = (sig: Float32Array, pk: number): { left: number; right: number; netMm: number; terminalRPrime: boolean } => {
-    const maxHalf = Math.max(6, Math.round(0.145 * safeSpeed * pxPerMmX)); // 145 ms each side
+    const maxHalf = Math.max(6, Math.round(0.115 * safeSpeed * pxPerMmX)); // 115 ms each side (prevents walking into P/T waves)
     const settleLen = Math.max(2, Math.round(0.016 * safeSpeed * pxPerMmX)); // 16 ms quiet plateau
     const minFromPk = Math.max(2, Math.round(0.018 * safeSpeed * pxPerMmX));
+    const isNegDominant = sig[pk] < -1.5;
     const absR = Math.max(1.5, Math.abs(sig[pk]));
     const ampFloor = Math.max(0.55, absR * 0.10);
     let pkSlope = 0;
@@ -1467,6 +1529,11 @@ export function analyzeSignalFromTrace(params: {
       } else {
         quiet = 0;
         right = k;
+      }
+      // Deep S-wave J-point guard (V1-V3 rS/QS): once ascending S-wave returns to baseline/zero and enters a slow positive T-wave slope, stop at J-point!
+      if (isNegDominant && k - pk >= minFromPk && sig[k] >= -ampFloor * 0.6 && sl <= pkSlope * 0.36) {
+        right = k;
+        break;
       }
       if (k - pk >= minFromPk && sl <= slopeFloor * 0.85) {
         flatPlateau += 1;
@@ -1558,6 +1625,7 @@ export function analyzeSignalFromTrace(params: {
   const stList: number[] = [];
   const stShapeVotes: EcgStShape[] = [];
   const prList: number[] = [];
+  const pAmpList: number[] = [];
   const pPolarityVotes: number[] = [];
   const qtList: number[] = [];
   const tToRList: number[] = [];
@@ -1708,13 +1776,15 @@ export function analyzeSignalFromTrace(params: {
       }
       const pHalfSpan = Math.max(1, Math.round(0.018 * safeSpeed * pxPerMmX));
       let pWidthOk = false;
-      if (bestPAmp >= 0.52 && bestPAmp <= 3.6) {
+      // Allow tall P pulmonale waves up to 5.5 mm (previously capped at 3.6 mm!)
+      if (bestPAmp >= 0.52 && bestPAmp <= 5.5) {
         const leftV = Math.abs(signalMm[Math.max(pWinStart, bestPX - pHalfSpan)] - prRefMm);
         const rightV = Math.abs(signalMm[Math.min(pWinEnd, bestPX + pHalfSpan)] - prRefMm);
-        pWidthOk = leftV >= bestPAmp * 0.30 || rightV >= bestPAmp * 0.30;
+        pWidthOk = leftV >= bestPAmp * 0.25 || rightV >= bestPAmp * 0.25;
       }
       if (pWidthOk) {
         pDetected += 1;
+        pAmpList.push(bestPSigned);
         pPolarityVotes.push(bestPSigned >= 0 ? 1 : -1);
         let pOnset = bestPX;
         const pThresh = Math.max(0.18, bestPAmp * 0.25);
@@ -1785,6 +1855,7 @@ export function analyzeSignalFromTrace(params: {
   // If irregular rhythm + inconsistent P polarity OR wild PR timing jitter, reject false AFib f-waves!
   const fWavePolluted = !isRegular && (!pPolarityConsistent || prVarMs >= 28);
   const pWaveRatio = round2(fWavePolluted ? Math.min(rawPRatio, 0.30) : rawPRatio);
+  const pAmpMm = !clippedEdge && !fWavePolluted && pAmpList.length > 0 ? round1(medianOf(pAmpList)) : 0;
   const prMs = !clippedEdge && !fWavePolluted && prList.length > 0 ? Math.round(medianOf(prList)) : 0;
 
   const qtMs = !clippedEdge && qtList.length > 0 ? Math.round(medianOf(qtList)) : 0;
@@ -1947,6 +2018,7 @@ export function analyzeSignalFromTrace(params: {
     isRegular,
     rrCvPercent,
     pWaveRatio,
+    pAmpMm,
     prMs,
     prVarMs,
     qrsMs,
@@ -1992,6 +2064,7 @@ function makeErrorDsp(error: string, widthMm: number, durationSec: number, speed
     isRegular: true,
     rrCvPercent: 0,
     pWaveRatio: 0,
+    pAmpMm: 0,
     prMs: 0,
     prVarMs: 0,
     qrsMs: 0,
@@ -2125,17 +2198,18 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
 
   // 3. Bundle Branch Block differentiation (RBBB vs LBBB)
   let bundleBranch: EcgMultiLeadSynthesis['bundleBranch'] = 'none';
+  const v1Lead = byName.get('V1');
+  const v5Lead = byName.get('V5');
+  const v6Lead = byName.get('V6') || byName.get('I');
   if (consensusQrs >= 120 && consensusHr < 135) {
-    const v1 = byName.get('V1');
-    const v6 = byName.get('V6') || byName.get('I');
-    if (v1?.hasTerminalRPrime || (v1 && (v1.qrsNetMm ?? 0) > 0.8)) {
+    if (v1Lead?.hasTerminalRPrime || (v1Lead && v1Lead.qrsMs >= 120 && (v1Lead.qrsNetMm ?? 0) > 0.8)) {
       bundleBranch = 'rbbb';
       if (territory === 'none') {
         primaryConclusion = 'Right Bundle Branch Block (RBBB)';
         primaryConditionId = 'rbbb';
       }
       bullets.push(`Wide QRS (~${consensusQrs} ms) with terminal R' / upright complex in V1 favors RBBB.`);
-    } else if (v1 && (v1.qrsNetMm ?? 0) < -1.0 && (!v6 || (v6.qrsNetMm ?? 0) > 1.0)) {
+    } else if (v1Lead && (v1Lead.qrsNetMm ?? 0) < -1.0 && (!v6Lead || (v6Lead.qrsNetMm ?? 0) > 1.0)) {
       bundleBranch = 'lbbb';
       if (territory === 'none') {
         primaryConclusion = 'Left Bundle Branch Block (LBBB)';
@@ -2146,6 +2220,33 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
       bundleBranch = 'ivcd';
       bullets.push(`Wide QRS (~${consensusQrs} ms) — inspect V1 & V6 morphology to distinguish RBBB vs LBBB.`);
     }
+  }
+
+  // 3b. Right Atrial Enlargement (P pulmonale: tall peaked P >= 2.5 mm in II/III/aVF) & RVH (RAD + tall R in V1 / deep S in V5-V6)
+  const infLeadsForP = ['II', 'III', 'aVF', 'Rhythm II']
+    .map((n) => byName.get(n))
+    .filter((l): l is EcgLeadForSynthesis => Boolean(l && !l.clippedEdge && l.pWaveRatio >= 0.45 && (l.pAmpMm ?? 0) >= 2.5));
+  const maxInfPAmp = infLeadsForP.reduce((mx, l) => Math.max(mx, l.pAmpMm ?? 0), 0);
+  const hasPPulmonale = maxInfPAmp >= 2.5;
+  const v1DominantR = Boolean(v1Lead && (v1Lead.qrsNetMm ?? 0) >= 0.6);
+  const lateralDeepS = Boolean((v5Lead && (v5Lead.qrsNetMm ?? 0) <= -0.5) || (v6Lead && (v6Lead.qrsNetMm ?? 0) <= -0.5));
+  const hasRvhPattern = axisQuadrant === 'rad' && (v1DominantR || lateralDeepS);
+
+  if (hasPPulmonale) {
+    bullets.push(`Tall peaked inferior P-waves (up to +${maxInfPAmp.toFixed(1)} mm in ${infLeadsForP.map((l) => l.leadName).join(', ')}) — classic P pulmonale (Right Atrial Enlargement).`);
+    differentials.push('P pulmonale (Right Atrial Enlargement)');
+  }
+  if (hasRvhPattern) {
+    bullets.push(`Right Axis Deviation with ${v1DominantR ? 'dominant R in V1' : ''}${v1DominantR && lateralDeepS ? ' and ' : ''}${lateralDeepS ? 'deep S in V5/V6' : ''} — favors Right Ventricular Hypertrophy (RVH).`);
+    differentials.push('Right Ventricular Hypertrophy (RVH)');
+  }
+  if (territory === 'none' && bundleBranch === 'none' && (hasPPulmonale || hasRvhPattern)) {
+    primaryConclusion = hasPPulmonale && hasRvhPattern
+      ? 'P pulmonale (RAE) + Right Axis Deviation / RVH Pattern'
+      : hasPPulmonale
+        ? `P pulmonale (Right Atrial Enlargement • P +${maxInfPAmp.toFixed(1)} mm)`
+        : 'Right Ventricular Hypertrophy (RVH) + Right Axis Deviation';
+    primaryConditionId = 'nsr';
   }
 
   // 4. Rhythm consensus (when no overriding territorial STEMI / BBB)
@@ -2165,7 +2266,7 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
   } else if (consensusQrs >= 120 && consensusHr >= 135 && !isGlobalIrreg) {
     primaryConclusion = `Wide-Complex Tachycardia (~${consensusHr} bpm) — Rule Out VTach`;
     primaryConditionId = 'vtach';
-  } else if (territory === 'none' && bundleBranch === 'none') {
+  } else if (territory === 'none' && bundleBranch === 'none' && !hasPPulmonale && !hasRvhPattern) {
     if (isGlobalIrreg && globalP < 0.45 && consensusQrs < 120) {
       primaryConclusion = 'Atrial Fibrillation Pattern (Multi-Lead Confirmed)';
       primaryConditionId = 'afib';

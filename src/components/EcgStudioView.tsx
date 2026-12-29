@@ -426,7 +426,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
   const run12LeadGridAnalysis = async (
     dataUrl: string,
-    mode: 'grid_4x3' | 'grid_4x3_rhythm',
+    mode: 'grid_4x3' | 'grid_4x3_rhythm' | 'stacked_4_rows',
     box: { top: number; bottom: number; left: number; right: number },
     rotDeg: number,
     speedOverride?: number
@@ -520,13 +520,23 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
         setScanRotationDeg(0);
         setScannedLeads([]);
         setScannerDisplayMode('crop');
-        // Auto-detect 4-row 12-Lead + Rhythm II vs 3-row vs Single Strip and exclude bottom printed footer
+        // Auto-detect 4-row 12-Lead + Rhythm II vs 3-row vs Stacked 4-Row vs Single Strip + ML Kit OCR speed
         void detectImageLayoutPreset(dataUrl).then((det) => {
           if (!det) return;
           setScanLayoutMode(det.suggestedLayout);
           if (det.suggestedLayout !== 'single') {
             setCropTopPct(Math.max(0, Math.min(20, Math.round(det.cropTopRatio * 100))));
             setCropBottomPct(Math.max(70, Math.min(98, Math.round(det.cropBottomRatio * 100))));
+          }
+          if (
+            typeof det.detectedPaperSpeedMmPerSec === 'number' &&
+            (det.detectedPaperSpeedMmPerSec === 50 || det.detectedPaperSpeedMmPerSec === 25 || det.detectedPaperSpeedMmPerSec === 12.5)
+          ) {
+            setScanSpeedMmSec(det.detectedPaperSpeedMmPerSec);
+            showToast(
+              `Auto-detected ${det.detectedPaperSpeedMmPerSec} mm/s${det.suggestedLayout === 'stacked_4_rows' ? ' • Stacked 4-Row' : ''}`,
+              'info'
+            );
           }
         });
         showToast('Adjust the crop box then tap Scan', 'info');
@@ -1108,6 +1118,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       [
                         { id: 'grid_4x3', label: '12-Lead (4×3)' },
                         { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
+                        { id: 'stacked_4_rows', label: '4-Row Stack' },
                         { id: 'single', label: 'Single / Custom' }
                       ] as const
                     ).map((m) => (
@@ -1161,7 +1172,20 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         width: `${Math.max(12, cropRightPct - cropLeftPct)}%`
                       }}
                     >
-                      {scanLayoutMode !== 'single' && (
+                      {scanLayoutMode === 'stacked_4_rows' ? (
+                        <div className="w-full h-full grid grid-cols-1 grid-rows-4">
+                          {['V1', 'V2', 'V3', 'Rhythm II'].map((ln) => (
+                            <div
+                              key={ln}
+                              className="border border-amber-300/70 flex items-start justify-start p-0.5"
+                            >
+                              <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
+                                {ln}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : scanLayoutMode !== 'single' ? (
                         <div
                           className={`w-full h-full grid grid-cols-4 ${
                             scanLayoutMode === 'grid_4x3_rhythm' ? 'grid-rows-4' : 'grid-rows-3'
@@ -1187,7 +1211,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                             </div>
                           )}
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -1540,6 +1564,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         [
                           { id: 'grid_4x3', label: '12-Lead (4×3)' },
                           { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
+                          { id: 'stacked_4_rows', label: '4-Row Stack' },
                           { id: 'single', label: 'Single / Custom' }
                         ] as const
                       ).map((m) => (
