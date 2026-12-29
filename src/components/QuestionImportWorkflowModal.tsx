@@ -184,7 +184,32 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
       return;
     }
     const cleanBankName = customBankName.trim();
-    const preparedQuestions = stagedQuestions.map((q) => {
+    const importBankGroupId = `bank-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+    // Compute a clean, guaranteed-unique display title for standalone imports
+    const rawBaseTitle = (
+      cleanBankName ||
+      stagedQuestions[0]?.sourceLabel ||
+      'بنك أسئلة مستورد'
+    )
+      .replace(/\.(zip|json|csv|txt)$/i, '')
+      .trim() || 'بنك أسئلة مستورد';
+
+    const existingStandaloneLabels = new Set(
+      existingQuestions
+        .filter((eq) => !eq.topicId)
+        .map((eq) => (eq.sourceLabel || '').replace(/\.(zip|json|csv|txt)$/i, '').trim().toLowerCase())
+    );
+    let finalStandaloneLabel = rawBaseTitle;
+    if (!targetTopicId && existingStandaloneLabels.has(finalStandaloneLabel.toLowerCase())) {
+      let suffix = 2;
+      while (existingStandaloneLabels.has(`${rawBaseTitle} (${suffix})`.toLowerCase())) {
+        suffix += 1;
+      }
+      finalStandaloneLabel = `${rawBaseTitle} (${suffix})`;
+    }
+
+    const preparedQuestions = stagedQuestions.map((q, idx) => {
       if (targetTopicId) {
         return {
           ...q,
@@ -193,13 +218,15 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
           blockId: targetBlockId || q.blockId
         };
       }
-      // Unassigned standalone bank: preserve its own bank name and clear any stale/unrelated topicId
+      // Isolated standalone bank: unique bankGroupId + scoped question ID so generic IDs (q1, q2) never collide across banks
       return {
         ...q,
+        id: `${importBankGroupId}__${q.id || `q${idx + 1}`}`,
         topicId: undefined,
         subjectId: undefined,
         blockId: undefined,
-        sourceLabel: cleanBankName || q.sourceLabel || 'بنك أسئلة مستورد'
+        bankGroupId: importBankGroupId,
+        sourceLabel: finalStandaloneLabel
       };
     });
 

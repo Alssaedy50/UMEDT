@@ -186,7 +186,9 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
       } else {
         const rawLabel = (q.sourceLabel || '').replace(/\.(zip|json|csv|txt)$/i, '').trim();
         const bankTitle = rawLabel || 'بنك الأسئلة المستقل (Standalone)';
-        const key = `standalone::${bankTitle.toLowerCase()}`;
+        const key = q.bankGroupId
+          ? `standalone::id::${q.bankGroupId}`
+          : `standalone::${bankTitle.toLowerCase()}`;
         const entry = grouped.get(key) || { title: bankTitle, list: [] };
         entry.list.push(q);
         grouped.set(key, entry);

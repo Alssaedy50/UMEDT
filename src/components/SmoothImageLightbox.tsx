@@ -537,7 +537,7 @@ export const SmoothImageLightbox: React.FC<SmoothImageLightboxProps> = ({
               />
               {(media.occlusionMasks || []).map((m, idx) => {
                 const isRevealed = (media.revealedMaskIds || []).includes(m.id);
-                const isTarget = Boolean(m.isTarget || (media.targetMaskIds || []).includes(m.id));
+                const isTarget = Array.isArray(media.targetMaskIds) ? media.targetMaskIds.includes(m.id) : Boolean(m.isTarget);
                 return (
                   <button
                     key={m.id}

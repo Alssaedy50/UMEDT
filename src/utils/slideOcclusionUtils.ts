@@ -261,6 +261,14 @@ export function resolveSlideQuestionMeta(question: {
   targetMaskIds?: string[];
   slideQuestionKind?: 'identify' | 'conceptual';
 }): ResolvedSlideQuestionMeta {
+  // Conceptual questions must NEVER highlight specific target masks or show "المطلوب"
+  if (question.slideQuestionKind === 'conceptual') {
+    return {
+      kind: 'conceptual',
+      targetMaskIds: [],
+      targetNumbers: []
+    };
+  }
   const masks = Array.isArray(question.occlusionMasks) ? question.occlusionMasks : [];
   const maskIdSet = new Set(masks.map((m) => m.id));
   const resolvedIds: string[] = [];
@@ -339,7 +347,7 @@ export function resolveSlideQuestionMeta(question: {
 
   return {
     kind,
-    targetMaskIds: resolvedIds,
-    targetNumbers
+    targetMaskIds: kind === 'conceptual' ? [] : resolvedIds,
+    targetNumbers: kind === 'conceptual' ? [] : targetNumbers
   };
 }

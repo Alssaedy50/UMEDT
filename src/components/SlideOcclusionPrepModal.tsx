@@ -110,7 +110,16 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
 
   const applyMasksToGroup = (group: Pick<UniqueSlideGroup, 'questionIds'>, masks: SlideOcclusionMask[]) => {
     for (const qId of group.questionIds) {
-      onUpdateQuestionMasks(qId, masks);
+      const targetQuestion = imageSlides.find((q) => q.id === qId);
+      const prevMasks = targetQuestion?.occlusionMasks || [];
+      const prevTargetIds = new Set(prevMasks.filter((pm) => pm.isTarget).map((pm) => pm.id));
+      const syncedMasks: SlideOcclusionMask[] = masks.map((m, idx) => {
+        const hadOwnTarget =
+          prevTargetIds.has(m.id) || Boolean(prevMasks[idx]?.isTarget && prevMasks[idx]?.id === m.id);
+        const { isTarget: _droppedTarget, ...geomOnly } = m;
+        return hadOwnTarget ? { ...geomOnly, isTarget: true } : geomOnly;
+      });
+      onUpdateQuestionMasks(qId, syncedMasks);
     }
   };
 

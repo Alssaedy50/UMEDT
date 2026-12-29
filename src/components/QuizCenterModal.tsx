@@ -1995,7 +1995,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                           ? 'تحديد على الصورة · Identify'
                           : 'سؤال فهم على العينة · Conceptual'}
                       </span>
-                      {currentSlideMeta.targetNumbers.length > 0 && (
+                      {currentSlideMeta.kind === 'identify' && currentSlideMeta.targetNumbers.length > 0 && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400/20 text-amber-800 dark:text-amber-200 border border-amber-400/50">
                           المطلوب: {currentSlideMeta.targetNumbers.map((n) => `#${n}`).join(' ، ')}
                         </span>
@@ -2051,9 +2051,9 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
                               />
                               {qMasks.map((m, mIdx) => {
                                 const isMaskRev = qRevealed.includes(m.id);
-                                const isTarget = Boolean(
-                                  m.isTarget || currentSlideMeta?.targetMaskIds.includes(m.id)
-                                );
+                                const isTarget =
+                                  currentSlideMeta?.kind === 'identify' &&
+                                  Boolean(currentSlideMeta.targetMaskIds.includes(m.id));
                                 return (
                                   <button
                                     key={m.id}
@@ -3553,7 +3553,7 @@ export const QuizCenterModal: React.FC<QuizCenterModalProps> = React.memo(({
             ? {
                 ...zoomedSlideMedia,
                 occlusionMasks: currentQuestion?.occlusionMasks,
-                targetMaskIds: currentSlideMeta?.targetMaskIds,
+                targetMaskIds: currentSlideMeta?.kind === 'identify' ? currentSlideMeta.targetMaskIds : [],
                 lockMasks: isSlideMaskRevealLocked,
                 revealedMaskIds: currentQuestion
                   ? revealedMasksByQuestion[currentQuestion.id] || []

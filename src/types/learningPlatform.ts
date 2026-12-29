@@ -75,6 +75,8 @@ export interface UnifiedQuizQuestion {
   linkedTermIds: string[];
   difficulty?: 'easy' | 'medium' | 'hard';
   sourceLabel?: string;
+  /** Unique per-import standalone bank ID guaranteeing complete isolation between imported banks */
+  bankGroupId?: string;
   createdAt: string;
 }
 
