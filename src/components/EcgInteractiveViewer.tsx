@@ -366,18 +366,19 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     }
   };
 
+  const paperSpeed = strip.paperSpeedMmPerSec || 25;
   const caliperStats = useMemo(() => {
     const distMm = Math.abs(pinB - pinA);
     const largeBoxes = distMm / 5;
-    const ms = Math.round(distMm * 40);
-    const bpm = distMm > 1.5 ? Math.round(1500 / distMm) : 0;
+    const ms = Math.round(distMm * (1000 / paperSpeed));
+    const bpm = distMm > 1.5 ? Math.round((60 * paperSpeed) / distMm) : 0;
     return {
       distMm: Number(distMm.toFixed(1)),
       largeBoxes: Number(largeBoxes.toFixed(2)),
       ms,
       bpm
     };
-  }, [pinA, pinB]);
+  }, [pinA, pinB, paperSpeed]);
 
   const gridIdSmall = `ecg-gs-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
   const gridIdLarge = `ecg-gl-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
@@ -586,7 +587,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
           {focusedLead ? `Lead ${focusedLead.leadName}` : strip.layout === '12lead' ? '12-Lead' : 'Lead II'}
         </span>
         <span className="opacity-40">•</span>
-        <span>25mm/s</span>
+        <span>{paperSpeed}mm/s</span>
         <span className="opacity-40 hidden sm:inline">•</span>
         <span className="hidden sm:inline">10mm/mV</span>
         {scale > 1.05 && (

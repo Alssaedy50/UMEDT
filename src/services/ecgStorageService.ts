@@ -1,8 +1,11 @@
-import type {
-  EcgConditionId,
-  EcgLeadMorphologyOverride,
-  StandardLeadName
+import {
+  ECG_CONDITIONS,
+  type EcgConditionId,
+  type EcgLeadMorphologyOverride,
+  type StandardLeadName
 } from './ecgGeneratorService';
+
+const VALID_ECG_CONDITION_IDS = new Set<string>(ECG_CONDITIONS.map((c) => c.id));
 
 export interface SavedEcgCase {
   id: string;
@@ -21,6 +24,10 @@ export interface SavedEcgCase {
   prMs?: number;
   qrsMs?: number;
   qtcMs?: number;
+  qtcFMs?: number;
+  paperSpeedMmPerSec?: number;
+  isRegular?: boolean;
+  rrCvPercent?: number;
   axisLabel?: string;
   stDeviationMm?: number;
   /** Per-lead 12-lead morphology overrides + clinical findings (from Photo-to-12-Lead AI Twin) */
@@ -316,18 +323,32 @@ export function parseImportedEcgJson(rawJson: string): {
         ? raw.differentialsAr.map((d) => String(d).trim()).filter(Boolean)
         : undefined;
 
+      const rawCondId = raw?.conditionId ? String(raw.conditionId).trim() : '';
+      let validatedCondId: EcgConditionId | undefined = undefined;
+      if (rawCondId) {
+        if (VALID_ECG_CONDITION_IDS.has(rawCondId)) {
+          validatedCondId = rawCondId as EcgConditionId;
+        } else {
+          errors.push(`Item #${idx + 1} has unknown conditionId "${rawCondId}" — imported without template override.`);
+        }
+      }
+
       cases.push({
         id: String(raw?.id || `ecg-imp-${Date.now()}-${idx}`),
         titleEn,
         titleAr,
         source: 'imported_json',
-        conditionId: raw?.conditionId ? (String(raw.conditionId) as EcgConditionId) : 'nsr',
+        conditionId: validatedCondId,
         overrideHr: typeof raw?.heartRateBpm === 'number' ? raw.heartRateBpm : undefined,
         imageDataUrl: typeof raw?.imageDataUrl === 'string' ? raw.imageDataUrl : undefined,
         heartRateBpm: typeof raw?.heartRateBpm === 'number' ? raw.heartRateBpm : undefined,
         prMs: typeof raw?.prMs === 'number' ? raw.prMs : undefined,
         qrsMs: typeof raw?.qrsMs === 'number' ? raw.qrsMs : undefined,
         qtcMs: typeof raw?.qtcMs === 'number' ? raw.qtcMs : undefined,
+        qtcFMs: typeof raw?.qtcFMs === 'number' ? raw.qtcFMs : undefined,
+        paperSpeedMmPerSec: typeof raw?.paperSpeedMmPerSec === 'number' ? raw.paperSpeedMmPerSec : undefined,
+        isRegular: typeof raw?.isRegular === 'boolean' ? raw.isRegular : undefined,
+        rrCvPercent: typeof raw?.rrCvPercent === 'number' ? raw.rrCvPercent : undefined,
         axisLabel: typeof raw?.axisLabel === 'string' ? raw.axisLabel.trim() : undefined,
         stDeviationMm: typeof raw?.stDeviationMm === 'number' ? raw.stDeviationMm : undefined,
         perLeadOverrides,

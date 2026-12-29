@@ -1,5 +1,21 @@
 import type { EcgGeneratedStrip } from './ecgGeneratorService';
 import { ECG_CONDITIONS } from './ecgGeneratorService';
+import {
+  analyzeSignalFromTrace,
+  calibrateGlobalGrid2D,
+  detectLayoutAndFooter,
+  estimateAutoDeskewDeg,
+  extractInkAndGridProfilesFromRgba,
+  synthesize12LeadFindings,
+  trackWaveformViterbi,
+  type EcgLayoutDetection,
+  type EcgMatchTier,
+  type EcgMultiLeadSynthesis,
+  type EcgStShape
+} from './ecgDspCore';
+
+export type { EcgLayoutDetection, EcgMatchTier, EcgMultiLeadSynthesis, EcgStShape };
+export { synthesize12LeadFindings };
 
 export interface EcgImageAnalysisResult {
   ok: boolean;
@@ -14,6 +30,7 @@ export interface EcgImageAnalysisResult {
   grid2DLocked?: boolean;
   pxPerMm?: number;
   pxPerMmY?: number;
+  detectedGainMmPerMv?: number;
   bandTopRatio: number;
   bandBottomRatio: number;
   cropLeftRatio?: number;
@@ -25,10 +42,17 @@ export interface EcgImageAnalysisResult {
   prMs?: number;
   prVarMs?: number;
   qrsMs: number;
+  qrsNetMm?: number;
+  hasTerminalRPrime?: boolean;
   qtMs?: number;
   qtcMs?: number;
+  qtcFMs?: number;
   tToRRatio?: number;
   stDeviationMm: number;
+  stShape?: EcgStShape;
+  flutterScore?: number;
+  pvcCount?: number;
+  pacCount?: number;
   rPeaksCount: number;
   rPeaksMm: number[];
   samplesMmY: number[];
@@ -39,11 +63,40 @@ export interface EcgImageAnalysisResult {
   findingsAr: string[];
   findingsEn: string[];
   suspectedPatterns: string[];
-  differentialScores?: Array<{ id: string; score: number }>;
+  differentialScores?: Array<{ id: string; score: number; tier?: EcgMatchTier }>;
+  /** Honest signal/image quality (0-100), NOT diagnostic probability */
+  signalQualityPercent?: number;
   confidencePercent: number;
 }
 
 export type EcgScanBandMode = 'auto' | 'top' | 'middle' | 'bottom';
+export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm';
+
+export interface Ecg12LeadCellResult {
+  leadName: string;
+  gridCol: number;
+  gridRow: number;
+  topRatio: number;
+  bottomRatio: number;
+  leftRatio: number;
+  rightRatio: number;
+  analysis: EcgImageAnalysisResult;
+}
+
+export interface Ecg12LeadScanResult {
+  ok: boolean;
+  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
+  leads: Ecg12LeadCellResult[];
+  strip12Lead: EcgGeneratedStrip | null;
+  primaryAnalysis: EcgImageAnalysisResult | null;
+  primaryLeadName?: string;
+  synthesis?: EcgMultiLeadSynthesis | null;
+  globalPxPerMm?: number;
+  globalPxPerMmY?: number;
+  gridCalibrated?: boolean;
+  grid2DLocked?: boolean;
+  openCvUsed?: boolean;
+}
 
 interface UmedBridgeWithEcg {
   analyzeEcgImageOffline?: (
@@ -78,15 +131,280 @@ interface UmedBridgeWithEcg {
     cropRightRatio: number,
     rotationDeg: number
   ) => string;
+  analyzeEcg12LeadGridOffline?: (
+    base64Image: string,
+    layoutMode: string,
+    paperSpeedMmPerSec: number,
+    cropTopRatio: number,
+    cropBottomRatio: number,
+    cropLeftRatio: number,
+    cropRightRatio: number,
+    rotationDeg: number
+  ) => string;
+  detectEcgLayoutOffline?: (base64Image: string) => string;
+}
+
+const GRID_12_CELLS: ReadonlyArray<{ leadName: string; col: number; row: number }> = [
+  { leadName: 'I', col: 0, row: 0 },
+  { leadName: 'aVR', col: 1, row: 0 },
+  { leadName: 'V1', col: 2, row: 0 },
+  { leadName: 'V4', col: 3, row: 0 },
+  { leadName: 'II', col: 0, row: 1 },
+  { leadName: 'aVL', col: 1, row: 1 },
+  { leadName: 'V2', col: 2, row: 1 },
+  { leadName: 'V5', col: 3, row: 1 },
+  { leadName: 'III', col: 0, row: 2 },
+  { leadName: 'aVF', col: 1, row: 2 },
+  { leadName: 'V3', col: 2, row: 2 },
+  { leadName: 'V6', col: 3, row: 2 }
+];
+
+function getBridge(): UmedBridgeWithEcg | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as { UMEDAndroidBridge?: UmedBridgeWithEcg }).UMEDAndroidBridge;
+}
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not load ECG image'));
+    img.src = src;
+  });
+}
+
+function renderRotatedCanvas(
+  img: HTMLImageElement,
+  rotationDeg: number,
+  maxDim: number = 1100
+): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  origW: number;
+  origH: number;
+  fullW: number;
+  fullH: number;
+  safeRot: number;
+  toOrigNorm: (rx: number, ry: number) => [number, number];
+} {
+  const scale = Math.max(img.naturalWidth, img.naturalHeight) > maxDim
+    ? maxDim / Math.max(img.naturalWidth, img.naturalHeight)
+    : 1;
+  const origW = Math.max(40, Math.round(img.naturalWidth * scale));
+  const origH = Math.max(40, Math.round(img.naturalHeight * scale));
+  const safeRot = Math.max(-12, Math.min(12, rotationDeg || 0));
+  const rad = (safeRot * Math.PI) / 180;
+  const cosR = Math.cos(rad);
+  const sinR = Math.sin(rad);
+
+  const fullW = Math.abs(safeRot) >= 0.25
+    ? Math.ceil(origW * Math.abs(cosR) + origH * Math.abs(sinR))
+    : origW;
+  const fullH = Math.abs(safeRot) >= 0.25
+    ? Math.ceil(origW * Math.abs(sinR) + origH * Math.abs(cosR))
+    : origH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = fullW;
+  canvas.height = fullH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas context unavailable');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, fullW, fullH);
+  ctx.translate(fullW * 0.5, fullH * 0.5);
+  if (Math.abs(safeRot) >= 0.25) ctx.rotate(rad);
+  ctx.drawImage(img, -origW * 0.5, -origH * 0.5, origW, origH);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  const toOrigNorm = (rx: number, ry: number): [number, number] => {
+    if (Math.abs(safeRot) < 0.25) {
+      return [
+        Math.max(0, Math.min(1, rx / origW)),
+        Math.max(0, Math.min(1, ry / origH))
+      ];
+    }
+    const dx = rx - fullW * 0.5;
+    const dy = ry - fullH * 0.5;
+    const ox = origW * 0.5 + (dx * cosR + dy * sinR);
+    const oy = origH * 0.5 + (-dx * sinR + dy * cosR);
+    return [
+      Math.max(0, Math.min(1, ox / origW)),
+      Math.max(0, Math.min(1, oy / origH))
+    ];
+  };
+
+  return { canvas, ctx, origW, origH, fullW, fullH, safeRot, toOrigNorm };
+}
+
+function buildOverlayCoords(
+  smoothTraceY: number[],
+  rPeaksCol: number[],
+  xOff: number,
+  yOff: number,
+  w: number,
+  toOrigNorm: (rx: number, ry: number) => [number, number]
+) {
+  const ovBins = Math.min(w, 360);
+  const overlayNormX: number[] = [];
+  const overlayNormY: number[] = [];
+  for (let i = 0; i < ovBins; i += 1) {
+    const bStart = Math.max(0, Math.min(w - 1, Math.floor((i * w) / ovBins)));
+    const bEnd = Math.max(bStart, Math.min(w - 1, Math.floor(((i + 1) * w) / ovBins) - 1));
+    let minK = bStart;
+    let maxK = bStart;
+    let minY = smoothTraceY[bStart];
+    let maxY = smoothTraceY[bStart];
+    for (let k = bStart; k <= bEnd; k += 1) {
+      const yk = smoothTraceY[k];
+      if (yk < minY) { minY = yk; minK = k; }
+      if (yk > maxY) { maxY = yk; maxK = k; }
+    }
+    if (minK === maxK || Math.abs(maxY - minY) < 1.2) {
+      const [nx, ny] = toOrigNorm(xOff + minK, yOff + smoothTraceY[minK]);
+      overlayNormX.push(Number(nx.toFixed(4)));
+      overlayNormY.push(Number(ny.toFixed(4)));
+    } else {
+      const k1 = Math.min(minK, maxK);
+      const k2 = Math.max(minK, maxK);
+      const [nx1, ny1] = toOrigNorm(xOff + k1, yOff + smoothTraceY[k1]);
+      const [nx2, ny2] = toOrigNorm(xOff + k2, yOff + smoothTraceY[k2]);
+      overlayNormX.push(Number(nx1.toFixed(4)), Number(nx2.toFixed(4)));
+      overlayNormY.push(Number(ny1.toFixed(4)), Number(ny2.toFixed(4)));
+    }
+  }
+  const rPeakNormX: number[] = [];
+  const rPeakNormY: number[] = [];
+  for (const pk of rPeaksCol) {
+    const [nx, ny] = toOrigNorm(xOff + pk, yOff + smoothTraceY[pk]);
+    rPeakNormX.push(Number(nx.toFixed(4)));
+    rPeakNormY.push(Number(ny.toFixed(4)));
+  }
+  return { overlayNormX, overlayNormY, rPeakNormX, rPeakNormY };
+}
+
+function makeErrorResult(error: string, speed: number, duration: number, engine: 'kotlin_native' | 'web_canvas_offline'): EcgImageAnalysisResult {
+  return {
+    ok: false,
+    engine,
+    error,
+    widthMm: speed * duration,
+    durationSec: duration,
+    paperSpeedMmPerSec: speed,
+    bandTopRatio: 0.25,
+    bandBottomRatio: 0.75,
+    heartRateBpm: 0,
+    isRegular: true,
+    rrCvPercent: 0,
+    qrsMs: 0,
+    stDeviationMm: 0,
+    rPeaksCount: 0,
+    rPeaksMm: [],
+    samplesMmY: [],
+    findingsAr: [],
+    findingsEn: [],
+    suspectedPatterns: [],
+    signalQualityPercent: 0,
+    confidencePercent: 0
+  };
+}
+
+function findAutoBand(rowEnergy: Float32Array, h: number, bandMode: EcgScanBandMode, aspect: number): [number, number] {
+  const frac = aspect >= 2.6 ? 0.56 : aspect >= 1.8 ? 0.30 : 0.23;
+  const bandH = Math.max(24, Math.min(h, Math.round(h * frac)));
+  let sMin = Math.round(h * 0.06);
+  let sMax = Math.max(sMin, Math.round(h * 0.94) - bandH);
+  if (bandMode === 'top') {
+    sMin = Math.round(h * 0.02);
+    sMax = Math.max(sMin, Math.round(h * 0.38) - bandH);
+  } else if (bandMode === 'middle') {
+    sMin = Math.round(h * 0.28);
+    sMax = Math.max(sMin, Math.round(h * 0.72) - bandH);
+  } else if (bandMode === 'bottom') {
+    sMin = Math.round(h * 0.58);
+    sMax = Math.max(sMin, h - bandH);
+  }
+  const rWin = Math.max(2, Math.floor(bandH / 10));
+  const smooth = new Float32Array(h);
+  for (let y = 0; y < h; y += 1) {
+    let sum = 0;
+    let cnt = 0;
+    for (let yy = Math.max(0, y - rWin); yy <= Math.min(h - 1, y + rWin); yy += 1) {
+      sum += rowEnergy[yy];
+      cnt += 1;
+    }
+    smooth[y] = sum / Math.max(1, cnt);
+  }
+  let candTop = Math.max(0, Math.min(h - bandH, Math.floor((sMin + sMax) / 2)));
+  let bestScore = -1;
+  const stepY = Math.max(1, Math.floor(h / 120));
+  for (let y0 = Math.max(0, Math.min(h - bandH, sMin)); y0 <= Math.max(0, Math.min(h - bandH, sMax)); y0 += stepY) {
+    const mid = y0 + bandH / 2;
+    let core = 0;
+    let edge = 0;
+    for (let yy = y0; yy < y0 + bandH; yy += 1) {
+      if (Math.abs(yy - mid) / Math.max(1, bandH / 2) < 0.62) core += smooth[yy];
+      else edge += smooth[yy];
+    }
+    const sc = core - edge * 0.35;
+    if (sc > bestScore) { bestScore = sc; candTop = y0; }
+  }
+  const maxExp = Math.max(8, Math.round(bandH * 0.28));
+  let expTop = candTop;
+  let minTop = smooth[expTop];
+  for (let st = 1; st <= maxExp; st += 1) {
+    const yy = candTop - st;
+    if (yy <= 2 || smooth[yy] > minTop * 1.65 + 60) break;
+    if (smooth[yy] < minTop) minTop = smooth[yy];
+    expTop = yy;
+  }
+  const rawBot = Math.min(h - 1, candTop + bandH - 1);
+  let expBot = rawBot;
+  let minBot = smooth[expBot];
+  for (let st = 1; st <= maxExp; st += 1) {
+    const yy = rawBot + st;
+    if (yy >= h - 3 || smooth[yy] > minBot * 1.65 + 60) break;
+    if (smooth[yy] < minBot) minBot = smooth[yy];
+    expBot = yy;
+  }
+  return [expTop, expBot];
+}
+
+/**
+ * Auto-detects 12-Lead + Rhythm II (4 rows) vs 12-Lead (3 rows) vs Single Strip
+ * and excludes printed bottom footer boxes from default Pre-Scan crop.
+ */
+export async function detectImageLayoutPreset(dataUrl: string): Promise<EcgLayoutDetection | null> {
+  try {
+    const bridge = getBridge();
+    if (bridge && typeof bridge.detectEcgLayoutOffline === 'function') {
+      const raw = bridge.detectEcgLayoutOffline(dataUrl);
+      if (raw) {
+        const parsed = JSON.parse(raw) as EcgLayoutDetection & { ok?: boolean };
+        if (parsed && parsed.ok) return parsed;
+      }
+    }
+  } catch {
+    // Fall through to web canvas layout detector
+  }
+  try {
+    const img = await loadHtmlImage(dataUrl);
+    const { ctx, fullW, fullH } = renderRotatedCanvas(img, 0, 480);
+    const rgba = ctx.getImageData(0, 0, fullW, fullH).data;
+    const ext = extractInkAndGridProfilesFromRgba(rgba, fullW, fullH);
+    return detectLayoutAndFooter(ext.rowEnergy, fullW, fullH);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Converts a digitized EcgImageAnalysisResult into an interactive EcgGeneratedStrip
- * ready for EcgInteractiveViewer (with standard ECG grid, pinch-zoom, and digital calipers).
+ * honoring true paperSpeedMmPerSec.
  */
 export function buildInteractiveStripFromAnalysis(
   analysis: EcgImageAnalysisResult
 ): EcgGeneratedStrip {
+  const speed = analysis.paperSpeedMmPerSec || 25;
   const baselineMm = 20;
   const heightMmPerLead = 36;
   const calOffsetMm = 10;
@@ -100,8 +418,8 @@ export function buildInteractiveStripFromAnalysis(
   const n = Math.max(2, samples.length);
   for (let i = 0; i < samples.length; i += 1) {
     const xMm = calOffsetMm + (i / (n - 1)) * analysis.widthMm;
-    const clampedSample = Math.max(-11.5, Math.min(14.5, samples[i]));
-    const yMm = Math.max(2.0, Math.min(heightMmPerLead - 1.5, baselineMm - clampedSample));
+    const clampedSample = Math.max(-13.5, Math.min(16.5, samples[i]));
+    const yMm = Math.max(1.5, Math.min(heightMmPerLead - 1.5, baselineMm - clampedSample));
     segs.push(`L ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
   }
 
@@ -118,7 +436,7 @@ export function buildInteractiveStripFromAnalysis(
             (shiftedPeaks.length - 1)
           ).toFixed(2)
         )
-      : 20;
+      : Number(((60 / Math.max(30, analysis.heartRateBpm || 75)) * speed).toFixed(2));
 
   const clueStart = shiftedPeaks.length >= 2 ? Math.max(calOffsetMm + 2, shiftedPeaks[0] - 4) : 25;
   const clueEnd =
@@ -129,11 +447,12 @@ export function buildInteractiveStripFromAnalysis(
   return {
     seed: Date.now() % 999999,
     condition: matchedCondition,
-    heartRateBpm: analysis.heartRateBpm || 75,
+    heartRateBpm: analysis.heartRateBpm || 0,
     prMs: analysis.prMs || 0,
-    qrsMs: analysis.qrsMs || 90,
+    qrsMs: analysis.qrsMs || 0,
     rrMmAvg,
     durationSec: analysis.durationSec || 6,
+    paperSpeedMmPerSec: speed,
     widthMm,
     heightMm: heightMmPerLead,
     layout: 'rhythm_ii',
@@ -151,9 +470,7 @@ export function buildInteractiveStripFromAnalysis(
 }
 
 /**
- * 100% Offline ECG image digitizer & analyzer.
- * Uses Native Kotlin `NativeEcgEngine` on Android first for maximum speed & accuracy,
- * with a pure offline HTML5 Canvas fallback for web/PWA environments.
+ * 100% Offline single-lead ECG digitizer & analyzer (Native Kotlin OpenCV + shared DSP core parity on Web/PWA).
  */
 export async function analyzeEcgImageOffline(
   dataUrl: string,
@@ -177,485 +494,181 @@ export async function analyzeEcgImageOffline(
   const cropRight = options?.cropRightRatio ?? -1;
   const rotationDeg = options?.rotationDeg ?? 0;
 
-  // Yield 1 animation frame so the UI loading spinner paints smoothly before native processing
-  await new Promise<void>((resolve) => setTimeout(resolve, 24));
+  await new Promise<void>((resolve) => setTimeout(resolve, 16));
 
-  // 1. Prefer Native Kotlin Engine on Android (100% Offline)
   try {
-    const bridge = (window as unknown as { UMEDAndroidBridge?: UmedBridgeWithEcg })
-      .UMEDAndroidBridge;
+    const bridge = getBridge();
     if (bridge && typeof bridge.analyzeEcgImageOfflinePro === 'function') {
       const raw = bridge.analyzeEcgImageOfflinePro(
-        dataUrl,
-        speed,
-        duration,
-        bandMode,
-        cropTop,
-        cropBottom,
-        cropLeft,
-        cropRight,
-        rotationDeg
+        dataUrl, speed, duration, bandMode, cropTop, cropBottom, cropLeft, cropRight, rotationDeg
       );
       if (raw) {
         const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
-        if (parsed && typeof parsed.ok === 'boolean') {
-          return parsed;
-        }
+        if (parsed && typeof parsed.ok === 'boolean') return parsed;
       }
     } else if (bridge && typeof bridge.analyzeEcgImageOfflineWithCrop === 'function') {
       const raw = bridge.analyzeEcgImageOfflineWithCrop(
-        dataUrl,
-        speed,
-        duration,
-        bandMode,
-        cropTop,
-        cropBottom,
-        cropLeft,
-        cropRight
+        dataUrl, speed, duration, bandMode, cropTop, cropBottom, cropLeft, cropRight
       );
       if (raw) {
         const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
-        if (parsed && typeof parsed.ok === 'boolean') {
-          return parsed;
-        }
-      }
-    } else if (bridge && typeof bridge.analyzeEcgImageOfflineWithBand === 'function') {
-      const raw = bridge.analyzeEcgImageOfflineWithBand(dataUrl, speed, duration, bandMode);
-      if (raw) {
-        const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
-        if (parsed && typeof parsed.ok === 'boolean') {
-          return parsed;
-        }
-      }
-    } else if (bridge && typeof bridge.analyzeEcgImageOffline === 'function' && bandMode === 'auto') {
-      const raw = bridge.analyzeEcgImageOffline(dataUrl, speed, duration);
-      if (raw) {
-        const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
-        if (parsed && typeof parsed.ok === 'boolean') {
-          return parsed;
-        }
+        if (parsed && typeof parsed.ok === 'boolean') return parsed;
       }
     }
   } catch {
-    // Fall through to offline Canvas analyzer if native bridge throws
+    // Fall through to pure-TS Canvas + ecgDspCore analyzer
   }
 
-  // 2. Pure Offline HTML5 Canvas Fallback (exact same signal pipeline)
-  return analyzeEcgImageCanvasOffline(dataUrl, speed, duration, bandMode);
-}
-
-function loadHtmlImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Could not load ECG image'));
-    img.src = src;
-  });
+  return analyzeEcgImageCanvasOffline(dataUrl, speed, duration, bandMode, cropTop, cropBottom, cropLeft, cropRight, rotationDeg);
 }
 
 async function analyzeEcgImageCanvasOffline(
   dataUrl: string,
   paperSpeedMmPerSec: number,
   stripDurationSec: number,
-  bandMode: EcgScanBandMode = 'auto'
+  bandMode: EcgScanBandMode,
+  cropTopRatio: number,
+  cropBottomRatio: number,
+  cropLeftRatio: number,
+  cropRightRatio: number,
+  rotationDeg: number
 ): Promise<EcgImageAnalysisResult> {
   try {
     const img = await loadHtmlImage(dataUrl);
-    const maxW = 900;
-    const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
-    const w = Math.max(40, Math.round(img.naturalWidth * scale));
-    const h = Math.max(40, Math.round(img.naturalHeight * scale));
+    let frame = renderRotatedCanvas(img, rotationDeg, 1000);
+    let ext = extractInkAndGridProfilesFromRgba(frame.ctx.getImageData(0, 0, frame.fullW, frame.fullH).data, frame.fullW, frame.fullH);
 
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Canvas context unavailable');
-    }
-    ctx.drawImage(img, 0, 0, w, h);
-    const pixels = ctx.getImageData(0, 0, w, h).data;
-
-    const ink = new Float32Array(w * h);
-    const rowEnergy = new Float32Array(h);
-
-    for (let y = 0; y < h; y += 1) {
-      const rowOff = y * w;
-      let rSum = 0;
-      for (let x = 0; x < w; x += 1) {
-        const p = (rowOff + x) * 4;
-        const r = pixels[p];
-        const g = pixels[p + 1];
-        const b = pixels[p + 2];
-        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-        const isRedPinkGrid = r - g > 22 && r - b > 18 && lum > 82;
-        const score = isRedPinkGrid
-          ? 0
-          : lum < 125
-            ? (135 - lum) * 1.8
-            : lum < 165 && Math.abs(r - g) < 16 && Math.abs(g - b) < 16
-              ? (165 - lum) * 0.7
-              : 0;
-        ink[rowOff + x] = score;
-        if (score > 30) rSum += score;
-      }
-      rowEnergy[y] = rSum;
-    }
-
-    let bandHeight = Math.max(24, Math.min(h, Math.round(h * 0.48)));
-    let bestBandTop = Math.max(0, Math.floor((h - bandHeight) / 2));
-    if (bandMode === 'top') {
-      bandHeight = Math.max(20, Math.min(h, Math.round(h * 0.34)));
-      bestBandTop = Math.max(0, Math.min(h - bandHeight, Math.round(h * 0.04)));
-    } else if (bandMode === 'middle') {
-      bandHeight = Math.max(20, Math.min(h, Math.round(h * 0.34)));
-      bestBandTop = Math.max(0, Math.min(h - bandHeight, Math.round(h * 0.33)));
-    } else if (bandMode === 'bottom') {
-      bandHeight = Math.max(20, Math.min(h, Math.round(h * 0.34)));
-      bestBandTop = Math.max(0, Math.min(h - bandHeight, Math.round(h * 0.64)));
-    } else {
-      let bestBandScore = -1;
-      const stepY = Math.max(2, Math.floor(h / 60));
-      for (let y0 = 0; y0 <= h - bandHeight; y0 += stepY) {
-        let sum = 0;
-        for (let yy = y0; yy < y0 + bandHeight; yy += 1) sum += rowEnergy[yy];
-        const centerBias = 1 - 0.22 * Math.abs((y0 + bandHeight / 2) / h - 0.5);
-        const weighted = sum * centerBias;
-        if (weighted > bestBandScore) {
-          bestBandScore = weighted;
-          bestBandTop = y0;
-        }
-      }
-    }
-    const bandBottom = Math.min(h - 1, bestBandTop + bandHeight);
-
-    const rawY = new Float32Array(w).fill(Number.NaN);
-    let validCols = 0;
-    for (let x = 0; x < w; x += 1) {
-      let wSum = 0;
-      let ySum = 0;
-      for (let y = bestBandTop; y <= bandBottom; y += 1) {
-        const s = ink[y * w + x];
-        if (s > 32) {
-          wSum += s;
-          ySum += y * s;
-        }
-      }
-      if (wSum > 40) {
-        rawY[x] = ySum / wSum;
-        validCols += 1;
+    if (Math.abs(rotationDeg) < 0.25) {
+      const autoDeg = estimateAutoDeskewDeg(ext.ink, frame.fullW, frame.fullH);
+      if (Math.abs(autoDeg) >= 0.5) {
+        frame = renderRotatedCanvas(img, autoDeg, 1000);
+        ext = extractInkAndGridProfilesFromRgba(frame.ctx.getImageData(0, 0, frame.fullW, frame.fullH).data, frame.fullW, frame.fullH);
       }
     }
 
-    if (validCols < w * 0.12) {
-      return {
-        ok: false,
-        engine: 'web_canvas_offline',
-        error: 'No clear ECG waveform detected. Try a sharper photo or select Top/Mid/Bottom row.',
-        widthMm: 150,
-        durationSec: stripDurationSec,
-        paperSpeedMmPerSec,
-        bandTopRatio: 0.25,
-        bandBottomRatio: 0.75,
-        heartRateBpm: 0,
-        isRegular: true,
-        rrCvPercent: 0,
-        qrsMs: 0,
-        stDeviationMm: 0,
-        rPeaksCount: 0,
-        rPeaksMm: [],
-        samplesMmY: [],
-        findingsAr: [],
-        findingsEn: [],
-        suspectedPatterns: [],
-        confidencePercent: 0
-      };
-    }
+    const { fullW, fullH } = frame;
+    const hasCropX = cropLeftRatio >= 0 && cropRightRatio <= 1 && cropRightRatio - cropLeftRatio >= 0.12;
+    const xStart = hasCropX ? Math.max(0, Math.min(fullW - 20, Math.round(fullW * cropLeftRatio))) : 0;
+    const xEnd = hasCropX ? Math.max(xStart + 20, Math.min(fullW, Math.round(fullW * cropRightRatio))) : fullW;
+    const w = xEnd - xStart;
 
-    let firstValid = 0;
-    while (firstValid < w && Number.isNaN(rawY[firstValid])) firstValid += 1;
-    for (let x = 0; x < firstValid; x += 1) rawY[x] = rawY[firstValid];
-    let lastValid = firstValid;
-    for (let x = firstValid + 1; x < w; x += 1) {
-      if (!Number.isNaN(rawY[x])) {
-        if (x - lastValid > 1) {
-          const yS = rawY[lastValid];
-          const yE = rawY[x];
-          const span = x - lastValid;
-          for (let k = lastValid + 1; k < x; k += 1) {
-            rawY[k] = yS + (yE - yS) * ((k - lastValid) / span);
-          }
-        }
-        lastValid = x;
-      }
-    }
-    for (let x = lastValid + 1; x < w; x += 1) rawY[x] = rawY[lastValid];
+    const hasCropY = cropTopRatio >= 0 && cropBottomRatio <= 1 && cropBottomRatio - cropTopRatio >= 0.08;
+    const [bandTop, bandBot] = hasCropY
+      ? [
+          Math.max(0, Math.min(fullH - 14, Math.round(fullH * cropTopRatio))),
+          Math.min(fullH - 1, Math.max(Math.round(fullH * cropTopRatio) + 12, Math.round(fullH * cropBottomRatio)))
+        ]
+      : findAutoBand(ext.rowEnergy, fullH, bandMode, w / Math.max(1, fullH));
 
-    const smoothY = new Float32Array(w);
-    for (let x = 0; x < w; x += 1) {
-      const a = Math.max(0, x - 1);
-      const b = Math.min(w - 1, x + 1);
-      smoothY[x] = (rawY[a] + 2 * rawY[x] + rawY[b]) / 4;
-    }
-
-    const winRadius = Math.max(12, Math.floor(w / 16));
-    const baseline = new Float32Array(w);
-    for (let x = 0; x < w; x += 1) {
-      const s = Math.max(0, x - winRadius);
-      const e = Math.min(w - 1, x + winRadius);
-      const buf: number[] = [];
-      for (let k = s; k <= e; k += 2) buf.push(smoothY[k]);
-      buf.sort((a, b) => a - b);
-      baseline[x] = buf[Math.floor(buf.length / 2)] || smoothY[x];
-    }
-
-    const signalPx = new Float32Array(w);
-    for (let x = 0; x < w; x += 1) signalPx[x] = baseline[x] - smoothY[x];
-
-    const widthMm = paperSpeedMmPerSec * stripDurationSec;
-    const pxPerMm = w / widthMm;
-
-    const diffSq = new Float32Array(w);
-    for (let x = 1; x < w - 1; x += 1) {
-      const d = signalPx[x + 1] - signalPx[x - 1];
-      diffSq[x] = d * d;
-    }
-    const intWin = Math.max(3, Math.round(pxPerMm * 2.2));
-    const integrated = new Float32Array(w);
-    let runSum = 0;
-    let maxInt = 0;
-    let meanInt = 0;
-    for (let x = 0; x < w; x += 1) {
-      runSum += diffSq[x];
-      if (x >= intWin) runSum -= diffSq[x - intWin];
-      const v = runSum / intWin;
-      integrated[x] = v;
-      if (v > maxInt) maxInt = v;
-      meanInt += v;
-    }
-    meanInt /= w;
-    const threshold = meanInt + (maxInt - meanInt) * 0.24;
-
-    const minPeakDistPx = Math.max(8, Math.round(pxPerMm * 5.5));
-    const peakCols: number[] = [];
-    for (let x = 4; x < w - 4; x += 1) {
-      if (integrated[x] > threshold) {
-        const s = Math.max(2, x - intWin);
-        const e = Math.min(w - 3, x + intWin * 2);
-        let bestX = x;
-        let bestAmp = Math.abs(signalPx[x]);
-        for (let k = s; k <= e; k += 1) {
-          const amp = Math.abs(signalPx[k]);
-          if (amp > bestAmp) {
-            bestAmp = amp;
-            bestX = k;
-          }
-        }
-        if (peakCols.length === 0 || bestX - peakCols[peakCols.length - 1] >= minPeakDistPx) {
-          peakCols.push(bestX);
-        } else if (bestAmp > Math.abs(signalPx[peakCols[peakCols.length - 1]])) {
-          peakCols[peakCols.length - 1] = bestX;
-        }
-        x = e;
-      }
-    }
-
-    const rPeaksMm = peakCols.map((c) => Number((c / pxPerMm).toFixed(2)));
-    const rrIntervals: number[] = [];
-    for (let i = 1; i < rPeaksMm.length; i += 1) rrIntervals.push(rPeaksMm[i] - rPeaksMm[i - 1]);
-
-    const sortedRr = [...rrIntervals].sort((a, b) => a - b);
-    const medianRrMm = sortedRr.length ? sortedRr[Math.floor(sortedRr.length / 2)] : 20;
-    const heartRateBpm =
-      rrIntervals.length > 0 && medianRrMm > 2
-        ? Math.max(25, Math.min(260, Math.round((paperSpeedMmPerSec * 60) / medianRrMm)))
-        : 0;
-    const rrMean = rrIntervals.length
-      ? rrIntervals.reduce((a, b) => a + b, 0) / rrIntervals.length
-      : 20;
-    const rrStd =
-      rrIntervals.length >= 2
-        ? Math.sqrt(
-            rrIntervals.reduce((acc, v) => acc + (v - rrMean) * (v - rrMean), 0) / rrIntervals.length
-          )
-        : 0;
-    const rrCvPercent = rrMean > 0.1 ? Number(((rrStd / rrMean) * 100).toFixed(1)) : 0;
-    const isRegular = rrCvPercent < 12.5;
-
-    const qrsList: number[] = [];
-    const stList: number[] = [];
-    for (const pk of peakCols) {
-      const peakVal = Math.abs(signalPx[pk]);
-      if (peakVal < 3) continue;
-      const halfAmp = peakVal * 0.35;
-      let l = pk;
-      while (l > Math.max(0, pk - Math.round(pxPerMm * 4)) && Math.abs(signalPx[l]) > halfAmp) l -= 1;
-      let r = pk;
-      while (r < Math.min(w - 1, pk + Math.round(pxPerMm * 4)) && Math.abs(signalPx[r]) > halfAmp) r += 1;
-      const qrsMm = (r - l) / pxPerMm;
-      qrsList.push(Math.max(55, Math.min(220, qrsMm * (1000 / paperSpeedMmPerSec))));
-      const stIdx = Math.min(w - 1, r + Math.round(pxPerMm * 1.8));
-      stList.push(signalPx[stIdx] / pxPerMm);
-    }
-
-    qrsList.sort((a, b) => a - b);
-    stList.sort((a, b) => a - b);
-    const qrsMs = qrsList.length ? Math.round(qrsList[Math.floor(qrsList.length / 2)]) : 90;
-    const stDeviationMm = stList.length
-      ? Number(stList[Math.floor(stList.length / 2)].toFixed(1))
-      : 0;
-
-    const findingsAr: string[] = [];
-    const findingsEn: string[] = [];
-    const suspectedPatterns: string[] = [];
-
-    if (heartRateBpm > 100) {
-      findingsAr.push(`تسرع في معدل النبض (~${heartRateBpm} نبضة/دقيقة).`);
-      findingsEn.push(`Tachycardia (~${heartRateBpm} bpm).`);
-    } else if (heartRateBpm > 0 && heartRateBpm < 60) {
-      findingsAr.push(`بطء في معدل النبض (~${heartRateBpm} نبضة/دقيقة).`);
-      findingsEn.push(`Bradycardia (~${heartRateBpm} bpm).`);
-    } else if (heartRateBpm > 0) {
-      findingsAr.push(`معدل نبض طبيعي (~${heartRateBpm} نبضة/دقيقة).`);
-      findingsEn.push(`Normal heart rate (~${heartRateBpm} bpm).`);
-    }
-
-    if (rrIntervals.length >= 2) {
-      findingsAr.push(
-        isRegular
-          ? `الإيقاع منتظم (تباين R-R = ${rrCvPercent}%).`
-          : `عدم انتظام واضح في R-R (تباين ${rrCvPercent}%) — يشتبه برجفان أذيني.`
-      );
-      findingsEn.push(
-        isRegular
-          ? `Regular rhythm (R-R CV ${rrCvPercent}%).`
-          : `Irregular R-R intervals (CV ${rrCvPercent}%) — consider AFib.`
-      );
-    }
-
-    findingsAr.push(
-      qrsMs >= 120
-        ? `مركب QRS عريض (~${qrsMs} مللي ثانية).`
-        : `مركب QRS ضيق (~${qrsMs} مللي ثانية).`
+    const isFullSheet = !hasCropX || w >= fullW * 0.78;
+    const grid = calibrateGlobalGrid2D(
+      ext.gridColProfile,
+      ext.gridRowProfile,
+      fullW,
+      fullH,
+      paperSpeedMmPerSec,
+      isFullSheet ? stripDurationSec : Math.max(4, Math.min(12, stripDurationSec * (fullW / Math.max(1, w)))),
+      (fullW / Math.max(1, fullH)) >= 1.1 && (fullW / Math.max(1, fullH)) <= 2.1 && hasCropY && (bandBot - bandTop) < fullH * 0.40
     );
-    findingsEn.push(qrsMs >= 120 ? `Wide QRS (~${qrsMs} ms).` : `Narrow QRS (~${qrsMs} ms).`);
 
-    if (stDeviationMm >= 1.5) {
-      findingsAr.push(`ارتفاع قطعة ST (~+${stDeviationMm} ملم) — راقب احتمالية STEMI.`);
-      findingsEn.push(`ST elevation (~+${stDeviationMm} mm) — evaluate for STEMI.`);
-      suspectedPatterns.push('stemi_anterior');
-    } else if (stDeviationMm <= -1.0) {
-      findingsAr.push(`انخفاض قطعة ST (~${stDeviationMm} ملم).`);
-      findingsEn.push(`ST depression (~${stDeviationMm} mm).`);
+    const subH = bandBot - bandTop + 1;
+    const subInk = new Float32Array(w * subH);
+    for (let y = 0; y < subH; y += 1) {
+      subInk.set(ext.ink.subarray((bandTop + y) * fullW + xStart, (bandTop + y) * fullW + xEnd), y * w);
     }
 
-    if (!isRegular && qrsMs < 120) suspectedPatterns.push('afib');
-    else if (heartRateBpm >= 145 && qrsMs >= 125) suspectedPatterns.push('vtach');
-    else if (heartRateBpm >= 150 && isRegular) suspectedPatterns.push('svt');
-    else if (heartRateBpm > 100 && isRegular) suspectedPatterns.push('sinus_tachy');
-    else if (heartRateBpm > 0 && heartRateBpm < 60 && isRegular) suspectedPatterns.push('sinus_brady');
-    else if (heartRateBpm >= 60 && heartRateBpm <= 100 && isRegular) suspectedPatterns.push('nsr');
+    const trace = trackWaveformViterbi(subInk, w, subH, 0, subH - 1, grid.pxPerMmX, grid.pxPerMmY, true);
+    const out = analyzeSignalFromTrace({
+      rawY: trace.rawY,
+      upperEnvY: trace.upperEnvY,
+      lowerEnvY: trace.lowerEnvY,
+      bandTop: 0,
+      bandBottom: subH - 1,
+      pxPerMmX: grid.pxPerMmX,
+      pxPerMmY: grid.pxPerMmY,
+      paperSpeedMmPerSec,
+      gridCalibrated: grid.gridCalibrated,
+      grid2DLocked: grid.grid2DLocked,
+      clippedEdge: trace.clippedEdge,
+      activeCols: trace.activeCols
+    });
 
-    const outSamples = 360;
-    const samplesMmY: number[] = [];
-    for (let i = 0; i < outSamples; i += 1) {
-      const idx = Math.min(w - 1, Math.round((i / (outSamples - 1)) * (w - 1)));
-      const mmVal = Math.max(-16, Math.min(18, signalPx[idx] / Math.max(1, pxPerMm)));
-      samplesMmY.push(Number(mmVal.toFixed(2)));
+    if (!out.ok) {
+      return makeErrorResult(out.error || 'No clear ECG waveform detected.', paperSpeedMmPerSec, stripDurationSec, 'web_canvas_offline');
     }
 
+    const ov = buildOverlayCoords(out.smoothTraceY, out.rPeaksCol, xStart, bandTop, w, frame.toOrigNorm);
     return {
       ok: true,
       engine: 'web_canvas_offline',
-      widthMm,
-      durationSec: stripDurationSec,
-      paperSpeedMmPerSec,
-      bandTopRatio: bestBandTop / h,
-      bandBottomRatio: bandBottom / h,
-      heartRateBpm,
-      isRegular,
-      rrCvPercent,
-      qrsMs,
-      stDeviationMm,
-      rPeaksCount: peakCols.length,
-      rPeaksMm,
-      samplesMmY,
-      findingsAr,
-      findingsEn,
-      suspectedPatterns,
-      confidencePercent: peakCols.length >= 4 ? 82 : 62
+      widthMm: out.widthMm,
+      durationSec: out.durationSec,
+      paperSpeedMmPerSec: out.paperSpeedMmPerSec,
+      gridCalibrated: out.gridCalibrated,
+      openCvUsed: false,
+      clippedEdge: out.clippedEdge,
+      grid2DLocked: out.grid2DLocked,
+      pxPerMm: out.pxPerMm,
+      pxPerMmY: out.pxPerMmY,
+      detectedGainMmPerMv: out.detectedGainMmPerMv,
+      bandTopRatio: bandTop / fullH,
+      bandBottomRatio: bandBot / fullH,
+      cropLeftRatio: xStart / fullW,
+      cropRightRatio: xEnd / fullW,
+      heartRateBpm: out.heartRateBpm,
+      isRegular: out.isRegular,
+      rrCvPercent: out.rrCvPercent,
+      pWaveRatio: out.pWaveRatio,
+      prMs: out.prMs,
+      prVarMs: out.prVarMs,
+      qrsMs: out.qrsMs,
+      qrsNetMm: out.qrsNetMm,
+      hasTerminalRPrime: out.hasTerminalRPrime,
+      qtMs: out.qtMs,
+      qtcMs: out.qtcMs,
+      qtcFMs: out.qtcFMs,
+      tToRRatio: out.tToRRatio,
+      stDeviationMm: out.stDeviationMm,
+      stShape: out.stShape,
+      flutterScore: out.flutterScore,
+      pvcCount: out.pvcCount,
+      pacCount: out.pacCount,
+      rPeaksCount: out.rPeaksCount,
+      rPeaksMm: out.rPeaksMm,
+      samplesMmY: out.samplesMmY,
+      overlayNormX: ov.overlayNormX,
+      overlayNormY: ov.overlayNormY,
+      rPeakNormX: ov.rPeakNormX,
+      rPeakNormY: ov.rPeakNormY,
+      findingsAr: out.findingsAr,
+      findingsEn: out.findingsEn,
+      suspectedPatterns: out.suspectedPatterns,
+      differentialScores: out.differentialScores,
+      signalQualityPercent: out.signalQualityPercent,
+      confidencePercent: out.signalQualityPercent
     };
   } catch (err) {
-    return {
-      ok: false,
-      engine: 'web_canvas_offline',
-      error: err instanceof Error ? err.message : 'فشل تحليل الصورة محلياً',
-      widthMm: 150,
-      durationSec: stripDurationSec,
-      paperSpeedMmPerSec,
-      bandTopRatio: 0.25,
-      bandBottomRatio: 0.75,
-      heartRateBpm: 0,
-      isRegular: true,
-      rrCvPercent: 0,
-      qrsMs: 0,
-      stDeviationMm: 0,
-      rPeaksCount: 0,
-      rPeaksMm: [],
-      samplesMmY: [],
-      findingsAr: [],
-      findingsEn: [],
-      suspectedPatterns: [],
-      confidencePercent: 0
-    };
+    return makeErrorResult(err instanceof Error ? err.message : 'Offline analysis failed', paperSpeedMmPerSec, stripDurationSec, 'web_canvas_offline');
   }
 }
 
-export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm';
-
-export interface Ecg12LeadCellResult {
-  leadName: string;
-  gridCol: number;
-  gridRow: number;
-  topRatio: number;
-  bottomRatio: number;
-  leftRatio: number;
-  rightRatio: number;
-  analysis: EcgImageAnalysisResult;
-}
-
-export interface Ecg12LeadScanResult {
-  ok: boolean;
-  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
-  leads: Ecg12LeadCellResult[];
-  strip12Lead: EcgGeneratedStrip | null;
-  primaryAnalysis: EcgImageAnalysisResult | null;
-}
-
-const GRID_12_CELLS: ReadonlyArray<{ leadName: string; col: number; row: number }> = [
-  { leadName: 'I', col: 0, row: 0 },
-  { leadName: 'aVR', col: 1, row: 0 },
-  { leadName: 'V1', col: 2, row: 0 },
-  { leadName: 'V4', col: 3, row: 0 },
-  { leadName: 'II', col: 0, row: 1 },
-  { leadName: 'aVL', col: 1, row: 1 },
-  { leadName: 'V2', col: 2, row: 1 },
-  { leadName: 'V5', col: 3, row: 1 },
-  { leadName: 'III', col: 0, row: 2 },
-  { leadName: 'aVF', col: 1, row: 2 },
-  { leadName: 'V3', col: 2, row: 2 },
-  { leadName: 'V6', col: 3, row: 2 }
-];
-
 export function build12LeadStripFromGridScan(
   cells: Ecg12LeadCellResult[],
-  primary: EcgImageAnalysisResult | null
+  primary: EcgImageAnalysisResult | null,
+  paperSpeedMmPerSec: number = 25,
+  synthesis?: EcgMultiLeadSynthesis | null
 ): EcgGeneratedStrip | null {
   const validCells = cells.filter((c) => c.analysis.ok && c.analysis.samplesMmY.length > 4);
   if (validCells.length === 0) return null;
 
+  const speed = paperSpeedMmPerSec || primary?.paperSpeedMmPerSec || 25;
   const calOffsetMm = 10;
-  const colWidthMm = 62.5; // 2.5s @ 25 mm/s
+  // Honor actual average cell width in mm (instead of forcing 62.5 mm regardless of speed/paper!)
+  const stdCells = validCells.filter((c) => c.gridCol >= 0 && c.analysis.widthMm > 15);
+  const avgCellMm = stdCells.length > 0
+    ? Math.max(45, Math.min(130, stdCells.reduce((s, c) => s + c.analysis.widthMm, 0) / stdCells.length))
+    : 2.5 * speed;
+  const colWidthMm = Number(avgCellMm.toFixed(1));
   const widthMm = calOffsetMm + colWidthMm * 4;
   const rowHeightMm = 28;
   const hasRhythm = validCells.some((c) => c.gridCol === -1);
@@ -680,8 +693,8 @@ export function build12LeadStripFromGridScan(
     let started = isFull || cell.gridCol === 0;
     for (let i = 0; i < samples.length; i += 1) {
       const xMm = xOriginMm + (i / (n - 1)) * spanMm;
-      const clamped = Math.max(-10.5, Math.min(13.5, samples[i]));
-      const yMm = Math.max(rowTopMm + 3.5, Math.min(rowTopMm + rowHeightMm - 1.5, baselineMm - clamped));
+      const clamped = Math.max(-11.5, Math.min(14.5, samples[i]));
+      const yMm = Math.max(rowTopMm + 3.0, Math.min(rowTopMm + rowHeightMm - 1.5, baselineMm - clamped));
       if (!started) {
         segs.push(`M ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
         started = true;
@@ -706,18 +719,20 @@ export function build12LeadStripFromGridScan(
     };
   });
 
-  const primaryCondId = primary?.suspectedPatterns?.[0] || 'nsr';
+  const primaryCondId = synthesis?.primaryConditionId || primary?.suspectedPatterns?.[0] || 'nsr';
   const matchedCondition =
     ECG_CONDITIONS.find((c) => c.id === primaryCondId) || ECG_CONDITIONS[0];
+  const hr = synthesis?.consensusHr || primary?.heartRateBpm || 0;
 
   return {
     seed: Date.now() % 999999,
     condition: matchedCondition,
-    heartRateBpm: primary?.heartRateBpm || 75,
-    prMs: primary?.prMs || 0,
-    qrsMs: primary?.qrsMs || 90,
-    rrMmAvg: primary?.heartRateBpm ? Number(((60 / primary.heartRateBpm) * 25).toFixed(2)) : 20,
-    durationSec: 10,
+    heartRateBpm: hr,
+    prMs: synthesis?.consensusPr || primary?.prMs || 0,
+    qrsMs: synthesis?.consensusQrs || primary?.qrsMs || 0,
+    rrMmAvg: hr > 0 ? Number(((60 / hr) * speed).toFixed(2)) : 20,
+    durationSec: Number(((colWidthMm * 4) / speed).toFixed(1)),
+    paperSpeedMmPerSec: speed,
     widthMm,
     heightMm,
     layout: '12lead',
@@ -727,8 +742,9 @@ export function build12LeadStripFromGridScan(
 }
 
 /**
- * Slices a user-cropped 12-Lead ECG image box into all 12 standard lead cells
- * (4x3 or 4x3 + Rhythm II) and runs the offline OpenCV/Kotlin digitizer on each lead independently.
+ * Single-pass Batch 12-Lead Grid Scanner:
+ * Decodes, EXIF-orients, deskews, preprocesses & locks global 2D comb-filter grid pitch ONCE,
+ * then extracts all 12-13 leads sharing the exact same millimeter scale + runs multi-lead synthesis!
  */
 export async function analyzeEcg12LeadGridOffline(
   dataUrl: string,
@@ -749,80 +765,244 @@ export async function analyzeEcg12LeadGridOffline(
   const left = Math.max(0, Math.min(0.85, options.cropLeftRatio));
   const right = Math.max(left + 0.15, Math.min(1, options.cropRightRatio));
 
-  const totalH = bottom - top;
-  const totalW = right - left;
-  const rowCount = options.layoutMode === 'grid_4x3_rhythm' ? 4 : 3;
-  const rowH = totalH / rowCount;
-  const colW = totalW / 4;
+  await new Promise<void>((resolve) => setTimeout(resolve, 16));
 
-  const results: Ecg12LeadCellResult[] = [];
-
-  for (const cell of GRID_12_CELLS) {
-    const cTop = top + cell.row * rowH;
-    const cBot = top + (cell.row + 1) * rowH;
-    const cLeft = left + cell.col * colW;
-    const cRight = left + (cell.col + 1) * colW;
-    const res = await analyzeEcgImageOffline(dataUrl, {
-      paperSpeedMmPerSec: speed,
-      stripDurationSec: 2.5,
-      bandMode: 'auto',
-      cropTopRatio: cTop,
-      cropBottomRatio: cBot,
-      cropLeftRatio: cLeft,
-      cropRightRatio: cRight,
-      rotationDeg: rot
-    });
-    results.push({
-      leadName: cell.leadName,
-      gridCol: cell.col,
-      gridRow: cell.row,
-      topRatio: cTop,
-      bottomRatio: cBot,
-      leftRatio: cLeft,
-      rightRatio: cRight,
-      analysis: res
-    });
+  // 1. Prefer Native Kotlin OpenCV Single-Pass Batch Scanner
+  try {
+    const bridge = getBridge();
+    if (bridge && typeof bridge.analyzeEcg12LeadGridOffline === 'function') {
+      const raw = bridge.analyzeEcg12LeadGridOffline(dataUrl, options.layoutMode, speed, top, bottom, left, right, rot);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          ok: boolean;
+          layoutMode: 'grid_4x3' | 'grid_4x3_rhythm';
+          leads: Ecg12LeadCellResult[];
+          globalPxPerMm?: number;
+          globalPxPerMmY?: number;
+          gridCalibrated?: boolean;
+          grid2DLocked?: boolean;
+          openCvUsed?: boolean;
+        };
+        if (parsed && Array.isArray(parsed.leads)) {
+          return finalize12LeadResult(parsed.leads, parsed.layoutMode || options.layoutMode, speed, parsed);
+        }
+      }
+    }
+  } catch {
+    // Fall through to pure-TS Canvas single-pass batch scanner
   }
 
-  if (options.layoutMode === 'grid_4x3_rhythm') {
-    const rTop = top + 3 * rowH;
-    const rBot = bottom;
-    const res = await analyzeEcgImageOffline(dataUrl, {
-      paperSpeedMmPerSec: speed,
-      stripDurationSec: 10.0,
-      bandMode: 'auto',
-      cropTopRatio: rTop,
-      cropBottomRatio: rBot,
-      cropLeftRatio: left,
-      cropRightRatio: right,
-      rotationDeg: rot
-    });
-    results.push({
-      leadName: 'Rhythm II',
-      gridCol: -1,
-      gridRow: 3,
-      topRatio: rTop,
-      bottomRatio: rBot,
-      leftRatio: left,
-      rightRatio: right,
-      analysis: res
-    });
-  }
+  // 2. Pure-TS Single-Pass Batch Canvas + ecgDspCore Scanner (full parity!)
+  try {
+    const img = await loadHtmlImage(dataUrl);
+    let frame = renderRotatedCanvas(img, rot, 1100);
+    let ext = extractInkAndGridProfilesFromRgba(frame.ctx.getImageData(0, 0, frame.fullW, frame.fullH).data, frame.fullW, frame.fullH);
 
-  const valid = results.filter((r) => r.analysis.ok);
-  const rhythmCell = results.find((r) => r.leadName === 'Rhythm II' && r.analysis.ok);
-  const lead2Cell = results.find((r) => r.leadName === 'II' && r.analysis.ok);
-  const primaryAnalysis =
-    rhythmCell?.analysis ||
-    lead2Cell?.analysis ||
-    valid.sort((a, b) => b.analysis.confidencePercent - a.analysis.confidencePercent)[0]?.analysis ||
+    if (Math.abs(rot) < 0.25) {
+      const autoDeg = estimateAutoDeskewDeg(ext.ink, frame.fullW, frame.fullH);
+      if (Math.abs(autoDeg) >= 0.5) {
+        frame = renderRotatedCanvas(img, autoDeg, 1100);
+        ext = extractInkAndGridProfilesFromRgba(frame.ctx.getImageData(0, 0, frame.fullW, frame.fullH).data, frame.fullW, frame.fullH);
+      }
+    }
+
+    const { fullW, fullH } = frame;
+    const grid = calibrateGlobalGrid2D(
+      ext.gridColProfile,
+      ext.gridRowProfile,
+      fullW,
+      fullH,
+      speed,
+      10 / Math.max(1, speed / 25),
+      true
+    );
+
+    const rowCount = options.layoutMode === 'grid_4x3_rhythm' ? 4 : 3;
+    const rowH = (bottom - top) / rowCount;
+    const colW = (right - left) / 4;
+    const cells: Ecg12LeadCellResult[] = [];
+
+    const scanCell = (leadName: string, col: number, row: number, cTop: number, cBot: number, cLeft: number, cRight: number) => {
+      const x0 = Math.max(0, Math.min(fullW - 16, Math.round(fullW * cLeft)));
+      const x1 = Math.max(x0 + 16, Math.min(fullW, Math.round(fullW * cRight)));
+      const y0 = Math.max(0, Math.min(fullH - 12, Math.round(fullH * cTop)));
+      const y1 = Math.max(y0 + 12, Math.min(fullH, Math.round(fullH * cBot)));
+      const cw = x1 - x0;
+      const ch = y1 - y0;
+      const subInk = new Float32Array(cw * ch);
+      for (let yy = 0; yy < ch; yy += 1) {
+        subInk.set(ext.ink.subarray((y0 + yy) * fullW + x0, (y0 + yy) * fullW + x1), yy * cw);
+      }
+      const trace = trackWaveformViterbi(subInk, cw, ch, 0, ch - 1, grid.pxPerMmX, grid.pxPerMmY, true);
+      const out = analyzeSignalFromTrace({
+        rawY: trace.rawY,
+        upperEnvY: trace.upperEnvY,
+        lowerEnvY: trace.lowerEnvY,
+        bandTop: 0,
+        bandBottom: ch - 1,
+        pxPerMmX: grid.pxPerMmX,
+        pxPerMmY: grid.pxPerMmY,
+        paperSpeedMmPerSec: speed,
+        gridCalibrated: grid.gridCalibrated,
+        grid2DLocked: grid.grid2DLocked,
+        clippedEdge: trace.clippedEdge,
+        activeCols: trace.activeCols,
+        leadNameHint: leadName
+      });
+      const ov = out.ok
+        ? buildOverlayCoords(out.smoothTraceY, out.rPeaksCol, x0, y0, cw, frame.toOrigNorm)
+        : { overlayNormX: [], overlayNormY: [], rPeakNormX: [], rPeakNormY: [] };
+
+      const analysis: EcgImageAnalysisResult = out.ok
+        ? {
+            ok: true,
+            engine: 'web_canvas_offline',
+            widthMm: out.widthMm,
+            durationSec: out.durationSec,
+            paperSpeedMmPerSec: out.paperSpeedMmPerSec,
+            gridCalibrated: out.gridCalibrated,
+            openCvUsed: false,
+            clippedEdge: out.clippedEdge,
+            grid2DLocked: out.grid2DLocked,
+            pxPerMm: out.pxPerMm,
+            pxPerMmY: out.pxPerMmY,
+            detectedGainMmPerMv: out.detectedGainMmPerMv,
+            bandTopRatio: cTop,
+            bandBottomRatio: cBot,
+            cropLeftRatio: cLeft,
+            cropRightRatio: cRight,
+            heartRateBpm: out.heartRateBpm,
+            isRegular: out.isRegular,
+            rrCvPercent: out.rrCvPercent,
+            pWaveRatio: out.pWaveRatio,
+            prMs: out.prMs,
+            prVarMs: out.prVarMs,
+            qrsMs: out.qrsMs,
+            qrsNetMm: out.qrsNetMm,
+            hasTerminalRPrime: out.hasTerminalRPrime,
+            qtMs: out.qtMs,
+            qtcMs: out.qtcMs,
+            qtcFMs: out.qtcFMs,
+            tToRRatio: out.tToRRatio,
+            stDeviationMm: out.stDeviationMm,
+            stShape: out.stShape,
+            flutterScore: out.flutterScore,
+            pvcCount: out.pvcCount,
+            pacCount: out.pacCount,
+            rPeaksCount: out.rPeaksCount,
+            rPeaksMm: out.rPeaksMm,
+            samplesMmY: out.samplesMmY,
+            overlayNormX: ov.overlayNormX,
+            overlayNormY: ov.overlayNormY,
+            rPeakNormX: ov.rPeakNormX,
+            rPeakNormY: ov.rPeakNormY,
+            findingsAr: out.findingsAr,
+            findingsEn: out.findingsEn,
+            suspectedPatterns: out.suspectedPatterns,
+            differentialScores: out.differentialScores,
+            signalQualityPercent: out.signalQualityPercent,
+            confidencePercent: out.signalQualityPercent
+          }
+        : makeErrorResult(out.error || 'Lead extraction failed', speed, 2.5, 'web_canvas_offline');
+
+      cells.push({
+        leadName,
+        gridCol: col,
+        gridRow: row,
+        topRatio: cTop,
+        bottomRatio: cBot,
+        leftRatio: cLeft,
+        rightRatio: cRight,
+        analysis
+      });
+    };
+
+    for (const c of GRID_12_CELLS) {
+      scanCell(c.leadName, c.col, c.row, top + c.row * rowH, top + (c.row + 1) * rowH, left + c.col * colW, left + (c.col + 1) * colW);
+    }
+    if (options.layoutMode === 'grid_4x3_rhythm') {
+      scanCell('Rhythm II', -1, 3, top + 3 * rowH, bottom, left, right);
+    }
+
+    return finalize12LeadResult(cells, options.layoutMode, speed, {
+      globalPxPerMm: Number(grid.pxPerMmX.toFixed(2)),
+      globalPxPerMmY: Number(grid.pxPerMmY.toFixed(2)),
+      gridCalibrated: grid.gridCalibrated,
+      grid2DLocked: grid.grid2DLocked,
+      openCvUsed: false
+    });
+  } catch {
+    return {
+      ok: false,
+      layoutMode: options.layoutMode,
+      leads: [],
+      strip12Lead: null,
+      primaryAnalysis: null
+    };
+  }
+}
+
+function finalize12LeadResult(
+  leads: Ecg12LeadCellResult[],
+  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm',
+  speed: number,
+  meta: {
+    globalPxPerMm?: number;
+    globalPxPerMmY?: number;
+    gridCalibrated?: boolean;
+    grid2DLocked?: boolean;
+    openCvUsed?: boolean;
+  }
+): Ecg12LeadScanResult {
+  const valid = leads.filter((r) => r.analysis.ok);
+  const rhythmCell = leads.find((r) => r.leadName === 'Rhythm II' && r.analysis.ok);
+  const lead2Cell = leads.find((r) => r.leadName === 'II' && r.analysis.ok);
+  const bestCell =
+    rhythmCell ||
+    lead2Cell ||
+    [...valid].sort((a, b) => (b.analysis.signalQualityPercent ?? b.analysis.confidencePercent) - (a.analysis.signalQualityPercent ?? a.analysis.confidencePercent))[0] ||
     null;
+
+  const synthesis = valid.length > 0
+    ? synthesize12LeadFindings(
+        leads.map((c) => ({
+          leadName: c.leadName,
+          ok: c.analysis.ok,
+          heartRateBpm: c.analysis.heartRateBpm,
+          isRegular: c.analysis.isRegular,
+          rrCvPercent: c.analysis.rrCvPercent,
+          pWaveRatio: c.analysis.pWaveRatio ?? 0,
+          prMs: c.analysis.prMs ?? 0,
+          prVarMs: c.analysis.prVarMs,
+          qrsMs: c.analysis.qrsMs,
+          qrsNetMm: c.analysis.qrsNetMm,
+          hasTerminalRPrime: c.analysis.hasTerminalRPrime,
+          qtcFMs: c.analysis.qtcFMs,
+          qtcMs: c.analysis.qtcMs,
+          stDeviationMm: c.analysis.stDeviationMm,
+          stShape: c.analysis.stShape,
+          tToRRatio: c.analysis.tToRRatio,
+          flutterScore: c.analysis.flutterScore,
+          pvcCount: c.analysis.pvcCount,
+          pacCount: c.analysis.pacCount,
+          suspectedPatterns: c.analysis.suspectedPatterns,
+          clippedEdge: c.analysis.clippedEdge
+        }))
+      )
+    : null;
 
   return {
     ok: valid.length > 0,
-    layoutMode: options.layoutMode,
-    leads: results,
-    strip12Lead: build12LeadStripFromGridScan(results, primaryAnalysis),
-    primaryAnalysis
+    layoutMode,
+    leads,
+    strip12Lead: build12LeadStripFromGridScan(leads, bestCell?.analysis || null, speed, synthesis),
+    primaryAnalysis: bestCell?.analysis || null,
+    primaryLeadName: bestCell?.leadName,
+    synthesis,
+    globalPxPerMm: meta.globalPxPerMm,
+    globalPxPerMmY: meta.globalPxPerMmY,
+    gridCalibrated: meta.gridCalibrated,
+    grid2DLocked: meta.grid2DLocked,
+    openCvUsed: meta.openCvUsed
   };
 }

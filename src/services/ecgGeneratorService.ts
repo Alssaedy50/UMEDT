@@ -95,6 +95,7 @@ export interface EcgGeneratedStrip {
   qrsMs: number;
   rrMmAvg: number;
   durationSec: number;
+  paperSpeedMmPerSec?: number;
   widthMm: number;
   heightMm: number;
   layout: EcgLeadLayout;
@@ -685,7 +686,8 @@ function buildLeadProfile(
   gridCol: number,
   gridRow: number,
   cond: EcgConditionDefinition,
-  override?: EcgLeadMorphologyOverride
+  override?: EcgLeadMorphologyOverride,
+  axisMode?: 'normal' | 'lad' | 'rad' | 'extreme'
 ): LeadProfile {
   // Base physiological 12-lead amplitudes (mV) for normal sinus axis & V1-V6 R-wave progression
   const baseMap: Record<
@@ -708,6 +710,25 @@ function buildLeadProfile(
   };
 
   const b = { ...baseMap[leadName] };
+  // Apply electrical axis override for accurate Axis quiz generation
+  if (axisMode === 'lad') {
+    if (leadName === 'I' || leadName === 'aVL') { b.rAmp = 1.25; b.sAmp = -0.12; }
+    else if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
+      b.rAmp = 0.25; b.sAmp = -1.05;
+    }
+  } else if (axisMode === 'rad') {
+    if (leadName === 'I' || leadName === 'aVL') { b.rAmp = 0.22; b.sAmp = -1.05; }
+    else if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
+      b.rAmp = 1.25; b.sAmp = -0.15;
+    }
+  } else if (axisMode === 'extreme') {
+    if (leadName === 'I' || leadName === 'II' || leadName === 'III' || leadName === 'aVL' || leadName === 'aVF' || leadName === 'Rhythm II') {
+      b.rAmp = 0.2; b.sAmp = -1.0;
+    } else if (leadName === 'aVR') {
+      b.rAmp = 1.15; b.sAmp = -0.12;
+    }
+  }
+
   let stMm = 0;
   let prDepMv = 0;
   let rbbbShape: LeadProfile['rbbbShape'] = 'normal';
@@ -861,16 +882,13 @@ function sampleBeatVoltageMv(
     const jPoint = qrsStart + 52 * qrsScale;
     if (cond.id === 'pericarditis') {
       // Concave-upward ("saddle-shaped") ST elevation rising smoothly toward T wave
-      v += gaussian(dtMs, jPoint + 42 * qrsScale, 36 * qrsScale, stMv * 0.65);
-      v += gaussian(dtMs, jPoint + 92 * qrsScale, 46 * qrsScale, stMv * 0.85);
+      v += stMv * Math.max(0, 1 - Math.pow((dtMs - (jPoint + 56 * qrsScale)) / (54 * qrsScale), 2)) * 0.92;
     } else if (stMv > 0) {
-      // Convex ("tombstone") STEMI elevation bridging J-point smoothly into T wave
-      v += gaussian(dtMs, jPoint + 24 * qrsScale, 26 * qrsScale, stMv * 0.92);
-      v += gaussian(dtMs, jPoint + 72 * qrsScale, 44 * qrsScale, stMv * 0.95);
+      // Convex ("tombstone") STEMI elevation calibrated accurately to stMv mm
+      v += gaussian(dtMs, jPoint + 48 * qrsScale, 42 * qrsScale, stMv * 0.95);
     } else {
-      // Horizontal / downsloping reciprocal ST depression from J-point
-      v += gaussian(dtMs, jPoint + 26 * qrsScale, 26 * qrsScale, stMv * 0.88);
-      v += gaussian(dtMs, jPoint + 78 * qrsScale, 44 * qrsScale, stMv * 0.9);
+      // Horizontal / downsloping reciprocal ST depression calibrated accurately to stMv mm
+      v += gaussian(dtMs, jPoint + 50 * qrsScale, 42 * qrsScale, stMv * 0.95);
     }
   }
 
@@ -902,6 +920,7 @@ export function generateEcgStrip(
     overridePrMs?: number;
     overrideQrsMs?: number;
     overrideAxisLabel?: string;
+    overrideAxisMode?: 'normal' | 'lad' | 'rad' | 'extreme';
     perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
   }
 ): EcgGeneratedStrip {
@@ -1058,28 +1077,29 @@ export function generateEcgStrip(
   };
 
   const ov = options?.perLeadOverrides;
+  const ax = options?.overrideAxisMode;
   const leadProfiles: LeadProfile[] =
     layout === '12lead'
       ? [
           // Row 0: I | aVR | V1 | V4
-          buildLeadProfile('I', 0, 0, condition, ov?.I),
-          buildLeadProfile('aVR', 1, 0, condition, ov?.aVR),
-          buildLeadProfile('V1', 2, 0, condition, ov?.V1),
-          buildLeadProfile('V4', 3, 0, condition, ov?.V4),
+          buildLeadProfile('I', 0, 0, condition, ov?.I, ax),
+          buildLeadProfile('aVR', 1, 0, condition, ov?.aVR, ax),
+          buildLeadProfile('V1', 2, 0, condition, ov?.V1, ax),
+          buildLeadProfile('V4', 3, 0, condition, ov?.V4, ax),
           // Row 1: II | aVL | V2 | V5
-          buildLeadProfile('II', 0, 1, condition, ov?.II),
-          buildLeadProfile('aVL', 1, 1, condition, ov?.aVL),
-          buildLeadProfile('V2', 2, 1, condition, ov?.V2),
-          buildLeadProfile('V5', 3, 1, condition, ov?.V5),
+          buildLeadProfile('II', 0, 1, condition, ov?.II, ax),
+          buildLeadProfile('aVL', 1, 1, condition, ov?.aVL, ax),
+          buildLeadProfile('V2', 2, 1, condition, ov?.V2, ax),
+          buildLeadProfile('V5', 3, 1, condition, ov?.V5, ax),
           // Row 2: III | aVF | V3 | V6
-          buildLeadProfile('III', 0, 2, condition, ov?.III),
-          buildLeadProfile('aVF', 1, 2, condition, ov?.aVF),
-          buildLeadProfile('V3', 2, 2, condition, ov?.V3),
-          buildLeadProfile('V6', 3, 2, condition, ov?.V6),
+          buildLeadProfile('III', 0, 2, condition, ov?.III, ax),
+          buildLeadProfile('aVF', 1, 2, condition, ov?.aVF, ax),
+          buildLeadProfile('V3', 2, 2, condition, ov?.V3, ax),
+          buildLeadProfile('V6', 3, 2, condition, ov?.V6, ax),
           // Row 3: Full-width Rhythm Strip (Lead II)
-          buildLeadProfile('Rhythm II', -1, 3, condition, ov?.['Rhythm II'] || ov?.II)
+          buildLeadProfile('Rhythm II', -1, 3, condition, ov?.['Rhythm II'] || ov?.II, ax)
         ]
-      : [buildLeadProfile('Rhythm II', -1, 0, condition, ov?.['Rhythm II'] || ov?.II)];
+      : [buildLeadProfile('Rhythm II', -1, 0, condition, ov?.['Rhythm II'] || ov?.II, ax)];
 
   const colSpanSec = durationSec / 4; // 2.5 s per column in 12-lead
   const leads: EcgLeadTrace[] = leadProfiles.map((prof) => {
@@ -1178,6 +1198,7 @@ function shuffleArray<T>(arr: T[]): T[] {
 const AXIS_AND_LEADS_POOL: Array<{
   promptEn: string;
   conditionId: EcgConditionId;
+  axisMode?: 'normal' | 'lad' | 'rad' | 'extreme';
   correct: { en: string; sub: string };
   distractors: Array<{ en: string; sub: string }>;
   explanation: string;
@@ -1186,6 +1207,7 @@ const AXIS_AND_LEADS_POOL: Array<{
   {
     promptEn: 'Where is precordial electrode V4 accurately placed on the chest wall?',
     conditionId: 'nsr',
+    axisMode: 'normal',
     correct: { en: 'Left 5th ICS, Midclavicular Line', sub: 'Standard precordial landmark' },
     distractors: [
       { en: 'Right 4th ICS, Sternal Border', sub: 'V1 landmark' },
@@ -1200,6 +1222,7 @@ const AXIS_AND_LEADS_POOL: Array<{
   {
     promptEn: 'Inspect Leads I, II, and aVF on this 12-Lead ECG: what is the electrical axis?',
     conditionId: 'nsr',
+    axisMode: 'normal',
     correct: { en: 'Normal Axis (-30° to +90°)', sub: 'Lead I (+) and aVF (+)' },
     distractors: [
       { en: 'Left Axis Deviation (-30° to -90°)', sub: 'Lead I (+) and aVF (-)' },
@@ -1209,6 +1232,48 @@ const AXIS_AND_LEADS_POOL: Array<{
     explanation:
       'Description: Two-Lead Axis Rule: 1. Lead I (+) and aVF (+) = Normal Axis. 2. Lead I (+) and aVF (-) = Left Axis Deviation (confirm with Lead II negative). 3. Lead I (-) and aVF (+) = Right Axis Deviation. 4. Both negative = Extreme Axis.',
     highYield: '★ HIGH-YIELD: "Both thumbs up" in Lead I and aVF immediately confirms a Normal Axis.'
+  },
+  {
+    promptEn: 'Inspect Leads I, II, and aVF on this 12-Lead ECG: what is the electrical axis?',
+    conditionId: 'nsr',
+    axisMode: 'lad',
+    correct: { en: 'Left Axis Deviation (-30° to -90°)', sub: 'Lead I (+) and II/aVF (-)' },
+    distractors: [
+      { en: 'Normal Axis (-30° to +90°)', sub: 'Lead I (+) and aVF (+)' },
+      { en: 'Right Axis Deviation (+90° to +180°)', sub: 'Lead I (-) and aVF (+)' },
+      { en: 'Extreme Axis Deviation (-90° to ±180°)', sub: 'Lead I (-) and aVF (-)' }
+    ],
+    explanation:
+      'Description: Lead I is predominantly positive while both Lead II and aVF are predominantly negative ("leaving" each other), diagnostic of true Left Axis Deviation (-30° to -90°). Common causes: LAFB, LVH, LBBB, inferior MI.',
+    highYield: '★ HIGH-YIELD: Lead I (+) and aVF (-) requires checking Lead II — if Lead II is negative, it is true LAD.'
+  },
+  {
+    promptEn: 'Inspect Leads I, II, and aVF on this 12-Lead ECG: what is the electrical axis?',
+    conditionId: 'nsr',
+    axisMode: 'rad',
+    correct: { en: 'Right Axis Deviation (+90° to +180°)', sub: 'Lead I (-) and aVF (+)' },
+    distractors: [
+      { en: 'Normal Axis (-30° to +90°)', sub: 'Lead I (+) and aVF (+)' },
+      { en: 'Left Axis Deviation (-30° to -90°)', sub: 'Lead I (+) and aVF (-)' },
+      { en: 'Extreme Axis Deviation (-90° to ±180°)', sub: 'Lead I (-) and aVF (-)' }
+    ],
+    explanation:
+      'Description: Lead I is predominantly negative while Leads II and aVF are predominantly positive ("reaching" toward each other), indicating Right Axis Deviation (+90° to +180°). Common causes: RVH, PE, LPFB, lateral MI, limb lead reversal.',
+    highYield: '★ HIGH-YIELD: "RAD = Leads I & aVF Reach toward each other" (I negative, aVF positive).'
+  },
+  {
+    promptEn: 'Inspect Leads I, aVF, and aVR on this 12-Lead ECG: what is the electrical axis?',
+    conditionId: 'nsr',
+    axisMode: 'extreme',
+    correct: { en: 'Extreme Axis Deviation (-90° to ±180°)', sub: 'Lead I (-) and aVF (-), aVR (+)' },
+    distractors: [
+      { en: 'Normal Axis (-30° to +90°)', sub: 'Lead I (+) and aVF (+)' },
+      { en: 'Left Axis Deviation (-30° to -90°)', sub: 'Lead I (+) and aVF (-)' },
+      { en: 'Right Axis Deviation (+90° to +180°)', sub: 'Lead I (-) and aVF (+)' }
+    ],
+    explanation:
+      'Description: Both Lead I and aVF are predominantly negative while aVR is positive ("Northwest" axis). Seen in VTach, severe hyperkalemia, severe RVH, or misplaced limb electrodes.',
+    highYield: '★ HIGH-YIELD: Both Lead I (-) and aVF (-) = Extreme / Northwest Axis — always exclude VTach or lead reversal.'
   },
   {
     promptEn: 'Inspect Leads V1–V4 and II, III, aVF on this 12-Lead ECG: which coronary territory is affected?',
@@ -1264,7 +1329,18 @@ export function generateDynamicEcgQuestion(
 
   if (mode === 'axis_leads') {
     const item = AXIS_AND_LEADS_POOL[Math.floor(Math.random() * AXIS_AND_LEADS_POOL.length)];
-    const strip = generateEcgStrip(item.conditionId, { layout: '12lead' });
+    const strip = generateEcgStrip(item.conditionId, {
+      layout: '12lead',
+      overrideAxisMode: item.axisMode,
+      overrideAxisLabel:
+        item.axisMode === 'lad'
+          ? 'Left Axis Deviation (-30° to -90°)'
+          : item.axisMode === 'rad'
+            ? 'Right Axis Deviation (+90° to +180°)'
+            : item.axisMode === 'extreme'
+              ? 'Extreme Axis Deviation (-90° to ±180°)'
+              : undefined
+    });
     const options = shuffleArray([
       { id: 'opt-correct', labelEn: item.correct.en, sublabelEn: item.correct.sub, isCorrect: true },
       ...item.distractors.map((d, idx) => ({

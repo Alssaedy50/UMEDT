@@ -819,6 +819,31 @@ class MainActivity : BridgeActivity() {
         )
 
         @JavascriptInterface
+        fun analyzeEcg12LeadGridOffline(
+            base64Image: String?,
+            layoutMode: String?,
+            paperSpeedMmPerSec: Double,
+            cropTopRatio: Double,
+            cropBottomRatio: Double,
+            cropLeftRatio: Double,
+            cropRightRatio: Double,
+            rotationDeg: Double
+        ): String = NativeEcgEngine.analyzeEcg12LeadGridOffline(
+            base64Image = base64Image,
+            layoutMode = layoutMode ?: "grid_4x3_rhythm",
+            paperSpeedMmPerSec = paperSpeedMmPerSec,
+            cropTopRatio = cropTopRatio,
+            cropBottomRatio = cropBottomRatio,
+            cropLeftRatio = cropLeftRatio,
+            cropRightRatio = cropRightRatio,
+            rotationDeg = rotationDeg
+        )
+
+        @JavascriptInterface
+        fun detectEcgLayoutOffline(base64Image: String?): String =
+            NativeEcgEngine.detectEcgLayoutOffline(base64Image)
+
+        @JavascriptInterface
         fun detectSlideTextMasksOffline(base64Image: String?): String =
             NativeSlideOcclusionEngine.detectSlideTextMasksOffline(base64Image)
 

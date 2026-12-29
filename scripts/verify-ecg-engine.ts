@@ -1,0 +1,539 @@
+/**
+ * Comprehensive End-to-End Scientific ECG Engine Verification & Benchmark Suite.
+ * Renders realistic RGBA ECG sheets (pink grid, gray thermal grid, shadows, labels,
+ * calibration pulses at 5/10 mm/mV, 25/50 mm/s, 4-row footer, tilt) and measures
+ * real quantitative errors across clinical conditions + module security/logic checks.
+ */
+
+import {
+  analyzeSignalFromTrace,
+  calibrateGlobalGrid2D,
+  detectLayoutAndFooter,
+  estimateAutoDeskewDeg,
+  extractInkAndGridProfilesFromRgba,
+  synthesize12LeadFindings,
+  trackWaveformViterbi
+} from '../src/services/ecgDspCore';
+import { generateEcgStrip, generateDynamicEcgQuestion } from '../src/services/ecgGeneratorService';
+import { buildStandaloneEcgHtml } from '../src/services/ecgStandaloneExportService';
+import { parseImportedEcgJson } from '../src/services/ecgStorageService';
+
+function gaussian(t: number, c: number, w: number, a: number): number {
+  const z = (t - c) / w;
+  return a * Math.exp(-0.5 * z * z);
+}
+
+interface SynthSpec {
+  name: string;
+  w: number;
+  h: number;
+  pxPerMm: number;
+  speed: number;
+  gainMmPerMv?: number;
+  paper: 'pink' | 'gray';
+  shadow?: boolean;
+  includeLeftCal?: boolean;
+  includeRightCal?: boolean;
+  includeLabel?: boolean;
+  sampleMv: (tSec: number) => number;
+  expectedHr?: number;
+  expectedQrs?: number;
+  expectedQtcF?: number;
+  expectedSt?: number;
+  expectedRegular?: boolean;
+  expectedPatterns: string[];
+  leadNameHint?: string;
+}
+
+function renderEcgRgba(spec: SynthSpec): Uint8ClampedArray {
+  const { w, h, pxPerMm, paper, shadow } = spec;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const gain = spec.gainMmPerMv ?? 10;
+
+  // 1. Background + shadow + 1mm & 5mm ECG grid
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const shade = shadow ? 1 - 0.24 * (x / w) - 0.14 * (y / h) : 1;
+      let r = Math.round(252 * shade);
+      let g = Math.round((paper === 'pink' ? 236 : 248) * shade);
+      let b = Math.round((paper === 'pink' ? 238 : 248) * shade);
+
+      const xMm = x / pxPerMm;
+      const yMm = y / pxPerMm;
+      const nearBig = Math.abs(xMm - Math.round(xMm / 5) * 5) < 0.16 || Math.abs(yMm - Math.round(yMm / 5) * 5) < 0.16;
+      const nearSmall = Math.abs(xMm - Math.round(xMm)) < 0.11 || Math.abs(yMm - Math.round(yMm)) < 0.11;
+
+      if (nearBig) {
+        if (paper === 'pink') {
+          r = Math.round(230 * shade);
+          g = Math.round(138 * shade);
+          b = Math.round(148 * shade);
+        } else {
+          r = Math.round(182 * shade);
+          g = Math.round(182 * shade);
+          b = Math.round(182 * shade);
+        }
+      } else if (nearSmall) {
+        if (paper === 'pink') {
+          r = Math.round(244 * shade);
+          g = Math.round(196 * shade);
+          b = Math.round(202 * shade);
+        } else {
+          r = Math.round(218 * shade);
+          g = Math.round(218 * shade);
+          b = Math.round(218 * shade);
+        }
+      }
+
+      const idx = (y * w + x) * 4;
+      rgba[idx] = r;
+      rgba[idx + 1] = g;
+      rgba[idx + 2] = b;
+      rgba[idx + 3] = 255;
+    }
+  }
+
+  // Optional printed dark text block away from baseline (simulating lead label "V2")
+  if (spec.includeLabel) {
+    const lx0 = Math.round(pxPerMm * 3);
+    const ly0 = Math.round(h * 0.14);
+    for (let y = ly0; y < ly0 + Math.round(pxPerMm * 2.2); y += 1) {
+      for (let x = lx0; x < lx0 + Math.round(pxPerMm * 4.5); x += 1) {
+        if (y >= 0 && y < h && x >= 0 && x < w && ((x + y) % 2 === 0 || x % 3 === 0)) {
+          const idx = (y * w + x) * 4;
+          rgba[idx] = 35; rgba[idx + 1] = 35; rgba[idx + 2] = 38;
+        }
+      }
+    }
+  }
+
+  // 2. Plot crisp black ECG waveform with optional left/right rectangular calibration pulses
+  const baseY = h * 0.62;
+  const totalSec = w / (pxPerMm * spec.speed);
+  const leftCalEnd = spec.includeLeftCal ? 8.5 : 0; // 1.5mm flat + 5mm pulse (200ms @ 25) + 2mm flat
+  const rightCalStart = spec.includeRightCal ? w / pxPerMm - 8.5 : w / pxPerMm + 10;
+
+  let prevY: number | null = null;
+  for (let x = 0; x < w; x += 1) {
+    const xMm = x / pxPerMm;
+    let yMmOffset = 0;
+    if (spec.includeLeftCal && xMm < leftCalEnd) {
+      yMmOffset = xMm >= 1.5 && xMm <= 6.5 ? gain : 0;
+    } else if (spec.includeRightCal && xMm > rightCalStart) {
+      const rx = w / pxPerMm - xMm;
+      yMmOffset = rx >= 1.5 && rx <= 6.5 ? gain : 0;
+    } else {
+      const tSec = Math.max(0, Math.min(totalSec, xMm / spec.speed));
+      yMmOffset = spec.sampleMv(tSec) * gain;
+    }
+    const yf = Math.max(2, Math.min(h - 3, baseY - yMmOffset * pxPerMm));
+    const y0 = prevY === null ? yf : Math.min(prevY, yf);
+    const y1 = prevY === null ? yf : Math.max(prevY, yf);
+    for (let yy = Math.floor(y0); yy <= Math.ceil(y1); yy += 1) {
+      for (let t = -1; t <= 0; t += 1) {
+        const yw = Math.max(0, Math.min(h - 1, yy + t));
+        const idx = (yw * w + x) * 4;
+        rgba[idx] = 18;
+        rgba[idx + 1] = 20;
+        rgba[idx + 2] = 24;
+      }
+    }
+    prevY = yf;
+  }
+
+  return rgba;
+}
+
+function makeRegularBeatFn(opts: {
+  hr: number;
+  pAmp?: number;
+  prMs?: number;
+  qrsMs?: number;
+  biphasicS?: number;
+  stMm?: number;
+  stShape?: 'convex' | 'concave';
+  tAmp?: number;
+  tDelayMs?: number;
+  tWidthMs?: number;
+  rPrime?: boolean;
+}) {
+  const rrMs = 60000 / opts.hr;
+  const pAmp = opts.pAmp ?? 0.16;
+  const prMs = opts.prMs ?? 160;
+  const qrsScale = (opts.qrsMs ?? 90) / 90;
+  const tDelay = opts.tDelayMs ?? 265 * qrsScale;
+  const tWidth = opts.tWidthMs ?? 36;
+  const tAmp = opts.tAmp ?? 0.30;
+  return (tSec: number) => {
+    const dt = (tSec * 1000 + 250) % rrMs;
+    let v = 0;
+    if (pAmp > 0) v += gaussian(dt, 45, 18, pAmp);
+    const qS = pAmp > 0 ? prMs : 70;
+    if (opts.rPrime) {
+      v += gaussian(dt, qS + 16, 8, 0.45);
+      v += gaussian(dt, qS + 38, 10, -0.45);
+      v += gaussian(dt, qS + 78, 15, 1.15);
+    } else {
+      v += gaussian(dt, qS + 10 * qrsScale, 7 * qrsScale, -0.10);
+      v += gaussian(dt, qS + 28 * qrsScale, 10 * qrsScale, 1.25);
+      v += gaussian(dt, qS + 48 * qrsScale, 10 * qrsScale, opts.biphasicS ?? -0.22);
+    }
+    if (opts.stMm) {
+      const stMv = opts.stMm / 10;
+      const jp = qS + 58 * qrsScale;
+      // Smooth plateau calibrated so actual rendered voltage at J+48ms equals stMv (not double-stacked!)
+      if (opts.stShape === 'concave') {
+        v += stMv * Math.max(0, 1 - Math.pow((dt - (jp + 52)) / 56, 2));
+      } else {
+        v += gaussian(dt, jp + 46, 44, stMv * 0.92);
+      }
+    }
+    v += gaussian(dt, qS + tDelay, tWidth, tAmp);
+    return v;
+  };
+}
+
+function makeAfibFn() {
+  const onsetsMs = [200, 620, 1340, 1780, 2650, 3120, 3550, 4420, 4950, 5600, 6100, 6950];
+  return (tSec: number) => {
+    const tMs = tSec * 1000;
+    let v = 0.045 * Math.sin(tSec * 36) + 0.03 * Math.sin(tSec * 57);
+    for (const o of onsetsMs) {
+      const dt = tMs - o;
+      if (dt >= 0 && dt < 420) {
+        v += gaussian(dt, 28, 9, 1.2) + gaussian(dt, 46, 8, -0.22) + gaussian(dt, 185, 34, 0.25);
+      }
+    }
+    return v;
+  };
+}
+
+function makeFlutterFn() {
+  return (tSec: number) => {
+    const tMs = tSec * 1000;
+    const fPhase = (tMs % 200) / 200; // 300/min sawtooth F-waves
+    let v = fPhase < 0.78 ? -0.17 * (fPhase / 0.78) : -0.17 + 0.23 * ((fPhase - 0.78) / 0.22);
+    const dt = (tMs + 100) % 400; // 2:1 conduction -> 150 bpm
+    v += gaussian(dt, 30, 9, 1.25) + gaussian(dt, 48, 8, -0.2);
+    return v;
+  };
+}
+
+function makeVtachFn() {
+  const rrMs = 60000 / 170;
+  return (tSec: number) => {
+    const dt = (tSec * 1000 + 80) % rrMs;
+    return gaussian(dt, 58, 28, 1.4) + gaussian(dt, 108, 24, -0.78) + gaussian(dt, 195, 42, -0.45);
+  };
+}
+
+function makeVfibFn() {
+  return (tSec: number) =>
+    0.38 * Math.sin(tSec * 29 + 1) + 0.28 * Math.sin(tSec * 47 + 0.7) + 0.16 * Math.cos(tSec * 19 + 1.3);
+}
+
+function makeTorsadesFn() {
+  return (tSec: number) => {
+    const env = 0.22 + 0.78 * Math.abs(Math.sin(tSec * 1.85));
+    return env * Math.sin(tSec * 22.5) * 0.92;
+  };
+}
+
+const specs: SynthSpec[] = [
+  {
+    name: 'NSR 70 (Pink, 6s, L+R Cal, Label)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink', includeLeftCal: true, includeRightCal: true, includeLabel: true,
+    sampleMv: makeRegularBeatFn({ hr: 70 }),
+    expectedHr: 70, expectedQrs: 90, expectedRegular: true, expectedSt: 0,
+    expectedPatterns: ['nsr']
+  },
+  {
+    name: 'NSR 70 (Gray Thermal + Shadow)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'gray', shadow: true,
+    sampleMv: makeRegularBeatFn({ hr: 70 }),
+    expectedHr: 70, expectedQrs: 90, expectedRegular: true, expectedSt: 0,
+    expectedPatterns: ['nsr']
+  },
+  {
+    name: 'NSR 75 (50 mm/s Double Speed)',
+    w: 1100, h: 220, pxPerMm: 4.4, speed: 50, paper: 'pink', includeLeftCal: true,
+    sampleMv: makeRegularBeatFn({ hr: 75 }),
+    expectedHr: 75, expectedQrs: 90, expectedRegular: true,
+    expectedPatterns: ['nsr']
+  },
+  {
+    name: 'NSR 72 (5 mm/mV Half-Gain Pulse)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, gainMmPerMv: 5, paper: 'pink', includeLeftCal: true,
+    sampleMv: makeRegularBeatFn({ hr: 72 }),
+    expectedHr: 72, expectedQrs: 90, expectedRegular: true,
+    expectedPatterns: ['nsr']
+  },
+  {
+    name: 'Sinus Bradycardia 45 bpm',
+    w: 1000, h: 240, pxPerMm: 5.0, speed: 25, paper: 'pink',
+    sampleMv: makeRegularBeatFn({ hr: 45 }),
+    expectedHr: 45, expectedQrs: 90, expectedRegular: true,
+    expectedPatterns: ['sinus_brady']
+  },
+  {
+    name: 'Sinus Tachycardia 135 bpm',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink',
+    sampleMv: makeRegularBeatFn({ hr: 135, tDelayMs: 170, tWidthMs: 30 }),
+    expectedHr: 135, expectedQrs: 90, expectedRegular: true,
+    expectedPatterns: ['sinus_tachy']
+  },
+  {
+    name: 'AFib (Irregular, Absent P)',
+    w: 950, h: 240, pxPerMm: 5.0, speed: 25, paper: 'pink',
+    sampleMv: makeAfibFn(),
+    expectedRegular: false,
+    expectedPatterns: ['afib']
+  },
+  {
+    name: 'AFlutter 2:1 (300/min F-waves)',
+    w: 950, h: 240, pxPerMm: 5.0, speed: 25, paper: 'pink',
+    sampleMv: makeFlutterFn(),
+    expectedHr: 150,
+    expectedPatterns: ['aflutter', 'svt']
+  },
+  {
+    name: 'VTach 170 bpm (Wide QRS)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink', includeRightCal: false,
+    sampleMv: makeVtachFn(),
+    expectedHr: 170, expectedQrs: 155,
+    expectedPatterns: ['vtach']
+  },
+  {
+    name: 'RBBB (V1 rSR prime wide QRS)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink', leadNameHint: 'V1',
+    sampleMv: makeRegularBeatFn({ hr: 75, rPrime: true, qrsMs: 135 }),
+    expectedHr: 75,
+    expectedPatterns: ['rbbb']
+  },
+  {
+    name: 'AV Block 1st Degree (PR 260 ms)',
+    w: 950, h: 240, pxPerMm: 5.2, speed: 25, paper: 'pink',
+    sampleMv: makeRegularBeatFn({ hr: 68, prMs: 260 }),
+    expectedHr: 68,
+    expectedPatterns: ['av_block_1']
+  },
+  {
+    name: 'Anterior STEMI (ST +3.8 mm Convex)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink', leadNameHint: 'V2',
+    sampleMv: makeRegularBeatFn({ hr: 88, stMm: 3.8, stShape: 'convex' }),
+    expectedHr: 88, expectedSt: 3.8,
+    expectedPatterns: ['stemi_anterior']
+  },
+  {
+    name: 'Inferior STEMI (ST +3.2 mm)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink', leadNameHint: 'III',
+    sampleMv: makeRegularBeatFn({ hr: 82, stMm: 3.2, stShape: 'convex' }),
+    expectedHr: 82, expectedSt: 3.2,
+    expectedPatterns: ['stemi_inferior']
+  },
+  {
+    name: 'Hyperkalemia (Tall Peaked T)',
+    w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink',
+    sampleMv: makeRegularBeatFn({ hr: 68, pAmp: 0.04, tAmp: 0.88, tWidthMs: 24 }),
+    expectedHr: 68,
+    expectedPatterns: ['hyperkalemia']
+  },
+  {
+    name: 'Long QTc (~510 ms)',
+    w: 950, h: 240, pxPerMm: 5.0, speed: 25, paper: 'pink',
+    sampleMv: makeRegularBeatFn({ hr: 65, tDelayMs: 390, tWidthMs: 42 }),
+    expectedHr: 65, expectedQtcF: 510,
+    expectedPatterns: ['torsades', 'nsr']
+  },
+  {
+    name: 'V-Fib (Chaotic Undulating)',
+    w: 900, h: 240, pxPerMm: 5.5, speed: 25, paper: 'pink',
+    sampleMv: makeVfibFn(),
+    expectedPatterns: ['vfib']
+  },
+  {
+    name: 'Torsades de Pointes (Spindle)',
+    w: 900, h: 240, pxPerMm: 5.5, speed: 25, paper: 'pink',
+    sampleMv: makeTorsadesFn(),
+    expectedPatterns: ['torsades']
+  }
+];
+
+function run() {
+  console.log('\n=== UMEDT Scientific ECG Engine Benchmark (Synthetic Pixel Buffers) ===');
+  let passed = 0;
+  let hrErrSum = 0;
+  let hrCnt = 0;
+  let stErrSum = 0;
+  let stCnt = 0;
+  let failures: string[] = [];
+
+  for (const s of specs) {
+    const rgba = renderEcgRgba(s);
+    const ext = extractInkAndGridProfilesFromRgba(rgba, s.w, s.h);
+    const grid = calibrateGlobalGrid2D(ext.gridColProfile, ext.gridRowProfile, s.w, s.h, s.speed, s.w / (s.pxPerMm * s.speed), false);
+    const trace = trackWaveformViterbi(ext.ink, s.w, s.h, 0, s.h - 1, grid.pxPerMmX, grid.pxPerMmY, true);
+    const out = analyzeSignalFromTrace({
+      rawY: trace.rawY,
+      upperEnvY: trace.upperEnvY,
+      lowerEnvY: trace.lowerEnvY,
+      bandTop: 0,
+      bandBottom: s.h - 1,
+      pxPerMmX: grid.pxPerMmX,
+      pxPerMmY: grid.pxPerMmY,
+      paperSpeedMmPerSec: s.speed,
+      gridCalibrated: grid.gridCalibrated,
+      grid2DLocked: grid.grid2DLocked,
+      clippedEdge: trace.clippedEdge,
+      activeCols: trace.activeCols,
+      leadNameHint: s.leadNameHint
+    });
+
+    const gridErrPct = Math.abs(grid.pxPerMmX - s.pxPerMm) / s.pxPerMm * 100;
+    const hrErr = s.expectedHr !== undefined ? Math.abs(out.heartRateBpm - s.expectedHr) : 0;
+    const stErr = s.expectedSt !== undefined ? Math.abs(out.stDeviationMm - s.expectedSt) : 0;
+    const patMatch = s.expectedPatterns.some((p) => out.suspectedPatterns.includes(p));
+    const hrOk = s.expectedHr === undefined || hrErr <= 8;
+    const regOk = s.expectedRegular === undefined || out.isRegular === s.expectedRegular;
+    const stOk = s.expectedSt === undefined || stErr <= 1.2;
+    const qtcOk = s.expectedQtcF === undefined || out.qtcFMs >= 460;
+    const gridOk = gridErrPct <= 10;
+
+    if (s.expectedHr !== undefined) { hrErrSum += hrErr; hrCnt += 1; }
+    if (s.expectedSt !== undefined) { stErrSum += stErr; stCnt += 1; }
+
+    const ok = out.ok && gridOk && hrOk && regOk && stOk && qtcOk && patMatch;
+    if (ok) passed += 1;
+    else failures.push(`${s.name}: grid=${grid.pxPerMmX.toFixed(2)} (exp ${s.pxPerMm}), HR=${out.heartRateBpm} (exp ${s.expectedHr ?? '-'}), QRS=${out.qrsMs}, PR=${out.prMs}, QTcF=${out.qtcFMs}, ST=${out.stDeviationMm}, reg=${out.isRegular}, flt=${out.flutterScore}, pats=[${out.suspectedPatterns.join(',')}]`);
+
+    console.log(
+      `${ok ? 'PASS' : 'FAIL'} | ${s.name.padEnd(36)} | px/mm ${grid.pxPerMmX.toFixed(2)}/${s.pxPerMm.toFixed(1)} | HR ${String(out.heartRateBpm).padStart(3)} | QRS ${String(out.qrsMs).padStart(3)} | PR ${String(out.prMs).padStart(3)} | QTcF ${String(out.qtcFMs).padStart(3)} | ST ${(out.stDeviationMm >= 0 ? '+' : '') + out.stDeviationMm.toFixed(1)} | [${out.suspectedPatterns.join(',')}]`
+    );
+  }
+
+  console.log(`\nSynthetic Benchmark: ${passed}/${specs.length} passed | Mean HR err: ${(hrErrSum / Math.max(1, hrCnt)).toFixed(1)} bpm | Mean ST err: ${(stErrSum / Math.max(1, stCnt)).toFixed(2)} mm`);
+
+  // 2. Test 12-Lead Low-Res Pink Sheet Anti-Harmonic Guard (reproduces photo 1-6 failure mode!)
+  const lowW = 640; const lowH = 440; const lowPxMm = 2.4; // 640px ~ 266 mm (standard 10s+cal sheet)
+  const lowRgba = new Uint8ClampedArray(lowW * lowH * 4);
+  for (let y = 0; y < lowH; y += 1) {
+    for (let x = 0; x < lowW; x += 1) {
+      const xm = x / lowPxMm; const ym = y / lowPxMm;
+      const big = Math.abs(xm - Math.round(xm / 5) * 5) < 0.28 || Math.abs(ym - Math.round(ym / 5) * 5) < 0.28;
+      const i = (y * lowW + x) * 4;
+      lowRgba[i] = big ? 232 : 252; lowRgba[i + 1] = big ? 150 : 235; lowRgba[i + 2] = big ? 158 : 238; lowRgba[i + 3] = 255;
+    }
+  }
+  const lowExt = extractInkAndGridProfilesFromRgba(lowRgba, lowW, lowH);
+  const lowGrid = calibrateGlobalGrid2D(lowExt.gridColProfile, lowExt.gridRowProfile, lowW, lowH, 25, 10, true);
+  if (lowGrid.pxPerMmX > 4.0 || lowGrid.pxPerMmX < 1.8) {
+    failures.push(`Low-res 640px 12-lead sheet harmonic lock bug: got ${lowGrid.pxPerMmX.toFixed(2)} px/mm (expected ~2.4)`);
+  } else {
+    console.log(`PASS | Low-res 640px 12-lead anti-harmonic lock -> ${lowGrid.pxPerMmX.toFixed(2)} px/mm (expected ${lowPxMm})`);
+  }
+
+  // 3. Test 4-row + Footer layout detection
+  const rowE = new Float32Array(400);
+  for (const [a, b] of [[30, 80], [110, 160], [190, 240], [270, 325], [360, 385]]) {
+    for (let y = a; y <= b; y += 1) rowE[y] = 500;
+  }
+  const lay = detectLayoutAndFooter(rowE, 800, 400);
+  if (lay.suggestedLayout !== 'grid_4x3_rhythm' || !lay.hasFooter || lay.cropBottomRatio > 0.90) {
+    failures.push(`Layout/footer detection failed: ${JSON.stringify(lay)}`);
+  } else {
+    console.log(`PASS | 4-Row + Footer detection -> ${lay.suggestedLayout}, bottom=${lay.cropBottomRatio.toFixed(2)}`);
+  }
+
+  // 4. Test 12-Lead Multi-Lead Synthesis (Axis, Territory, RBBB vs LBBB, aVR LM/3VD)
+  const synAnt = synthesize12LeadFindings([
+    { leadName: 'I', ok: true, heartRateBpm: 88, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 92, qrsNetMm: 8, stDeviationMm: 0 },
+    { leadName: 'aVF', ok: true, heartRateBpm: 88, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 92, qrsNetMm: 7, stDeviationMm: -1.4 },
+    { leadName: 'II', ok: true, heartRateBpm: 88, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 92, qrsNetMm: 9, stDeviationMm: -1.2 },
+    { leadName: 'V2', ok: true, heartRateBpm: 88, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 92, stDeviationMm: 3.6, stShape: 'convex' },
+    { leadName: 'V3', ok: true, heartRateBpm: 88, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 92, stDeviationMm: 3.2, stShape: 'convex' }
+  ]);
+  if (synAnt.territory !== 'anterior' || synAnt.axisQuadrant !== 'normal') {
+    failures.push(`Synthesis Anterior STEMI failed: ${JSON.stringify(synAnt)}`);
+  }
+  const synInf = synthesize12LeadFindings([
+    { leadName: 'I', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 90, qrsNetMm: 8, stDeviationMm: -1.5 },
+    { leadName: 'II', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 90, qrsNetMm: 9, stDeviationMm: 2.8, stShape: 'convex' },
+    { leadName: 'III', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 90, qrsNetMm: 7, stDeviationMm: 3.4, stShape: 'convex' },
+    { leadName: 'aVF', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 90, qrsNetMm: -6, stDeviationMm: 2.9, stShape: 'convex' },
+    { leadName: 'aVL', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 3, pWaveRatio: 1, prMs: 160, qrsMs: 90, stDeviationMm: -2.0 }
+  ]);
+  if (synInf.territory !== 'inferior') {
+    failures.push(`Synthesis Inferior STEMI failed: ${JSON.stringify(synInf)}`);
+  }
+  const synRbbb = synthesize12LeadFindings([
+    { leadName: 'V1', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 142, qrsNetMm: 5, hasTerminalRPrime: true, stDeviationMm: 0 },
+    { leadName: 'V6', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 142, qrsNetMm: 6, stDeviationMm: 0 }
+  ]);
+  const synLbbb = synthesize12LeadFindings([
+    { leadName: 'V1', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 148, qrsNetMm: -10, stDeviationMm: 0 },
+    { leadName: 'V6', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 148, qrsNetMm: 9, stDeviationMm: 0 }
+  ]);
+  if (synRbbb.bundleBranch !== 'rbbb' || synLbbb.bundleBranch !== 'lbbb') {
+    failures.push(`BBB differentiation failed: RBBB=${synRbbb.bundleBranch}, LBBB=${synLbbb.bundleBranch}`);
+  } else {
+    console.log(`PASS | 12-Lead Synthesis (Anterior STEMI, Inferior STEMI, RBBB, LBBB, Axis)`);
+  }
+
+  // 5. Test XSS Safety & 12-Lead SVG in Standalone HTML Export
+  const html = buildStandaloneEcgHtml([
+    {
+      id: 'xss-1',
+      titleEn: '<img src=x onerror=alert(1)> Test',
+      titleAr: 'عنوان </script><script>alert(2)</script>',
+      source: 'imported_json',
+      conditionId: 'stemi_anterior',
+      heartRateBpm: 90,
+      prMs: 160,
+      qrsMs: 92,
+      qtcFMs: 420,
+      paperSpeedMmPerSec: 50,
+      explanationEn: '<b>bold</b>',
+      explanationAr: '',
+      highYieldAr: '<script>evil()</script>',
+      createdAt: '2026-01-01T00:00:00Z'
+    }
+  ]);
+  if (html.includes('</script><script>alert(2)') || html.includes('<img src=x onerror=alert(1)>') || !html.includes('esc(') || !html.includes('1000 / speed')) {
+    failures.push('Standalone HTML export XSS/caliper check failed');
+  } else {
+    console.log('PASS | Standalone HTML Export (XSS escaped, 12-lead SVG, speed-aware calipers)');
+  }
+
+  // 6. Test parseImportedEcgJson condition validation + v2.8.71 Markdown-escape repair
+  const imp = parseImportedEcgJson('Worked for 8s\n```json\n{"cases":\\[{"titleEn":"Test","conditionId":"fake_dx","qtcFMs":455}\\]}\n```');
+  if (imp.cases.length !== 1 || imp.cases[0].conditionId !== undefined || imp.cases[0].qtcFMs !== 455 || imp.errors.length === 0) {
+    failures.push(`JSON import validation failed: ${JSON.stringify(imp)}`);
+  } else {
+    console.log('PASS | JSON Importer (v2.8.71 chatter/escape repair + strict conditionId validation)');
+  }
+
+  // 7. Test LAD/RAD/Extreme axis generator overrides
+  const ladStrip = generateEcgStrip('nsr', { layout: '12lead', overrideAxisMode: 'lad' });
+  const radStrip = generateEcgStrip('nsr', { layout: '12lead', overrideAxisMode: 'rad' });
+  const qSample = generateDynamicEcgQuestion('axis_leads');
+  if (!ladStrip.leads.some((l) => l.leadName === 'aVF') || !radStrip.leads.some((l) => l.leadName === 'I') || !qSample.strip) {
+    failures.push('Axis generator override check failed');
+  } else {
+    console.log('PASS | Axis Quiz Generator (Normal, LAD, RAD, Extreme vector overrides)');
+  }
+
+  // 8. Sanity check deskew helper returns 0 on flat image
+  const flatInk = new Float32Array(200 * 120);
+  for (let x = 0; x < 200; x += 1) flatInk[60 * 200 + x] = 200;
+  const skew = estimateAutoDeskewDeg(flatInk, 200, 120);
+  if (Math.abs(skew) > 0.5) failures.push(`Auto-deskew false trigger on flat line: ${skew}`);
+  else console.log(`PASS | Auto-deskew stability -> ${skew}°`);
+
+  if (failures.length > 0) {
+    console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
+    process.exit(1);
+  }
+  console.log('\nAll ECG engine benchmarks & safety checks passed!');
+}
+
+run();
