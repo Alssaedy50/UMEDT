@@ -1354,8 +1354,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h2 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                    ECG Digitizer
+                  <h2 className="text-xs font-extrabold text-slate-900 dark:text-white whitespace-nowrap shrink-0">
+                    ECG
                   </h2>
                   <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold whitespace-nowrap">
                     Offline

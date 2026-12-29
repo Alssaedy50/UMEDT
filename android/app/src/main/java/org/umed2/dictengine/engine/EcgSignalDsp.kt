@@ -268,6 +268,29 @@ object EcgSignalDsp {
 
         if (bestLag <= 0) return Pair(-1.0, max(0.0, bestRawCorr))
 
+        // 5:1 Small-to-Large Box Promotion: if bestLag locked onto 1 mm fine lines while 5*bestLag is the bold 5 mm large box, promote it!
+        if (bestLag * 5 <= hi && bestLag * 5 <= acfLen) {
+            var superLag = bestLag * 5
+            var superAcf = -1.0
+            for (cand in max(lo, bestLag * 5 - 3)..min(hi, bestLag * 5 + 3)) {
+                if (cand <= acfLen && acf[cand] > superAcf) {
+                    superAcf = acf[cand]
+                    superLag = cand
+                }
+            }
+            if (superAcf >= max(minCorr, bestRawCorr * 0.80)) {
+                bestLag = superLag
+                bestRawCorr = superAcf
+            }
+        }
+
+        // Verify whether bestLag has a genuine 1 mm sub-grid at bestLag/5
+        val fineCheck = (bestLag / 5.0).roundToInt()
+        val hasFiveToOneSubgrid = fineCheck in 2..acfLen && max(
+            acf[fineCheck],
+            max(if (fineCheck > 2) acf[fineCheck - 1] else 0.0, if (fineCheck + 1 <= acfLen) acf[fineCheck + 1] else 0.0)
+        ) >= 0.18
+
         // Harmonic aliasing guard: snap to fundamental lag/4, lag/3, lag/2 if strong
         for (div in intArrayOf(4, 3, 2)) {
             val sub = (bestLag.toDouble() / div.toDouble()).roundToInt()
@@ -280,7 +303,10 @@ object EcgSignalDsp {
                         subBestLag = cand
                     }
                 }
-                if (subBestAcf >= max(minCorr, bestRawCorr * 0.58)) {
+                val subFine = (subBestLag / 5.0).roundToInt()
+                val subHasFine = subFine in 2..acfLen && acf[subFine] >= 0.18
+                val reqRatio = if (hasFiveToOneSubgrid && !subHasFine) 0.92 else 0.58
+                if (subBestAcf >= max(minCorr, bestRawCorr * reqRatio)) {
                     bestLag = subBestLag
                     bestRawCorr = subBestAcf
                     break
@@ -319,24 +345,24 @@ object EcgSignalDsp {
         val estPxPerMm = w.toDouble() / estWidthMm
         val expectedLagPx = estPxPerMm * 5.0
 
-        val minWidthMm = if (is12LeadGrid) 160.0 else max(25.0, estWidthMm * 0.42)
-        val maxWidthMm = if (is12LeadGrid) 340.0 * max(1.0, speedFactor * 1.1) else max(360.0, estWidthMm * 2.25)
+        val minWidthMm = if (is12LeadGrid) 160.0 else 50.0
+        val maxWidthMm = if (is12LeadGrid) 340.0 * max(1.0, speedFactor * 1.1) else max(285.0, estWidthMm * 1.25)
 
         val minLagX = max(6, floor((w / maxWidthMm) * 5.0).toInt())
-        val maxLagX = min(w / 10, ceil((w / minWidthMm) * 5.0).toInt())
+        val maxLagX = min(w / if (is12LeadGrid) 10 else 6, ceil((w / minWidthMm) * 5.0).toInt())
         val minLagY = max(6, floor(min(minLagX.toDouble(), h / 45.0)).toInt())
-        val maxLagY = min(h / 4, ceil(max(maxLagX * 1.35, h / 6.0)).toInt())
+        val maxLagY = min(h / 3, ceil(max(maxLagX * 1.35, h / 5.0)).toInt())
 
-        val (resX, corrX) = detectGridPitchCombFilter(colProfile, minLagX, maxLagX, expectedLagPx, 0.24)
-        val (resY, corrY) = detectGridPitchCombFilter(rowProfile, minLagY, maxLagY, if (resX > 0) resX * 5.0 else expectedLagPx, 0.20)
+        val (resX, corrX) = detectGridPitchCombFilter(colProfile, minLagX, maxLagX, if (is12LeadGrid) expectedLagPx else -1.0, 0.24)
+        val (resY, corrY) = detectGridPitchCombFilter(rowProfile, minLagY, maxLagY, if (resX > 0) resX * 5.0 else if (is12LeadGrid) expectedLagPx else -1.0, 0.20)
 
         var gridCalibrated = false
         var grid2DLocked = false
         var pxPerMmX = estPxPerMm
         var pxPerMmY = estPxPerMm
 
-        val minValid = max(1.2, estPxPerMm * 0.42)
-        val maxValid = min(48.0, estPxPerMm * 2.35)
+        val minValid = max(1.2, if (is12LeadGrid) estPxPerMm * 0.42 else w.toDouble() / maxWidthMm)
+        val maxValid = min(48.0, if (is12LeadGrid) estPxPerMm * 2.35 else w.toDouble() / minWidthMm)
 
         if (resX in minValid..maxValid) {
             pxPerMmX = resX
@@ -1059,11 +1085,16 @@ object EcgSignalDsp {
         val envHigh = if (sortedEnv.size >= 4) sortedEnv[(sortedEnv.size * 0.92).toInt().coerceIn(0, sortedEnv.lastIndex)] else 1.0
         val spindleRatio = envHigh / max(0.4, envLow)
         val p25Int = activeIntVals[(activeIntVals.size * 0.25).toInt().coerceIn(0, activeIntVals.lastIndex)]
-        val spikiness = maxInt / max(1e-4f, p50Int)
-        val quietBase = maxInt / max(1e-4f, p25Int)
+        val spikiness = p98Int / max(1e-4f, p50Int)
+        val quietBase = p98Int / max(1e-4f, p25Int)
+        var flatBaseSamples = 0
+        for (x in activeStart until activeEnd) {
+            if (abs(signalMm[x]) < 0.75f) flatBaseSamples++
+        }
+        val flatBaselineFrac = flatBaseSamples.toDouble() / max(1, activeEnd - activeStart).toDouble()
         val isRegularMonomorphic = peakCols.size >= 3 && prelimRrCv < 16.0 && quietBase >= 6.0f
         val looksChaotic = !isRegularMonomorphic && zcrHz in 2.2..9.5 && (p2pPx / vertPxMm) >= 3.0 && spikiness < 14.0f && activeSpanSec >= 2.5
-        val isTorsades = looksChaotic && spindleRatio >= 1.95 && zcrHz in 2.2..6.0
+        val isTorsades = looksChaotic && spindleRatio >= 1.80 && zcrHz in 2.2..6.2
         val isVfib = looksChaotic && !isTorsades
 
         data class QrsBounds(val left: Int, val right: Int, val netMm: Double, val minNegMm: Double, val terminalRPrime: Boolean)
@@ -1454,16 +1485,22 @@ object EcgSignalDsp {
             bump("vfib", 92); bump("torsades", 45)
         } else {
             if (heartRateBpm in 60..100 && isRegular && pWaveRatio >= 0.65 && qrsMs in 1..119 && prMs in 115..205 && abs(stDeviationMm) < 1.2) bump("nsr", 82)
-            if (heartRateBpm > 100 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump("sinus_tachy", 76)
-            if (heartRateBpm in 1..59 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump("sinus_brady", 78)
-            if (!isRegular && pWaveRatio < 0.45 && qrsMs < 120 && rrCvPercent >= 12.0) bump("afib", 82)
-            if (!isRegular && pWaveRatio >= 0.65 && prVarMs < 24.0 && qrsMs < 120) bump("sinus_arrhythmia", 68)
-            val isFlutterRate = abs(heartRateBpm - 150) <= 10 || abs(heartRateBpm - 100) <= 6 || abs(heartRateBpm - 75) <= 6
-            if (flutterScore >= 0.44 && qrsMs < 120 && (isFlutterRate || pWaveRatio < 0.75)) {
-                bump("aflutter", 80 + if (isFlutterRate) 10 else 0)
+            val looksMonomorphicVtach = heartRateBpm >= 135 && isRegular &&
+                (qrsMs >= 120 || (qrsMs >= 105 && flatBaselineFrac < 0.30 && (p2pPx / vertPxMm) >= 5.0))
+            if (looksMonomorphicVtach) {
+                bump("vtach", 92)
+                bump("svt", 48)
+            } else {
+                if (heartRateBpm > 100 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump("sinus_tachy", 76)
+                if (heartRateBpm in 1..59 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump("sinus_brady", 78)
+                if (!isRegular && pWaveRatio < 0.45 && qrsMs < 120 && rrCvPercent >= 12.0) bump("afib", 82)
+                if (!isRegular && pWaveRatio >= 0.65 && prVarMs < 24.0 && qrsMs < 120) bump("sinus_arrhythmia", 68)
+                val isFlutterRate = abs(heartRateBpm - 150) <= 10 || abs(heartRateBpm - 100) <= 6 || abs(heartRateBpm - 75) <= 6
+                if (flutterScore >= 0.44 && qrsMs < 120 && (isFlutterRate || pWaveRatio < 0.75)) {
+                    bump("aflutter", 80 + if (isFlutterRate) 10 else 0)
+                }
+                if (heartRateBpm >= 145 && isRegular && pWaveRatio < 0.45 && qrsMs < 120 && flutterScore < 0.42) bump("svt", 76)
             }
-            if (heartRateBpm >= 145 && isRegular && pWaveRatio < 0.45 && qrsMs < 120 && flutterScore < 0.42) bump("svt", 76)
-            if (qrsMs >= 120 && heartRateBpm >= 135 && isRegular) bump("vtach", 86)
             if (qrsMs >= 120 && heartRateBpm in 1..134) {
                 if (isV1 && hasTerminalRPrime) bump("rbbb", 80)
                 else if (isV1 && qrsNetMm < -1.0) bump("lbbb", 80)
@@ -1476,13 +1513,15 @@ object EcgSignalDsp {
             if (pvcCount >= 1) bump("pvc", 68)
             if (pacCount >= 1) bump("pac", 64)
             if (prMs in 1..117 && qrsMs >= 108 && isRegular && pWaveRatio >= 0.6) bump("wpw", 70)
-            if (stDeviationMm >= 1.5) {
-                if (isInfLead) bump("stemi_inferior", 78) else bump("stemi_anterior", 74)
-                bump("pericarditis", if (stShape == "concave") 72 else 42)
-            } else if (stDeviationMm <= -1.0) {
-                bump("hypokalemia", 52)
+            if (!looksMonomorphicVtach) {
+                if (stDeviationMm >= 1.5) {
+                    if (isInfLead) bump("stemi_inferior", 78) else bump("stemi_anterior", 74)
+                    bump("pericarditis", if (stShape == "concave") 72 else 42)
+                } else if (stDeviationMm <= -1.0) {
+                    bump("hypokalemia", 52)
+                }
+                if (tToRRatio >= 0.58 && qrsMs < 140) bump("hyperkalemia", 72)
             }
-            if (tToRRatio >= 0.58 && qrsMs < 140) bump("hyperkalemia", 72)
             if (qtcFMs >= 470 || qtcMs >= 490) bump("torsades", 58)
             if (scoreMap.isEmpty()) bump("nsr", 25)
         }

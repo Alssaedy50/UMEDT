@@ -281,7 +281,35 @@ export function detectGridPitchCombFilter(
 
   if (bestLag <= 0) return { pxPerMm: -1, corr: Math.max(0, bestRawCorr) };
 
+  // 5:1 Small-to-Large Box Promotion: if bestLag locked onto 1 mm fine grid lines while 5*bestLag is the bold 5 mm large box, promote it!
+  if (bestLag * 5 <= hi && bestLag * 5 <= acfLen) {
+    let superLag = bestLag * 5;
+    let superAcf = -1;
+    for (let cand = Math.max(lo, bestLag * 5 - 3); cand <= Math.min(hi, bestLag * 5 + 3); cand += 1) {
+      if (cand <= acfLen && acf[cand] > superAcf) {
+        superAcf = acf[cand];
+        superLag = cand;
+      }
+    }
+    if (superAcf >= Math.max(minCorr, bestRawCorr * 0.80)) {
+      bestLag = superLag;
+      bestRawCorr = superAcf;
+    }
+  }
+
+  // Verify whether bestLag has a genuine 1 mm sub-grid at bestLag/5 (proves bestLag is a true 5 mm large box!)
+  const fineCheck = Math.round(bestLag / 5);
+  const hasFiveToOneSubgrid =
+    fineCheck >= 2 &&
+    fineCheck <= acfLen &&
+    Math.max(
+      acf[fineCheck],
+      fineCheck > 2 ? acf[fineCheck - 1] : 0,
+      fineCheck + 1 <= acfLen ? acf[fineCheck + 1] : 0
+    ) >= 0.18;
+
   // Harmonic aliasing guard: snap to fundamental lag/4, lag/3, lag/2 if strong comb peak exists there
+  // (Skip dividing down if bestLag already confirmed a 5:1 fine sub-grid unless the sub-lag ALSO has a 5:1 sub-grid!)
   for (const div of [4, 3, 2]) {
     const sub = Math.round(bestLag / div);
     if (sub >= lo) {
@@ -293,7 +321,10 @@ export function detectGridPitchCombFilter(
           subBestLag = cand;
         }
       }
-      if (subBestAcf >= Math.max(minCorr, bestRawCorr * 0.58)) {
+      const subFine = Math.round(subBestLag / 5);
+      const subHasFine = subFine >= 2 && subFine <= acfLen && acf[subFine] >= 0.18;
+      const reqRatio = hasFiveToOneSubgrid && !subHasFine ? 0.92 : 0.58;
+      if (subBestAcf >= Math.max(minCorr, bestRawCorr * reqRatio)) {
         bestLag = subBestLag;
         bestRawCorr = subBestAcf;
         break;
@@ -336,25 +367,27 @@ export function calibrateGlobalGrid2D(
   const estPxPerMm = w / estWidthMm;
   const expectedLagPx = estPxPerMm * 5.0;
 
-  // Constrain lag range using physical priors (never lock onto huge harmonic boxes like 13 px/mm on a 600px 10s sheet!)
-  const minWidthMm = (is12LeadGrid ? 160 : Math.max(25, estWidthMm * 0.42)) * (is12LeadGrid ? 1 : 1);
-  const maxWidthMm = is12LeadGrid ? 340 * Math.max(1, speedFactor * 1.1) : Math.max(360, estWidthMm * 2.25);
+  // Constrain lag range using physical priors:
+  // 12-lead sheets span ~160-340 mm; single-lead zoomed strips span ~50-285 mm (2.0s to 11.4s @ 25 mm/s) regardless of UI default!
+  const minWidthMm = is12LeadGrid ? 160 : 50;
+  const maxWidthMm = is12LeadGrid ? 340 * Math.max(1, speedFactor * 1.1) : Math.max(285, estWidthMm * 1.25);
 
   const minLagX = Math.max(6, Math.floor((w / maxWidthMm) * 5.0));
-  const maxLagX = Math.min(Math.floor(w / 10), Math.ceil((w / minWidthMm) * 5.0));
+  const maxLagX = Math.min(Math.floor(w / (is12LeadGrid ? 10 : 6)), Math.ceil((w / minWidthMm) * 5.0));
   const minLagY = Math.max(6, Math.floor(Math.min(minLagX, h / 45)));
-  const maxLagY = Math.min(Math.floor(h / 4), Math.ceil(Math.max(maxLagX * 1.35, h / 6)));
+  const maxLagY = Math.min(Math.floor(h / 3), Math.ceil(Math.max(maxLagX * 1.35, h / 5)));
 
-  const resX = detectGridPitchCombFilter(colProfile, minLagX, maxLagX, expectedLagPx, 0.24);
-  const resY = detectGridPitchCombFilter(rowProfile, minLagY, maxLagY, resX.pxPerMm > 0 ? resX.pxPerMm * 5.0 : expectedLagPx, 0.20);
+  // For single-strip images, do not penalize zoomed 3s strips when UI default is 10s (pass expectedLagPx = -1)
+  const resX = detectGridPitchCombFilter(colProfile, minLagX, maxLagX, is12LeadGrid ? expectedLagPx : -1, 0.24);
+  const resY = detectGridPitchCombFilter(rowProfile, minLagY, maxLagY, resX.pxPerMm > 0 ? resX.pxPerMm * 5.0 : (is12LeadGrid ? expectedLagPx : -1), 0.20);
 
   let gridCalibrated = false;
   let grid2DLocked = false;
   let pxPerMmX = estPxPerMm;
   let pxPerMmY = estPxPerMm;
 
-  const minValidPxMm = Math.max(1.2, estPxPerMm * 0.42);
-  const maxValidPxMm = Math.min(48.0, estPxPerMm * 2.35);
+  const minValidPxMm = Math.max(1.2, is12LeadGrid ? estPxPerMm * 0.42 : w / maxWidthMm);
+  const maxValidPxMm = Math.min(48.0, is12LeadGrid ? estPxPerMm * 2.35 : w / minWidthMm);
 
   if (resX.pxPerMm >= minValidPxMm && resX.pxPerMm <= maxValidPxMm) {
     pxPerMmX = resX.pxPerMm;
@@ -1501,8 +1534,14 @@ export function analyzeSignalFromTrace(params: {
   const spindleRatio = envHigh / Math.max(0.4, envLow);
   const p50Int = activeIntVals[Math.floor(activeIntVals.length * 0.5)] ?? 0;
   const p25Int = activeIntVals[Math.floor(activeIntVals.length * 0.25)] ?? 0;
-  const spikiness = maxInt / Math.max(1e-4, p50Int);
-  const quietBase = maxInt / Math.max(1e-4, p25Int);
+  // Use p98Int so 1-2px trace glitches on zoomed Torsades strips never inflate spikiness
+  const spikiness = p98Int / Math.max(1e-4, p50Int);
+  const quietBase = p98Int / Math.max(1e-4, p25Int);
+  let flatBaseSamples = 0;
+  for (let x = activeStart; x < activeEnd; x += 1) {
+    if (Math.abs(signalMm[x]) < 0.75) flatBaseSamples += 1;
+  }
+  const flatBaselineFrac = flatBaseSamples / Math.max(1, activeEnd - activeStart);
   // True chaotic VF/Torsades lacks discrete regular high-crest QRS complexes
   const isRegularMonomorphic = peakCols.length >= 3 && prelimRrCv < 16.0 && quietBase >= 6.0;
   const looksChaotic =
@@ -1512,7 +1551,7 @@ export function analyzeSignalFromTrace(params: {
     p2pPx / verticalPxPerMm >= 3.0 &&
     spikiness < 14.0 &&
     activeSpanSec >= 2.5;
-  const isTorsades = looksChaotic && spindleRatio >= 1.95 && zcrHz >= 2.2 && zcrHz <= 6.0;
+  const isTorsades = looksChaotic && spindleRatio >= 1.80 && zcrHz >= 2.2 && zcrHz <= 6.2;
   const isVfib = looksChaotic && !isTorsades;
 
   // Helper: multi-lobe QRS delineation that ALSO stops cleanly at flat elevated ST plateaus (STEMI J-point!)
@@ -1978,16 +2017,24 @@ export function analyzeSignalFromTrace(params: {
     if (heartRateBpm >= 60 && heartRateBpm <= 100 && isRegular && pWaveRatio >= 0.65 && qrsMs > 0 && qrsMs < 120 && prMs >= 115 && prMs <= 205 && Math.abs(stDeviationMm) < 1.2) {
       bump('nsr', 82);
     }
-    if (heartRateBpm > 100 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump('sinus_tachy', 76);
-    if (heartRateBpm > 0 && heartRateBpm < 60 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump('sinus_brady', 78);
-    if (!isRegular && pWaveRatio < 0.45 && qrsMs < 120 && rrCvPercent >= 12) bump('afib', 82);
-    if (!isRegular && pWaveRatio >= 0.65 && prVarMs < 24 && qrsMs < 120) bump('sinus_arrhythmia', 68);
-    const isFlutterRate = Math.abs(heartRateBpm - 150) <= 10 || Math.abs(heartRateBpm - 100) <= 6 || Math.abs(heartRateBpm - 75) <= 6;
-    if (flutterScore >= 0.44 && qrsMs < 120 && (isFlutterRate || pWaveRatio < 0.75)) {
-      bump('aflutter', 80 + (isFlutterRate ? 10 : 0));
+    const looksMonomorphicVtach =
+      heartRateBpm >= 135 &&
+      isRegular &&
+      (qrsMs >= 120 || (qrsMs >= 105 && flatBaselineFrac < 0.30 && p2pPx / verticalPxPerMm >= 5.0));
+    if (looksMonomorphicVtach) {
+      bump('vtach', 92);
+      bump('svt', 48);
+    } else {
+      if (heartRateBpm > 100 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump('sinus_tachy', 76);
+      if (heartRateBpm > 0 && heartRateBpm < 60 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump('sinus_brady', 78);
+      if (!isRegular && pWaveRatio < 0.45 && qrsMs < 120 && rrCvPercent >= 12) bump('afib', 82);
+      if (!isRegular && pWaveRatio >= 0.65 && prVarMs < 24 && qrsMs < 120) bump('sinus_arrhythmia', 68);
+      const isFlutterRate = Math.abs(heartRateBpm - 150) <= 10 || Math.abs(heartRateBpm - 100) <= 6 || Math.abs(heartRateBpm - 75) <= 6;
+      if (flutterScore >= 0.44 && qrsMs < 120 && (isFlutterRate || pWaveRatio < 0.75)) {
+        bump('aflutter', 80 + (isFlutterRate ? 10 : 0));
+      }
+      if (heartRateBpm >= 145 && isRegular && pWaveRatio < 0.45 && qrsMs < 120 && flutterScore < 0.42) bump('svt', 76);
     }
-    if (heartRateBpm >= 145 && isRegular && pWaveRatio < 0.45 && qrsMs < 120 && flutterScore < 0.42) bump('svt', 76);
-    if (qrsMs >= 120 && heartRateBpm >= 135 && isRegular) bump('vtach', 86);
     if (qrsMs >= 120 && heartRateBpm < 135 && heartRateBpm > 0) {
       if (isV1 && hasTerminalRPrime) bump('rbbb', 80);
       else if (isV1 && qrsNetMm < -1.0) bump('lbbb', 80);
@@ -2008,14 +2055,16 @@ export function analyzeSignalFromTrace(params: {
     const singleLooksLbbb = qrsMs >= 120 && isV1 && qrsNetMm < -1.0 && !hasTerminalRPrime;
     const singleSgarbossaRatio = singleLooksLbbb && qrsMinNegMm < -1.0 ? stDeviationMm / Math.abs(qrsMinNegMm) : 0;
     const stElevThresh = isV1 ? 2.0 : 1.0;
-    if (stDeviationMm >= stElevThresh && (!singleLooksLbbb || singleSgarbossaRatio > 0.25)) {
-      if (isInfLead) bump('stemi_inferior', 78);
-      else bump('stemi_anterior', 74);
-      if (stShape === 'concave' && stDeviationMm < 2.5) bump('pericarditis', 58);
-    } else if (stDeviationMm <= -1.0 && !singleLooksLbbb) {
-      bump('hypokalemia', 52);
+    if (!looksMonomorphicVtach) {
+      if (stDeviationMm >= stElevThresh && (!singleLooksLbbb || singleSgarbossaRatio > 0.25)) {
+        if (isInfLead) bump('stemi_inferior', 78);
+        else bump('stemi_anterior', 74);
+        if (stShape === 'concave' && stDeviationMm < 2.5) bump('pericarditis', 58);
+      } else if (stDeviationMm <= -1.0 && !singleLooksLbbb) {
+        bump('hypokalemia', 52);
+      }
+      if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && qrsMs < 120 && !singleLooksLbbb) bump('hyperkalemia', 72);
     }
-    if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && qrsMs < 120 && !singleLooksLbbb) bump('hyperkalemia', 72);
     if (qtcFMs >= 470 || qtcMs >= 490) bump('torsades', 58);
     if (scoreMap.size === 0) bump('nsr', 25);
   }
@@ -2316,6 +2365,32 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
   const concaveCount = allElev.filter((l) => l.stShape === 'concave').length;
   const convexCount = allElev.filter((l) => l.stShape === 'convex').length;
 
+  // LVH Voltage Criteria (Sokolow-Lyon & Cornell) — detects LVH and guards against secondary concave V1-V3 STEMI mimics
+  const sDepthV1 = Math.abs(Math.min(0, v1Lead?.qrsMinNegMm ?? v1Lead?.qrsNetMm ?? 0));
+  const sDepthV2 = Math.abs(Math.min(0, byName.get('V2')?.qrsMinNegMm ?? byName.get('V2')?.qrsNetMm ?? 0));
+  const sDepthV3 = Math.abs(Math.min(0, byName.get('V3')?.qrsMinNegMm ?? byName.get('V3')?.qrsNetMm ?? 0));
+  const rHeightV5 = Math.max(0, v5Lead?.qrsMaxPosMm ?? v5Lead?.qrsNetMm ?? 0);
+  const rHeightV6 = Math.max(0, v6Lead?.qrsMaxPosMm ?? v6Lead?.qrsNetMm ?? 0);
+  const rHeightAvl = Math.max(0, byName.get('aVL')?.qrsMaxPosMm ?? byName.get('aVL')?.qrsNetMm ?? 0);
+  const sokolowMm = Math.max(sDepthV1, sDepthV2) + Math.max(rHeightV5, rHeightV6);
+  const cornellMm = rHeightAvl + sDepthV3;
+  const hasLvhPattern =
+    bundleBranch === 'none' &&
+    (sokolowMm >= 28 ||
+      cornellMm >= 22 ||
+      (axisQuadrant === 'lad' && Math.max(sDepthV1, sDepthV2) >= 7.5 && Math.max(rHeightV5, rHeightV6, rHeightAvl) >= 8.5));
+  const antOnlyV1toV3 = antElev.length >= 2 && !antElev.includes('V4') && latElev.length === 0;
+  const lvhSecondaryStMimic =
+    hasLvhPattern &&
+    antOnlyV1toV3 &&
+    infDepr.length === 0 &&
+    convexCount === 0 &&
+    antElev.every((n) => {
+      const ld = byName.get(n);
+      const sD = Math.abs(Math.min(0, ld?.qrsMinNegMm ?? ld?.qrsNetMm ?? 0));
+      return sD < 2.0 ? (ld?.stDeviationMm ?? 0) <= 3.2 : (ld?.stDeviationMm ?? 0) / sD <= 0.30;
+    });
+
   let territory: EcgMultiLeadSynthesis['territory'] = 'none';
   let sgarbossaPositive = false;
 
@@ -2357,9 +2432,11 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     } else if (antElev.length >= 2 && latElev.length >= 2) {
       territory = 'anterolateral';
       bullets.push(`Contiguous ST elevation (J+20ms) in ${[...antElev, ...latElev].join(', ')}${infDepr.length >= 1 ? ` with reciprocal depression in ${infDepr.join(', ')}` : ''}.`);
-    } else if (antElev.length >= 2) {
+    } else if (antElev.length >= 2 && !lvhSecondaryStMimic) {
       territory = 'anterior';
       bullets.push(`Contiguous ST elevation (J+20ms) in ${antElev.join(', ')}${infDepr.length >= 1 ? ` with reciprocal inferior depression (${infDepr.join(', ')})` : ''}.`);
+    } else if (lvhSecondaryStMimic) {
+      bullets.push(`Left Ventricular Hypertrophy (LVH) voltage with secondary concave ST elevation in ${antElev.join(', ')} (no reciprocal depression — classic STEMI mimic).`);
     } else if (infElev.length >= 2) {
       territory = 'inferior';
       bullets.push(`Contiguous ST elevation (J+20ms) in ${infElev.join(', ')}${latDepr.length >= 1 ? ` with reciprocal depression in ${latDepr.join(', ')}` : ''}.`);
@@ -2521,6 +2598,17 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     primaryConclusion = `Wide QRS / IVCD (~${consensusQrs} ms)`;
     primaryConditionId = 'lbbb';
     addDiff('lbbb', 'Intraventricular Conduction Delay (IVCD)', 72, 'strong');
+  } else if (hasLvhPattern) {
+    primaryConclusion = axisQuadrant === 'lad'
+      ? 'Left Ventricular Hypertrophy (LVH) + Left Axis Deviation'
+      : 'Left Ventricular Hypertrophy (LVH) Pattern';
+    primaryConditionId = 'nsr';
+    if (!lvhSecondaryStMimic) {
+      bullets.push(`LVH voltage criteria met (Sokolow-Lyon ~${round1(sokolowMm)} mm, Cornell ~${round1(cornellMm)} mm).`);
+    }
+    addDiff('nsr', primaryConclusion, 82, 'strong');
+    if (lvhSecondaryStMimic) addDiff('stemi_anterior', 'Rule Out Anterior STEMI (vs LVH Mimic)', 44, 'rule_out');
+    if (consensusPr > 205) addDiff('av_block_1', 'First-Degree AV Block', 56, 'consider');
   } else if (hasPPulmonale || hasRvhPattern) {
     primaryConclusion = hasPPulmonale && hasRvhPattern
       ? 'P pulmonale (RAE) + Right Axis Deviation / RVH Pattern'
