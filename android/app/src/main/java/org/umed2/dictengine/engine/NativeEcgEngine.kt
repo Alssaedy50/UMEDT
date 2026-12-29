@@ -13,17 +13,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * 100% Offline Clinical-Grade Native Kotlin ECG Image Digitizer & Signal Analyzer.
+ * 100% Offline Classical Biomedical ECG Image Digitizer & Clinical Feature Engine (No AI/LLM).
  *
- * Biomedical Signal Processing Pipeline:
- * 1. Decode uploaded ECG strip/sheet photo safely with memory-bounded downsampling.
- * 2. Adaptive local background contrast + multi-color ECG grid suppression (pink/red/orange/cyan/green/gray).
- * 3. Tight single-row lead isolation via smoothed horizontal ink projection (avoiding multi-row bleed).
- * 4. Viterbi Dynamic-Programming continuous waveform tracker y(x) (ignores text labels, borders & adjacent rows).
- * 5. 3-point median impulse denoiser + sliding-median baseline wander removal.
- * 6. Robust percentile vertical calibration (prevents top/bottom clipping while preserving morphology).
- * 7. Physiological Pan-Tompkins derivative + moving-window integration R-peak detector with prominence & refractory gates.
- * 8. Outlier-resistant HR (BPM), R-R regularity (CV%), slope-based QRS width (ms), and PR-referenced ST deviation (mm).
+ * Pipeline:
+ * 1. Decode uploaded ECG photo safely with memory-bounded downsampling + optional interactive crop ROI.
+ * 2. Autocorrelation Grid-Pitch Calibration (measures exact px/mm directly from red/pink/gray ECG paper grid).
+ * 3. Adaptive illumination baseline + multi-color ECG grid suppression (pink/red/orange/cyan/green/light-gray).
+ * 4. Tight single-row lead isolation via smoothed horizontal projection (or exact user-selected ROI).
+ * 5. Viterbi Dynamic-Programming continuous waveform tracker y(x) (blocks row-jumps, labels & border artifacts).
+ * 6. 3-point median impulse denoiser + sliding-median baseline wander removal.
+ * 7. Calibration Pulse Detector & Isolation (ignores rectangular 10mm x 5mm left-edge pulse in HR/QRS/ST).
+ * 8. Robust percentile vertical calibration (zero square-top clipping).
+ * 9. Physiological Pan-Tompkins R-peak detector with prominence & refractory gating.
+ * 10. Classical Wave-Feature Extractor: P-wave presence & PR interval (ms), PR variability (Wenckebach detection),
+ *     QRS width (ms), PR-referenced ST deviation (mm at J+60ms), T-wave peak & T/R ratio, QT & Bazett QTc (ms).
+ * 11. Deterministic Multi-Feature Differential Scoring Model (ranks probable clinical rhythms with exact numerical evidence).
  */
 object NativeEcgEngine {
 
@@ -34,7 +38,11 @@ object NativeEcgEngine {
         base64Image: String?,
         paperSpeedMmPerSec: Double = 25.0,
         stripDurationSec: Double = 6.0,
-        bandMode: String = "auto"
+        bandMode: String = "auto",
+        cropTopRatio: Double = -1.0,
+        cropBottomRatio: Double = -1.0,
+        cropLeftRatio: Double = -1.0,
+        cropRightRatio: Double = -1.0
     ): String {
         val result = JSONObject()
         try {
@@ -63,7 +71,7 @@ object NativeEcgEngine {
             }
 
             var sampleSize = 1
-            while (srcW / sampleSize > 1050 || srcH / sampleSize > 850) {
+            while (srcW / sampleSize > 1100 || srcH / sampleSize > 900) {
                 sampleSize *= 2
             }
 
@@ -74,13 +82,31 @@ object NativeEcgEngine {
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
                 ?: return errorJson("Failed to decode ECG bitmap")
 
-            val w = bitmap.width
-            val h = bitmap.height
-            val pixels = IntArray(w * h)
-            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            val fullW = bitmap.width
+            val fullH = bitmap.height
+            val fullPixels = IntArray(fullW * fullH)
+            bitmap.getPixels(fullPixels, 0, fullW, 0, 0, fullW, fullH)
             bitmap.recycle()
 
-            // Step 1: Adaptive luminance baseline + multi-color ECG paper grid suppression
+            // Optional horizontal crop (e.g., isolate one column or trim white margins)
+            val hasCustomCropX = cropLeftRatio in 0.0..0.9 && cropRightRatio in 0.1..1.0 && (cropRightRatio - cropLeftRatio) >= 0.18
+            val xStart = if (hasCustomCropX) (fullW * cropLeftRatio).roundToInt().coerceIn(0, fullW - 20) else 0
+            val xEnd = if (hasCustomCropX) (fullW * cropRightRatio).roundToInt().coerceIn(xStart + 20, fullW) else fullW
+            val w = xEnd - xStart
+            val h = fullH
+
+            // Build cropped pixel view for fast processing
+            val pixels = if (xStart == 0 && w == fullW) {
+                fullPixels
+            } else {
+                val cropped = IntArray(w * h)
+                for (y in 0 until h) {
+                    System.arraycopy(fullPixels, y * fullW + xStart, cropped, y * w, w)
+                }
+                cropped
+            }
+
+            // Step 1: Adaptive luminance baseline + multi-color ECG paper grid suppression + grid-mask capture
             var lumSum = 0.0
             var lumCount = 0
             val sampleStep = max(1, (w * h) / 4000)
@@ -96,6 +122,7 @@ object NativeEcgEngine {
 
             val ink = FloatArray(w * h)
             val rowEnergy = FloatArray(h)
+            val gridColProfile = FloatArray(w)
             val marginX = max(2, (w * 0.03f).roundToInt())
 
             for (y in 0 until h) {
@@ -108,9 +135,14 @@ object NativeEcgEngine {
                     val b = Color.blue(c)
                     val lum = 0.299f * r + 0.587f * g + 0.114f * b
 
-                    // Suppress red/pink/orange grid lines & green/cyan grid lines
-                    val isRedPinkGrid = (r - g > 18 && r - b > 14 && lum > 72f)
+                    val redExcess = r - (g + b) * 0.5f
+                    val isRedPinkGrid = (r - g > 16 && r - b > 12 && lum > 72f)
                     val isGreenCyanGrid = ((g - r > 18 || b - r > 22) && lum > 85f)
+
+                    if (isRedPinkGrid && redExcess > 18f) {
+                        gridColProfile[x] += redExcess
+                    }
+
                     val maxCh = max(r, max(g, b))
                     val minCh = min(r, min(g, b))
                     val saturation = maxCh - minCh
@@ -119,7 +151,6 @@ object NativeEcgEngine {
                         isRedPinkGrid || isGreenCyanGrid -> 0f
                         lum < darkThresh -> {
                             val darkness = (darkThresh - lum) / max(1f, darkThresh)
-                            // Boost neutral dark ink (black/charcoal/dark navy)
                             val neutralBoost = if (saturation < 42) 1.35f else 0.9f
                             (darkness * 220f * neutralBoost).coerceIn(0f, 255f)
                         }
@@ -133,86 +164,135 @@ object NativeEcgEngine {
                 rowEnergy[y] = rSum
             }
 
-            // Step 2: Tight single-row lead isolation via smoothed horizontal projection
-            val aspect = w.toFloat() / max(1, h).toFloat()
-            // Wide single-strip photo uses larger relative height; tall multi-row 12-lead sheet uses tighter band
-            val targetBandFrac = when {
-                aspect >= 2.6f -> 0.56f
-                aspect >= 1.8f -> 0.30f
-                else -> 0.23f
-            }
-            val bandHeight = max(24, min(h, (h * targetBandFrac).roundToInt()))
-            val normalizedBand = bandMode.lowercase().trim()
+            // Step 2: Autocorrelation Grid-Pitch Calibration (detects 5mm large box spacing directly from red/pink grid)
+            val safeSpeed = if (paperSpeedMmPerSec in 10.0..50.0) paperSpeedMmPerSec else 25.0
+            val safeDur = if (stripDurationSec in 2.0..15.0) stripDurationSec else 6.0
+            val estWidthMm = (safeSpeed * safeDur).toFloat()
+            val estPxPerMm = w.toFloat() / estWidthMm
 
-            val searchMinY: Int
-            val searchMaxY: Int
-            when (normalizedBand) {
-                "top" -> {
-                    searchMinY = (h * 0.02f).roundToInt()
-                    searchMaxY = max(searchMinY, (h * 0.38f).roundToInt() - bandHeight)
-                }
-                "middle" -> {
-                    searchMinY = (h * 0.28f).roundToInt()
-                    searchMaxY = max(searchMinY, (h * 0.72f).roundToInt() - bandHeight)
-                }
-                "bottom" -> {
-                    searchMinY = (h * 0.58f).roundToInt()
-                    searchMaxY = max(searchMinY, h - bandHeight)
-                }
-                else -> {
-                    searchMinY = (h * 0.06f).roundToInt()
-                    searchMaxY = max(searchMinY, (h * 0.94f).roundToInt() - bandHeight)
+            var gridCalibrated = false
+            var pxPerMm = estPxPerMm
+            val gMean = gridColProfile.average().toFloat()
+            if (gMean > 0.5f && w >= 160) {
+                val gc = FloatArray(w) { x -> gridColProfile[x] - gMean }
+                var zeroLag = 0.0
+                for (v in gc) zeroLag += v.toDouble() * v.toDouble()
+                if (zeroLag > 1.0) {
+                    // Expected 5mm large box pitch bounds (pixels)
+                    val minLag = max(8, (w / 60.0).roundToInt())
+                    val maxLag = min(w / 5, (w / 8.0).roundToInt())
+                    var bestLag = -1
+                    var bestCorr = 0.0
+                    for (lag in minLag..maxLag) {
+                        var sum = 0.0
+                        val limit = w - lag
+                        for (x in 0 until limit) {
+                            sum += gc[x].toDouble() * gc[x + lag].toDouble()
+                        }
+                        val normCorr = sum / (zeroLag * (limit.toDouble() / w.toDouble()))
+                        if (normCorr > bestCorr) {
+                            bestCorr = normCorr
+                            bestLag = lag
+                        }
+                    }
+                    // High periodicity lock: confirm lag corresponds to 5mm large box
+                    if (bestLag > 0 && bestCorr >= 0.32) {
+                        val candidatePxPerMm = bestLag.toFloat() / 5.0f
+                        if (candidatePxPerMm >= 1.5f && candidatePxPerMm <= 45.0f) {
+                            pxPerMm = candidatePxPerMm
+                            gridCalibrated = true
+                        }
+                    }
                 }
             }
+            val widthMm = (w.toFloat() / max(0.5f, pxPerMm)).coerceIn(40f, 320f)
+            val effectiveDurationSec = (widthMm.toDouble() / safeSpeed).coerceIn(1.5, 16.0)
 
-            // Smooth rowEnergy to find the cleanest horizontal lead baseline center
-            val smoothRow = FloatArray(h)
-            val rWin = max(2, bandHeight / 10)
-            for (y in 0 until h) {
-                var s = 0f
-                var cnt = 0
-                val yA = max(0, y - rWin)
-                val yB = min(h - 1, y + rWin)
-                for (yy in yA..yB) {
-                    s += rowEnergy[yy]
-                    cnt++
-                }
-                smoothRow[y] = s / max(1, cnt)
-            }
+            // Step 3: Tight single-row lead isolation (supports exact custom crop OR Auto/Top/Mid/Bottom)
+            val hasCustomCropY = cropTopRatio in 0.0..0.92 && cropBottomRatio in 0.08..1.0 && (cropBottomRatio - cropTopRatio) >= 0.08
+            val bestBandTop: Int
+            val bandBottom: Int
 
-            var bestBandTop = ((searchMinY + searchMaxY) / 2).coerceIn(0, max(0, h - bandHeight))
-            var bestBandScore = -1f
-            val stepY = max(1, h / 120)
-            var y0 = searchMinY.coerceIn(0, max(0, h - bandHeight))
-            val yLimit = searchMaxY.coerceIn(0, max(0, h - bandHeight))
-            while (y0 <= yLimit) {
-                // Score prefers concentrated trace near center of band (quiet top/bottom edges avoid splitting 2 rows)
-                val centerY = y0 + bandHeight / 2
-                var coreSum = 0f
-                var edgeSum = 0f
-                for (yy in y0 until y0 + bandHeight) {
-                    val distFrac = abs(yy - centerY).toFloat() / max(1f, bandHeight / 2f)
-                    if (distFrac < 0.62f) coreSum += smoothRow[yy]
-                    else edgeSum += smoothRow[yy]
+            if (hasCustomCropY) {
+                bestBandTop = (h * cropTopRatio).roundToInt().coerceIn(0, h - 16)
+                bandBottom = (h * cropBottomRatio).roundToInt().coerceIn(bestBandTop + 15, h - 1)
+            } else {
+                val aspect = w.toFloat() / max(1, h).toFloat()
+                val targetBandFrac = when {
+                    aspect >= 2.6f -> 0.56f
+                    aspect >= 1.8f -> 0.30f
+                    else -> 0.23f
                 }
-                val isolationScore = coreSum - edgeSum * 0.35f
-                if (isolationScore > bestBandScore) {
-                    bestBandScore = isolationScore
-                    bestBandTop = y0
+                val bandHeight = max(24, min(h, (h * targetBandFrac).roundToInt()))
+                val normalizedBand = bandMode.lowercase().trim()
+
+                val searchMinY: Int
+                val searchMaxY: Int
+                when (normalizedBand) {
+                    "top" -> {
+                        searchMinY = (h * 0.02f).roundToInt()
+                        searchMaxY = max(searchMinY, (h * 0.38f).roundToInt() - bandHeight)
+                    }
+                    "middle" -> {
+                        searchMinY = (h * 0.28f).roundToInt()
+                        searchMaxY = max(searchMinY, (h * 0.72f).roundToInt() - bandHeight)
+                    }
+                    "bottom" -> {
+                        searchMinY = (h * 0.58f).roundToInt()
+                        searchMaxY = max(searchMinY, h - bandHeight)
+                    }
+                    else -> {
+                        searchMinY = (h * 0.06f).roundToInt()
+                        searchMaxY = max(searchMinY, (h * 0.94f).roundToInt() - bandHeight)
+                    }
                 }
-                y0 += stepY
+
+                val smoothRow = FloatArray(h)
+                val rWin = max(2, bandHeight / 10)
+                for (y in 0 until h) {
+                    var s = 0f
+                    var cnt = 0
+                    val yA = max(0, y - rWin)
+                    val yB = min(h - 1, y + rWin)
+                    for (yy in yA..yB) {
+                        s += rowEnergy[yy]
+                        cnt++
+                    }
+                    smoothRow[y] = s / max(1, cnt)
+                }
+
+                var candTop = ((searchMinY + searchMaxY) / 2).coerceIn(0, max(0, h - bandHeight))
+                var bestBandScore = -1f
+                val stepY = max(1, h / 120)
+                var y0 = searchMinY.coerceIn(0, max(0, h - bandHeight))
+                val yLimit = searchMaxY.coerceIn(0, max(0, h - bandHeight))
+                while (y0 <= yLimit) {
+                    val centerY = y0 + bandHeight / 2
+                    var coreSum = 0f
+                    var edgeSum = 0f
+                    for (yy in y0 until y0 + bandHeight) {
+                        val distFrac = abs(yy - centerY).toFloat() / max(1f, bandHeight / 2f)
+                        if (distFrac < 0.62f) coreSum += smoothRow[yy]
+                        else edgeSum += smoothRow[yy]
+                    }
+                    val isolationScore = coreSum - edgeSum * 0.35f
+                    if (isolationScore > bestBandScore) {
+                        bestBandScore = isolationScore
+                        candTop = y0
+                    }
+                    y0 += stepY
+                }
+                bestBandTop = candTop
+                bandBottom = min(h - 1, bestBandTop + bandHeight - 1)
             }
-            val bandBottom = min(h - 1, bestBandTop + bandHeight - 1)
             val actualBandH = max(8, bandBottom - bestBandTop + 1)
 
-            // Step 3: Viterbi Dynamic-Programming Continuous Waveform Tracker
-            // Downsample vertically to <= 120 states for fast O(w * states * window) execution (< 35ms)
+            // Step 4: Viterbi Dynamic-Programming Continuous Waveform Tracker
             val states = min(actualBandH, 120)
             val stateToY = FloatArray(states) { s ->
                 bestBandTop + (s.toFloat() / max(1, states - 1)) * (actualBandH - 1)
             }
 
-            // Build column-state ink energy table
             val colInk = FloatArray(w * states)
             var activeCols = 0
             for (x in 0 until w) {
@@ -229,20 +309,17 @@ object NativeEcgEngine {
             }
 
             if (activeCols < w * 0.12) {
-                return errorJson("No clear ECG waveform detected. Try a sharper photo or choose Top/Mid/Bottom row.")
+                return errorJson("No clear ECG waveform detected. Adjust crop or try Top/Mid/Bottom row.")
             }
 
             val dpPrev = FloatArray(states)
             val dpCurr = FloatArray(states)
             val backPtr = ShortArray(w * states)
-
-            // Initialize column 0 with slight center preference
             val midState = states / 2f
             for (s in 0 until states) {
                 dpPrev[s] = colInk[s] - 0.8f * abs(s - midState)
             }
 
-            // Max jump per horizontal pixel allows steep R-waves while blocking random label/row jumps
             val maxJump = max(10, (states * 0.34f).roundToInt())
             val jumpPenalty = 2.6f
             val blankStepPenalty = 5.5f
@@ -266,7 +343,6 @@ object NativeEcgEngine {
                     var bestPrev = s
                     for (p in pStart..pEnd) {
                         val diff = abs(s - p)
-                        // Small linear + mild quadratic penalty for large jumps
                         val cost = dpPrev[p] - pen * diff - (if (diff > 6) 0.12f * diff * diff else 0f)
                         if (cost > bestVal) {
                             bestVal = cost
@@ -279,7 +355,6 @@ object NativeEcgEngine {
                 System.arraycopy(dpCurr, 0, dpPrev, 0, states)
             }
 
-            // Backtrack globally optimal continuous waveform
             var bestEndState = 0
             var bestEndScore = dpPrev[0]
             for (s in 1 until states) {
@@ -298,7 +373,7 @@ object NativeEcgEngine {
                 }
             }
 
-            // Step 4: 3-point median impulse filter (removes single-px text spikes) + light smoothing
+            // Step 5: 3-point median impulse filter + light smoothing + sliding median baseline removal
             val medY = FloatArray(w)
             medY[0] = rawY[0]
             medY[w - 1] = rawY[w - 1]
@@ -316,12 +391,6 @@ object NativeEcgEngine {
                 smoothY[x] = (medY[a] + 2f * medY[x] + medY[b]) / 4f
             }
 
-            // Sliding median baseline wander removal (~0.6s window)
-            val safeSpeed = if (paperSpeedMmPerSec in 10.0..50.0) paperSpeedMmPerSec else 25.0
-            val safeDur = if (stripDurationSec in 2.0..15.0) stripDurationSec else 6.0
-            val widthMm = (safeSpeed * safeDur).toFloat()
-            val pxPerMm = w.toFloat() / widthMm
-
             val winRadius = max(14, min(w / 6, (pxPerMm * 8.0f).roundToInt()))
             val baseline = FloatArray(w)
             val tempBuf = FloatArray(winRadius * 2 + 2)
@@ -338,27 +407,41 @@ object NativeEcgEngine {
                 baseline[x] = tempBuf[cnt / 2]
             }
 
-            // Upward-positive amplitude in pixels above baseline
             val signalPx = FloatArray(w) { x -> baseline[x] - smoothY[x] }
 
-            // Step 5: Robust vertical amplitude calibration (prevents square-top clipping!)
+            // Step 6: Robust vertical calibration (prevents square-top clipping)
             val sortedSig = signalPx.copyOf()
             sortedSig.sort()
             val p02 = sortedSig[(w * 0.02f).toInt().coerceIn(0, w - 1)]
             val p98 = sortedSig[(w * 0.98f).toInt().coerceIn(0, w - 1)]
             val p2pPx = max(6f, p98 - p02)
-            // Use physical pxPerMm when reasonable, otherwise auto-fit peak-to-peak to physiological ~13.5mm
             val rawP2pMm = p2pPx / max(0.5f, pxPerMm)
             val verticalPxPerMm = when {
+                gridCalibrated && rawP2pMm in 4.0f..22.0f -> pxPerMm
                 rawP2pMm in 5.0f..19.0f -> pxPerMm
                 else -> p2pPx / 13.5f
             }
-
             val signalMm = FloatArray(w) { x ->
                 (signalPx[x] / verticalPxPerMm).coerceIn(-11.5f, 14.5f)
             }
 
-            // Step 6: Physiological Pan-Tompkins R-peak detection on calibrated signalMm
+            // Step 7: Left-edge rectangular Calibration Pulse detection & masking
+            var calPulseEndCol = max(4, (w * 0.03f).roundToInt())
+            val calScanEnd = min(w / 6, (pxPerMm * 14.0f).roundToInt())
+            var flatHighCount = 0
+            var pulseMaxX = -1
+            for (x in 2 until calScanEnd) {
+                if (signalMm[x] >= 6.5f) {
+                    flatHighCount++
+                    pulseMaxX = x
+                }
+            }
+            // Rectangular 5mm wide calibration pulse at 10mm tall
+            if (flatHighCount >= max(4, (pxPerMm * 2.5f).roundToInt()) && pulseMaxX > calPulseEndCol) {
+                calPulseEndCol = min(w / 5, pulseMaxX + max(4, (pxPerMm * 2.5f).roundToInt()))
+            }
+
+            // Step 8: Physiological Pan-Tompkins R-peak detection (outside calibration pulse)
             val diffSq = FloatArray(w)
             for (x in 1 until w - 1) {
                 val d = signalMm[x + 1] - signalMm[x - 1]
@@ -373,24 +456,20 @@ object NativeEcgEngine {
                 integrated[x] = runSum / intWin
             }
 
-            val sortedInt = integrated.copyOf()
-            sortedInt.sort()
-            val intP99 = sortedInt[(w * 0.99f).toInt().coerceIn(0, w - 1)]
-            var meanInt = 0f
-            for (v in integrated) meanInt += v
-            meanInt /= w.toFloat()
+            val trimRight = w - max(4, (w * 0.02f).roundToInt())
+            val activeInt = integrated.copyOfRange(min(calPulseEndCol, trimRight - 1), max(calPulseEndCol + 1, trimRight))
+            activeInt.sort()
+            val intP99 = if (activeInt.isNotEmpty()) activeInt[(activeInt.size * 0.99f).toInt().coerceIn(0, activeInt.size - 1)] else 1f
+            val meanInt = if (activeInt.isNotEmpty()) activeInt.average().toFloat() else 0f
             val threshold = meanInt + (intP99 - meanInt) * 0.30f
 
-            // Minimum physiological refractory period: 240 ms (6.0 mm at 25 mm/s -> max 250 bpm)
             val minPeakDistPx = max(10, (pxPerMm * 6.0f).roundToInt())
             val rawPeaks = mutableListOf<Int>()
-            val leftTrim = max(4, (w * 0.03f).roundToInt())
-            val rightTrim = w - max(4, (w * 0.02f).roundToInt())
-            var x = leftTrim
-            while (x < rightTrim) {
+            var x = calPulseEndCol
+            while (x < trimRight) {
                 if (integrated[x] > threshold) {
-                    val searchStart = max(leftTrim, x - intWin)
-                    val searchEnd = min(rightTrim - 1, x + intWin * 2)
+                    val searchStart = max(calPulseEndCol, x - intWin)
+                    val searchEnd = min(trimRight - 1, x + intWin * 2)
                     var bestX = x
                     var bestAmp = abs(signalMm[x])
                     for (k in searchStart..searchEnd) {
@@ -413,7 +492,6 @@ object NativeEcgEngine {
                 }
             }
 
-            // Prominence gate: keep peaks >= 35% of median R-peak amplitude (rejects T-waves & noise)
             val peakCols = if (rawPeaks.size >= 3) {
                 val amps = rawPeaks.map { abs(signalMm[it]) }.sorted()
                 val medAmp = amps[amps.size / 2]
@@ -422,34 +500,20 @@ object NativeEcgEngine {
                 rawPeaks
             }
 
-            // Step 7: Outlier-resistant clinical telemetry (HR, Regularity CV%, QRS width, PR-referenced ST)
+            // Step 9: Clinical Feature Extraction (R-R, HR, QRS, ST, P-wave, PR, T-wave, QT/QTc)
             val rPeaksMm = peakCols.map { it.toFloat() / pxPerMm }
             val rawRrMm = mutableListOf<Float>()
             for (i in 1 until rPeaksMm.size) {
                 rawRrMm.add(rPeaksMm[i] - rPeaksMm[i - 1])
             }
-
-            val preliminaryMedRr = if (rawRrMm.isNotEmpty()) {
-                val s = rawRrMm.sorted()
-                s[s.size / 2]
-            } else 20f
-
-            // Filter extreme artifact intervals (< 45% or > 220% of median)
+            val prelimMedRr = if (rawRrMm.isNotEmpty()) rawRrMm.sorted()[rawRrMm.size / 2] else 20f
             val cleanRrMm = rawRrMm.filter {
-                it >= preliminaryMedRr * 0.45f && it <= preliminaryMedRr * 2.2f
+                it >= prelimMedRr * 0.45f && it <= prelimMedRr * 2.2f
             }.ifEmpty { rawRrMm }
-
-            val medianRrMm = if (cleanRrMm.isNotEmpty()) {
-                val s = cleanRrMm.sorted()
-                s[s.size / 2]
-            } else 20f
-
+            val medianRrMm = if (cleanRrMm.isNotEmpty()) cleanRrMm.sorted()[cleanRrMm.size / 2] else 20f
             val heartRateBpm = if (cleanRrMm.isNotEmpty() && medianRrMm > 3f) {
                 ((safeSpeed * 60.0) / medianRrMm.toDouble()).roundToInt().coerceIn(28, 240)
-            } else {
-                0
-            }
-
+            } else 0
             val rrMean = if (cleanRrMm.isNotEmpty()) cleanRrMm.average() else 20.0
             val rrStd = if (cleanRrMm.size >= 2) {
                 sqrt(cleanRrMm.map { (it - rrMean) * (it - rrMean) }.average())
@@ -459,31 +523,40 @@ object NativeEcgEngine {
 
             val qrsWidthsMs = mutableListOf<Double>()
             val stDeviationsMm = mutableListOf<Double>()
+            val prIntervalsMs = mutableListOf<Double>()
+            val qtIntervalsMs = mutableListOf<Double>()
+            val tToRRatios = mutableListOf<Double>()
+            var pDetectedBeats = 0
+            var pInspectedBeats = 0
+
+            val msPerPx = (1000.0 / safeSpeed) / pxPerMm.toDouble()
+
             for (pk in peakCols) {
-                val peakVal = abs(signalMm[pk])
-                if (peakVal < 2.2f) continue
-                val baseThresh = max(0.6f, peakVal * 0.22f)
+                val rAmp = signalMm[pk]
+                val absR = abs(rAmp)
+                if (absR < 2.2f) continue
+
+                val baseThresh = max(0.6f, absR * 0.22f)
                 val maxHalfPx = max(3, (pxPerMm * 3.5f).roundToInt())
 
                 var left = pk
-                while (left > max(0, pk - maxHalfPx) && abs(signalMm[left]) > baseThresh) left--
+                while (left > max(calPulseEndCol, pk - maxHalfPx) && abs(signalMm[left]) > baseThresh) left--
                 var right = pk
                 while (right < min(w - 1, pk + maxHalfPx) && abs(signalMm[right]) > baseThresh) right++
 
-                val qrsMm = (right - left).toDouble() / pxPerMm.toDouble()
-                val qrsMsVal = (qrsMm * (1000.0 / safeSpeed)).coerceIn(60.0, 200.0)
+                val qrsMsVal = ((right - left).toDouble() * msPerPx).coerceIn(60.0, 200.0)
                 qrsWidthsMs.add(qrsMsVal)
 
-                // Isoelectric PR reference ~1.5-3.0mm before QRS onset
-                val prStart = max(0, left - (pxPerMm * 3.0f).roundToInt())
-                val prEnd = max(prStart, left - (pxPerMm * 1.0f).roundToInt())
-                var prSum = 0.0
-                var prCnt = 0
-                for (k in prStart..prEnd) {
-                    prSum += signalMm[k].toDouble()
-                    prCnt++
+                // Isoelectric PR reference immediately prior to QRS onset (40–100 ms before Q)
+                val prRefStart = max(calPulseEndCol, left - (pxPerMm * 2.6f).roundToInt())
+                val prRefEnd = max(prRefStart, left - (pxPerMm * 0.9f).roundToInt())
+                var prRefSum = 0.0
+                var prRefCnt = 0
+                for (k in prRefStart..prRefEnd) {
+                    prRefSum += signalMm[k].toDouble()
+                    prRefCnt++
                 }
-                val prRefMm = if (prCnt > 0) prSum / prCnt else 0.0
+                val prRefMm = if (prRefCnt > 0) prRefSum / prRefCnt else 0.0
 
                 // ST measurement at J + 60 ms (~1.5 mm after S-offset at 25 mm/s)
                 val stIdx = min(w - 1, right + max(2, (pxPerMm * 1.5f).roundToInt()))
@@ -497,82 +570,187 @@ object NativeEcgEngine {
                 val stValMm = ((if (stCnt > 0) stSum / stCnt else signalMm[stIdx].toDouble()) - prRefMm)
                     .coerceIn(-6.0, 8.0)
                 stDeviationsMm.add(stValMm)
+
+                // P-Wave detection inside 90–300 ms before QRS onset
+                val pWinStart = max(calPulseEndCol, left - (pxPerMm * 7.5f).roundToInt())
+                val pWinEnd = left - max(2, (pxPerMm * 1.8f).roundToInt())
+                if (pWinEnd - pWinStart >= 6) {
+                    pInspectedBeats++
+                    var bestPX = pWinStart
+                    var bestPAmp = 0.0
+                    for (k in pWinStart..pWinEnd) {
+                        val amp = abs(signalMm[k].toDouble() - prRefMm)
+                        if (amp > bestPAmp) {
+                            bestPAmp = amp
+                            bestPX = k
+                        }
+                    }
+                    // Typical P wave amplitude: 0.5mm to 3.5mm
+                    if (bestPAmp in 0.45..3.8) {
+                        pDetectedBeats++
+                        val pOnsetPx = max(calPulseEndCol, bestPX - max(2, (pxPerMm * 1.0f).roundToInt()))
+                        val prValMs = ((left - pOnsetPx).toDouble() * msPerPx).coerceIn(85.0, 340.0)
+                        prIntervalsMs.add(prValMs)
+                    }
+                }
+
+                // T-Wave & QT interval detection inside 120–420 ms after QRS onset
+                val tWinStart = min(w - 2, right + max(3, (pxPerMm * 2.5f).roundToInt()))
+                val tWinEnd = min(w - 1, left + (pxPerMm * 11.0f).roundToInt())
+                if (tWinEnd - tWinStart >= 8) {
+                    var bestTX = tWinStart
+                    var bestTAmp = 0.0
+                    for (k in tWinStart..tWinEnd) {
+                        val amp = abs(signalMm[k].toDouble() - prRefMm)
+                        if (amp > bestTAmp) {
+                            bestTAmp = amp
+                            bestTX = k
+                        }
+                    }
+                    if (bestTAmp >= 0.4) {
+                        tToRRatios.add(bestTAmp / absR.toDouble())
+                        val tEndPx = min(w - 1, bestTX + max(3, (pxPerMm * 2.2f).roundToInt()))
+                        val qtValMs = ((tEndPx - left).toDouble() * msPerPx).coerceIn(280.0, 560.0)
+                        qtIntervalsMs.add(qtValMs)
+                    }
+                }
             }
 
-            val qrsMs = if (qrsWidthsMs.isNotEmpty()) {
-                val s = qrsWidthsMs.sorted()
-                s[s.size / 2].roundToInt()
-            } else 90
-
-            val stDeviationMm = if (stDeviationsMm.isNotEmpty()) {
-                val s = stDeviationsMm.sorted()
-                round1(s[s.size / 2])
+            val qrsMs = if (qrsWidthsMs.isNotEmpty()) qrsWidthsMs.sorted()[qrsWidthsMs.size / 2].roundToInt() else 90
+            val stDeviationMm = if (stDeviationsMm.isNotEmpty()) round1(stDeviationsMm.sorted()[stDeviationsMm.size / 2]) else 0.0
+            val pWaveRatio = if (pInspectedBeats > 0) round2(pDetectedBeats.toDouble() / pInspectedBeats.toDouble()) else 0.0
+            val prMs = if (prIntervalsMs.isNotEmpty()) prIntervalsMs.sorted()[prIntervalsMs.size / 2].roundToInt() else 0
+            val prVarMs = if (prIntervalsMs.size >= 2) {
+                val m = prIntervalsMs.average()
+                round1(sqrt(prIntervalsMs.map { (it - m) * (it - m) }.average()))
             } else 0.0
 
-            // Step 8: Scientific educational impressions
+            val qtMs = if (qtIntervalsMs.isNotEmpty()) qtIntervalsMs.sorted()[qtIntervalsMs.size / 2].roundToInt() else 0
+            val rrSec = if (heartRateBpm > 0) 60.0 / heartRateBpm.toDouble() else 0.8
+            val qtcMs = if (qtMs > 0 && rrSec > 0.25) (qtMs / sqrt(rrSec)).roundToInt().coerceIn(300, 620) else 0
+            val medTRRatio = if (tToRRatios.isNotEmpty()) round2(tToRRatios.sorted()[tToRRatios.size / 2]) else 0.0
+
+            // Step 10: Classical Multi-Feature Differential Scoring Model
+            val scoreMap = mutableMapOf<String, Int>()
+            fun bump(id: String, pts: Int) {
+                scoreMap[id] = (scoreMap[id] ?: 0) + pts
+            }
+
+            if (heartRateBpm in 60..100 && isRegular && pWaveRatio >= 0.65 && qrsMs < 120 && prMs in 115..205 && abs(stDeviationMm) < 1.2) {
+                bump("nsr", 70)
+            }
+            if (heartRateBpm > 100 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) {
+                bump("sinus_tachy", 62)
+            }
+            if (heartRateBpm in 1..59 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) {
+                bump("sinus_brady", 62)
+            }
+            if (!isRegular && pWaveRatio < 0.45 && qrsMs < 120) {
+                bump("afib", 75)
+            }
+            if (!isRegular && pWaveRatio >= 0.65 && prVarMs < 25.0 && qrsMs < 120) {
+                bump("sinus_arrhythmia", 58)
+            }
+            if (heartRateBpm >= 145 && isRegular && pWaveRatio < 0.45 && qrsMs < 120) {
+                bump("svt", 68)
+                if (heartRateBpm in 140..160) bump("aflutter", 55)
+            }
+            if (qrsMs >= 120 && heartRateBpm >= 140 && isRegular) {
+                bump("vtach", 76)
+            }
+            if (qrsMs >= 120 && heartRateBpm in 55..110 && isRegular) {
+                bump("rbbb", 48)
+                bump("lbbb", 48)
+            }
+            if (prMs > 205 && isRegular && pWaveRatio >= 0.6) {
+                bump("av_block_1", 72)
+            }
+            if (prVarMs >= 32.0 && !isRegular && pWaveRatio >= 0.5) {
+                bump("av_block_2_mobitz1", 62)
+            }
+            if (stDeviationMm >= 1.5) {
+                bump("stemi_anterior", 68)
+                bump("pericarditis", 42)
+            } else if (stDeviationMm <= -1.2) {
+                bump("hypokalemia", 46)
+            }
+            if (medTRRatio >= 0.68 && qrsMs < 135) {
+                bump("hyperkalemia", 60)
+            }
+            if (qtcMs >= 480) {
+                bump("torsades", 42)
+            }
+            if (scoreMap.isEmpty()) {
+                bump("nsr", 30)
+            }
+
+            val rankedPatterns = scoreMap.entries.sortedByDescending { it.value }.map { it.key }
+            val suspectedPatterns = JSONArray()
+            for (p in rankedPatterns.take(3)) suspectedPatterns.put(p)
+
+            // Educational structured findings with exact numerical proof
             val findingsAr = JSONArray()
             val findingsEn = JSONArray()
-            val suspectedPatterns = JSONArray()
+
+            findingsEn.put(
+                if (gridCalibrated) {
+                    "Scale locked from ECG grid (${round1(pxPerMm.toDouble())} px/mm • ~${round1(effectiveDurationSec)} s strip)."
+                } else {
+                    "Estimated scale (${round1(pxPerMm.toDouble())} px/mm from ${safeDur}s setting — crop tightly around grid for higher accuracy)."
+                }
+            )
+            findingsAr.put(
+                if (gridCalibrated) "تمت معايرة المقياس تلقائياً من مربعات الشبكة." else "تم استخدام مقياس تقديري حسب مدة الشريط."
+            )
 
             when {
                 heartRateBpm > 100 -> {
-                    findingsAr.put("تسرع في معدل النبض (~$heartRateBpm نبضة/دقيقة، أعلى من 100).")
-                    findingsEn.put("Tachycardia detected (~$heartRateBpm bpm, >100 bpm).")
+                    findingsEn.put("Tachycardia (~$heartRateBpm bpm, >100 bpm) • R-R regularity: ${if (isRegular) "Regular" else "Irregular"} (CV $rrCvPercent%).")
+                    findingsAr.put("تسرع في معدل النبض (~$heartRateBpm نبضة/دقيقة).")
                 }
                 heartRateBpm in 1..59 -> {
-                    findingsAr.put("بطء في معدل النبض (~$heartRateBpm نبضة/دقيقة، أقل من 60).")
-                    findingsEn.put("Bradycardia detected (~$heartRateBpm bpm, <60 bpm).")
+                    findingsEn.put("Bradycardia (~$heartRateBpm bpm, <60 bpm) • R-R regularity: ${if (isRegular) "Regular" else "Irregular"} (CV $rrCvPercent%).")
+                    findingsAr.put("بطء في معدل النبض (~$heartRateBpm نبضة/دقيقة).")
                 }
                 heartRateBpm in 60..100 -> {
-                    findingsAr.put("معدل نبض طبيعي (~$heartRateBpm نبضة/دقيقة، ضمن النطاق 60–100).")
-                    findingsEn.put("Normal heart rate (~$heartRateBpm bpm, within 60–100 bpm).")
+                    findingsEn.put("Normal heart rate (~$heartRateBpm bpm) • R-R regularity: ${if (isRegular) "Regular" else "Irregular"} (CV $rrCvPercent%).")
+                    findingsAr.put("معدل نبض طبيعي (~$heartRateBpm نبضة/دقيقة).")
                 }
                 else -> {
-                    findingsAr.put("تعذر قياس معدل النبض بدقة؛ استخدم المسطرة الرقمية على قمتي R متتاليتين.")
-                    findingsEn.put("Heart rate inconclusive; use Digital Calipers across two R peaks.")
+                    findingsEn.put("Heart rate inconclusive — use Digital Calipers across two consecutive R peaks.")
+                    findingsAr.put("تعذر قياس النبض تلقائياً؛ استخدم المسطرة الرقمية.")
                 }
             }
 
-            if (cleanRrMm.size >= 2) {
-                if (isRegular) {
-                    findingsAr.put("إيقاع منتظم (تباين مسافات R-R يساوي $rrCvPercent%).")
-                    findingsEn.put("Regular rhythm (R-R variability CV $rrCvPercent%).")
-                } else {
-                    findingsAr.put("إيقاع غير منتظم (تباين R-R يساوي $rrCvPercent%) — راجع الرجفان الأذيني أو الضربات الهاجرة.")
-                    findingsEn.put("Irregular R-R intervals (CV $rrCvPercent%) — consider AFib, PACs/PVCs, or Sinus Arrhythmia.")
-                    suspectedPatterns.put("afib")
-                }
+            if (pInspectedBeats > 0) {
+                val pPct = (pWaveRatio * 100.0).roundToInt()
+                val prNote = if (prMs > 0) " • PR ~$prMs ms${if (prMs > 200) " (prolonged)" else if (prMs < 120) " (short)" else " (normal)"}" else ""
+                findingsEn.put("P-wave detection: $pPct% of beats$prNote.")
+                findingsAr.put("نسبة رصد موجة P: $pPct%$prNote.")
             }
 
-            if (qrsMs >= 120) {
-                findingsAr.put("مركب QRS عريض (~$qrsMs مللي ثانية >= 120 ms) — راجع إحصار الحزمة أو النظم البطيني.")
-                findingsEn.put("Wide QRS complex (~$qrsMs ms >= 120 ms) — evaluate for BBB, WPW, or VT.")
-                suspectedPatterns.put(if (heartRateBpm >= 140) "vtach" else "lbbb")
-            } else {
-                findingsAr.put("مركب QRS ضيق (~$qrsMs مللي ثانية < 120 ms) — يرجّح منشأ فوق بطيني.")
-                findingsEn.put("Narrow QRS complex (~$qrsMs ms < 120 ms) — favors supraventricular origin.")
-            }
+            val qtcNote = if (qtcMs > 0) " • QTc ~$qtcMs ms${if (qtcMs >= 470) " (prolonged)" else ""}" else ""
+            findingsEn.put(
+                "QRS ~$qrsMs ms (${if (qrsMs >= 120) "Wide >=120 ms" else "Narrow <120 ms"})$qtcNote."
+            )
+            findingsAr.put("عرض مركب QRS: ~$qrsMs مللي ثانية.")
 
             if (stDeviationMm >= 1.5) {
-                findingsAr.put("ارتفاع ملحوظ في قطعة ST (~+${stDeviationMm} ملم) — راجع STEMI أو التهاب التامور على الـ 12 ليد.")
-                findingsEn.put("Notable ST-segment elevation (~+${stDeviationMm} mm) — confirm on full 12-Lead for STEMI vs Pericarditis.")
-                suspectedPatterns.put("stemi_anterior")
+                findingsEn.put("ST-segment elevation (~+${stDeviationMm} mm at J+60ms) — verify contiguous leads on full 12-Lead ECG.")
+                findingsAr.put("ارتفاع قطعة ST (~+${stDeviationMm} ملم).")
             } else if (stDeviationMm <= -1.2) {
-                findingsAr.put("انخفاض ملحوظ في قطعة ST (~${stDeviationMm} ملم) — قد يشير لنقص تروية أو تغير انعكاسي.")
-                findingsEn.put("Notable ST-segment depression (~${stDeviationMm} mm) — evaluate for ischemia or reciprocal change.")
-                suspectedPatterns.put("hypokalemia")
+                findingsEn.put("ST-segment depression (~${stDeviationMm} mm at J+60ms) — evaluate for ischemia or reciprocal change.")
+                findingsAr.put("انخفاض قطعة ST (~${stDeviationMm} ملم).")
+            } else {
+                findingsEn.put("ST segment near isoelectric baseline (${if (stDeviationMm >= 0) "+" else ""}${stDeviationMm} mm).")
+                findingsAr.put("قطعة ST قريبة من خط الأساس.")
             }
 
-            if (suspectedPatterns.length() == 0) {
-                when {
-                    heartRateBpm > 150 && isRegular -> suspectedPatterns.put("svt")
-                    heartRateBpm > 100 -> suspectedPatterns.put("sinus_tachy")
-                    heartRateBpm in 1..59 -> suspectedPatterns.put("sinus_brady")
-                    else -> suspectedPatterns.put("nsr")
-                }
+            if (medTRRatio >= 0.68) {
+                findingsEn.put("Tall T-wave morphology (T/R ratio $medTRRatio) — check serum K+ for hyperkalemia.")
+                findingsAr.put("موجات T مرتفعة نسبياً — راجع البوتاسيوم.")
             }
 
-            // Downsample calibrated trace to 360 smooth points for interactive SVG rendering
             val outPoints = 360
             val samplesArr = JSONArray()
             for (i in 0 until outPoints) {
@@ -581,28 +759,37 @@ object NativeEcgEngine {
             }
 
             val rPeaksArr = JSONArray()
-            for (pkMm in rPeaksMm) {
-                rPeaksArr.put(round2(pkMm.toDouble()))
-            }
+            for (pkMm in rPeaksMm) rPeaksArr.put(round2(pkMm.toDouble()))
 
             val confidence = when {
-                peakCols.size >= 4 && activeCols > w * 0.55 -> 92
-                peakCols.size >= 3 && activeCols > w * 0.35 -> 84
-                peakCols.size >= 2 -> 72
-                else -> 55
+                gridCalibrated && peakCols.size >= 4 && activeCols > w * 0.50 -> 94
+                peakCols.size >= 4 && activeCols > w * 0.50 -> 86
+                peakCols.size >= 3 && activeCols > w * 0.35 -> 78
+                peakCols.size >= 2 -> 68
+                else -> 50
             }
 
             result.put("ok", true)
             result.put("engine", "kotlin_native")
             result.put("widthMm", round1(widthMm.toDouble()))
-            result.put("durationSec", safeDur)
+            result.put("durationSec", round1(effectiveDurationSec))
             result.put("paperSpeedMmPerSec", safeSpeed)
+            result.put("gridCalibrated", gridCalibrated)
+            result.put("pxPerMm", round1(pxPerMm.toDouble()))
             result.put("bandTopRatio", round2(bestBandTop.toDouble() / h.toDouble()))
             result.put("bandBottomRatio", round2(bandBottom.toDouble() / h.toDouble()))
+            result.put("cropLeftRatio", round2(xStart.toDouble() / fullW.toDouble()))
+            result.put("cropRightRatio", round2(xEnd.toDouble() / fullW.toDouble()))
             result.put("heartRateBpm", heartRateBpm)
             result.put("isRegular", isRegular)
             result.put("rrCvPercent", rrCvPercent)
+            result.put("pWaveRatio", pWaveRatio)
+            result.put("prMs", prMs)
+            result.put("prVarMs", prVarMs)
             result.put("qrsMs", qrsMs)
+            result.put("qtMs", qtMs)
+            result.put("qtcMs", qtcMs)
+            result.put("tToRRatio", medTRRatio)
             result.put("stDeviationMm", stDeviationMm)
             result.put("rPeaksCount", peakCols.size)
             result.put("rPeaksMm", rPeaksArr)

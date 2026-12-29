@@ -190,6 +190,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [scanDurationSec, setScanDurationSec] = useState<number>(6);
   const [scanSpeedMmSec, setScanSpeedMmSec] = useState<number>(25);
   const [scanBandMode, setScanBandMode] = useState<EcgScanBandMode>('auto');
+  const [useCustomCrop, setUseCustomCrop] = useState(false);
+  const [cropTopPct, setCropTopPct] = useState(60);
+  const [cropBottomPct, setCropBottomPct] = useState(88);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<EcgImageAnalysisResult | null>(null);
   const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'photo'>('digitized');
@@ -297,14 +300,18 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     dataUrl: string,
     speed: number = scanSpeedMmSec,
     duration: number = scanDurationSec,
-    band: EcgScanBandMode = scanBandMode
+    band: EcgScanBandMode = scanBandMode,
+    customCrop?: { top: number; bottom: number } | null
   ) => {
     setIsAnalyzing(true);
     try {
+      const applyCrop = customCrop !== undefined ? customCrop : (useCustomCrop ? { top: cropTopPct, bottom: cropBottomPct } : null);
       const res = await analyzeEcgImageOffline(dataUrl, {
         paperSpeedMmPerSec: speed,
         stripDurationSec: duration,
-        bandMode: band
+        bandMode: band,
+        cropTopRatio: applyCrop ? applyCrop.top / 100 : -1,
+        cropBottomRatio: applyCrop ? applyCrop.bottom / 100 : -1
       });
       setAnalysis(res);
       if (res.ok) {
@@ -333,7 +340,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (dataUrl) {
         setUploadedDataUrl(dataUrl);
-        void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode);
+        setUseCustomCrop(false);
+        void runOfflineImageAnalysis(dataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, null);
       }
     };
     reader.readAsDataURL(file);
@@ -796,8 +804,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     type="button"
                     onClick={() => {
                       setScanBandMode(b.id);
+                      setUseCustomCrop(false);
                       if (uploadedDataUrl) {
-                        void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, b.id);
+                        void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, b.id, null);
                       }
                     }}
                     className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
@@ -870,8 +879,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   </button>
                 </div>
 
-                <span className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">
-                  {analysis.engine === 'kotlin_native' ? 'Kotlin Native' : 'Offline'} •{' '}
+                <span className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold whitespace-nowrap">
+                  {analysis.gridCalibrated ? 'Grid Locked' : 'Est. Scale'} •{' '}
                   {analysis.confidencePercent}%
                 </span>
               </div>
@@ -883,41 +892,104 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   showVisualClue={true}
                 />
               ) : (
-                <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
-                  <img src={uploadedDataUrl} alt="Uploaded ECG" className="w-full h-auto block" />
-                  <div
-                    className="pointer-events-none absolute inset-x-0 border-y-2 border-emerald-400/80 bg-emerald-400/10"
-                    style={{
-                      top: `${analysis.bandTopRatio * 100}%`,
-                      height: `${(analysis.bandBottomRatio - analysis.bandTopRatio) * 100}%`
-                    }}
-                  />
+                <div className="space-y-2">
+                  <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
+                    <img src={uploadedDataUrl} alt="Uploaded ECG" className="w-full h-auto block" />
+                    <div
+                      className="pointer-events-none absolute inset-x-0 border-y-2 border-emerald-400 bg-emerald-400/15"
+                      style={{
+                        top: `${useCustomCrop ? cropTopPct : analysis.bandTopRatio * 100}%`,
+                        height: `${
+                          useCustomCrop
+                            ? Math.max(8, cropBottomPct - cropTopPct)
+                            : (analysis.bandBottomRatio - analysis.bandTopRatio) * 100
+                        }%`
+                      }}
+                    />
+                  </div>
+                  <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                      <span>Crop Lead Row ({useCustomCrop ? `${cropTopPct}%–${cropBottomPct}%` : 'Auto'})</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const top = Math.min(cropTopPct, cropBottomPct - 10);
+                          const bot = Math.max(cropBottomPct, top + 10);
+                          setUseCustomCrop(true);
+                          setCropTopPct(top);
+                          setCropBottomPct(bot);
+                          void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, { top, bottom: bot });
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold"
+                      >
+                        Apply Crop
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[10px] text-slate-500 space-y-0.5">
+                        <span>Top</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={85}
+                          value={cropTopPct}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            setUseCustomCrop(true);
+                            setCropTopPct(Math.min(v, cropBottomPct - 10));
+                          }}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+                      <label className="text-[10px] text-slate-500 space-y-0.5">
+                        <span>Bottom</span>
+                        <input
+                          type="range"
+                          min={15}
+                          max={100}
+                          value={cropBottomPct}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            setUseCustomCrop(true);
+                            setCropBottomPct(Math.max(v, cropTopPct + 10));
+                          }}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+                    </div>
+                  </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-4 gap-1.5">
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2 text-center">
-                  <div className="text-[10px] text-slate-400 font-bold">HR</div>
-                  <div className="text-xs font-mono font-black text-rose-600 dark:text-rose-400">
-                    {analysis.heartRateBpm || '--'} bpm
+              <div className="grid grid-cols-5 gap-1">
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                  <div className="text-[9px] text-slate-400 font-bold">HR</div>
+                  <div className="text-[11px] font-mono font-black text-rose-600 dark:text-rose-400">
+                    {analysis.heartRateBpm || '--'}
                   </div>
                 </div>
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2 text-center">
-                  <div className="text-[10px] text-slate-400 font-bold">Rhythm</div>
-                  <div className="text-xs font-black text-slate-900 dark:text-white">
-                    {analysis.isRegular ? 'Regular' : 'Irreg.'}
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                  <div className="text-[9px] text-slate-400 font-bold">PR</div>
+                  <div className="text-[11px] font-mono font-black text-violet-600 dark:text-violet-400">
+                    {analysis.prMs ? `${analysis.prMs}` : '--'}
                   </div>
                 </div>
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2 text-center">
-                  <div className="text-[10px] text-slate-400 font-bold">QRS</div>
-                  <div className="text-xs font-mono font-black text-sky-600 dark:text-sky-400">
-                    {analysis.qrsMs} ms
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                  <div className="text-[9px] text-slate-400 font-bold">QRS</div>
+                  <div className="text-[11px] font-mono font-black text-sky-600 dark:text-sky-400">
+                    {analysis.qrsMs}
                   </div>
                 </div>
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2 text-center">
-                  <div className="text-[10px] text-slate-400 font-bold">ST Dev</div>
-                  <div className="text-xs font-mono font-black text-amber-600 dark:text-amber-400">
-                    {analysis.stDeviationMm >= 0 ? `+${Number(analysis.stDeviationMm).toFixed(1)}` : Number(analysis.stDeviationMm).toFixed(1)}mm
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                  <div className="text-[9px] text-slate-400 font-bold">QTc</div>
+                  <div className="text-[11px] font-mono font-black text-emerald-600 dark:text-emerald-400">
+                    {analysis.qtcMs ? `${analysis.qtcMs}` : '--'}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
+                  <div className="text-[9px] text-slate-400 font-bold">ST mm</div>
+                  <div className="text-[11px] font-mono font-black text-amber-600 dark:text-amber-400">
+                    {analysis.stDeviationMm >= 0 ? `+${Number(analysis.stDeviationMm).toFixed(1)}` : Number(analysis.stDeviationMm).toFixed(1)}
                   </div>
                 </div>
               </div>

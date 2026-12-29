@@ -8,12 +8,22 @@ export interface EcgImageAnalysisResult {
   widthMm: number;
   durationSec: number;
   paperSpeedMmPerSec: number;
+  gridCalibrated?: boolean;
+  pxPerMm?: number;
   bandTopRatio: number;
   bandBottomRatio: number;
+  cropLeftRatio?: number;
+  cropRightRatio?: number;
   heartRateBpm: number;
   isRegular: boolean;
   rrCvPercent: number;
+  pWaveRatio?: number;
+  prMs?: number;
+  prVarMs?: number;
   qrsMs: number;
+  qtMs?: number;
+  qtcMs?: number;
+  tToRRatio?: number;
   stDeviationMm: number;
   rPeaksCount: number;
   rPeaksMm: number[];
@@ -37,6 +47,16 @@ interface UmedBridgeWithEcg {
     paperSpeedMmPerSec: number,
     stripDurationSec: number,
     bandMode: string
+  ) => string;
+  analyzeEcgImageOfflineWithCrop?: (
+    base64Image: string,
+    paperSpeedMmPerSec: number,
+    stripDurationSec: number,
+    bandMode: string,
+    cropTopRatio: number,
+    cropBottomRatio: number,
+    cropLeftRatio: number,
+    cropRightRatio: number
   ) => string;
 }
 
@@ -90,7 +110,7 @@ export function buildInteractiveStripFromAnalysis(
     seed: Date.now() % 999999,
     condition: matchedCondition,
     heartRateBpm: analysis.heartRateBpm || 75,
-    prMs: 0,
+    prMs: analysis.prMs || 0,
     qrsMs: analysis.qrsMs || 90,
     rrMmAvg,
     durationSec: analysis.durationSec || 6,
@@ -117,17 +137,46 @@ export function buildInteractiveStripFromAnalysis(
  */
 export async function analyzeEcgImageOffline(
   dataUrl: string,
-  options?: { paperSpeedMmPerSec?: number; stripDurationSec?: number; bandMode?: EcgScanBandMode }
+  options?: {
+    paperSpeedMmPerSec?: number;
+    stripDurationSec?: number;
+    bandMode?: EcgScanBandMode;
+    cropTopRatio?: number;
+    cropBottomRatio?: number;
+    cropLeftRatio?: number;
+    cropRightRatio?: number;
+  }
 ): Promise<EcgImageAnalysisResult> {
   const speed = options?.paperSpeedMmPerSec ?? 25;
   const duration = options?.stripDurationSec ?? 6;
   const bandMode: EcgScanBandMode = options?.bandMode ?? 'auto';
+  const cropTop = options?.cropTopRatio ?? -1;
+  const cropBottom = options?.cropBottomRatio ?? -1;
+  const cropLeft = options?.cropLeftRatio ?? -1;
+  const cropRight = options?.cropRightRatio ?? -1;
 
   // 1. Prefer Native Kotlin Engine on Android (100% Offline)
   try {
     const bridge = (window as unknown as { UMEDAndroidBridge?: UmedBridgeWithEcg })
       .UMEDAndroidBridge;
-    if (bridge && typeof bridge.analyzeEcgImageOfflineWithBand === 'function') {
+    if (bridge && typeof bridge.analyzeEcgImageOfflineWithCrop === 'function') {
+      const raw = bridge.analyzeEcgImageOfflineWithCrop(
+        dataUrl,
+        speed,
+        duration,
+        bandMode,
+        cropTop,
+        cropBottom,
+        cropLeft,
+        cropRight
+      );
+      if (raw) {
+        const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
+        if (parsed && typeof parsed.ok === 'boolean') {
+          return parsed;
+        }
+      }
+    } else if (bridge && typeof bridge.analyzeEcgImageOfflineWithBand === 'function') {
       const raw = bridge.analyzeEcgImageOfflineWithBand(dataUrl, speed, duration, bandMode);
       if (raw) {
         const parsed = JSON.parse(raw) as EcgImageAnalysisResult;
