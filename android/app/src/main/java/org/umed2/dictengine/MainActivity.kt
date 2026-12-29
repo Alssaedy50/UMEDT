@@ -40,6 +40,7 @@ import org.umed2.dictengine.engine.NativeOfflineDictionaryEngine
 import org.umed2.dictengine.engine.NativeDrugEngine
 import org.umed2.dictengine.engine.NativeQuizEngine
 import org.umed2.dictengine.engine.NativeEcgEngine
+import org.umed2.dictengine.engine.NativeSlideOcclusionEngine
 import org.umed2.dictengine.engine.NativeLearningHierarchyEngine
 import org.umed2.dictengine.engine.NativeDataPlatformEngine
 import org.umed2.dictengine.engine.NativeTelegramBackupEngine
@@ -816,6 +817,10 @@ class MainActivity : BridgeActivity() {
             cropRightRatio = cropRightRatio,
             rotationDeg = rotationDeg
         )
+
+        @JavascriptInterface
+        fun detectSlideTextMasksOffline(base64Image: String?): String =
+            NativeSlideOcclusionEngine.detectSlideTextMasksOffline(base64Image)
 
         @JavascriptInterface
         fun setScreenOrientation(mode: String?) {

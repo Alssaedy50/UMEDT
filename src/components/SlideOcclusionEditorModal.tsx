@@ -9,6 +9,7 @@ import {
   X,
   Tag,
   Sparkles,
+  Cpu,
   Loader2,
   RotateCw,
   Minimize2,
@@ -23,6 +24,7 @@ import {
 import { SlideOcclusionMask } from '../types/lexicon';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { detectSlideOcclusionMasksWithAiAsync } from '../services/slideOcclusionAiService';
+import { detectSlideOcclusionMasksOfflineAsync } from '../services/slideOcclusionOfflineService';
 import { refineOcclusionMasksToTextInkAsync } from '../utils/slideOcclusionTightener';
 
 interface SlideOcclusionEditorModalProps {
@@ -833,6 +835,44 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
           aria-label="إضافة مربع"
         >
           <Plus className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          disabled={isDetectingAi}
+          onClick={async () => {
+            if (isDetectingAi) return;
+            setIsDetectingAi(true);
+            setAiStatusMsg({ type: 'info', text: 'جاري الكشف التلقائي أوفلاين (OpenCV)...' });
+            try {
+              const res = await detectSlideOcclusionMasksOfflineAsync(imageSrc);
+              if (!res.ok) {
+                setAiStatusMsg({ type: 'error', text: res.errorMessage || 'تعذّر الكشف أوفلاين.' });
+                return;
+              }
+              if (res.masks.length === 0) {
+                setAiStatusMsg({ type: 'info', text: 'لم يتم العثور على نصوص واضحة؛ يمكنك الإضافة يدوياً.' });
+                return;
+              }
+              pushUndo(masks);
+              setMasks(res.masks);
+              setSelectedId(res.masks[0]?.id || null);
+              setAiStatusMsg({
+                type: 'success',
+                text: `تم اكتشاف ${res.masks.length} مربع نص أوفلاين (OpenCV) ✓`
+              });
+            } finally {
+              setIsDetectingAi(false);
+            }
+          }}
+          className="h-9 w-9 rounded-full bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/40 inline-flex items-center justify-center disabled:opacity-60"
+          title="كشف تلقائي أوفلاين (OpenCV)"
+          aria-label="كشف تلقائي OpenCV أوفلاين"
+        >
+          {isDetectingAi ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Cpu className="w-4 h-4" />
+          )}
         </button>
         <button
           type="button"

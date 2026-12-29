@@ -3,18 +3,21 @@ import { createPortal } from 'react-dom';
 import {
   X,
   Sparkles,
+  Cpu,
   Loader2,
   Pencil,
   CheckCircle2,
   AlertCircle,
   Square,
   Image as ImageIcon,
-  Minimize2
+  Minimize2,
+  Layers
 } from 'lucide-react';
 import { SlideOcclusionMask, UnifiedQuizQuestion } from '../types/lexicon';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { getLocalMediaRecord } from '../services/mediaStorageService';
 import { detectSlideOcclusionMasksWithAiAsync } from '../services/slideOcclusionAiService';
+import { detectSlideOcclusionMasksOfflineAsync } from '../services/slideOcclusionOfflineService';
 import { refineOcclusionMasksToTextInkAsync } from '../utils/slideOcclusionTightener';
 import { SlideOcclusionEditorModal } from './SlideOcclusionEditorModal';
 
@@ -24,6 +27,13 @@ interface SlideOcclusionPrepModalProps {
   previewDataUrls?: Record<string, string>;
   onUpdateQuestionMasks: (questionId: string, masks: SlideOcclusionMask[]) => void;
   onClose: () => void;
+}
+
+interface UniqueSlideGroup {
+  imageKey: string;
+  primaryQuestion: UnifiedQuizQuestion;
+  questionIds: string[];
+  masks: SlideOcclusionMask[];
 }
 
 export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = ({
@@ -43,8 +53,9 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
   );
 
   const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>({});
-  const [editingSlide, setEditingSlide] = useState<{
-    questionId: string;
+  const [editingGroup, setEditingGroup] = useState<{
+    imageKey: string;
+    questionIds: string[];
     imageSrc: string;
     masks: SlideOcclusionMask[];
   } | null>(null);
@@ -64,28 +75,57 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
     [slides]
   );
 
-  const maskedCount = useMemo(
-    () => imageSlides.filter((q) => (q.occlusionMasks?.length || 0) > 0).length,
-    [imageSlides]
+  // Deduplicate by unique imageUrl so N questions sharing 1 slide appear as 1 unique slide card
+  const uniqueGroups = useMemo<UniqueSlideGroup[]>(() => {
+    const map = new Map<string, UniqueSlideGroup>();
+    for (const q of imageSlides) {
+      const key = (q.imageUrl || '').trim();
+      if (!key) continue;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          imageKey: key,
+          primaryQuestion: q,
+          questionIds: [q.id],
+          masks: q.occlusionMasks && q.occlusionMasks.length > 0 ? q.occlusionMasks : []
+        });
+      } else {
+        existing.questionIds.push(q.id);
+        if (existing.masks.length === 0 && q.occlusionMasks && q.occlusionMasks.length > 0) {
+          existing.masks = q.occlusionMasks;
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [imageSlides]);
+
+  const maskedGroups = useMemo(
+    () => uniqueGroups.filter((g) => g.masks.length > 0),
+    [uniqueGroups]
   );
-  const unmaskedSlides = useMemo(
-    () => imageSlides.filter((q) => (q.occlusionMasks?.length || 0) === 0),
-    [imageSlides]
+  const unmaskedGroups = useMemo(
+    () => uniqueGroups.filter((g) => g.masks.length === 0),
+    [uniqueGroups]
   );
 
-  // Resolve idb:// slide images lazily into memory object URLs for crisp preview
+  const applyMasksToGroup = (group: Pick<UniqueSlideGroup, 'questionIds'>, masks: SlideOcclusionMask[]) => {
+    for (const qId of group.questionIds) {
+      onUpdateQuestionMasks(qId, masks);
+    }
+  };
+
+  // Resolve unique idb:// slide images lazily once per unique imageKey
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    const createdObjUrls: string[] = [];
 
     const resolveAll = async () => {
       const nextMap: Record<string, string> = {};
-      for (const q of imageSlides) {
-        const raw = q.imageUrl?.trim() || '';
+      for (const g of uniqueGroups) {
+        const raw = g.imageKey;
         if (!raw) continue;
         if (previewDataUrls && previewDataUrls[raw]) {
-          nextMap[q.id] = previewDataUrls[raw];
+          nextMap[raw] = previewDataUrls[raw];
           continue;
         }
         if (raw.startsWith('idb://')) {
@@ -94,13 +134,13 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
             const rec = await getLocalMediaRecord(key);
             if (cancelled) return;
             if (rec?.dataUrl) {
-              nextMap[q.id] = rec.dataUrl;
+              nextMap[raw] = rec.dataUrl;
             }
           } catch {
             // ignore missing media
           }
         } else {
-          nextMap[q.id] = raw;
+          nextMap[raw] = raw;
         }
       }
       if (!cancelled) {
@@ -109,39 +149,30 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
     };
 
     void resolveAll();
-
     return () => {
       cancelled = true;
-      for (const u of createdObjUrls) {
-        try {
-          URL.revokeObjectURL(u);
-        } catch {
-          // ignore
-        }
-      }
     };
-  }, [isOpen, imageSlides, previewDataUrls]);
+  }, [isOpen, uniqueGroups, previewDataUrls]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
-  const resolveSingleImageAsync = async (q: UnifiedQuizQuestion): Promise<string | null> => {
-    if (resolvedUrls[q.id]) return resolvedUrls[q.id];
-    const raw = q.imageUrl?.trim() || '';
-    if (!raw) return null;
-    if (previewDataUrls && previewDataUrls[raw]) return previewDataUrls[raw];
-    if (raw.startsWith('idb://')) {
-      const rec = await getLocalMediaRecord(raw.slice('idb://'.length));
+  const resolveSingleImageAsync = async (imageKey: string): Promise<string | null> => {
+    if (resolvedUrls[imageKey]) return resolvedUrls[imageKey];
+    if (!imageKey) return null;
+    if (previewDataUrls && previewDataUrls[imageKey]) return previewDataUrls[imageKey];
+    if (imageKey.startsWith('idb://')) {
+      const rec = await getLocalMediaRecord(imageKey.slice('idb://'.length));
       if (rec?.dataUrl) {
-        setResolvedUrls((prev) => ({ ...prev, [q.id]: rec.dataUrl }));
+        setResolvedUrls((prev) => ({ ...prev, [imageKey]: rec.dataUrl }));
         return rec.dataUrl;
       }
       return null;
     }
-    return raw;
+    return imageKey;
   };
 
-  const handleBatchAutoMask = async () => {
-    if (isBatchRunning || unmaskedSlides.length === 0) return;
+  const handleBatchAutoMaskOffline = async () => {
+    if (isBatchRunning || unmaskedGroups.length === 0) return;
     cancelBatchRef.current = false;
     setIsBatchRunning(true);
     let maskedNow = 0;
@@ -150,24 +181,80 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
 
     setBatchProgress({
       current: 0,
-      total: unmaskedSlides.length,
+      total: unmaskedGroups.length,
       maskedNow: 0,
       errors: 0,
-      lastMessage: 'جاري بدء التغطية التلقائية...'
+      lastMessage: 'جاري بدء التغطية التلقائية أوفلاين (OpenCV)...'
     });
 
-    for (let i = 0; i < unmaskedSlides.length; i += 1) {
+    for (let i = 0; i < unmaskedGroups.length; i += 1) {
       if (cancelBatchRef.current) break;
-      const q = unmaskedSlides[i];
+      const g = unmaskedGroups[i];
       setBatchProgress({
         current: i + 1,
-        total: unmaskedSlides.length,
+        total: unmaskedGroups.length,
         maskedNow,
         errors,
-        lastMessage: `جاري تحليل سلايد ${i + 1} من ${unmaskedSlides.length}...`
+        lastMessage: `OpenCV أوفلاين: تحليل صورة ${i + 1} من ${unmaskedGroups.length}...`
       });
 
-      const imgSrc = await resolveSingleImageAsync(q);
+      const imgSrc = await resolveSingleImageAsync(g.imageKey);
+      if (!imgSrc) {
+        errors += 1;
+        continue;
+      }
+      const res = await detectSlideOcclusionMasksOfflineAsync(imgSrc);
+      if (!res.ok) {
+        errors += 1;
+        lastErrorMsg = res.errorMessage || 'تعذّر تشغيل محرك OpenCV أوفلاين.';
+      } else if (res.masks.length > 0) {
+        applyMasksToGroup(g, res.masks);
+        maskedNow += 1;
+      }
+    }
+
+    setIsBatchRunning(false);
+    setBatchProgress({
+      current: unmaskedGroups.length,
+      total: unmaskedGroups.length,
+      maskedNow,
+      errors,
+      lastMessage: cancelBatchRef.current
+        ? `تم إيقاف التغطية أوفلاين (تمت تغطية ${maskedNow} صورة).`
+        : lastErrorMsg && maskedNow === 0
+          ? lastErrorMsg
+          : `اكتمل التجهيز أوفلاين (OpenCV): تمت تغطية ${maskedNow} صورة فريدة ومزامنتها تلقائياً ✓`
+    });
+  };
+
+  const handleBatchAutoMaskAi = async () => {
+    if (isBatchRunning || unmaskedGroups.length === 0) return;
+    cancelBatchRef.current = false;
+    setIsBatchRunning(true);
+    let maskedNow = 0;
+    let errors = 0;
+    let lastErrorMsg = '';
+
+    setBatchProgress({
+      current: 0,
+      total: unmaskedGroups.length,
+      maskedNow: 0,
+      errors: 0,
+      lastMessage: 'جاري بدء التغطية التلقائية (AI)...'
+    });
+
+    for (let i = 0; i < unmaskedGroups.length; i += 1) {
+      if (cancelBatchRef.current) break;
+      const g = unmaskedGroups[i];
+      setBatchProgress({
+        current: i + 1,
+        total: unmaskedGroups.length,
+        maskedNow,
+        errors,
+        lastMessage: `AI: تحليل صورة ${i + 1} من ${unmaskedGroups.length}...`
+      });
+
+      const imgSrc = await resolveSingleImageAsync(g.imageKey);
       if (!imgSrc) {
         errors += 1;
         continue;
@@ -176,33 +263,31 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
       if (!res.ok) {
         errors += 1;
         lastErrorMsg = res.errorMessage || 'تعذّر الاتصال بمزوّد الذكاء الاصطناعي.';
-        // Stop early if API key is missing so we don't spam errors
         if (lastErrorMsg.includes('مفتاح')) {
           break;
         }
       } else if (res.masks.length > 0) {
-        onUpdateQuestionMasks(q.id, res.masks);
+        applyMasksToGroup(g, res.masks);
         maskedNow += 1;
       }
     }
 
     setIsBatchRunning(false);
     setBatchProgress({
-      current: unmaskedSlides.length,
-      total: unmaskedSlides.length,
+      current: unmaskedGroups.length,
+      total: unmaskedGroups.length,
       maskedNow,
       errors,
       lastMessage: cancelBatchRef.current
-        ? `تم إيقاف التغطية التلقائية (تمت تغطية ${maskedNow} سلايد).`
+        ? `تم إيقاف التغطية التلقائية (تمت تغطية ${maskedNow} صورة).`
         : lastErrorMsg && maskedNow === 0
           ? lastErrorMsg
-          : `اكتمل التجهيز: تمت تغطية ${maskedNow} سلايد تلقائياً${errors > 0 ? ` (${errors} تعذّر تحليلها)` : ''}.`
+          : `اكتمل التجهيز (AI): تمت تغطية ${maskedNow} صورة فريدة${errors > 0 ? ` (${errors} تعذّر تحليلها)` : ''}.`
     });
   };
 
   const handleBatchTightenMasks = async () => {
-    const maskedSlides = imageSlides.filter((q) => (q.occlusionMasks?.length || 0) > 0);
-    if (isBatchRunning || maskedSlides.length === 0) return;
+    if (isBatchRunning || maskedGroups.length === 0) return;
     cancelBatchRef.current = false;
     setIsBatchRunning(true);
     let updatedSlides = 0;
@@ -210,23 +295,23 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
     let totalRotated = 0;
     let totalRemovedEmpty = 0;
 
-    for (let i = 0; i < maskedSlides.length; i += 1) {
+    for (let i = 0; i < maskedGroups.length; i += 1) {
       if (cancelBatchRef.current) break;
-      const q = maskedSlides[i];
+      const g = maskedGroups[i];
       setBatchProgress({
         current: i + 1,
-        total: maskedSlides.length,
+        total: maskedGroups.length,
         maskedNow: updatedSlides,
         errors: 0,
-        lastMessage: `جاري تضييق وتنظيف المربعات: سلايد ${i + 1} من ${maskedSlides.length}...`
+        lastMessage: `جاري تضييق المربعات: صورة ${i + 1} من ${maskedGroups.length}...`
       });
-      const imgSrc = await resolveSingleImageAsync(q);
-      if (!imgSrc || !q.occlusionMasks?.length) continue;
-      const res = await refineOcclusionMasksToTextInkAsync(imgSrc, q.occlusionMasks, {
+      const imgSrc = await resolveSingleImageAsync(g.imageKey);
+      if (!imgSrc || g.masks.length === 0) continue;
+      const res = await refineOcclusionMasksToTextInkAsync(imgSrc, g.masks, {
         dropEmptyMasks: true
       });
       if (res.refinedCount > 0 || res.removedEmptyCount > 0) {
-        onUpdateQuestionMasks(q.id, res.masks);
+        applyMasksToGroup(g, res.masks);
         updatedSlides += 1;
         totalRefined += res.refinedCount;
         totalRotated += res.rotatedCount;
@@ -238,26 +323,27 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
     const summaryParts: string[] = [];
     if (totalRefined > 0) summaryParts.push(`تضييق ${totalRefined} مربع على النص`);
     if (totalRotated > 0) summaryParts.push(`تدوير ${totalRotated} نص مائل`);
-    if (totalRemovedEmpty > 0) summaryParts.push(`إزالة ${totalRemovedEmpty} مربع فارغ بدون كتابة`);
+    if (totalRemovedEmpty > 0) summaryParts.push(`إزالة ${totalRemovedEmpty} مربع فارغ`);
     setBatchProgress({
-      current: maskedSlides.length,
-      total: maskedSlides.length,
+      current: maskedGroups.length,
+      total: maskedGroups.length,
       maskedNow: updatedSlides,
       errors: 0,
       lastMessage:
         summaryParts.length > 0
-          ? `تم ${summaryParts.join(' + ')} في ${updatedSlides} سلايد ✓`
+          ? `تم ${summaryParts.join(' + ')} في ${updatedSlides} صورة ✓`
           : 'جميع المربعات الحالية مضبوطة بدقة على حدود النص بالفعل ✓'
     });
   };
 
-  const handleOpenEditorForSlide = async (q: UnifiedQuizQuestion) => {
-    const src = await resolveSingleImageAsync(q);
+  const handleOpenEditorForGroup = async (g: UniqueSlideGroup) => {
+    const src = await resolveSingleImageAsync(g.imageKey);
     if (!src) return;
-    setEditingSlide({
-      questionId: q.id,
+    setEditingGroup({
+      imageKey: g.imageKey,
+      questionIds: g.questionIds,
       imageSrc: src,
-      masks: q.occlusionMasks || []
+      masks: g.masks
     });
   };
 
@@ -271,10 +357,10 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
       <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-3 bg-slate-900 border-b border-slate-800">
         <div className="min-w-0">
           <div className="text-sm font-extrabold text-white truncate">
-            تجهيز وإخفاء مسميات السلايدات ({maskedCount} / {imageSlides.length} مغطّى)
+            تجهيز السلايدات الفريدة ({maskedGroups.length} / {uniqueGroups.length} صورة مغطّاة)
           </div>
           <div className="text-[11px] text-slate-400 truncate">
-            جهّز كل الصور وأخفِ الأسماء هنا قبل بدء الاختبار
+            {uniqueGroups.length} صورة فريدة مرتبطة بـ {imageSlides.length} سؤال • أي تعديل يُطبّق تلقائياً على كل الأسئلة المشتركة
           </div>
         </div>
         <button
@@ -287,13 +373,13 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
         </button>
       </div>
 
-      {/* Batch AI Auto-Mask Action Strip */}
+      {/* Batch OpenCV Offline + AI Auto-Mask Action Strip */}
       <div className="shrink-0 px-3.5 py-2.5 bg-slate-900/80 border-b border-slate-800 space-y-2">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="text-xs font-bold text-slate-300">
-            {unmaskedSlides.length > 0
-              ? `يوجد ${unmaskedSlides.length} سلايد بدون مربعات تغطية`
-              : 'جميع السلايدات مغطّاة وجاهزة للاختبار ✓'}
+            {unmaskedGroups.length > 0
+              ? `يوجد ${unmaskedGroups.length} صورة فريدة بدون مربعات تغطية`
+              : 'جميع الصور الفريدة مغطّاة وجاهزة للاختبار ✓'}
           </div>
           {isBatchRunning ? (
             <button
@@ -308,24 +394,34 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
             </button>
           ) : (
             <div className="flex items-center gap-1.5 flex-wrap">
-              {maskedCount > 0 && (
+              {unmaskedGroups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleBatchAutoMaskOffline()}
+                  className="h-8 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                >
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>تغطية أوفلاين (OpenCV)</span>
+                </button>
+              )}
+              {unmaskedGroups.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleBatchAutoMaskAi()}
+                  className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>تغطية (AI)</span>
+                </button>
+              )}
+              {maskedGroups.length > 0 && (
                 <button
                   type="button"
                   onClick={() => void handleBatchTightenMasks()}
                   className="h-8 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                 >
                   <Minimize2 className="w-3.5 h-3.5" />
-                  <span>تضييق الكل على النص</span>
-                </button>
-              )}
-              {unmaskedSlides.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void handleBatchAutoMask()}
-                  className="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>تغطية غير المغطّى (AI)</span>
+                  <span>تضييق الكل</span>
                 </button>
               )}
             </div>
@@ -341,7 +437,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
       </div>
 
       {/* Quick Filter Strip */}
-      {unmaskedSlides.length > 0 && (
+      {unmaskedGroups.length > 0 && (
         <div className="shrink-0 px-3.5 py-2 bg-slate-950 border-b border-slate-800 flex items-center gap-2">
           <button
             type="button"
@@ -352,7 +448,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
                 : 'bg-slate-900 text-slate-300 border-slate-700'
             }`}
           >
-            الكل ({imageSlides.length})
+            كل الصور ({uniqueGroups.length})
           </button>
           <button
             type="button"
@@ -363,21 +459,23 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
                 : 'bg-slate-900 text-amber-300 border-amber-500/40'
             }`}
           >
-            غير المغطّى فقط ({unmaskedSlides.length})
+            غير المغطّى فقط ({unmaskedGroups.length})
           </button>
         </div>
       )}
 
-      {/* Slides List */}
+      {/* Unique Slides List */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {imageSlides.length === 0 ? (
+        {uniqueGroups.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-400">
             لا توجد أسئلة صور في هذا النطاق.
           </div>
         ) : (
-          (filterMode === 'unmasked' ? unmaskedSlides : imageSlides).map((q, idx) => {
-            const count = q.occlusionMasks?.length || 0;
-            const thumb = resolvedUrls[q.id];
+          (filterMode === 'unmasked' ? unmaskedGroups : uniqueGroups).map((g, idx) => {
+            const q = g.primaryQuestion;
+            const count = g.masks.length;
+            const linkedCount = g.questionIds.length;
+            const thumb = resolvedUrls[g.imageKey];
             const titleText =
               (q.acceptableAnswers && q.acceptableAnswers[0]) ||
               q.imageCaption ||
@@ -385,7 +483,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
               `سلايد #${idx + 1}`;
             return (
               <div
-                key={q.id}
+                key={g.imageKey}
                 className="p-2.5 rounded-2xl bg-slate-900 border border-slate-800 flex items-center gap-3"
               >
                 <div className="w-16 h-12 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
@@ -401,8 +499,16 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
                 </div>
 
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="text-xs font-extrabold text-white truncate" dir="auto">
-                    #{idx + 1} · {titleText}
+                  <div className="flex items-center gap-1.5">
+                    <div className="text-xs font-extrabold text-white truncate" dir="auto">
+                      #{idx + 1} · {titleText}
+                    </div>
+                    {linkedCount > 1 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[10px] font-extrabold inline-flex items-center gap-0.5 shrink-0">
+                        <Layers className="w-2.5 h-2.5" />
+                        <span>{linkedCount} أسئلة</span>
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] font-bold">
                     {count > 0 ? (
@@ -421,7 +527,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
 
                 <button
                   type="button"
-                  onClick={() => void handleOpenEditorForSlide(q)}
+                  onClick={() => void handleOpenEditorForGroup(g)}
                   className="h-9 px-3 rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-100 text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 border border-slate-700"
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -433,16 +539,16 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
         )}
       </div>
 
-      {editingSlide && (
+      {editingGroup && (
         <SlideOcclusionEditorModal
           isOpen={true}
-          imageSrc={editingSlide.imageSrc}
-          initialMasks={editingSlide.masks}
+          imageSrc={editingGroup.imageSrc}
+          initialMasks={editingGroup.masks}
           onSave={(updated) => {
-            onUpdateQuestionMasks(editingSlide.questionId, updated);
-            setEditingSlide(null);
+            applyMasksToGroup(editingGroup, updated);
+            setEditingGroup(null);
           }}
-          onClose={() => setEditingSlide(null)}
+          onClose={() => setEditingGroup(null)}
         />
       )}
     </div>,
