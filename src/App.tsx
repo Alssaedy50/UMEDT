@@ -229,7 +229,7 @@ const TAB_TO_HASH: Record<MainTab, string> = {
 const PAGE_LABELS: Record<MainTab, string> = {
   home: 'Dictionary',
   topics: 'Topics',
-  practical: 'العملي',
+  practical: 'Lab',
   library: 'Library',
   settings: 'Settings'
 };
@@ -3864,7 +3864,7 @@ export default function App() {
         )}
 
         {activeTab === 'practical' && (
-          <AppErrorBoundary sectionName="القسم العملي">
+          <AppErrorBoundary sectionName="Practical Lab">
           <Suspense fallback={<TabLoadingFallback />}>
           <PracticalHubView
             topics={topics}
@@ -4148,7 +4148,7 @@ export default function App() {
               [
                 { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings },
                 { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
-                { id: 'practical', label: 'العملي', ariaLabel: PAGE_LABELS.practical, icon: Stethoscope },
+                { id: 'practical', label: 'Lab', ariaLabel: PAGE_LABELS.practical, icon: Stethoscope },
                 { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
                 { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search }
               ] as const

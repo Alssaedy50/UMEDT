@@ -1,8 +1,8 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Activity,
-  ArrowRight,
-  ChevronLeft,
+  ArrowLeft,
+  ChevronRight,
   ClipboardCheck,
   Download,
   GitFork,
@@ -46,8 +46,8 @@ export type PracticalSectionId = 'exams' | 'ecg' | 'mindmaps' | 'drugs' | 'white
 
 export interface PracticalSectionConfig {
   id: PracticalSectionId;
-  titleAr: string;
-  subtitleAr: string;
+  title: string;
+  subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
   iconBgClass: string;
   iconTextClass: string;
@@ -56,15 +56,15 @@ export interface PracticalSectionConfig {
 }
 
 /**
- * Extensible Practical Hub registry.
- * Adding a new future practical tool only requires appending an entry here
- * and rendering its lazy component inside PracticalHubView.
+ * Extensible Practical Lab registry.
+ * Adding any future practical module only requires appending an entry here
+ * and rendering its lazy view below.
  */
 export const PRACTICAL_SECTIONS: ReadonlyArray<PracticalSectionConfig> = [
   {
     id: 'exams',
-    titleAr: 'الاختبارات والمسابقات',
-    subtitleAr: 'اختبارات، شرائح عملية، وأسئلة تفاعلية',
+    title: 'Exams & Quizzes',
+    subtitle: 'All test modes, practical slides & self-checks',
     icon: ClipboardCheck,
     iconBgClass: 'bg-emerald-500/15 dark:bg-emerald-500/20',
     iconTextClass: 'text-emerald-600 dark:text-emerald-400',
@@ -73,8 +73,8 @@ export const PRACTICAL_SECTIONS: ReadonlyArray<PracticalSectionConfig> = [
   },
   {
     id: 'ecg',
-    titleAr: 'استوديو ECG',
-    subtitleAr: 'تدريبات ديناميكية وفرجار قياس رقمي',
+    title: 'ECG Studio',
+    subtitle: '12-Lead drills, offline photo scanner & calipers',
     icon: Activity,
     iconBgClass: 'bg-rose-500/15 dark:bg-rose-500/20',
     iconTextClass: 'text-rose-600 dark:text-rose-400',
@@ -83,8 +83,8 @@ export const PRACTICAL_SECTIONS: ReadonlyArray<PracticalSectionConfig> = [
   },
   {
     id: 'mindmaps',
-    titleAr: 'الخرائط الذهنية',
-    subtitleAr: 'خرائط مفاهيم تفاعلية وملخصات بصرية',
+    title: 'Mind Maps',
+    subtitle: 'Interactive concept maps & visual summaries',
     icon: GitFork,
     iconBgClass: 'bg-violet-500/15 dark:bg-violet-500/20',
     iconTextClass: 'text-violet-600 dark:text-violet-400',
@@ -93,8 +93,8 @@ export const PRACTICAL_SECTIONS: ReadonlyArray<PracticalSectionConfig> = [
   },
   {
     id: 'drugs',
-    titleAr: 'الأدوية',
-    subtitleAr: 'موسوعة الأدوية، التصنيف، والاستيراد',
+    title: 'Drugs',
+    subtitle: 'Pharmacology index, study groups & import',
     icon: Pill,
     iconBgClass: 'bg-sky-500/15 dark:bg-sky-500/20',
     iconTextClass: 'text-sky-600 dark:text-sky-400',
@@ -103,8 +103,8 @@ export const PRACTICAL_SECTIONS: ReadonlyArray<PracticalSectionConfig> = [
   },
   {
     id: 'whiteboard',
-    titleAr: 'السبورة الطبية',
-    subtitleAr: 'دفاتر رسم حر ومخططات توضيحية',
+    title: 'Whiteboard',
+    subtitle: 'Medical drawing notebooks & freehand canvas',
     icon: PenTool,
     iconBgClass: 'bg-amber-500/15 dark:bg-amber-500/20',
     iconTextClass: 'text-amber-600 dark:text-amber-400',
@@ -190,7 +190,6 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
     };
   }, [activeSection, innerSubPageOpen, onSubPageOpenChange]);
 
-  // Refresh live counts when returning to hub or when storage updates
   useEffect(() => {
     const refreshCounts = () => {
       setCounts({
@@ -210,9 +209,8 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
       window.removeEventListener(MIND_MAPS_UPDATED_EVENT, refreshCounts);
       window.removeEventListener(MEDICAL_DRAWINGS_UPDATED_EVENT, refreshCounts);
     };
-  }, [activeSection]);
+  }, [activeSection, topics, terms]);
 
-  // Android Hardware Back returns cleanly from any dedicated section page to the Practical Hub
   useAndroidBackHandler(
     activeSection !== null || hubMenuOpen || drugsMenuOpen || showDrugPromptModal,
     () => {
@@ -240,7 +238,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   };
 
   // =========================================================================
-  // DEDICATED SECTION PAGES (Each opens cleanly on its own page)
+  // DEDICATED SECTION PAGES
   // =========================================================================
   if (activeSection === 'ecg') {
     return (
@@ -260,7 +258,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
         <MindMapStudioModal
           isOpen={true}
           isStandalonePage={true}
-          backLabel="القسم العملي"
+          backLabel="Lab"
           onClose={closeSection}
           topics={topics}
           terms={terms}
@@ -277,29 +275,29 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
 
   if (activeSection === 'exams') {
     return (
-      <div className="space-y-2 pb-6">
+      <div dir="ltr" className="space-y-2 pb-6">
         <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={closeSection}
-              aria-label="العودة للقسم العملي"
+              aria-label="Back to Practical Lab"
               className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
-              <ArrowRight className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <ClipboardCheck className="w-4 h-4" />
             </div>
             <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              الاختبارات والمسابقات
+              Exams & Quizzes
             </h1>
           </div>
           <button
             type="button"
             onClick={onOpenLibraryImport}
-            title="المكتبة والاستيراد والتصدير"
-            aria-label="المكتبة والاستيراد والتصدير"
+            title="Import / Export Library"
+            aria-label="Import and Export"
             className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
           >
             <Upload className="w-4 h-4" />
@@ -319,31 +317,30 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
 
   if (activeSection === 'drugs') {
     return (
-      <div className="space-y-2 pb-6">
+      <div dir="ltr" className="space-y-2 pb-6">
         <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={closeSection}
-              aria-label="العودة للقسم العملي"
+              aria-label="Back to Practical Lab"
               className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
-              <ArrowRight className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
               <Pill className="w-4 h-4" />
             </div>
             <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              الأدوية
+              Drugs
             </h1>
           </div>
 
-          {/* Icon-First Popup Action Menu for Drugs */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setDrugsMenuOpen((v) => !v)}
-              aria-label="خيارات الأدوية"
+              aria-label="Drugs options"
               className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
               <MoreVertical className="w-4 h-4" />
@@ -351,7 +348,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
             {drugsMenuOpen && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setDrugsMenuOpen(false)} />
-                <div className="absolute left-0 top-11 z-40 w-52 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+                <div className="absolute right-0 top-11 z-40 w-52 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -361,7 +358,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
                     className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                   >
                     <Wand2 className="w-4 h-4 text-violet-500 shrink-0" />
-                    <span>بناء برومبت توليد أدوية</span>
+                    <span>Drug Prompt Builder</span>
                   </button>
                   <button
                     type="button"
@@ -372,7 +369,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
                     className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                   >
                     <Upload className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>استيراد أدوية (JSON / ZIP)</span>
+                    <span>Import Drugs (JSON/ZIP)</span>
                   </button>
                   <button
                     type="button"
@@ -383,7 +380,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
                     className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                   >
                     <Download className="w-4 h-4 text-sky-500 shrink-0" />
-                    <span>بوابة التصدير الشاملة</span>
+                    <span>Export Center</span>
                   </button>
                 </div>
               </>
@@ -427,22 +424,22 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
 
   if (activeSection === 'whiteboard') {
     return (
-      <div className="space-y-2 pb-6">
+      <div dir="ltr" className="space-y-2 pb-6">
         <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={closeSection}
-              aria-label="العودة للقسم العملي"
+              aria-label="Back to Practical Lab"
               className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
-              <ArrowRight className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
               <PenTool className="w-4 h-4" />
             </div>
             <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              السبورة الطبية
+              Whiteboard
             </h1>
           </div>
         </header>
@@ -458,26 +455,25 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   }
 
   // =========================================================================
-  // MAIN PRACTICAL HUB DASHBOARD (Extensible Card Grid + Icon-First Header)
+  // MAIN PRACTICAL LAB DASHBOARD
   // =========================================================================
   const getCountLabel = (id: PracticalSectionId): string => {
     switch (id) {
       case 'exams':
-        return `${counts.exams.toLocaleString()} سؤال`;
+        return `${counts.exams.toLocaleString()} Qs`;
       case 'ecg':
-        return `${counts.ecg} نمط ديناميكي`;
+        return `${counts.ecg} patterns`;
       case 'mindmaps':
-        return `${counts.mindmaps.toLocaleString()} خريطة`;
+        return `${counts.mindmaps.toLocaleString()} maps`;
       case 'drugs':
-        return `${counts.drugs.toLocaleString()} دواء`;
+        return `${counts.drugs.toLocaleString()} drugs`;
       case 'whiteboard':
-        return `${counts.whiteboard.toLocaleString()} دفتر`;
+        return `${counts.whiteboard.toLocaleString()} boards`;
     }
   };
 
   return (
-    <div className="space-y-4 pb-8">
-      {/* Sleek Icon-First Hub Header */}
+    <div dir="ltr" className="space-y-4 pb-8">
       <div className="flex items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-xs">
@@ -485,20 +481,19 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
           </div>
           <div className="min-w-0">
             <h1 className="text-base font-black text-slate-900 dark:text-white tracking-tight truncate">
-              القسم العملي
+              Practical Lab
             </h1>
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-              أدوات التدريب والاختبارات والتطبيق الطبي
+              Clinical training, testing & visual study tools
             </p>
           </div>
         </div>
 
-        {/* Unified Quick-Actions Popup Menu */}
         <div className="relative">
           <button
             type="button"
             onClick={() => setHubMenuOpen((v) => !v)}
-            aria-label="خيارات القسم العملي"
+            aria-label="Practical Lab options"
             className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shadow-xs hover:border-emerald-400/60 transition-colors"
           >
             <MoreVertical className="w-4 h-4" />
@@ -507,7 +502,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
           {hubMenuOpen && (
             <>
               <div className="fixed inset-0 z-30" onClick={() => setHubMenuOpen(false)} />
-              <div className="absolute left-0 top-11 z-40 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+              <div className="absolute right-0 top-11 z-40 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -517,7 +512,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Upload className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>الاستيراد والتصدير الشامل</span>
+                  <span>Unified Import / Export</span>
                 </button>
                 <button
                   type="button"
@@ -528,7 +523,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Wand2 className="w-4 h-4 text-violet-500 shrink-0" />
-                  <span>مولّد برومبتات الأدوية</span>
+                  <span>Drug Prompt Builder</span>
                 </button>
                 <button
                   type="button"
@@ -539,7 +534,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Activity className="w-4 h-4 text-rose-500 shrink-0" />
-                  <span>بدء تدريب ECG سريع</span>
+                  <span>Quick 12-Lead ECG Drill</span>
                 </button>
               </div>
             </>
@@ -547,7 +542,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
         </div>
       </div>
 
-      {/* Extensible Practical Sections Grid */}
+      {/* Extensible Practical Modules Grid */}
       <div className="grid grid-cols-2 gap-3">
         {PRACTICAL_SECTIONS.map((sec) => {
           const Icon = sec.icon;
@@ -557,7 +552,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
               key={sec.id}
               type="button"
               onClick={() => setActiveSection(sec.id)}
-              className={`group text-right rounded-2xl bg-white dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 p-3.5 shadow-xs hover:shadow-md transition-all active:scale-[0.985] flex flex-col justify-between gap-3 ${sec.borderHoverClass} ${
+              className={`group text-left rounded-2xl bg-white dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 p-3.5 shadow-xs hover:shadow-md transition-all active:scale-[0.985] flex flex-col justify-between gap-3 ${sec.borderHoverClass} ${
                 isFeatured ? 'min-h-[132px]' : 'min-h-[124px]'
               }`}
             >
@@ -577,35 +572,35 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between gap-1">
                   <h2 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                    {sec.titleAr}
+                    {sec.title}
                   </h2>
-                  <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 shrink-0 transition-transform group-hover:-translate-x-0.5" />
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 shrink-0 transition-transform group-hover:translate-x-0.5" />
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-snug">
-                  {sec.subtitleAr}
+                  {sec.subtitle}
                 </p>
               </div>
             </button>
           );
         })}
 
-        {/* Extensible Future Slot Card */}
+        {/* Extensible Future Modules Slot */}
         <button
           type="button"
           onClick={() =>
-            showToast('البنية قابلة للتوسع؛ يمكن إضافة أقسام عملية جديدة بسهولة مستقبلاً', 'info')
+            showToast('Modular registry ready for future clinical & practical tools', 'info')
           }
-          className="text-right rounded-2xl border border-dashed border-slate-300/90 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/40 p-3.5 min-h-[124px] flex flex-col justify-between gap-3 hover:border-emerald-400/60 transition-colors"
+          className="text-left rounded-2xl border border-dashed border-slate-300/90 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/40 p-3.5 min-h-[124px] flex flex-col justify-between gap-3 hover:border-emerald-400/60 transition-colors"
         >
           <div className="w-11 h-11 rounded-2xl bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center">
             <Plus className="w-5 h-5" />
           </div>
           <div className="space-y-0.5">
             <h2 className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
-              أقسام مستقبلية
+              More Modules
             </h2>
             <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-snug">
-              جاهز لإضافة مختبرات وأدوات سريرية جديدة
+              Extensible architecture for future clinical labs
             </p>
           </div>
         </button>

@@ -31,12 +31,27 @@ export type EcgQuestionMode =
   | 'guided_steps'
   | 'rapid_osce';
 
-export type EcgLeadLayout = 'rhythm_ii' | 'multi_3lead';
+export type EcgLeadLayout = '12lead' | 'rhythm_ii';
+
+export type StandardLeadName =
+  | 'I'
+  | 'II'
+  | 'III'
+  | 'aVR'
+  | 'aVL'
+  | 'aVF'
+  | 'V1'
+  | 'V2'
+  | 'V3'
+  | 'V4'
+  | 'V5'
+  | 'V6'
+  | 'Rhythm II';
 
 export interface EcgConditionDefinition {
   id: EcgConditionId;
   nameEn: string;
-  nameAr: string;
+  subtitleEn: string;
   category: 'sinus' | 'atrial' | 'ventricular' | 'conduction' | 'ischemia_electrolyte';
   hrRange: [number, number];
   regular: boolean;
@@ -46,16 +61,16 @@ export interface EcgConditionDefinition {
   stElevationMm: number;
   tWaveScale: number;
   axisLabelEn: string;
-  axisLabelAr: string;
   keyFindingsEn: string[];
-  keyFindingsAr: string[];
-  highYieldAr: string;
   highYieldEn: string;
   differentialPairIds?: EcgConditionId[];
 }
 
 export interface EcgLeadTrace {
   leadName: string;
+  /** Column (0..3) and row (0..2) in 4x3 12-lead matrix, or col=-1 row=3 for full-width rhythm strip */
+  gridCol: number;
+  gridRow: number;
   pathD: string;
   rPeaksMm: number[];
 }
@@ -69,7 +84,7 @@ export interface EcgGeneratedStrip {
   rrMmAvg: number;
   durationSec: number;
   widthMm: number;
-  heightMmPerLead: number;
+  heightMm: number;
   layout: EcgLeadLayout;
   leads: EcgLeadTrace[];
   clueRangeMm: [number, number];
@@ -78,7 +93,7 @@ export interface EcgGeneratedStrip {
 export interface EcgDynamicOption {
   id: string;
   labelEn: string;
-  labelAr: string;
+  sublabelEn?: string;
   isCorrect: boolean;
 }
 
@@ -86,7 +101,6 @@ export interface EcgDynamicQuestion {
   id: string;
   mode: EcgQuestionMode;
   strip: EcgGeneratedStrip;
-  promptAr: string;
   promptEn: string;
   options: EcgDynamicOption[];
   correctAnswerLabel: string;
@@ -99,7 +113,7 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
   {
     id: 'nsr',
     nameEn: 'Normal Sinus Rhythm',
-    nameAr: 'النظم الجيبي الطبيعي',
+    subtitleEn: 'Regular 60–100 bpm • Upright P in II • Normal PR & QRS',
     category: 'sinus',
     hrRange: [64, 94],
     regular: true,
@@ -109,25 +123,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Axis (-30° to +90°)',
-    axisLabelAr: 'محور كهربائي طبيعي (-30° إلى +90°)',
     keyFindingsEn: [
-      'Regular rhythm with heart rate 60–100 bpm',
-      'Upright P wave before every QRS in Lead II',
-      'Normal PR interval (120–200 ms) and narrow QRS (<120 ms)'
+      'Regular rhythm with ventricular rate 60–100 bpm',
+      'Upright P wave before every QRS in I, II, aVF and inverted in aVR',
+      'Normal PR interval (120–200 ms), narrow QRS (<120 ms), normal V1–V6 R-wave progression'
     ],
-    keyFindingsAr: [
-      'إيقاع منتظم بمعدل نبض طبيعي بين 60 و100 نبضة/دقيقة',
-      'موجة P موجبة تسبق كل مركب QRS في القطب II',
-      'مسافة PR طبيعية (3–5 مربعات صغيرة) ومركب QRS ضيق'
-    ],
-    highYieldEn: 'Verify all 4 pillars: Rate 60–100, Regular R-R, upright P before every QRS, PR 120–200 ms.',
-    highYieldAr: 'لا تشخص النظم الجيبي الطبيعي إلا بتحقق 4 شروط: نبض 60–100، انتظام R-R، موجة P قبل كل QRS، ومسافة PR بين 120 و200 مللي ثانية.',
+    highYieldEn:
+      'Verify all 4 pillars before calling NSR: Rate 60–100, Regular R-R, upright P before every QRS in Lead II, and PR 120–200 ms.',
     differentialPairIds: ['sinus_arrhythmia', 'av_block_1', 'sinus_brady']
   },
   {
     id: 'sinus_tachy',
     nameEn: 'Sinus Tachycardia',
-    nameAr: 'تسرع القلب الجيبي',
+    subtitleEn: 'Regular > 100 bpm • Consistent P waves',
     category: 'sinus',
     hrRange: [112, 146],
     regular: true,
@@ -137,25 +145,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
-      'Regular narrow-complex rhythm with HR > 100 bpm',
-      'Consistent upright P wave preceding each QRS',
-      'Usually secondary to fever, pain, hypovolemia, anemia, or anxiety'
+      'Regular narrow-complex rhythm with HR > 100 bpm (R-R < 3 large boxes)',
+      'Consistent upright sinus P wave preceding every QRS',
+      'Usually secondary to fever, pain, hypovolemia, anemia, PE, or anxiety'
     ],
-    keyFindingsAr: [
-      'إيقاع منتظم بمركب QRS ضيق ومعدل نبض أعلى من 100 نبضة/دقيقة',
-      'موجة P طبيعية ومستمرة قبل كل مركب QRS',
-      'غالباً استجابة فسيولوجية ويُعالج السبب الأساسي'
-    ],
-    highYieldEn: 'Tachycardia is HR > 100 bpm. Treat the underlying cause rather than suppressing the sinus node.',
-    highYieldAr: 'تسرع القلب يعني نبضاً أعلى من 100 نبضة/دقيقة؛ القاعدة السريرية هي علاج السبب الأساسي لا مجرد إبطاء النبض.',
+    highYieldEn:
+      'Tachycardia is HR > 100 bpm (Bradycardia < 60 bpm). Always treat the underlying physiological cause rather than blunting the sinus node.',
     differentialPairIds: ['svt', 'aflutter', 'nsr']
   },
   {
     id: 'sinus_brady',
     nameEn: 'Sinus Bradycardia',
-    nameAr: 'بطء القلب الجيبي',
+    subtitleEn: 'Regular < 60 bpm • R-R > 5 large boxes',
     category: 'sinus',
     hrRange: [40, 56],
     regular: true,
@@ -165,25 +167,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
-      'Regular rhythm with HR < 60 bpm (R-R > 5 large boxes)',
+      'Regular rhythm with HR < 60 bpm (R-R > 5 large boxes / > 25 mm)',
       'Normal upright P wave before every QRS',
       'Normal PR interval and narrow QRS complex'
     ],
-    keyFindingsAr: [
-      'إيقاع منتظم بمعدل نبض أقل من 60 نبضة/دقيقة (R-R أكبر من 5 مربعات كبيرة)',
-      'موجة P طبيعية قبل كل مركب QRS',
-      'مسافة PR ومركب QRS ضمن الحدود الطبيعية'
-    ],
-    highYieldEn: 'R-R > 5 large boxes = HR < 60 bpm. Treat with IV Atropine only if symptomatic.',
-    highYieldAr: 'إذا تجاوزت المسافة بين موجتي R خمسة مربعات كبيرة فمعدل النبض أقل من 60؛ يُعالج بالأتربين فقط إذا كان مصحوباً بأعراض.',
+    highYieldEn:
+      'Asymptomatic athletes require no treatment. Symptomatic bradycardia (hypotension, altered mental status): IV Atropine 1 mg.',
     differentialPairIds: ['av_block_3', 'av_block_2_mobitz2', 'nsr']
   },
   {
     id: 'sinus_arrhythmia',
     nameEn: 'Respiratory Sinus Arrhythmia',
-    nameAr: 'اضطراب النظم الجيبي التنفسي',
+    subtitleEn: 'Phasic R-R variation • Identical P waves',
     category: 'sinus',
     hrRange: [62, 88],
     regular: false,
@@ -193,25 +189,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
       'Phasic R-R variation (>120 ms) speeding on inspiration and slowing on expiration',
       'Identical upright sinus P waves before every QRS',
-      'Constant normal PR interval — benign finding common in young adults'
+      'Constant normal PR interval — benign physiological variant in young adults'
     ],
-    keyFindingsAr: [
-      'تغير تدريجي دوري في مسافات R-R يسرع مع الشهيق ويبطؤ مع الزفير',
-      'موجات P جيبية متطابقة قبل كل مركب QRS',
-      'مسافة PR ثابتة وطبيعية — ظاهرة فسيولوجية حميدة شائعة لدى الشباب'
-    ],
-    highYieldEn: 'Unlike AFib, Sinus Arrhythmia has identical upright P waves before every QRS and constant PR.',
-    highYieldAr: 'الفرق الحاسم عن الرجفان الأذيني: هنا توجد موجة P جيبية واضحة ومتطابقة قبل كل مركب QRS مع مسافة PR ثابتة.',
+    highYieldEn:
+      'Unlike AFib, Sinus Arrhythmia shows identical upright P waves before every QRS and a constant PR interval.',
     differentialPairIds: ['afib', 'pac', 'nsr']
   },
   {
     id: 'afib',
     nameEn: 'Atrial Fibrillation (AFib)',
-    nameAr: 'الرجفان الأذيني',
+    subtitleEn: 'Irregularly irregular • Absent P waves',
     category: 'atrial',
     hrRange: [88, 142],
     regular: false,
@@ -221,25 +211,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 0.9,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
       'Irregularly irregular R-R intervals with no repeating pattern',
-      'Complete absence of distinct P waves',
+      'Complete absence of distinct P waves across all 12 leads',
       'Fine fibrillatory baseline undulations (f-waves) with narrow QRS'
     ],
-    keyFindingsAr: [
-      'عدم انتظام مطلق في مسافات R-R بدون أي نمط متكرر',
-      'غياب تام لموجات P الواضحة',
-      'خط أساس مرتجف بموجات دقيقة (f-waves) مع مركب QRS ضيق غالباً'
-    ],
-    highYieldEn: 'Hallmark: Irregularly irregular + absent P waves. Always calculate CHA2DS2-VASc for stroke prevention.',
-    highYieldAr: 'العلامة الفارقة في الامتحان: عدم انتظام مطلق + غياب موجات P، مع ضرورة تقييم منع التجلط للوقاية من الجلطة الدماغية.',
+    highYieldEn:
+      'Classic exam hallmark: Irregularly irregular + absent P waves. Always calculate CHA2DS2-VASc for stroke prevention.',
     differentialPairIds: ['aflutter', 'sinus_arrhythmia', 'svt']
   },
   {
     id: 'aflutter',
     nameEn: 'Atrial Flutter',
-    nameAr: 'الرفرفة الأذينية',
+    subtitleEn: 'Sawtooth F-waves (~300/min) • 2:1 or 4:1 block',
     category: 'atrial',
     hrRange: [75, 150],
     regular: true,
@@ -249,25 +233,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 0.6,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
-      'Classic sawtooth flutter (F) waves at ~300/min best seen in II, III, aVF',
+      'Classic sawtooth flutter (F) waves at ~300/min best seen in inferior leads (II, III, aVF)',
       'Regular ventricular rate typically 150 bpm (2:1) or 75 bpm (4:1)',
       'Narrow QRS complexes with no flat isoelectric baseline'
     ],
-    keyFindingsAr: [
-      'موجات رفرفة بشكل أسنان المنشار (Sawtooth) بتردد أذيني ~300/دقيقة',
-      'معدل بطيني منتظم غالباً قريب من 150 (توصيل 2:1) أو 75 (توصيل 4:1)',
-      'مركب QRS ضيق مع اختفاء الخط المستوي بين الموجات'
-    ],
-    highYieldEn: 'Regular narrow-complex tachycardia right at 150 bpm is Atrial Flutter 2:1 until proven otherwise.',
-    highYieldAr: 'أي تسرع منتظم بمركب QRS ضيق عند معدل قريب جداً من 150 نبضة/دقيقة يُشتبه أولاً بأنه رفرفة أذينية بتوصيل 2:1.',
+    highYieldEn:
+      'A regular narrow-complex tachycardia right at 150 bpm is Atrial Flutter with 2:1 conduction until proven otherwise.',
     differentialPairIds: ['afib', 'svt', 'sinus_tachy']
   },
   {
     id: 'svt',
     nameEn: 'Supraventricular Tachycardia (SVT)',
-    nameAr: 'تسرع القلب فوق البطيني',
+    subtitleEn: 'Regular 150–220 bpm • Narrow QRS • Hidden P',
     category: 'atrial',
     hrRange: [168, 212],
     regular: true,
@@ -277,25 +255,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 0.85,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
       'Very rapid, strictly regular rhythm (typically 150–220 bpm)',
       'Narrow QRS complexes (<120 ms)',
-      'P waves hidden inside T waves or retrograde'
+      'P waves buried inside T waves or retrograde'
     ],
-    keyFindingsAr: [
-      'تسرع شديد ومنتظم جداً (عادة بين 150 و220 نبضة/دقيقة)',
-      'مركب QRS ضيق (<120 مللي ثانية)',
-      'موجات P مخفية داخل موجات T أو غير ظاهرة بوضوح'
-    ],
-    highYieldEn: 'Stable SVT: Vagal maneuvers -> IV Adenosine 6 mg rapid push. Unstable SVT: synchronized cardioversion.',
-    highYieldAr: 'العلاج الأول لـ SVT المستقر: مناورات العصب الحائر ثم أدينوسين وريدي سريع؛ وإذا كان غير مستقر: صدمة كهربائية متزامنة.',
+    highYieldEn:
+      'Stable SVT: Modified Valsalva vagal maneuver -> IV Adenosine 6 mg rapid push. Unstable SVT: synchronized cardioversion.',
     differentialPairIds: ['vtach', 'aflutter', 'sinus_tachy']
   },
   {
     id: 'pac',
     nameEn: 'Premature Atrial Contraction (PAC)',
-    nameAr: 'انقباض أذيني مبكر',
+    subtitleEn: 'Early ectopic P wave • Narrow QRS',
     category: 'atrial',
     hrRange: [68, 88],
     regular: false,
@@ -305,25 +277,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
-      'Early ectopic beat with an abnormally shaped P wave followed by a NARROW QRS',
-      'Incomplete (non-compensatory) pause after the early beat',
+      'Early ectopic beat preceded by an abnormally shaped P wave and followed by a NARROW QRS',
+      'Incomplete (non-compensatory) pause after the premature beat',
       'Distinguished from PVC by narrow QRS and preceding ectopic P wave'
     ],
-    keyFindingsAr: [
-      'ضربة مبكرة تسبقها موجة P مختلفة الشكل ويتبعها مركب QRS ضيق طبيعي',
-      'وقفة غير تعويضية قصيرة بعد الضربة المبكرة',
-      'يُفرّق عن PVC بضيق مركب QRS ووجود موجة P مبكرة قبله'
-    ],
-    highYieldEn: 'PAC = Early + Narrow QRS + Ectopic P wave; PVC = Early + Wide bizarre QRS + No P wave.',
-    highYieldAr: 'الفرق الذهبي: PAC يعطي مركب QRS ضيق مع موجة P مبكرة، بينما PVC يعطي مركب QRS عريض وغريب بدون موجة P.',
+    highYieldEn:
+      'PAC = Early + Narrow QRS + Ectopic P wave; PVC = Early + Wide bizarre QRS + No preceding P wave.',
     differentialPairIds: ['pvc', 'sinus_arrhythmia', 'afib']
   },
   {
     id: 'vtach',
     nameEn: 'Ventricular Tachycardia (Monomorphic VT)',
-    nameAr: 'تسرع القلب البطيني',
+    subtitleEn: 'Rapid wide-complex (>120 ms) • AV dissociation',
     category: 'ventricular',
     hrRange: [155, 200],
     regular: true,
@@ -333,25 +299,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: -0.9,
     axisLabelEn: 'Extreme / Left Axis Deviation',
-    axisLabelAr: 'انحراف محور كهربائي شديد',
     keyFindingsEn: [
       'Rapid regular wide-complex tachycardia (QRS > 120 ms, often > 150 ms)',
-      'Broad, uniform monomorphic ventricular complexes',
-      'AV dissociation with independent hidden P waves'
+      'Broad, uniform monomorphic ventricular complexes with precordial concordance',
+      'AV dissociation (no fixed P-QRS relationship)'
     ],
-    keyFindingsAr: [
-      'تسرع منتظم بمركب QRS عريض جداً (أكبر من 3 مربعات صغيرة)',
-      'شكل موجات بطينية عريضة ومتشابهة (Monomorphic)',
-      'انفصال أذيني بطيني مع غياب ارتباط موجة P بالمركب'
-    ],
-    highYieldEn: 'Treat ANY wide-complex regular tachycardia as VT until proven otherwise. Pulseless VT = immediate defibrillation.',
-    highYieldAr: 'أي تسرع منتظم بمركب QRS عريض يُعامل كـ VT حتى يثبت العكس؛ وإذا غاب النبض فهو حالة إنعاش تتطلب صدمة فورية غير متزامنة.',
+    highYieldEn:
+      'Treat ANY regular wide-complex tachycardia as VT until proven otherwise. Pulseless VT = immediate unsynchronized defibrillation.',
     differentialPairIds: ['svt', 'torsades', 'vfib']
   },
   {
     id: 'vfib',
     nameEn: 'Ventricular Fibrillation (VFib)',
-    nameAr: 'الرجفان البطيني',
+    subtitleEn: 'Chaotic arrest rhythm • No identifiable QRS',
     category: 'ventricular',
     hrRange: [250, 320],
     regular: false,
@@ -361,25 +321,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 0,
     axisLabelEn: 'Indeterminate (Chaotic)',
-    axisLabelAr: 'غير محدد (فوضوي تماماً)',
     keyFindingsEn: [
       'Completely chaotic, erratic undulations of varying amplitude and frequency',
-      'Zero identifiable P waves, QRS complexes, or T waves',
-      'Zero cardiac output — immediate lethal cardiac arrest rhythm'
+      'Zero identifiable P waves, QRS complexes, or T waves across all leads',
+      'Zero cardiac output — lethal shockable cardiac arrest rhythm'
     ],
-    keyFindingsAr: [
-      'موجات فوضوية عشوائية تماماً مختلفة السعة والتردد',
-      'اختفاء كامل لأي موجات P أو مركبات QRS أو موجات T مميزة',
-      'توقف قلب فعلي يتطلب إنعاشاً قلبياً رئوياً وصدمة كهربائية فورية'
-    ],
-    highYieldEn: 'VFib is a SHOCKABLE arrest rhythm: immediate high-quality CPR + unsynchronized defibrillation.',
-    highYieldAr: 'الرجفان البطيني إيقاع قابل للصدم: ابدأ الإنعاش القلبي الرئوي فوراً مع صدمة كهربائية غير متزامنة دون تأخير.',
+    highYieldEn:
+      'VFib is a SHOCKABLE arrest rhythm: immediate high-quality CPR + unsynchronized defibrillation without delay.',
     differentialPairIds: ['torsades', 'vtach', 'afib']
   },
   {
     id: 'torsades',
     nameEn: 'Torsades de Pointes (Polymorphic VT)',
-    nameAr: 'تورساد دي بوانت (تسرع بطيني متعدد الأشكال)',
+    subtitleEn: 'Twisting spindle QRS • Prolonged QT',
     category: 'ventricular',
     hrRange: [185, 240],
     regular: false,
@@ -389,25 +343,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 0,
     axisLabelEn: 'Twisting / Oscillating Axis',
-    axisLabelAr: 'محور متقلب ملتف حول خط الأساس',
     keyFindingsEn: [
       'Polymorphic wide-complex VT whose amplitude waxes and wanes in a spindle pattern',
-      'QRS peaks appear to twist around the isoelectric baseline',
-      'Triggered by prolonged QT interval (hypomagnesemia, hypokalemia, QT-prolonging drugs)'
+      'QRS peaks twist around the isoelectric baseline',
+      'Triggered by prolonged QT interval (low Mg2+/K+, QT-prolonging medications)'
     ],
-    keyFindingsAr: [
-      'تسرع بطيني عريض متعدد الأشكال تتزايد سعته وتتناقص بشكل مغزلي مميز',
-      'تبدو قمم QRS كأنها تلتف حول خط الأساس',
-      'يرتبط بتطاول فترة QT ونقص المغنيسيوم أو البوتاسيوم أو بعض الأدوية'
-    ],
-    highYieldEn: 'First-line drug for Torsades de Pointes: IV Magnesium Sulfate 2 g (even if serum Mg is normal).',
-    highYieldAr: 'الدواء الأول لـ Torsades de Pointes هو كبريتات المغنيسيوم الوريدية 2 غرام، أو صدمة فورية إذا كان المريض غير مستقر.',
+    highYieldEn:
+      'First-line drug for Torsades de Pointes: IV Magnesium Sulfate 2 g (even if serum Mg2+ is normal); defibrillate if unstable.',
     differentialPairIds: ['vtach', 'vfib', 'pvc']
   },
   {
     id: 'pvc',
     nameEn: 'Sinus Rhythm with PVCs',
-    nameAr: 'نظم جيبي مع انقباضات بطينية مبكرة',
+    subtitleEn: 'Early wide bizarre QRS • Compensatory pause',
     category: 'ventricular',
     hrRange: [66, 86],
     regular: false,
@@ -417,25 +365,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Underlying Axis',
-    axisLabelAr: 'محور أساسي طبيعي',
     keyFindingsEn: [
       'Underlying sinus rhythm interrupted by an early wide, bizarre QRS (>120 ms)',
       'No P wave precedes the premature ventricular beat',
       'Discordant T wave followed by a full compensatory pause'
     ],
-    keyFindingsAr: [
-      'نظم جيبي طبيعي تقطعه ضربة مبكرة بمركب QRS عريض وغريب الشكل',
-      'لا تسبق الضربة البطينية المبكرة أي موجة P',
-      'موجة T معاكسة لاتجاه المركب وتليها وقفة تعويضية كاملة'
-    ],
-    highYieldEn: 'Isolated PVCs are often benign; frequent/multifocal PVCs warrant checking K+, Mg2+, and ischemia.',
-    highYieldAr: 'الضربات البطينية المنفردة غالباً حميدة، لكن تكرارها أو تعدد أشكالها يستدعي فحص البوتاسيوم والمغنيسيوم ونقص التروية.',
+    highYieldEn:
+      'Isolated PVCs in healthy hearts are usually benign; frequent/multifocal PVCs warrant checking K+, Mg2+, and myocardial ischemia.',
     differentialPairIds: ['pac', 'vtach', 'rbbb']
   },
   {
     id: 'av_block_1',
     nameEn: 'First-Degree AV Block',
-    nameAr: 'إحصار أذيني بطيني من الدرجة الأولى',
+    subtitleEn: 'Constant prolonged PR > 200 ms • No dropped beats',
     category: 'conduction',
     hrRange: [60, 82],
     regular: true,
@@ -445,25 +387,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
-      'Prolonged, fixed PR interval > 200 ms (> 5 small boxes)',
+      'Fixed prolonged PR interval > 200 ms (> 5 small boxes / 1 large box)',
       'Every P wave is followed by a QRS complex (zero dropped beats)',
       'Regular rhythm with narrow QRS'
     ],
-    keyFindingsAr: [
-      'تطاول ثابت في مسافة PR لأكثر من 200 مللي ثانية (أكثر من مربع كبير واحد)',
-      'كل موجة P لا تزال متبوعة بمركب QRS (لا توجد ضربات ساقطة)',
-      'الإيقاع منتظم ومركب QRS ضيق'
-    ],
-    highYieldEn: 'Constant PR > 200 ms with NO dropped beats = First-degree AV block (usually benign, observe).',
-    highYieldAr: 'إذا تجاوزت مسافة PR مربعاً كبيراً كاملاً بشكل ثابت دون سقوط أي ضربة فالتشخيص هو إحصار الدرجة الأولى.',
+    highYieldEn:
+      'Constant PR > 200 ms with NO dropped beats = First-degree AV block (usually benign; observe and review AV-nodal blocking drugs).',
     differentialPairIds: ['av_block_2_mobitz1', 'av_block_2_mobitz2', 'nsr']
   },
   {
     id: 'av_block_2_mobitz1',
     nameEn: '2nd-Degree AV Block — Mobitz I (Wenckebach)',
-    nameAr: 'إحصار درجة ثانية — موبيتز 1 (فينكباخ)',
+    subtitleEn: 'Progressive PR lengthening -> Dropped QRS',
     category: 'conduction',
     hrRange: [54, 72],
     regular: false,
@@ -473,25 +409,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
       'Progressive PR prolongation beat-by-beat until one P wave fails to conduct (dropped QRS)',
-      'Grouped beating pattern with shortening R-R before the dropped beat',
-      'Usually at AV node level — benign and responsive to Atropine if symptomatic'
+      'Grouped beating pattern with cycle resetting after the dropped beat',
+      'Typically AV-nodal level — generally benign and Atropine-responsive if symptomatic'
     ],
-    keyFindingsAr: [
-      'تطاول تدريجي في مسافة PR من ضربة لأخرى حتى تسقط ضربة (موجة P بلا QRS)',
-      'يتكرر النمط بشكل مجموعات ضربات بعد الضربة الساقطة',
-      'خلل عادةً على مستوى العقدة الأذينية البطينية ويكون أقل خطورة من موبيتز 2'
-    ],
-    highYieldEn: 'Memory rule: "Longer, longer, longer, DROP — then you have a Wenckebach!"',
-    highYieldAr: 'القاعدة المحفوظة: تطاول، ثم أطول، ثم أطول، ثم سقوط ضربة — هذا موبيتز 1 (فينكباخ).',
+    highYieldEn:
+      'Classic rule: "Longer, longer, longer, DROP — then you have a Wenckebach!"',
     differentialPairIds: ['av_block_2_mobitz2', 'av_block_1', 'av_block_3']
   },
   {
     id: 'av_block_2_mobitz2',
     nameEn: '2nd-Degree AV Block — Mobitz II',
-    nameAr: 'إحصار درجة ثانية — موبيتز 2',
+    subtitleEn: 'Constant PR -> Sudden dropped QRS',
     category: 'conduction',
     hrRange: [44, 62],
     regular: false,
@@ -501,25 +431,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 1,
     axisLabelEn: 'Normal / Leftward Axis',
-    axisLabelAr: 'محور طبيعي أو مائل لليسار',
     keyFindingsEn: [
       'Constant, unchanging PR interval on conducted beats with sudden intermittent dropped QRS',
       'Regular P-P intervals with non-conducted P waves',
       'Infranodal His-Purkinje pathology — high risk of progressing to complete heart block'
     ],
-    keyFindingsAr: [
-      'مسافة PR ثابتة تماماً في الضربات الموصلة ثم سقوط مفاجئ لمركب QRS بلا إنذار',
-      'موجات P منتظمة مع وجود موجة P لا يتبعها QRS',
-      'حالة خطيرة تحت العقدة قد تتطور فجأة إلى إحصار كامل وتحتاج منظم ضربات'
-    ],
-    highYieldEn: 'Mobitz II = Constant PR + sudden dropped QRS -> high risk of Complete AV Block -> needs Pacemaker.',
-    highYieldAr: 'الفرق القاتل عن موبيتز 1: هنا مسافة PR ثابتة تماماً ثم تسقط الضربة فجأة، وتستوجب تحضير منظم ضربات قلب.',
+    highYieldEn:
+      'Mobitz II = Constant PR + sudden dropped QRS -> high risk of Complete AV Block -> prepare transcutaneous/permanent pacemaker.',
     differentialPairIds: ['av_block_2_mobitz1', 'av_block_3', 'sinus_brady']
   },
   {
     id: 'av_block_3',
     nameEn: 'Third-Degree (Complete) AV Block',
-    nameAr: 'الإحصار الأذيني البطيني الكامل (الدرجة الثالثة)',
+    subtitleEn: 'Complete AV dissociation • Slow escape rhythm',
     category: 'conduction',
     hrRange: [34, 44],
     regular: true,
@@ -529,25 +453,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 0.9,
     axisLabelEn: 'Variable Escape Axis',
-    axisLabelAr: 'محور بؤرة الهروب',
     keyFindingsEn: [
       'Complete AV dissociation: P waves march at ~75/min, QRS marches independently at 30–45/min',
-      'Constantly varying PR intervals with zero relationship between P and QRS',
-      'Severe bradycardia requiring pacemaker therapy'
+      'Constantly varying PR intervals with zero conduction relationship between P and QRS',
+      'Severe bradycardia dependent on junctional or ventricular escape focus'
     ],
-    keyFindingsAr: [
-      'انفصال أذيني بطيني كامل: موجات P منتظمة وحدها ومركبات QRS منتظمة ببطء مستقل',
-      'تغير مستمر في مسافة PR دون أي علاقة توصيل بين الأذين والبطين',
-      'بطء شديد في النبض يتطلب منظم ضربات قلب دائم'
-    ],
-    highYieldEn: 'P waves and QRS march to their own independent drummers. Definitive therapy: permanent pacemaker.',
-    highYieldAr: 'القاعدة الذهبية: موجات P ومركبات QRS منفصلة تماماً كلٌ يسير بإيقاعه المستقل، والعلاج النهائي منظم ضربات دائم.',
+    highYieldEn:
+      'P waves and QRS march to completely independent drummers. Definitive treatment: permanent pacemaker.',
     differentialPairIds: ['av_block_2_mobitz2', 'sinus_brady', 'av_block_2_mobitz1']
   },
   {
     id: 'rbbb',
     nameEn: 'Right Bundle Branch Block (RBBB)',
-    nameAr: 'إحصار الغصن الأيمن (RBBB)',
+    subtitleEn: "rSR' in V1–V2 (M) • Wide slurred S in I, V5–V6 (W)",
     category: 'conduction',
     hrRange: [66, 88],
     regular: true,
@@ -557,25 +475,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: -0.6,
     axisLabelEn: 'Normal / Rightward Axis',
-    axisLabelAr: 'محور طبيعي أو مائل لليمين',
     keyFindingsEn: [
-      'Wide QRS >= 120 ms with classic rSR\' ("M-shaped" / rabbit ears) morphology',
-      'Slurred wide S wave in lateral leads (I, V6)',
-      'Secondary T-wave inversion in right precordial leads'
+      'Wide QRS >= 120 ms with classic rSR\' ("M-shaped" / rabbit ears) in V1–V2',
+      'Broad, slurred S wave in lateral leads (I, aVL, V5–V6)',
+      'Secondary T-wave inversion in right precordial leads (V1–V3)'
     ],
-    keyFindingsAr: [
-      'مركب QRS عريض (>= 120 مللي ثانية) مع شكل rSR\' المميز (أذنا الأرنب / حرف M)',
-      'موجة S عريضة ومتباطئة في الأقطاب الجانبية',
-      'انقلاب ثانوي في موجة T مرتبط بتأخر إزالة الاستقطاب'
-    ],
-    highYieldEn: 'MaRRoW mnemonic: M-shaped rSR\' in V1 and W-shaped wide S in V6 = Right Bundle Branch Block.',
-    highYieldAr: 'تذكر قاعدة MaRRoW: شكل حرف M (أذنا الأرنب) في V1 وW في V6 يعني إحصار الغصن الأيمن RBBB.',
+    highYieldEn:
+      'MaRRoW mnemonic: M-shaped rSR\' in V1 and W-shaped wide S in V6 = Right Bundle Branch Block.',
     differentialPairIds: ['lbbb', 'wpw', 'pvc']
   },
   {
     id: 'lbbb',
     nameEn: 'Left Bundle Branch Block (LBBB)',
-    nameAr: 'إحصار الغصن الأيسر (LBBB)',
+    subtitleEn: 'Deep broad S in V1 (W) • Notched R in I, V5–V6 (M)',
     category: 'conduction',
     hrRange: [64, 86],
     regular: true,
@@ -585,25 +497,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: -0.8,
     axisLabelEn: 'Left Axis Deviation',
-    axisLabelAr: 'انحراف المحور لليسار',
     keyFindingsEn: [
-      'Wide QRS >= 120 ms with broad, notched/monophasic R wave',
+      'Wide QRS >= 120 ms with deep broad QS/rS in V1–V2 and broad notched R wave in I, aVL, V5–V6',
       'Appropriate discordance: ST-T segments deflect opposite to main QRS polarity',
-      'New-onset LBBB with chest pain is a STEMI equivalent (check Sgarbossa criteria)'
+      'New LBBB with acute chest pain requires Sgarbossa evaluation for STEMI'
     ],
-    keyFindingsAr: [
-      'مركب QRS عريض جداً (>= 120 مللي ثانية) مع قمة R عريضة ومثلومة',
-      'تعاكس طبيعي في اتجاه ST وT مقابل اتجاه مركب QRS الرئيسي',
-      'ظهور LBBB حديث مع ألم صدري يُعامل كاشتباه احتشاء حاد (معايير Sgarbossa)'
-    ],
-    highYieldEn: 'WiLLiaM mnemonic: W in V1 and broad M in V6 = Left Bundle Branch Block. Check Sgarbossa if chest pain.',
-    highYieldAr: 'تذكر قاعدة WiLLiaM: شكل W في V1 وقمة عريضة M في V6 يعني LBBB؛ وظهوره حديثاً مع ألم صدر يرفع إنذار الجلطة.',
+    highYieldEn:
+      'WiLLiaM mnemonic: W in V1 and broad M in V6 = Left Bundle Branch Block. Apply Sgarbossa criteria if ischemic symptoms present.',
     differentialPairIds: ['rbbb', 'stemi_anterior', 'vtach']
   },
   {
     id: 'wpw',
     nameEn: 'Wolff-Parkinson-White (WPW) Pattern',
-    nameAr: 'متلازمة وولف-باركنسون-وايت (WPW)',
+    subtitleEn: 'Short PR (<120 ms) • Slurred Delta wave • Wide QRS',
     category: 'conduction',
     hrRange: [68, 92],
     regular: true,
@@ -612,26 +518,20 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     qrsMsRange: [120, 140],
     stElevationMm: 0,
     tWaveScale: 0.7,
-    axisLabelEn: 'Variable Accessory Pathway Axis',
-    axisLabelAr: 'محور متغير حسب المسار الإضافي',
+    axisLabelEn: 'Accessory Pathway Axis',
     keyFindingsEn: [
-      'Classic triad: Short PR interval (<120 ms) + slurred QRS upstroke (Delta wave) + widened QRS',
-      'Caused by an accessory bypass tract (Bundle of Kent) pre-exciting the ventricles',
-      'AV nodal blockers (Adenosine, Verapamil, Digoxin) are DANGEROUS in pre-excited AFib'
+      'Classic triad: Short PR (<120 ms) + slurred QRS upstroke (Delta wave) + widened QRS',
+      'Ventricular pre-excitation via accessory Bundle of Kent',
+      'AV-nodal blockers (Adenosine, Verapamil, Digoxin) are CONTRAINDICATED in pre-excited AFib'
     ],
-    keyFindingsAr: [
-      'الثلاثية الكلاسيكية: مسافة PR قصيرة (<120 مللي ثانية) + موجة دلتا مائلة في بداية QRS + اتساع QRS',
-      'ناتج عن مسار توصيل إضافي (حزمة كينت) ينبه البطين مبكراً',
-      'يُمنع إعطاء حاصرات العقدة الأذينية البطينية عند تزامنها مع رجفان أذيني (استخدم Procainamide أو الصدمة)'
-    ],
-    highYieldEn: 'WPW Triad: Short PR + Delta wave + Wide QRS. Avoid AV-nodal blockers in AFib + WPW (risk of VFib).',
-    highYieldAr: 'ثلاثية WPW الامتحانية: PR قصيرة + موجة دلتا + QRS عريض؛ وتجنب حاصرات العقدة AV في AFib المصاحب لها.',
+    highYieldEn:
+      'WPW Triad: Short PR + Delta wave + Wide QRS. In AFib + WPW, use IV Procainamide or electrical cardioversion.',
     differentialPairIds: ['rbbb', 'lbbb', 'nsr']
   },
   {
     id: 'stemi_anterior',
-    nameEn: 'Acute Anterior STEMI',
-    nameAr: 'احتشاء عضلة القلب الأمامي الحاد (STEMI)',
+    nameEn: 'Acute Anterior STEMI (LAD)',
+    subtitleEn: 'Convex ST elevation V1–V4 • Reciprocal depression II, III, aVF',
     category: 'ischemia_electrolyte',
     hrRange: [78, 108],
     regular: true,
@@ -641,53 +541,41 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 3.4,
     tWaveScale: 1.3,
     axisLabelEn: 'Normal / Leftward Axis',
-    axisLabelAr: 'محور طبيعي أو مائل لليسار',
     keyFindingsEn: [
-      'Convex ("tombstone") ST-segment elevation >= 2 mm above isoelectric baseline',
-      'Elevated J-point merging into a broad tall T wave (LAD territory V1–V4)',
-      'Requires emergent reperfusion therapy (Primary PCI within 90 min)'
+      'Convex ("tombstone") ST-segment elevation >= 2 mm in anterior precordial leads (V1–V4)',
+      'Reciprocal ST-segment depression in inferior leads (II, III, aVF)',
+      'LAD occlusion — activate cath lab immediately (Primary PCI <= 90 min)'
     ],
-    keyFindingsAr: [
-      'ارتفاع محدب واضح في قطعة ST بمقدار >= 2 ملم فوق خط الأساس',
-      'ارتفاع نقطة J والتحامها بموجة T عريضة (غالباً انسداد الشريان LAD)',
-      'طوارئ قصوى تستدعي إعادة التروية الفورية بالقسطرة خلال 90 دقيقة'
-    ],
-    highYieldEn: 'Never wait for troponin when diagnostic convex ST elevation is present — activate cath lab immediately.',
-    highYieldAr: 'لا تنتظر نتيجة التروبونين عند وجود ارتفاع محدب تشخيصي لقطعة ST؛ الأولوية المطلقة لإعادة التروية الفورية.',
+    highYieldEn:
+      'Never wait for troponin when diagnostic convex ST elevation is present in contiguous leads — immediate reperfusion saves myocardium.',
     differentialPairIds: ['pericarditis', 'stemi_inferior', 'hyperkalemia']
   },
   {
     id: 'stemi_inferior',
-    nameEn: 'Acute Inferior STEMI (with Reciprocal Depression)',
-    nameAr: 'احتشاء سفلي حاد مع انخفاض معاكس في Lead I',
+    nameEn: 'Acute Inferior STEMI (RCA)',
+    subtitleEn: 'ST elevation II, III, aVF • Reciprocal depression I, aVL',
     category: 'ischemia_electrolyte',
     hrRange: [56, 86],
     regular: true,
     pWavePresent: true,
     prMsRange: [150, 195],
     qrsMsRange: [90, 105],
-    stElevationMm: 2.8,
+    stElevationMm: 3.0,
     tWaveScale: 1.2,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
       'ST-segment elevation in inferior leads (II, III, aVF — RCA territory)',
-      'Reciprocal ST-segment depression in high lateral leads (Lead I, aVL)',
-      'Always check right-sided V4R before giving Nitrates (avoid preload drop in RV infarct)'
+      'Reciprocal ST-segment depression in high lateral leads (I, aVL)',
+      'Obtain right-sided V4R before giving Nitrates (avoid preload collapse in RV MI)'
     ],
-    keyFindingsAr: [
-      'ارتفاع قطعة ST في الأقطاب السفلية (II وIII وaVF — شريان RCA)',
-      'انخفاض معاكس (Reciprocal ST depression) في القطب Lead I وaVL',
-      'تحقق من البطين الأيمن (V4R) قبل إعطاء النترات لتجنب هبوط الضغط الحاد'
-    ],
-    highYieldEn: 'Reciprocal ST depression in Lead I/aVL confirms true Inferior STEMI (rules out Pericarditis). Avoid Nitrates in RV infarction.',
-    highYieldAr: 'وجود انخفاض ST معاكس في Lead I يؤكد الاحتشاء السفلي ويستبعد التهاب التأمور؛ وتجنب النترات عند اشتباه إصابة البطين الأيمن.',
+    highYieldEn:
+      'Reciprocal ST depression in I & aVL confirms Inferior STEMI and rules out Pericarditis. Avoid Nitrates if RV infarction suspected.',
     differentialPairIds: ['pericarditis', 'stemi_anterior', 'av_block_1']
   },
   {
     id: 'pericarditis',
     nameEn: 'Acute Pericarditis',
-    nameAr: 'التهاب التأمور الحاد',
+    subtitleEn: 'Diffuse concave ST elevation • PR depression (PR elevation in aVR)',
     category: 'ischemia_electrolyte',
     hrRange: [86, 114],
     regular: true,
@@ -697,25 +585,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 1.8,
     tWaveScale: 1.0,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
-      'Diffuse concave-upward ("saddle-shaped") ST elevation across multiple leads (I, II, aVF)',
-      'Characteristic PR-segment depression below the TP baseline',
-      'No reciprocal ST depression (unlike territorial STEMI)'
+      'Diffuse concave-upward ("saddle-shaped") ST elevation across I, II, aVL, aVF, V2–V6',
+      'Characteristic PR-segment depression (with reciprocal PR elevation & ST depression in aVR)',
+      'No territorial reciprocal ST depression — treated with NSAIDs + Colchicine'
     ],
-    keyFindingsAr: [
-      'ارتفاع مقعر منتشر لقطعة ST بشكل السرج في عدة أقطاب معاً (I وII وaVF)',
-      'انخفاض مميز في قطعة PR أسفل خط الأساس',
-      'لا يوجد انخفاض معاكس في الأقطاب المقابلة (عكس الاحتشاء الموضعي)'
-    ],
-    highYieldEn: 'STEMI vs Pericarditis: Pericarditis has DIFFUSE concave ST elevation + PR depression + NO reciprocal depression; treated with NSAIDs + Colchicine.',
-    highYieldAr: 'الفرق الحاسم عن STEMI: ارتفاع ST مقعر ومنتشر + انخفاض PR + غياب الانخفاض المعاكس؛ والعلاج مضادات الالتهاب + كولشيسين.',
+    highYieldEn:
+      'STEMI vs Pericarditis: Pericarditis shows DIFFUSE concave ST elevation + PR depression + aVR PR elevation without territorial reciprocal depression.',
     differentialPairIds: ['stemi_anterior', 'stemi_inferior', 'hyperkalemia']
   },
   {
     id: 'hyperkalemia',
     nameEn: 'Hyperkalemia (Peaked T Waves)',
-    nameAr: 'فرط بوتاسيوم الدم',
+    subtitleEn: 'Tall tented T waves (V2–V5) • Flat P • Prolonged PR',
     category: 'ischemia_electrolyte',
     hrRange: [58, 78],
     regular: true,
@@ -725,25 +607,19 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: 0,
     tWaveScale: 2.7,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
-      'Tall, narrow, symmetrically peaked ("tented") T waves',
+      'Tall, narrow, symmetrically peaked ("tented") T waves most prominent in V2–V5',
       'Flattened P waves with mildly prolonged PR interval',
-      'Progressive QRS widening leading to sine-wave pattern if untreated'
+      'Progressive QRS widening leading to sine-wave arrest if untreated'
     ],
-    keyFindingsAr: [
-      'موجات T عالية جداً وضيقة ومدببة القمة بشكل متماثل (كالخيمة)',
-      'تسطح نسبي لموجة P وتطاول طفيف في مسافة PR',
-      'اتساع تدريجي في مركب QRS مع ارتفاع البوتاسيوم أكثر'
-    ],
-    highYieldEn: 'First-line membrane stabilization in hyperkalemia with ECG changes: IV Calcium Gluconate immediately.',
-    highYieldAr: 'الخطوة الأولى الفورية لحماية عضلة القلب عند ظهور تغيرات ECG في فرط البوتاسيوم هي غلوكونات الكالسيوم الوريدية.',
+    highYieldEn:
+      'First-line immediate cardiac membrane stabilization in hyperkalemia with ECG changes: IV Calcium Gluconate.',
     differentialPairIds: ['hypokalemia', 'stemi_anterior', 'pericarditis']
   },
   {
     id: 'hypokalemia',
     nameEn: 'Hypokalemia (Flattened T + U Waves)',
-    nameAr: 'نقص بوتاسيوم الدم (تسطح T وموجة U)',
+    subtitleEn: 'Flat T waves • Mild ST depression • Prominent U waves',
     category: 'ischemia_electrolyte',
     hrRange: [68, 92],
     regular: true,
@@ -753,19 +629,13 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     stElevationMm: -0.9,
     tWaveScale: 0.25,
     axisLabelEn: 'Normal Axis',
-    axisLabelAr: 'محور طبيعي',
     keyFindingsEn: [
       'Flattened/diminished T waves with mild ST-segment depression',
-      'Prominent U wave immediately following the T wave ("camel hump" appearance)',
-      'Apparent QT/QU prolongation predisposing to Torsades de Pointes'
+      'Prominent U wave following the T wave (best seen in V2–V4 and II)',
+      'Apparent QU prolongation predisposing to Torsades de Pointes'
     ],
-    keyFindingsAr: [
-      'تسطح واضح في موجة T مع انخفاض طفيف في قطعة ST',
-      'ظهور موجة U بارزة تلي موجة T مباشرة',
-      'تطاول ظاهري لفترة QU يرفع خطر حدوث Torsades de Pointes'
-    ],
-    highYieldEn: 'Hypokalemia = "No Pot, No T, But U!" (Flat T + prominent U wave). Always check & replace Mg2+ alongside K+.',
-    highYieldAr: 'قاعدة نقص البوتاسيوم: تسطح موجة T + ظهور موجة U بارزة؛ وتذكّر فحص وتعويض المغنيسيوم معه.',
+    highYieldEn:
+      'Hypokalemia = "No Pot, No T, But U!" Always check and replete Mg2+ alongside K+.',
     differentialPairIds: ['hyperkalemia', 'torsades', 'nsr']
   }
 ];
@@ -783,73 +653,176 @@ function gaussian(t: number, center: number, width: number, amp: number): number
   return amp * Math.exp(-0.5 * z * z);
 }
 
+interface LeadProfile {
+  leadName: StandardLeadName;
+  gridCol: number;
+  gridRow: number;
+  pMult: number;
+  qAmp: number;
+  rAmp: number;
+  sAmp: number;
+  tMult: number;
+  stMm: number;
+  prDepMv: number;
+  rbbbShape?: 'rsr_prime' | 'slurred_s' | 'normal';
+  lbbbShape?: 'deep_qs' | 'broad_notched_r' | 'normal';
+}
+
+function buildLeadProfile(
+  leadName: StandardLeadName,
+  gridCol: number,
+  gridRow: number,
+  cond: EcgConditionDefinition
+): LeadProfile {
+  // Base physiological 12-lead amplitudes (mV) for normal sinus axis & V1-V6 R-wave progression
+  const baseMap: Record<
+    StandardLeadName,
+    { pMult: number; qAmp: number; rAmp: number; sAmp: number; tMult: number }
+  > = {
+    I: { pMult: 0.85, qAmp: -0.08, rAmp: 0.95, sAmp: -0.12, tMult: 0.8 },
+    II: { pMult: 1.0, qAmp: -0.12, rAmp: 1.25, sAmp: -0.22, tMult: 1.0 },
+    III: { pMult: 0.55, qAmp: -0.1, rAmp: 0.65, sAmp: -0.24, tMult: 0.55 },
+    aVR: { pMult: -0.95, qAmp: 0.05, rAmp: -1.05, sAmp: 0.14, tMult: -0.9 },
+    aVL: { pMult: 0.45, qAmp: -0.06, rAmp: 0.55, sAmp: -0.18, tMult: 0.45 },
+    aVF: { pMult: 0.85, qAmp: -0.1, rAmp: 0.95, sAmp: -0.2, tMult: 0.8 },
+    V1: { pMult: 0.35, qAmp: 0, rAmp: 0.28, sAmp: -1.15, tMult: -0.25 },
+    V2: { pMult: 0.45, qAmp: 0, rAmp: 0.55, sAmp: -1.05, tMult: 0.65 },
+    V3: { pMult: 0.55, qAmp: -0.05, rAmp: 0.92, sAmp: -0.68, tMult: 0.95 },
+    V4: { pMult: 0.65, qAmp: -0.08, rAmp: 1.35, sAmp: -0.35, tMult: 1.1 },
+    V5: { pMult: 0.7, qAmp: -0.12, rAmp: 1.45, sAmp: -0.16, tMult: 1.0 },
+    V6: { pMult: 0.75, qAmp: -0.12, rAmp: 1.25, sAmp: -0.1, tMult: 0.9 },
+    'Rhythm II': { pMult: 1.0, qAmp: -0.12, rAmp: 1.25, sAmp: -0.22, tMult: 1.0 }
+  };
+
+  const b = { ...baseMap[leadName] };
+  let stMm = 0;
+  let prDepMv = 0;
+  let rbbbShape: LeadProfile['rbbbShape'] = 'normal';
+  let lbbbShape: LeadProfile['lbbbShape'] = 'normal';
+
+  // Pathology-specific territorial & lead-vector modeling
+  if (cond.id === 'stemi_anterior') {
+    if (leadName === 'V1' || leadName === 'V2' || leadName === 'V3' || leadName === 'V4') {
+      stMm = leadName === 'V2' || leadName === 'V3' ? 3.8 : 2.6;
+    } else if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
+      stMm = -1.2; // Reciprocal inferior ST depression
+    }
+  } else if (cond.id === 'stemi_inferior') {
+    if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
+      stMm = leadName === 'III' ? 3.4 : 2.8;
+    } else if (leadName === 'I' || leadName === 'aVL') {
+      stMm = -1.8; // Reciprocal high-lateral ST depression
+    }
+  } else if (cond.id === 'pericarditis') {
+    if (leadName === 'aVR') {
+      stMm = -1.4;
+      prDepMv = 0.09; // PR elevation in aVR
+    } else if (leadName !== 'V1') {
+      stMm = 1.7;
+      prDepMv = -0.08; // Diffuse PR depression
+    }
+  } else if (cond.id === 'hypokalemia') {
+    stMm = leadName === 'aVR' ? 0.5 : -0.8;
+  } else if (cond.id === 'rbbb') {
+    if (leadName === 'V1' || leadName === 'V2') rbbbShape = 'rsr_prime';
+    else if (leadName === 'I' || leadName === 'aVL' || leadName === 'V5' || leadName === 'V6') {
+      rbbbShape = 'slurred_s';
+    }
+  } else if (cond.id === 'lbbb') {
+    if (leadName === 'V1' || leadName === 'V2') lbbbShape = 'deep_qs';
+    else if (leadName === 'I' || leadName === 'aVL' || leadName === 'V5' || leadName === 'V6') {
+      lbbbShape = 'broad_notched_r';
+    }
+    // Left axis deviation in LBBB (aVF negative)
+    if (leadName === 'aVF' || leadName === 'III') {
+      b.rAmp = 0.25;
+      b.sAmp = -0.95;
+    }
+  }
+
+  return {
+    leadName,
+    gridCol,
+    gridRow,
+    ...b,
+    stMm,
+    prDepMv,
+    rbbbShape,
+    lbbbShape
+  };
+}
+
 function sampleBeatVoltageMv(
   dtMs: number,
   cond: EcgConditionDefinition,
   prMs: number,
   qrsMs: number,
-  leadMultiplier: number,
+  prof: LeadProfile,
   isPvcBeat: boolean,
   isDroppedQrs: boolean,
-  isPacBeat: boolean,
-  stOverrideMm?: number
+  isPacBeat: boolean
 ): number {
   if (dtMs < 0) return 0;
+  const polarity = prof.leadName === 'aVR' ? -1 : 1;
 
   if (cond.id === 'vtach' || isPvcBeat) {
     const w = isPvcBeat ? 165 : qrsMs;
     const rPeak = w * 0.38;
     const v =
-      gaussian(dtMs, rPeak, w * 0.16, 1.45) +
-      gaussian(dtMs, rPeak + w * 0.28, w * 0.14, -0.78) +
+      gaussian(dtMs, rPeak, w * 0.16, 1.35) +
+      gaussian(dtMs, rPeak + w * 0.28, w * 0.14, -0.75) +
       gaussian(dtMs, w * 1.15, 58, -0.45);
-    return v * leadMultiplier;
+    return v * polarity;
   }
 
   let v = 0;
 
   // P wave
   if (cond.pWavePresent && cond.id !== 'av_block_3') {
-    const pAmp = cond.id === 'hyperkalemia' ? 0.07 : isPacBeat ? -0.14 : 0.16;
-    v += gaussian(dtMs, 45, 18, pAmp);
-    // PR-segment depression in Acute Pericarditis
-    if (cond.id === 'pericarditis' && dtMs > 70 && dtMs < prMs - 5) {
-      v -= 0.08;
+    const pBase = cond.id === 'hyperkalemia' ? 0.06 : isPacBeat ? -0.14 : 0.16;
+    v += gaussian(dtMs, 45, 18, pBase * prof.pMult);
+    if (Math.abs(prof.prDepMv) > 0.01 && dtMs > 70 && dtMs < prMs - 5) {
+      v += prof.prDepMv;
     }
   }
 
   if (isDroppedQrs) {
-    return v * leadMultiplier;
+    return v;
   }
 
   const qrsStart = cond.pWavePresent && cond.id !== 'av_block_3' ? prMs : 70;
   const qrsScale = qrsMs / 90;
 
-  if (cond.id === 'rbbb') {
-    // Classic rSR' rabbit ears
-    v += gaussian(dtMs, qrsStart + 16, 8, 0.55);
+  if (prof.rbbbShape === 'rsr_prime') {
+    // Classic M-shaped rSR' rabbit ears in V1-V2
+    v += gaussian(dtMs, qrsStart + 16, 8, 0.45);
     v += gaussian(dtMs, qrsStart + 38, 10, -0.42);
-    v += gaussian(dtMs, qrsStart + 68, 14, 1.15);
-    v += gaussian(dtMs, qrsStart + 102, 16, -0.32);
-  } else if (cond.id === 'lbbb') {
-    // Broad notched monophasic R wave
-    v += gaussian(dtMs, qrsStart + 32, 18, 1.05);
-    v += gaussian(dtMs, qrsStart + 66, 20, 1.18);
+    v += gaussian(dtMs, qrsStart + 70, 14, 1.12);
+    v += gaussian(dtMs, qrsStart + 104, 15, -0.22);
+  } else if (prof.rbbbShape === 'slurred_s') {
+    v += gaussian(dtMs, qrsStart + 26, 10, prof.rAmp);
+    v += gaussian(dtMs, qrsStart + 74, 24, -0.68);
+  } else if (prof.lbbbShape === 'deep_qs') {
+    // Wide deep W-shaped QS in V1-V2
+    v += gaussian(dtMs, qrsStart + 14, 8, 0.12);
+    v += gaussian(dtMs, qrsStart + 58, 24, -1.35);
+  } else if (prof.lbbbShape === 'broad_notched_r') {
+    // Broad notched monophasic R (M shape) in I, aVL, V5-V6
+    v += gaussian(dtMs, qrsStart + 32, 18, 0.95);
+    v += gaussian(dtMs, qrsStart + 68, 20, 1.12);
   } else if (cond.id === 'wpw') {
-    // Slurred Delta wave immediately bridging P into QRS
-    v += gaussian(dtMs, qrsStart - 8, 18, 0.42);
-    v += gaussian(dtMs, qrsStart + 26, 12, 1.28);
-    v += gaussian(dtMs, qrsStart + 48, 10, -0.22);
+    v += gaussian(dtMs, qrsStart - 8, 18, 0.38 * polarity);
+    v += gaussian(dtMs, qrsStart + 26, 12, prof.rAmp);
+    v += gaussian(dtMs, qrsStart + 48, 10, prof.sAmp);
   } else {
-    // Normal Q, R, S complex
-    v += gaussian(dtMs, qrsStart + 10 * qrsScale, 7 * qrsScale, -0.14);
-    v += gaussian(dtMs, qrsStart + 28 * qrsScale, 10 * qrsScale, 1.25);
-    v += gaussian(dtMs, qrsStart + 46 * qrsScale, 9 * qrsScale, -0.26);
+    v += gaussian(dtMs, qrsStart + 10 * qrsScale, 7 * qrsScale, prof.qAmp);
+    v += gaussian(dtMs, qrsStart + 28 * qrsScale, 10 * qrsScale, prof.rAmp);
+    v += gaussian(dtMs, qrsStart + 46 * qrsScale, 9 * qrsScale, prof.sAmp);
   }
 
-  const effStMm = stOverrideMm !== undefined ? stOverrideMm : cond.stElevationMm;
-  if (Math.abs(effStMm) > 0.05) {
-    const stMv = effStMm / 10;
+  // ST segment deviation
+  if (Math.abs(prof.stMm) > 0.05) {
+    const stMv = prof.stMm / 10;
     const stCenter = qrsStart + 115 * qrsScale;
     const stWidth = cond.id === 'pericarditis' ? 62 : 52;
     v += gaussian(dtMs, stCenter, stWidth, stMv);
@@ -858,15 +831,15 @@ function sampleBeatVoltageMv(
   // T wave
   const tCenter = qrsStart + 195 * qrsScale;
   const tWidth = cond.id === 'hyperkalemia' ? 23 : 38;
-  const tAmp = 0.32 * cond.tWaveScale;
+  const tAmp = 0.32 * cond.tWaveScale * prof.tMult;
   v += gaussian(dtMs, tCenter, tWidth, tAmp);
 
   // Prominent U wave for Hypokalemia
-  if (cond.id === 'hypokalemia') {
-    v += gaussian(dtMs, tCenter + 115, 34, 0.24);
+  if (cond.id === 'hypokalemia' && prof.leadName !== 'aVR') {
+    v += gaussian(dtMs, tCenter + 115, 34, 0.22);
   }
 
-  return v * leadMultiplier;
+  return v;
 }
 
 function buildCalibrationPulsePath(baselineMm: number): string {
@@ -885,12 +858,15 @@ export function generateEcgStrip(
   const condition = ECG_CONDITIONS.find((c) => c.id === conditionId) || ECG_CONDITIONS[0];
   const seed = options?.seed ?? Math.floor(Date.now() % 1000000) + Math.floor(Math.random() * 9999);
   const rand = createPrng(seed);
-  const layout: EcgLeadLayout = options?.layout || 'rhythm_ii';
-  const durationSec = options?.durationSec ?? (layout === 'multi_3lead' ? 4.4 : 6.0);
+  const layout: EcgLeadLayout = options?.layout || '12lead';
+
+  // Standard 12-Lead Hospital Sheet: 10 seconds total (4 columns x 2.5s = 62.5mm each + 10mm cal = 260mm wide)
+  // Rhythm II single strip: 6 seconds (150mm + 10mm cal = 160mm wide)
+  const durationSec = options?.durationSec ?? (layout === '12lead' ? 10.0 : 6.0);
   const calOffsetMm = 10;
   const widthMm = calOffsetMm + durationSec * 25;
-  const heightMmPerLead = layout === 'multi_3lead' ? 26 : 36;
-  const baselineMm = layout === 'multi_3lead' ? 16 : 22;
+  const rowHeightMm = layout === '12lead' ? 28 : 36;
+  const heightMm = layout === '12lead' ? rowHeightMm * 4 : rowHeightMm;
 
   const [hrMin, hrMax] = condition.hrRange;
   const heartRateBpm =
@@ -924,22 +900,17 @@ export function generateEcgStrip(
 
   if (condition.id !== 'vfib' && condition.id !== 'torsades') {
     while (cursorMs < totalMs - 160) {
-      const isPvc = condition.id === 'pvc' && beatIdx === 2;
-      const isPac = condition.id === 'pac' && beatIdx === 2;
+      const isPvc = condition.id === 'pvc' && (beatIdx === 2 || beatIdx === 7);
+      const isPac = condition.id === 'pac' && (beatIdx === 2 || beatIdx === 7);
       let isDroppedQrs = false;
       let beatPrMs = prMs;
 
       if (condition.id === 'av_block_2_mobitz1') {
         const cyclePos = beatIdx % 4;
-        if (cyclePos === 3) {
-          isDroppedQrs = true;
-        } else {
-          beatPrMs = 160 + cyclePos * 68;
-        }
+        if (cyclePos === 3) isDroppedQrs = true;
+        else beatPrMs = 160 + cyclePos * 68;
       } else if (condition.id === 'av_block_2_mobitz2') {
-        if (beatIdx === 2 || beatIdx === 5) {
-          isDroppedQrs = true;
-        }
+        if (beatIdx % 3 === 2) isDroppedQrs = true;
       }
 
       beats.push({ onsetMs: cursorMs, isPvc, isPac, isDroppedQrs, beatPrMs });
@@ -947,14 +918,13 @@ export function generateEcgStrip(
       if (condition.id === 'afib') {
         cursorMs += baseRrMs * (0.6 + rand() * 0.88);
       } else if (condition.id === 'sinus_arrhythmia') {
-        // Smooth respiratory sine modulation
         const phase = Math.sin((cursorMs / 3600) * Math.PI * 2);
         cursorMs += baseRrMs * (1 + 0.24 * phase);
-      } else if ((condition.id === 'pvc' || condition.id === 'pac') && beatIdx === 1) {
+      } else if ((condition.id === 'pvc' || condition.id === 'pac') && (beatIdx === 1 || beatIdx === 6)) {
         cursorMs += baseRrMs * 0.62;
-      } else if (condition.id === 'pvc' && beatIdx === 2) {
+      } else if (condition.id === 'pvc' && (beatIdx === 2 || beatIdx === 7)) {
         cursorMs += baseRrMs * 1.38;
-      } else if (condition.id === 'pac' && beatIdx === 2) {
+      } else if (condition.id === 'pac' && (beatIdx === 2 || beatIdx === 7)) {
         cursorMs += baseRrMs * 1.12;
       } else {
         cursorMs += baseRrMs * (0.99 + rand() * 0.02);
@@ -972,141 +942,148 @@ export function generateEcgStrip(
     }
   }
 
-  const leadConfigs =
-    layout === 'multi_3lead'
-      ? [
-          {
-            leadName: 'Lead I',
-            mult: condition.id === 'vtach' ? -0.75 : 0.72,
-            stOverride:
-              condition.id === 'stemi_inferior'
-                ? -1.6
-                : condition.id === 'pericarditis'
-                  ? 1.5
-                  : condition.stElevationMm * 0.45
-          },
-          {
-            leadName: 'Lead II',
-            mult: 1.0,
-            stOverride: condition.stElevationMm
-          },
-          {
-            leadName: 'aVF',
-            mult: condition.id === 'vtach' || condition.id === 'lbbb' ? -0.82 : 0.85,
-            stOverride:
-              condition.id === 'stemi_inferior'
-                ? 3.0
-                : condition.id === 'pericarditis'
-                  ? 1.7
-                  : condition.stElevationMm * 0.85
-          }
-        ]
-      : [{ leadName: 'Lead II (Rhythm)', mult: 1.0, stOverride: condition.stElevationMm }];
+  const sampleAt = (tMs: number, prof: LeadProfile): number => {
+    const tSec = tMs / 1000;
+    const pol = prof.leadName === 'aVR' ? -1 : 1;
 
-  const leads: EcgLeadTrace[] = leadConfigs.map((lc) => {
-    const stepMs = 5;
-    const segments: string[] = [buildCalibrationPulsePath(baselineMm)];
-    const rPeaksMm: number[] = [];
+    if (condition.id === 'vfib') {
+      return (
+        (0.55 * Math.sin(tSec * 29 + seed) +
+          0.38 * Math.sin(tSec * 47 + seed * 0.7) +
+          0.26 * Math.cos(tSec * 19 + seed * 1.3)) *
+        pol
+      );
+    }
+    if (condition.id === 'torsades') {
+      const envelope = 0.35 + 0.85 * Math.abs(Math.sin(tSec * 1.85 + seed * 0.1));
+      const carrier = Math.sin(tSec * 22.5 + 0.5 * Math.sin(tSec * 3.1));
+      return envelope * carrier * 1.1 * pol;
+    }
 
+    let mv = 0;
+    if (condition.id === 'afib') {
+      mv +=
+        0.045 * Math.sin(tSec * 34 + seed) +
+        0.032 * Math.sin(tSec * 53 + seed * 0.3) +
+        0.02 * Math.cos(tSec * 77);
+    }
+    if (condition.id === 'aflutter') {
+      const phase = (tMs % 200) / 200;
+      mv +=
+        (phase < 0.78 ? -0.18 * (phase / 0.78) : -0.18 + 0.24 * ((phase - 0.78) / 0.22)) * pol;
+    }
+    if (condition.id === 'av_block_3') {
+      for (const pOnset of independentPOnsets) {
+        const dp = tMs - pOnset;
+        if (dp >= 0 && dp < 110) {
+          mv += gaussian(dp, 45, 18, 0.16 * prof.pMult);
+        }
+      }
+    }
     for (const b of beats) {
-      if (b.isDroppedQrs) continue;
-      const qrsStart = condition.pWavePresent && condition.id !== 'av_block_3' ? b.beatPrMs : 70;
-      const rOffsetMs =
-        b.isPvc || condition.id === 'vtach'
-          ? b.isPvc
-            ? 62
-            : qrsMs * 0.38
-          : qrsStart + 28 * (qrsMs / 90);
-      const peakX = calOffsetMm + ((b.onsetMs + rOffsetMs) / 1000) * 25;
-      if (peakX > calOffsetMm && peakX < widthMm - 2) {
-        rPeaksMm.push(Number(peakX.toFixed(2)));
+      const dt = tMs - b.onsetMs;
+      if (dt >= 0 && dt < 620) {
+        mv += sampleBeatVoltageMv(
+          dt,
+          condition,
+          b.beatPrMs,
+          qrsMs,
+          prof,
+          b.isPvc,
+          b.isDroppedQrs,
+          b.isPac
+        );
+      }
+    }
+    return mv;
+  };
+
+  const leadProfiles: LeadProfile[] =
+    layout === '12lead'
+      ? [
+          // Row 0: I | aVR | V1 | V4
+          buildLeadProfile('I', 0, 0, condition),
+          buildLeadProfile('aVR', 1, 0, condition),
+          buildLeadProfile('V1', 2, 0, condition),
+          buildLeadProfile('V4', 3, 0, condition),
+          // Row 1: II | aVL | V2 | V5
+          buildLeadProfile('II', 0, 1, condition),
+          buildLeadProfile('aVL', 1, 1, condition),
+          buildLeadProfile('V2', 2, 1, condition),
+          buildLeadProfile('V5', 3, 1, condition),
+          // Row 2: III | aVF | V3 | V6
+          buildLeadProfile('III', 0, 2, condition),
+          buildLeadProfile('aVF', 1, 2, condition),
+          buildLeadProfile('V3', 2, 2, condition),
+          buildLeadProfile('V6', 3, 2, condition),
+          // Row 3: Full-width Rhythm Strip (Lead II)
+          buildLeadProfile('Rhythm II', -1, 3, condition)
+        ]
+      : [buildLeadProfile('Rhythm II', -1, 0, condition)];
+
+  const colSpanSec = durationSec / 4; // 2.5 s per column in 12-lead
+  const leads: EcgLeadTrace[] = leadProfiles.map((prof) => {
+    const isFullStrip = prof.gridCol === -1;
+    const tStartMs = isFullStrip ? 0 : prof.gridCol * colSpanSec * 1000;
+    const tEndMs = isFullStrip ? totalMs : (prof.gridCol + 1) * colSpanSec * 1000;
+    const rowTopMm = prof.gridRow * rowHeightMm;
+    const baselineMm = rowTopMm + rowHeightMm * 0.62;
+    const stepMs = layout === '12lead' ? 8 : 5;
+
+    const segs: string[] = [];
+    if (isFullStrip || prof.gridCol === 0) {
+      segs.push(buildCalibrationPulsePath(baselineMm));
+    }
+
+    let started = isFullStrip || prof.gridCol === 0;
+    for (let tMs = tStartMs; tMs <= tEndMs; tMs += stepMs) {
+      const mv = sampleAt(tMs, prof);
+      const xMm = calOffsetMm + (tMs / 1000) * 25;
+      const yMm = baselineMm - mv * 10;
+      if (!started) {
+        segs.push(`M ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
+        started = true;
+      } else {
+        segs.push(`L ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
       }
     }
 
-    for (let tMs = 0; tMs <= totalMs; tMs += stepMs) {
-      let mv = 0;
-      const tSec = tMs / 1000;
-
-      if (condition.id === 'vfib') {
-        mv =
-          (0.55 * Math.sin(tSec * 29 + seed) +
-            0.38 * Math.sin(tSec * 47 + seed * 0.7) +
-            0.26 * Math.cos(tSec * 19 + seed * 1.3)) *
-          lc.mult;
-      } else if (condition.id === 'torsades') {
-        // Twisting spindle amplitude modulation
-        const envelope = 0.35 + 0.85 * Math.abs(Math.sin(tSec * 1.85 + seed * 0.1));
-        const carrier = Math.sin(tSec * 22.5 + 0.5 * Math.sin(tSec * 3.1));
-        mv = envelope * carrier * 1.15 * lc.mult;
-      } else {
-        if (condition.id === 'afib') {
-          mv +=
-            0.045 * Math.sin(tSec * 34 + seed) +
-            0.032 * Math.sin(tSec * 53 + seed * 0.3) +
-            0.02 * Math.cos(tSec * 77);
-        }
-
-        if (condition.id === 'aflutter') {
-          const phase = (tMs % 200) / 200;
-          mv +=
-            (phase < 0.78 ? -0.18 * (phase / 0.78) : -0.18 + 0.24 * ((phase - 0.78) / 0.22)) *
-            lc.mult;
-        }
-
-        if (condition.id === 'av_block_3') {
-          for (const pOnset of independentPOnsets) {
-            const dp = tMs - pOnset;
-            if (dp >= 0 && dp < 110) {
-              mv += gaussian(dp, 45, 18, 0.16) * lc.mult;
-            }
-          }
-        }
-
-        for (const b of beats) {
-          const dt = tMs - b.onsetMs;
-          if (dt >= 0 && dt < 620) {
-            mv += sampleBeatVoltageMv(
-              dt,
-              condition,
-              b.beatPrMs,
-              qrsMs,
-              lc.mult,
-              b.isPvc,
-              b.isDroppedQrs,
-              b.isPac,
-              lc.stOverride
-            );
-          }
-        }
+    const rPeaksMm: number[] = [];
+    if (isFullStrip) {
+      for (const b of beats) {
+        if (b.isDroppedQrs) continue;
+        const qrsStart = condition.pWavePresent && condition.id !== 'av_block_3' ? b.beatPrMs : 70;
+        const rOff =
+          b.isPvc || condition.id === 'vtach'
+            ? b.isPvc
+              ? 62
+              : qrsMs * 0.38
+            : qrsStart + 28 * (qrsMs / 90);
+        const pkX = calOffsetMm + ((b.onsetMs + rOff) / 1000) * 25;
+        if (pkX > calOffsetMm && pkX < widthMm - 2) rPeaksMm.push(Number(pkX.toFixed(2)));
       }
-
-      const xMm = calOffsetMm + tSec * 25;
-      const yMm = baselineMm - mv * 10;
-      segments.push(`L ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
     }
 
     return {
-      leadName: lc.leadName,
-      pathD: segments.join(' '),
+      leadName: prof.leadName,
+      gridCol: prof.gridCol,
+      gridRow: prof.gridRow,
+      pathD: segs.join(' '),
       rPeaksMm
     };
   });
 
-  const primaryPeaks = leads[0]?.rPeaksMm || [];
+  const rhythmTrace = leads.find((l) => l.gridCol === -1) || leads[0];
+  const primaryPeaks = rhythmTrace?.rPeaksMm || [];
   let rrMmAvg = (60000 / Math.max(30, heartRateBpm) / 1000) * 25;
   if (primaryPeaks.length >= 2) {
     let sum = 0;
-    for (let i = 1; i < primaryPeaks.length; i += 1) {
-      sum += primaryPeaks[i] - primaryPeaks[i - 1];
-    }
+    for (let i = 1; i < primaryPeaks.length; i += 1) sum += primaryPeaks[i] - primaryPeaks[i - 1];
     rrMmAvg = sum / (primaryPeaks.length - 1);
   }
 
-  const clueStart = primaryPeaks.length >= 2 ? Math.max(calOffsetMm + 2, primaryPeaks[1] - 12) : 25;
-  const clueEnd =
-    (condition.id === 'pvc' || condition.id === 'pac') && primaryPeaks.length >= 3
-      ? Math.min(widthMm - 4, primaryPeaks[2] + 10)
-      : Math.min(widthMm - 4, clueStart + Math.max(24, rrMmAvg + 8));
+  const clueStart = primaryPeaks.length >= 2 ? Math.max(calOffsetMm + 2, primaryPeaks[1] - 10) : 25;
+  const clueEnd = Math.min(widthMm - 4, clueStart + Math.max(24, rrMmAvg + 8));
 
   return {
     seed,
@@ -1117,7 +1094,7 @@ export function generateEcgStrip(
     rrMmAvg: Number(rrMmAvg.toFixed(2)),
     durationSec,
     widthMm,
-    heightMmPerLead,
+    heightMm,
     layout,
     leads,
     clueRangeMm: [Number(clueStart.toFixed(1)), Number(clueEnd.toFixed(1))]
@@ -1134,83 +1111,80 @@ function shuffleArray<T>(arr: T[]): T[] {
 }
 
 const AXIS_AND_LEADS_POOL: Array<{
-  promptAr: string;
   promptEn: string;
   conditionId: EcgConditionId;
-  correct: { en: string; ar: string };
-  distractors: Array<{ en: string; ar: string }>;
+  correct: { en: string; sub: string };
+  distractors: Array<{ en: string; sub: string }>;
   explanation: string;
   highYield: string;
 }> = [
   {
-    promptAr: 'أين يُوضع القطب الصدري V4 بدقة على جدار الصدر؟',
-    promptEn: 'Where is precordial electrode V4 accurately placed?',
+    promptEn: 'Where is precordial electrode V4 accurately placed on the chest wall?',
     conditionId: 'nsr',
-    correct: { en: 'Left 5th ICS, Midclavicular Line', ar: 'الفراغ الوربي الخامس الأيسر — خط منتصف الترقوة' },
+    correct: { en: 'Left 5th ICS, Midclavicular Line', sub: 'Standard precordial landmark' },
     distractors: [
-      { en: 'Right 4th ICS, Sternal Border', ar: 'الفراغ الوربي الرابع الأيمن — حافة القص' },
-      { en: 'Left 6th ICS, Midaxillary Line', ar: 'الفراغ الوربي السادس الأيسر — خط منتصف الإبط' },
-      { en: 'Right 5th ICS, Anterior Axillary Line', ar: 'الفراغ الوربي الخامس الأيمن — الخط الإبطي الأمامي' }
+      { en: 'Right 4th ICS, Sternal Border', sub: 'V1 landmark' },
+      { en: 'Left 6th ICS, Midaxillary Line', sub: 'Incorrect intercostal space' },
+      { en: 'Right 5th ICS, Anterior Axillary Line', sub: 'Incorrect side' }
     ],
     explanation:
-      'Description: Standard precordial placement places V1–V2 at the 4th ICS (right & left sternal borders), V4 at the left 5th ICS midclavicular line, V3 midway between V2 and V4, V5 at left 5th ICS anterior axillary line, and V6 at left 5th ICS midaxillary line.',
-    highYield: '★ HIGH-YIELD: كل الأقطاب V4 وV5 وV6 تقع على الجهة اليسرى في الفراغ الوربي الخامس (LT 5th ICS) وليس السادس أو الأيمن.'
+      'Description: Standard 12-Lead precordial placement: 1. V1–V2 at 4th ICS (right & left sternal borders). 2. V4 at Left 5th ICS midclavicular line. 3. V3 midway between V2 and V4. 4. V5–V6 horizontal with V4 on Left 5th ICS (anterior & midaxillary lines).',
+    highYield:
+      '★ HIGH-YIELD: V4, V5, and V6 are all placed on the LEFT 5th intercostal space (LT 5th ICS).'
   },
   {
-    promptAr: 'في التخطيط ثلاثي الأقطاب أعلاه (Lead I موجب وaVF موجب)، ما هو المحور الكهربائي للقلب؟',
-    promptEn: 'With positive QRS in both Lead I and aVF, what is the electrical axis?',
+    promptEn: 'Inspect Leads I, II, and aVF on this 12-Lead ECG: what is the electrical axis?',
     conditionId: 'nsr',
-    correct: { en: 'Normal Axis (-30° to +90°)', ar: 'محور كهربائي طبيعي (-30° إلى +90°)' },
+    correct: { en: 'Normal Axis (-30° to +90°)', sub: 'Lead I (+) and aVF (+)' },
     distractors: [
-      { en: 'Left Axis Deviation (-30° to -90°)', ar: 'انحراف المحور لليسار (-30° إلى -90°)' },
-      { en: 'Right Axis Deviation (+90° to +180°)', ar: 'انحراف المحور لليمين (+90° إلى +180°)' },
-      { en: 'Extreme Axis Deviation (-90° to ±180°)', ar: 'انحراف محور شديد' }
+      { en: 'Left Axis Deviation (-30° to -90°)', sub: 'Lead I (+) and aVF (-)' },
+      { en: 'Right Axis Deviation (+90° to +180°)', sub: 'Lead I (-) and aVF (+)' },
+      { en: 'Extreme Axis Deviation (-90° to ±180°)', sub: 'Lead I (-) and aVF (-)' }
     ],
     explanation:
-      'Description: Quick Two-Lead Rule: 1. Lead I positive + aVF positive = Normal Axis. 2. Lead I positive + aVF negative = Left Axis Deviation. 3. Lead I negative + aVF positive = Right Axis Deviation. 4. Both negative = Extreme Axis.',
-    highYield: '★ HIGH-YIELD: قاعدة الإبهامين: إذا كان كل من Lead I وaVF للأعلى فالمحور طبيعي مباشرة.'
+      'Description: Two-Lead Axis Rule: 1. Lead I (+) and aVF (+) = Normal Axis. 2. Lead I (+) and aVF (-) = Left Axis Deviation (confirm with Lead II negative). 3. Lead I (-) and aVF (+) = Right Axis Deviation. 4. Both negative = Extreme Axis.',
+    highYield: '★ HIGH-YIELD: "Both thumbs up" in Lead I and aVF immediately confirms a Normal Axis.'
   },
   {
-    promptAr: 'في التخطيط ثلاثي الأقطاب أعلاه (Lead I موجب وaVF سالب مع مركب QRS عريض)، ما هو اتجاه المحور؟',
-    promptEn: 'With positive QRS in Lead I and negative QRS in aVF, what is the electrical axis?',
-    conditionId: 'lbbb',
-    correct: { en: 'Left Axis Deviation (LAD)', ar: 'انحراف المحور لليسار (LAD)' },
+    promptEn: 'Inspect Leads V1–V4 and II, III, aVF on this 12-Lead ECG: which coronary territory is affected?',
+    conditionId: 'stemi_anterior',
+    correct: { en: 'Anterior Wall (LAD — V1–V4)', sub: 'With reciprocal depression in II, III, aVF' },
     distractors: [
-      { en: 'Normal Axis (-30° to +90°)', ar: 'محور طبيعي' },
-      { en: 'Right Axis Deviation (RAD)', ar: 'انحراف المحور لليمين (RAD)' },
-      { en: 'Extreme Axis Deviation', ar: 'انحراف محور شديد' }
+      { en: 'Inferior Wall (RCA — II, III, aVF)', sub: 'With reciprocal depression in I, aVL' },
+      { en: 'High Lateral Wall (LCx — I, aVL)', sub: 'Isolated lateral leads' },
+      { en: 'Diffuse Acute Pericarditis', sub: 'Non-territorial concave elevation' }
     ],
     explanation:
-      'Description: Lead I positive + aVF negative indicates Left Axis Deviation (confirm with Lead II negative for true LAD beyond -30°). Common causes include LBBB, LVH, left anterior fascicular block, and inferior MI.',
-    highYield: '★ HIGH-YIELD: قاعدة "تركا بعضهما" (Lead I للأعلى وaVF للأسفل) = انحراف المحور لليسار LAD.'
+      'Description: Contiguous convex ST elevation in V1–V4 with reciprocal ST depression in inferior leads (II, III, aVF) localizes to an Acute Anterior STEMI (Left Anterior Descending artery).',
+    highYield:
+      '★ HIGH-YIELD: Contiguous ST elevation in V1–V4 = Anterior STEMI (LAD). Activate cath lab immediately.'
   },
   {
-    promptAr: 'في التخطيط ثلاثي الأقطاب أعلاه (ارتفاع ST في II وaVF مع انخفاض معاكس في Lead I)، ما هو الشريان المصاب غالباً؟',
-    promptEn: 'ST elevation in II & aVF with reciprocal ST depression in Lead I localizes to which territory?',
+    promptEn: 'Inspect Leads II, III, aVF and I, aVL on this 12-Lead ECG: which territory is affected?',
     conditionId: 'stemi_inferior',
-    correct: { en: 'Inferior Wall (Right Coronary Artery — RCA)', ar: 'الجدار السفلي (الشريان التاجي الأيمن RCA)' },
+    correct: { en: 'Inferior Wall (RCA — II, III, aVF)', sub: 'With reciprocal depression in I, aVL' },
     distractors: [
-      { en: 'Anterior Wall (LAD)', ar: 'الجدار الأمامي (LAD)' },
-      { en: 'High Lateral Wall (LCx)', ar: 'الجدار الجانبي العلوي (LCx)' },
-      { en: 'Diffuse Pericarditis (Non-territorial)', ar: 'التهاب تأمور منتشر' }
+      { en: 'Anterior Wall (LAD — V1–V4)', sub: 'Precordial territory' },
+      { en: 'Diffuse Acute Pericarditis', sub: 'No reciprocal depression' },
+      { en: 'Normal Early Repolarization', sub: 'Benign variant' }
     ],
     explanation:
-      'Description: Contiguous ST elevation in II, III, aVF with reciprocal depression in I & aVL localizes to the Inferior wall supplied by the RCA in ~80% of patients.',
-    highYield: '★ HIGH-YIELD: وجود انخفاض معاكس في Lead I يحسم التشخيص لصالح الاحتشاء السفلي (RCA) ويستبعد التهاب التأمور.'
+      'Description: ST elevation in II, III, aVF with reciprocal ST depression in I & aVL localizes to the Inferior wall (Right Coronary Artery in ~80% of patients).',
+    highYield:
+      '★ HIGH-YIELD: Reciprocal ST depression in I & aVL confirms Inferior STEMI and rules out Pericarditis. Check V4R before Nitrates.'
   },
   {
-    promptAr: 'بسرعة ورق قياسية 25 ملم/ثانية، كم يمثل المربع الكبير (5 ملم) والمربع الصغير (1 ملم)؟',
-    promptEn: 'At standard 25 mm/s paper speed, what duration do 1 large box and 1 small box represent?',
+    promptEn: 'At standard 25 mm/s paper speed, what duration do 1 large box (5 mm) and 1 small box (1 mm) represent?',
     conditionId: 'av_block_1',
-    correct: { en: '0.20 sec (large) & 0.04 sec (small)', ar: '0.20 ثانية (كبير) و0.04 ثانية (صغير)' },
+    correct: { en: '0.20 s (large) & 0.04 s (small)', sub: '200 ms and 40 ms' },
     distractors: [
-      { en: '0.40 sec (large) & 0.08 sec (small)', ar: '0.40 ثانية (كبير) و0.08 ثانية (صغير)' },
-      { en: '0.10 sec (large) & 0.02 sec (small)', ar: '0.10 ثانية (كبير) و0.02 ثانية (صغير)' },
-      { en: '1.00 sec (large) & 0.20 sec (small)', ar: '1.00 ثانية (كبير) و0.20 ثانية (صغير)' }
+      { en: '0.40 s (large) & 0.08 s (small)', sub: 'Double standard duration' },
+      { en: '0.10 s (large) & 0.02 s (small)', sub: '50 mm/s speed' },
+      { en: '1.00 s (large) & 0.20 s (small)', sub: '5 large boxes = 1.0 s' }
     ],
     explanation:
-      'Description: At 25 mm/s: 1. Each 1 mm small box = 0.04 s (40 ms). 2. Each 5 mm large box = 0.20 s (200 ms). 3. Five large boxes = 1.0 second. 4. Vertical calibration: 10 mm = 1.0 mV.',
-    highYield: '★ HIGH-YIELD: مربع كبير واحد = 200 مللي ثانية، وهو الحد الأعلى الطبيعي لمسافة PR.'
+      'Description: At 25 mm/s: 1. 1 small box (1 mm) = 0.04 s (40 ms). 2. 1 large box (5 mm) = 0.20 s (200 ms). 3. 5 large boxes = 1.0 second. 4. Vertical calibration: 10 mm = 1.0 mV.',
+    highYield: '★ HIGH-YIELD: 1 large box = 200 ms, which is the exact upper normal limit of the PR interval.'
   }
 ];
 
@@ -1225,13 +1199,13 @@ export function generateDynamicEcgQuestion(
 
   if (mode === 'axis_leads') {
     const item = AXIS_AND_LEADS_POOL[Math.floor(Math.random() * AXIS_AND_LEADS_POOL.length)];
-    const strip = generateEcgStrip(item.conditionId, { layout: 'multi_3lead' });
+    const strip = generateEcgStrip(item.conditionId, { layout: '12lead' });
     const options = shuffleArray([
-      { id: 'opt-correct', labelEn: item.correct.en, labelAr: item.correct.ar, isCorrect: true },
+      { id: 'opt-correct', labelEn: item.correct.en, sublabelEn: item.correct.sub, isCorrect: true },
       ...item.distractors.map((d, idx) => ({
         id: `opt-d-${idx}`,
         labelEn: d.en,
-        labelAr: d.ar,
+        sublabelEn: d.sub,
         isCorrect: false
       }))
     ]);
@@ -1239,10 +1213,9 @@ export function generateDynamicEcgQuestion(
       id: `ecg-q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       mode,
       strip,
-      promptAr: item.promptAr,
       promptEn: item.promptEn,
       options,
-      correctAnswerLabel: `${item.correct.en} — ${item.correct.ar}`,
+      correctAnswerLabel: item.correct.en,
       explanationText: item.explanation,
       highYieldNote: item.highYield
     };
@@ -1271,13 +1244,12 @@ export function generateDynamicEcgQuestion(
       {
         id: 'hr-correct',
         labelEn: `~${trueHr} bpm`,
-        labelAr: `حوالي ${trueHr} نبضة/دقيقة`,
+        sublabelEn: 'Measured via R-R interval',
         isCorrect: true
       },
       ...distractorHrs.map((hr, idx) => ({
         id: `hr-d-${idx}`,
         labelEn: `~${hr} bpm`,
-        labelAr: `حوالي ${hr} نبضة/دقيقة`,
         isCorrect: false
       }))
     ]);
@@ -1286,24 +1258,19 @@ export function generateDynamicEcgQuestion(
       id: `ecg-q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       mode,
       strip,
-      promptAr: 'استخدم الفرجار الرقمي أو المربعات لحساب معدل النبض (Heart Rate) بدقة:',
-      promptEn: 'Measure R-R interval and calculate the ventricular Heart Rate:',
+      promptEn: 'Use Digital Calipers or grid boxes to measure the R-R interval and calculate Heart Rate:',
       options,
       correctAnswerLabel: `~${trueHr} bpm (${target.nameEn})`,
-      explanationText: `Description: Regular rhythm measurement: 1. Average R-R interval ≈ ${strip.rrMmAvg} mm (${largeBoxes} large boxes). 2. Formula: 1500 ÷ ${strip.rrMmAvg} ≈ ${trueHr} bpm (or 300 ÷ ${largeBoxes} large boxes). 3. Underlying rhythm: ${target.nameEn} (${target.nameAr}).`,
-      highYieldNote: '★ HIGH-YIELD: لحساب النبض بدقة في الإيقاع المنتظم اقسم 1500 على عدد المربعات الصغيرة بين R-R، أو 300 على عدد المربعات الكبيرة.'
+      explanationText: `Description: Regular rhythm measurement: 1. Average R-R interval ≈ ${strip.rrMmAvg} mm (${largeBoxes} large boxes). 2. Formula: 1500 ÷ ${strip.rrMmAvg} ≈ ${trueHr} bpm (or 300 ÷ ${largeBoxes} large boxes). 3. Underlying rhythm: ${target.nameEn}.`,
+      highYieldNote:
+        '★ HIGH-YIELD: For regular rhythms, divide 1500 by small boxes (mm) between R-R, or 300 by large boxes.'
     };
   }
 
-  // rhythm_id, guided_steps, or rapid_osce (differential look-alike drill with 25s timer!)
+  // rhythm_id, guided_steps, rapid_osce — FULL 12-Lead Hospital ECG by default!
   const target = pool[Math.floor(Math.random() * pool.length)] || ECG_CONDITIONS[0];
-  const useMultiLead =
-    target.id === 'stemi_inferior' ||
-    target.id === 'pericarditis' ||
-    (target.id === 'stemi_anterior' && Math.random() > 0.35);
-  const strip = generateEcgStrip(target.id, { layout: useMultiLead ? 'multi_3lead' : 'rhythm_ii' });
+  const strip = generateEcgStrip(target.id, { layout: '12lead' });
 
-  // For rapid_osce, prioritize confusing look-alike differential pairs!
   let distractors: EcgConditionDefinition[] = [];
   if (mode === 'rapid_osce' && target.differentialPairIds?.length) {
     distractors = target.differentialPairIds
@@ -1321,44 +1288,35 @@ export function generateDynamicEcgQuestion(
   }
 
   const options = shuffleArray([
-    { id: target.id, labelEn: target.nameEn, labelAr: target.nameAr, isCorrect: true },
+    { id: target.id, labelEn: target.nameEn, sublabelEn: target.subtitleEn, isCorrect: true },
     ...distractors.map((o) => ({
       id: o.id,
       labelEn: o.nameEn,
-      labelAr: o.nameAr,
+      sublabelEn: o.subtitleEn,
       isCorrect: false
     }))
   ]);
 
-  const guidedStepsText = `1. النبض ≈ ${strip.heartRateBpm} bpm  •  2. الانتظام: ${target.regular ? 'منتظم' : 'غير منتظم'}  •  3. موجة P: ${target.pWavePresent ? 'موجودة' : 'غائبة/مخفية'}\n4. مسافة PR: ${strip.prMs > 0 ? `${strip.prMs} ms` : 'غير ثابتة/غائبة'}  •  5. عرض QRS: ${strip.qrsMs} ms  •  6. قطعة ST: ${target.stElevationMm > 0 ? `ارتفاع +${target.stElevationMm}mm` : target.stElevationMm < 0 ? `انخفاض ${target.stElevationMm}mm` : 'على خط الأساس'}`;
-
-  const promptAr =
-    mode === 'guided_steps'
-      ? `القراءة المنهجية (7 خطوات) — استنتج التشخيص النهائي:\n${guidedStepsText}`
-      : mode === 'rapid_osce'
-        ? 'إنذار طوارئ OSCE (تفريق تشخيصي سريع): ميّز الحالة الدقيقة بين المتشابهات قبل انتهاء الوقت!'
-        : 'ما هو التشخيص الأدق لشريط تخطيط القلب المعروض أعلاه؟';
+  const guidedStepsText = `1. Rate: ~${strip.heartRateBpm} bpm  •  2. Rhythm: ${target.regular ? 'Regular' : 'Irregular'}  •  3. P wave: ${target.pWavePresent ? 'Present' : 'Absent/Hidden'}\n4. PR: ${strip.prMs > 0 ? `${strip.prMs} ms` : 'Variable/None'}  •  5. QRS: ${strip.qrsMs} ms  •  6. Axis: ${target.axisLabelEn}`;
 
   const promptEn =
     mode === 'guided_steps'
-      ? 'Use the 7-step systematic readout to determine the final diagnosis:'
+      ? `7-Step Systematic 12-Lead Readout — determine the exact diagnosis:\n${guidedStepsText}`
       : mode === 'rapid_osce'
-        ? 'Rapid OSCE Differential — distinguish the exact condition before time expires:'
-        : 'Identify the primary ECG rhythm or pathology shown above:';
+        ? 'Rapid OSCE Differential — identify the exact 12-Lead diagnosis before time expires:'
+        : 'Identify the primary diagnosis on this standard 12-Lead ECG:';
 
   const findingsBullet = target.keyFindingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ');
-  const findingsArLine = target.keyFindingsAr.join(' • ');
 
   return {
     id: `ecg-q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     mode,
     strip,
-    promptAr,
     promptEn,
     options,
-    correctAnswerLabel: `${target.nameEn} (${target.nameAr})`,
-    explanationText: `Description: ${target.nameEn} — HR ~${strip.heartRateBpm} bpm, QRS ${strip.qrsMs} ms${strip.prMs > 0 ? `, PR ${strip.prMs} ms` : ''}. Key findings: ${findingsBullet}\nالملخص العربي: ${findingsArLine}`,
-    highYieldNote: `★ HIGH-YIELD: ${target.highYieldAr}`,
+    correctAnswerLabel: target.nameEn,
+    explanationText: `Description: ${target.nameEn} — HR ~${strip.heartRateBpm} bpm, QRS ${strip.qrsMs} ms${strip.prMs > 0 ? `, PR ${strip.prMs} ms` : ''}. Key findings: ${findingsBullet}`,
+    highYieldNote: `★ HIGH-YIELD: ${target.highYieldEn}`,
     timeLimitSec: mode === 'rapid_osce' ? 25 : undefined
   };
 }

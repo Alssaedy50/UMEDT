@@ -86,11 +86,13 @@ export function buildInteractiveStripFromAnalysis(
     rrMmAvg,
     durationSec: analysis.durationSec || 6,
     widthMm,
-    heightMmPerLead,
+    heightMm: heightMmPerLead,
     layout: 'rhythm_ii',
     leads: [
       {
         leadName: 'Digitized Trace',
+        gridCol: -1,
+        gridRow: 0,
         pathD: segs.join(' '),
         rPeaksMm: shiftedPeaks
       }

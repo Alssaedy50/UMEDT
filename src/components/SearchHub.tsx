@@ -760,68 +760,7 @@ export const SearchHub: React.FC<SearchHubProps> = ({
 
   return (
     <div className="max-w-4xl mx-auto space-y-3 w-full overflow-x-clip box-border">
-      {/* Two Completely Separated Dictionary Categories: Medical Terms vs Drugs */}
-      <div
-        role="tablist"
-        aria-label="Dictionary categories"
-        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeDictionaryCategory === 'terms'}
-          onClick={() => setActiveDictionaryCategory('terms')}
-          className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
-            activeDictionaryCategory === 'terms'
-              ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5 shrink-0" />
-          <span>Terms</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            {(terms.length + OFFLINE_TOTAL_COUNT).toLocaleString()}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeDictionaryCategory === 'drugs'}
-          onClick={() => setActiveDictionaryCategory('drugs')}
-          className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
-            activeDictionaryCategory === 'drugs'
-              ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
-              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-          }`}
-        >
-          <Pill className="w-3.5 h-3.5 shrink-0" />
-          <span>Drugs</span>
-          {drugsCount > 0 && (
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-              {drugsCount.toLocaleString()}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {activeDictionaryCategory === 'drugs' ? (
-        <DrugsDictionaryView
-          topics={topics}
-          initialSelectedDrugId={initialSelectedDrugId}
-          onInitialDrugConsumed={onInitialDrugConsumed}
-          onOpenTopic={onOpenTopic}
-          onToggleDrugTopicLink={onToggleDrugTopicLink}
-          onTriggerTTS={onTriggerTTS}
-          speakingKey={speakingKey}
-          onCopyToClipboard={onCopyToClipboard}
-          copiedId={copiedId}
-          onOpenDrugImport={onOpenDrugImport}
-          onSubPageOpenChange={onSubPageOpenChange}
-          showToast={showToast}
-        />
-      ) : (
-        <div className="space-y-5 w-full">
+      <div className="space-y-5 w-full">
       {/* Search Bar, Submit Action, and Live Suggestions */}
       <div className="space-y-2 w-full">
         <form
@@ -1398,7 +1337,6 @@ export const SearchHub: React.FC<SearchHubProps> = ({
         </div>
       )}
         </div>
-      )}
     </div>
   );
 };

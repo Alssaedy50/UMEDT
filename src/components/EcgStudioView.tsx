@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  ArrowRight,
+  ArrowLeft,
   BookmarkCheck,
   Camera,
   CheckCircle2,
@@ -66,14 +66,14 @@ type StudioTab = 'drill' | 'scanner' | 'explorer' | 'bank';
 
 const DRILL_MODES: ReadonlyArray<{
   id: EcgQuestionMode;
-  labelAr: string;
+  label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'rhythm_id', labelAr: 'الإيقاع', icon: Activity },
-  { id: 'rate_calc', labelAr: 'النبض', icon: Gauge },
-  { id: 'axis_leads', labelAr: 'المحور', icon: Compass },
-  { id: 'guided_steps', labelAr: '7 خطوات', icon: ListChecks },
-  { id: 'rapid_osce', labelAr: 'طوارئ OSCE', icon: Zap }
+  { id: 'rhythm_id', label: '12-Lead ID', icon: Activity },
+  { id: 'rate_calc', label: 'Rate', icon: Gauge },
+  { id: 'axis_leads', label: 'Axis & Leads', icon: Compass },
+  { id: 'guided_steps', label: '7-Step', icon: ListChecks },
+  { id: 'rapid_osce', label: 'OSCE', icon: Zap }
 ];
 
 export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
@@ -84,7 +84,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [drillMode, setDrillMode] = useState<EcgQuestionMode>('rhythm_id');
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Modals (Prompt Generator & JSON Importer)
+  // Prompt Generator & JSON Importer modals
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [promptTopic, setPromptTopic] = useState('Arrhythmias, AV Blocks & Acute STEMI');
   const [promptCount, setPromptCount] = useState<number>(8);
@@ -92,15 +92,15 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState('');
 
-  // Dynamic Drill state + Rapid OSCE countdown timer
+  // Dynamic Drill state + Rapid OSCE timer
   const [question, setQuestion] = useState(() => generateDynamicEcgQuestion('rhythm_id'));
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [timeLeftSec, setTimeLeftSec] = useState<number | null>(null);
   const [stats, setStats] = useState({ answered: 0, correct: 0, streak: 0 });
 
-  // Live Explorer state (all 24 conditions)
+  // Live 12-Lead Explorer state (24 pathologies)
   const [explorerCondId, setExplorerCondId] = useState<EcgConditionId>('nsr');
-  const [explorerLayout, setExplorerLayout] = useState<EcgLeadLayout>('rhythm_ii');
+  const [explorerLayout, setExplorerLayout] = useState<EcgLeadLayout>('12lead');
   const [explorerSeed, setExplorerSeed] = useState<number>(() => Math.floor(Math.random() * 999999));
 
   // Offline Image-to-Interactive-ECG Digitizer state
@@ -111,9 +111,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<EcgImageAnalysisResult | null>(null);
   const [scannerDisplayMode, setScannerDisplayMode] = useState<'digitized' | 'photo'>('digitized');
-  const [saveTitleAr, setSaveTitleAr] = useState('');
+  const [saveTitle, setSaveTitle] = useState('');
 
-  // Local ECG Case Bank state
+  // Local ECG Case Bank
   const [savedCases, setSavedCases] = useState<SavedEcgCase[]>(() => loadSavedEcgCases());
   const [activeBankCase, setActiveBankCase] = useState<SavedEcgCase | null>(null);
 
@@ -123,7 +123,6 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     return () => window.removeEventListener(ECG_CASES_UPDATED_EVENT, refresh);
   }, []);
 
-  // Countdown timer for Rapid OSCE mode
   useEffect(() => {
     if (studioTab !== 'drill' || !question.timeLimitSec || selectedOptionId !== null) {
       return;
@@ -162,7 +161,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     if (!activeBankCase) return null;
     if (activeBankCase.conditionId) {
       return generateEcgStrip(activeBankCase.conditionId, {
-        layout: 'rhythm_ii',
+        layout: '12lead',
         overrideHr: activeBankCase.overrideHr || activeBankCase.heartRateBpm,
         seed: 2026
       });
@@ -225,16 +224,16 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       setAnalysis(res);
       if (res.ok) {
         const primaryCond = ECG_CONDITIONS.find((c) => c.id === res.suspectedPatterns?.[0]);
-        setSaveTitleAr(primaryCond ? `${primaryCond.nameAr} (مقروءة من صورة)` : 'حالة تخطيط قلب مقروءة من صورة');
+        setSaveTitle(primaryCond ? `${primaryCond.nameEn} (Scanned)` : 'Scanned ECG Strip');
         setScannerDisplayMode('digitized');
         showToast(
           res.engine === 'kotlin_native'
-            ? 'تم التحليل بمحرك كوتلن الأصلي بدون إنترنت'
-            : 'تم التحليل الرقمي محلياً بدون إنترنت',
+            ? 'Analyzed offline via Native Kotlin Engine'
+            : 'Analyzed locally offline',
           'success'
         );
       } else {
-        showToast(res.error || 'تعذر قراءة التخطيط من الصورة', 'info');
+        showToast(res.error || 'Could not detect ECG waveform in image', 'info');
       }
     } finally {
       setIsAnalyzing(false);
@@ -261,8 +260,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     const primaryCond = ECG_CONDITIONS.find((c) => c.id === analysis.suspectedPatterns?.[0]);
     const item: SavedEcgCase = {
       id: `ecg-photo-${Date.now()}`,
-      titleEn: primaryCond ? `${primaryCond.nameEn} (Digitized)` : 'Digitized ECG Strip',
-      titleAr: saveTitleAr.trim() || 'حالة ECG مقروءة من صورة',
+      titleEn: saveTitle.trim() || (primaryCond ? `${primaryCond.nameEn} (Scanned)` : 'Scanned ECG Strip'),
+      titleAr: saveTitle.trim() || 'Scanned ECG Strip',
       source: 'digitized_photo',
       imageDataUrl: uploadedDataUrl || undefined,
       digitizedSamplesMmY: analysis.samplesMmY,
@@ -272,58 +271,60 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       qrsMs: analysis.qrsMs,
       stDeviationMm: analysis.stDeviationMm,
       explanationEn: `Description: Offline digitized analysis — HR ~${analysis.heartRateBpm} bpm, QRS ~${analysis.qrsMs} ms, ST ${analysis.stDeviationMm >= 0 ? '+' : ''}${analysis.stDeviationMm} mm. ${analysis.findingsEn.join(' ')}`,
-      explanationAr: analysis.findingsAr.join(' • '),
+      explanationAr: '',
       highYieldAr:
-        primaryCond?.highYieldAr ||
-        'تحليل تعليمي محلي بدون إنترنت — يُنصح دائماً بمراجعة التخطيط الكامل 12-Lead سريرياً.',
+        primaryCond?.highYieldEn ||
+        'Offline educational signal analysis for measurement & study — always confirm clinically on the full 12-Lead ECG.',
       createdAt: new Date().toISOString()
     };
     setSavedCases(upsertEcgCase(item));
-    showToast('تم حفظ الحالة التفاعلية في بنك ECG المحلي', 'success');
+    showToast('Saved interactive ECG case to local Bank', 'success');
   };
 
   const handleExportBankJson = async () => {
-    const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), cases: savedCases }, null, 2);
+    const payload = JSON.stringify(
+      { version: 1, exportedAt: new Date().toISOString(), cases: savedCases },
+      null,
+      2
+    );
     const res = await prepareAndDownloadFile({
       filename: `UMEDT-ECG-Bank-${new Date().toISOString().slice(0, 10)}.json`,
       content: payload,
       mime: 'application/json'
     });
-    showToast(res.messageAr || 'تم تصدير بنك حالات ECG بصيغة JSON', 'success');
+    showToast(res.verified ? 'Exported ECG Bank JSON' : res.messageAr || 'Exported ECG JSON', 'success');
   };
 
   const handleExportStandaloneHtml = async () => {
-    const html = buildStandaloneEcgHtml(savedCases, 'UMEDT Dynamic ECG Practice');
+    const html = buildStandaloneEcgHtml(savedCases, 'UMEDT 12-Lead ECG Practice');
     const res = await prepareAndDownloadFile({
       filename: `UMEDT-ECG-Offline-Practice-${new Date().toISOString().slice(0, 10)}.html`,
       content: html,
       mime: 'text/html;charset=utf-8'
     });
-    showToast(res.messageAr || 'تم تصدير ملف HTML التفاعلي المستقل بنجاح', 'success');
+    showToast(res.verified ? 'Exported standalone offline HTML ECG practice' : 'Exported HTML', 'success');
   };
 
   const handleImportJsonSubmit = () => {
     const { cases, errors } = parseImportedEcgJson(importText);
     if (cases.length === 0) {
-      showToast(errors[0] || 'لم يتم العثور على حالات صالحة للاستيراد', 'info');
+      showToast(errors[0] || 'No valid ECG cases found in JSON', 'info');
       return;
     }
     let next = loadSavedEcgCases();
-    for (const c of cases) {
-      next = upsertEcgCase(c);
-    }
+    for (const c of cases) next = upsertEcgCase(c);
     setSavedCases(next);
     setImportText('');
     setShowImportModal(false);
     setStudioTab('bank');
-    showToast(`تم استيراد ${cases.length} حالة ECG بنجاح`, 'success');
+    showToast(`Imported ${cases.length} ECG case(s) into Bank`, 'success');
   };
 
   const isAnswered = selectedOptionId !== null;
   const accuracy = stats.answered > 0 ? Math.round((stats.correct / stats.answered) * 100) : 0;
 
   return (
-    <div className="min-h-[calc(100dvh-2rem)] pb-10 space-y-3">
+    <div dir="ltr" className="min-h-[calc(100dvh-2rem)] pb-10 space-y-3">
       {/* Compact Icon-First Header */}
       <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -331,10 +332,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             <button
               type="button"
               onClick={onBack}
-              aria-label="العودة للقسم العملي"
+              aria-label="Back to Practical Lab"
               className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
             >
-              <ArrowRight className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
           )}
           <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -342,11 +343,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           </div>
           <div className="min-w-0">
             <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              استوديو ECG
+              ECG Studio
             </h1>
             {studioTab === 'drill' && stats.answered > 0 && (
               <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                {stats.correct}/{stats.answered} ({accuracy}%) • سلسلة {stats.streak}
+                {stats.correct}/{stats.answered} ({accuracy}%) • Streak {stats.streak}
               </p>
             )}
           </div>
@@ -357,10 +358,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
             {(
               [
-                { id: 'drill', label: 'تدريب', icon: Sparkles },
-                { id: 'scanner', label: 'صورة', icon: Camera },
-                { id: 'explorer', label: 'مختبر', icon: FlaskConical },
-                { id: 'bank', label: 'البنك', icon: FolderHeart }
+                { id: 'drill', label: 'Drill', icon: Sparkles },
+                { id: 'scanner', label: 'Scan', icon: Camera },
+                { id: 'explorer', label: '12-Lead', icon: FlaskConical },
+                { id: 'bank', label: 'Bank', icon: FolderHeart }
               ] as const
             ).map((t) => {
               const Icon = t.icon;
@@ -388,7 +389,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            aria-label="خيارات استوديو ECG"
+            aria-label="ECG Studio options"
             className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
           >
             <MoreVertical className="w-4 h-4" />
@@ -397,7 +398,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-              <div className="absolute left-0 top-11 z-40 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+              <div className="absolute right-0 top-11 z-40 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -407,7 +408,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Wand2 className="w-4 h-4 text-violet-500 shrink-0" />
-                  <span>بناء برومبت توليد ECG</span>
+                  <span>AI Prompt Builder</span>
                 </button>
                 <button
                   type="button"
@@ -418,7 +419,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Upload className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>استيراد حزمة ECG (JSON)</span>
+                  <span>Import ECG Pack (JSON)</span>
                 </button>
                 <button
                   type="button"
@@ -429,7 +430,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Download className="w-4 h-4 text-sky-500 shrink-0" />
-                  <span>تصدير بنك الحالات (JSON)</span>
+                  <span>Export Bank (JSON)</span>
                 </button>
                 <button
                   type="button"
@@ -440,7 +441,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <FileCode2 className="w-4 h-4 text-teal-500 shrink-0" />
-                  <span>تصدير تدريب HTML مستقل</span>
+                  <span>Export Offline HTML</span>
                 </button>
                 <div className="my-1 border-t border-slate-200/70 dark:border-slate-800" />
                 <button
@@ -448,12 +449,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   onClick={() => {
                     setMenuOpen(false);
                     setStats({ answered: 0, correct: 0, streak: 0 });
-                    showToast('تم تصفير عداد الجلسة', 'info');
+                    showToast('Session stats reset', 'info');
                   }}
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <RotateCcw className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>تصفير إحصاءات الجلسة</span>
+                  <span>Reset Session Stats</span>
                 </button>
               </div>
             </>
@@ -462,7 +463,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       </header>
 
       {/* =================================================================== */}
-      {/* TAB 1: DYNAMIC 5-MODE DRILL                                         */}
+      {/* TAB 1: DYNAMIC 5-MODE 12-LEAD DRILL                                 */}
       {/* =================================================================== */}
       {studioTab === 'drill' && (
         <div className="space-y-3">
@@ -476,8 +477,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => startNextQuestion(m.id)}
-                    title={m.labelAr}
-                    aria-label={m.labelAr}
+                    title={m.label}
+                    aria-label={m.label}
                     className={`h-9 px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-extrabold shrink-0 transition-all border ${
                       active
                         ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
@@ -485,7 +486,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    {active && <span>{m.labelAr}</span>}
+                    {active && <span>{m.label}</span>}
                   </button>
                 );
               })}
@@ -507,8 +508,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <button
                 type="button"
                 onClick={() => startNextQuestion(drillMode)}
-                title="سؤال جديد ديناميكي"
-                aria-label="سؤال جديد"
+                title="Generate new ECG"
+                aria-label="New ECG question"
                 className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -526,7 +527,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
             <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-relaxed whitespace-pre-line">
-              {question.promptAr}
+              {question.promptEn}
             </p>
 
             <div className="grid grid-cols-1 gap-2">
@@ -553,13 +554,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     type="button"
                     disabled={isAnswered}
                     onClick={() => handleSelectOption(opt.id, opt.isCorrect)}
-                    className={`w-full text-right px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${styleClass}`}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${styleClass}`}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold truncate" dir="ltr">
-                        {opt.labelEn}
-                      </div>
-                      <div className="text-[11px] opacity-80 truncate">{opt.labelAr}</div>
+                      <div className="text-xs font-extrabold truncate">{opt.labelEn}</div>
+                      {opt.sublabelEn && (
+                        <div className="text-[11px] opacity-75 truncate">{opt.sublabelEn}</div>
+                      )}
                     </div>
                     {isAnswered && opt.isCorrect && (
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -578,7 +579,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
                   {selectedOptionId === '__timeout__'
-                    ? `انتهى الوقت — الصحيح: ${question.correctAnswerLabel}`
+                    ? `Time Up — Answer: ${question.correctAnswerLabel}`
                     : question.correctAnswerLabel}
                 </span>
                 <button
@@ -587,7 +588,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>التالي</span>
+                  <span>Next</span>
                 </button>
               </div>
               <StructuredExplanationView
@@ -612,7 +613,6 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             className="hidden"
           />
 
-          {/* Compact Calibration & Upload Strip */}
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -621,10 +621,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                    قارئ ومحلل صور ECG بدون إنترنت
+                    Offline ECG Image Digitizer
                   </h2>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    يحوّل صورة الشريط إلى تخطيط رقمي تفاعلي ويقيس النبض وQRS وST محلياً
+                    Native Kotlin engine • Converts photo to interactive trace & measures HR, QRS, ST
                   </p>
                 </div>
               </div>
@@ -634,14 +634,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 className="h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs"
               >
                 <Camera className="w-4 h-4" />
-                <span>رفع صورة</span>
+                <span>Upload</span>
               </button>
             </div>
 
-            {/* Paper Speed & Strip Duration Calibration Pills (No number inputs) */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-1">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">المدة:</span>
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Strip:</span>
                 {[3, 6, 10].map((sec) => (
                   <button
                     key={sec}
@@ -662,7 +661,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               </div>
 
               <div className="flex items-center gap-1">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">السرعة:</span>
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Speed:</span>
                 {[25, 50].map((sp) => (
                   <button
                     key={sp}
@@ -688,7 +687,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col items-center justify-center gap-2">
               <div className="w-7 h-7 rounded-full border-2 border-rose-600 border-t-transparent animate-spin" />
               <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                جارٍ عزل الشبكة واستخراج الموجة وتحليل قمم R محلياً...
+                Suppressing grid & extracting R-peaks offline...
               </p>
             </div>
           )}
@@ -704,10 +703,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               </div>
               <div className="space-y-1">
                 <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  اختر صورة تخطيط قلب لتحويلها إلى شريط تفاعلي
+                  Upload any ECG photo to digitize & analyze
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  يعمل 100% بدون إنترنت • يعزل الشبكة الوردية ويقيس النبض وQRS وST تلقائياً
+                  100% Offline • Auto grid suppression, R-peak detection, Digital Calipers & Fullscreen Landscape
                 </p>
               </div>
             </button>
@@ -715,7 +714,6 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
           {uploadedDataUrl && analysis && analysis.ok && digitizedStrip && !isAnalyzing && (
             <div className="space-y-3">
-              {/* Toggle between Digitized Interactive Vector vs Original Photo Overlay */}
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                   <button
@@ -727,7 +725,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    تفاعلي رقمي + فرجار
+                    Interactive Trace
                   </button>
                   <button
                     type="button"
@@ -738,12 +736,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    الصورة الأصلية
+                    Original Photo
                   </button>
                 </div>
 
                 <span className="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">
-                  {analysis.engine === 'kotlin_native' ? 'Kotlin Native • Offline' : 'Offline Engine'} •{' '}
+                  {analysis.engine === 'kotlin_native' ? 'Kotlin Native' : 'Offline'} •{' '}
                   {analysis.confidencePercent}%
                 </span>
               </div>
@@ -757,7 +755,6 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               ) : (
                 <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
                   <img src={uploadedDataUrl} alt="Uploaded ECG" className="w-full h-auto block" />
-                  {/* Highlight detected active strip band */}
                   <div
                     className="pointer-events-none absolute inset-x-0 border-y-2 border-emerald-400/80 bg-emerald-400/10"
                     style={{
@@ -768,8 +765,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 </div>
               )}
 
-              {/* Scientific Telemetry Badges */}
-              <div className="grid grid-cols-4 gap-1.5" dir="ltr">
+              <div className="grid grid-cols-4 gap-1.5">
                 <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2 text-center">
                   <div className="text-[10px] text-slate-400 font-bold">HR</div>
                   <div className="text-xs font-mono font-black text-rose-600 dark:text-rose-400">
@@ -796,19 +792,17 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 </div>
               </div>
 
-              {/* Scientific Offline Findings */}
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
                 <StructuredExplanationView
-                  text={`Description: ${analysis.findingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ')}\nالملخص العربي: ${analysis.findingsAr.join(' • ')}\n★ HIGH-YIELD: تحليل رقمي تعليمي محلي بدون إنترنت لمساعدة الطالب على القياس والتدريب، ولا يُغني عن التقييم السريري للطبيب.`}
+                  text={`Description: ${analysis.findingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ')}\n★ HIGH-YIELD: Educational offline measurement aid — always verify clinically on the complete 12-Lead ECG.`}
                 />
 
-                {/* One-Tap Save to Local Case Bank */}
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
                   <input
                     type="text"
-                    value={saveTitleAr}
-                    onChange={(e) => setSaveTitleAr(e.target.value)}
-                    placeholder="اسم الحالة لحفظها في البنك..."
+                    value={saveTitle}
+                    onChange={(e) => setSaveTitle(e.target.value)}
+                    placeholder="Case title to save in Bank..."
                     className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
                   />
                   <button
@@ -817,7 +811,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>حفظ</span>
+                    <span>Save</span>
                   </button>
                 </div>
               </div>
@@ -827,7 +821,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB 3: 24-PATHOLOGY LIVE EXPLORER                                   */}
+      {/* TAB 3: FULL 12-LEAD LIVE EXPLORER (24 PATHOLOGIES)                  */}
       {/* =================================================================== */}
       {studioTab === 'explorer' && (
         <div className="space-y-3">
@@ -838,12 +832,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 setExplorerCondId(e.target.value as EcgConditionId);
                 setExplorerSeed(Math.floor(Math.random() * 999999));
               }}
-              aria-label="اختيار حالة تخطيط القلب"
+              aria-label="Select ECG condition"
               className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-extrabold text-slate-900 dark:text-white"
             >
               {ECG_CONDITIONS.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.nameEn} — {c.nameAr}
+                  {c.nameEn}
                 </option>
               ))}
             </select>
@@ -851,25 +845,25 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             <button
               type="button"
               onClick={() =>
-                setExplorerLayout((l) => (l === 'rhythm_ii' ? 'multi_3lead' : 'rhythm_ii'))
+                setExplorerLayout((l) => (l === '12lead' ? 'rhythm_ii' : '12lead'))
               }
-              title="تبديل شريط واحد أو 3 أقطاب (I / II / aVF)"
-              aria-label="تبديل عدد الأقطاب"
+              title="Toggle Full 12-Lead vs Single Lead II"
+              aria-label="Toggle 12-Lead layout"
               className={`h-10 px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 shrink-0 ${
-                explorerLayout === 'multi_3lead'
+                explorerLayout === '12lead'
                   ? 'bg-sky-600 text-white border-sky-600'
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
               }`}
             >
               <Layers className="w-4 h-4" />
-              <span>{explorerLayout === 'multi_3lead' ? '3L' : 'II'}</span>
+              <span>{explorerLayout === '12lead' ? '12L' : 'II'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setExplorerSeed(Math.floor(Math.random() * 999999))}
-              title="توليد قراءة جديدة"
-              aria-label="توليد قراءة جديدة"
+              title="Regenerate reading"
+              aria-label="Regenerate reading"
               className="w-10 h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shrink-0"
             >
               <RefreshCw className="w-4 h-4" />
@@ -879,12 +873,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           <EcgInteractiveViewer
             key={`${explorerCondId}-${explorerLayout}-${explorerSeed}`}
             strip={explorerStrip}
-            showCalipersDefault={true}
+            showCalipersDefault={false}
             showVisualClue={true}
           />
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5" dir="ltr">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="px-2 py-0.5 rounded-lg bg-rose-500/12 text-rose-700 dark:text-rose-300 text-[11px] font-mono font-bold">
                 HR ~{explorerStrip.heartRateBpm} bpm
               </span>
@@ -902,7 +896,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             </div>
 
             <StructuredExplanationView
-              text={`Description: ${explorerStrip.condition.keyFindingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ')}\nالملخص العربي: ${explorerStrip.condition.keyFindingsAr.join(' • ')}\n★ HIGH-YIELD: ${explorerStrip.condition.highYieldAr}`}
+              text={`Description: ${explorerStrip.condition.keyFindingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ')}\n★ HIGH-YIELD: ${explorerStrip.condition.highYieldEn}`}
               primaryAnswer={explorerStrip.condition.nameEn}
             />
           </div>
@@ -910,7 +904,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB 4: OFFLINE ECG CASE BANK (PHYSIOLOGY LAB + SAVED + IMPORTED)    */}
+      {/* TAB 4: OFFLINE ECG CASE BANK                                        */}
       {/* =================================================================== */}
       {studioTab === 'bank' && (
         <div className="space-y-3">
@@ -922,18 +916,18 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   onClick={() => setActiveBankCase(null)}
                   className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5"
                 >
-                  <ArrowRight className="w-3.5 h-3.5" />
-                  <span>كل الحالات</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>All Cases</span>
                 </button>
                 <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400 truncate">
-                  {activeBankCase.titleAr}
+                  {activeBankCase.titleEn}
                 </span>
               </div>
 
               {activeBankStrip ? (
                 <EcgInteractiveViewer
                   strip={activeBankStrip}
-                  showCalipersDefault={true}
+                  showCalipersDefault={false}
                   showVisualClue={true}
                 />
               ) : activeBankCase.imageDataUrl ? (
@@ -946,7 +940,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5">
                 <StructuredExplanationView
-                  text={`${activeBankCase.explanationEn}\nالملخص العربي: ${activeBankCase.explanationAr}\n★ HIGH-YIELD: ${activeBankCase.highYieldAr}`}
+                  text={`${activeBankCase.explanationEn}\n★ HIGH-YIELD: ${activeBankCase.highYieldAr}`}
                   primaryAnswer={activeBankCase.titleEn}
                 />
               </div>
@@ -961,7 +955,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveBankCase(c)}
-                    className="flex-1 min-w-0 text-right flex items-center gap-2.5"
+                    className="flex-1 min-w-0 text-left flex items-center gap-2.5"
                   >
                     <div className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                       {c.source === 'digitized_photo' ? (
@@ -972,10 +966,15 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                        {c.titleAr}
+                        {c.titleEn}
                       </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate" dir="ltr">
-                        {c.titleEn} {c.heartRateBpm ? `• ~${c.heartRateBpm} bpm` : ''}
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                        {c.source === 'physiology_lab'
+                          ? 'Starter Lab Pack'
+                          : c.source === 'digitized_photo'
+                            ? 'Scanned Photo'
+                            : 'Imported Pack'}{' '}
+                        {c.heartRateBpm ? `• ~${c.heartRateBpm} bpm` : ''}
                       </div>
                     </div>
                   </button>
@@ -985,9 +984,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       type="button"
                       onClick={() => {
                         setSavedCases(deleteEcgCase(c.id));
-                        showToast('تم حذف الحالة من البنك', 'info');
+                        showToast('Deleted case from ECG Bank', 'info');
                       }}
-                      aria-label="حذف الحالة"
+                      aria-label="Delete case"
                       className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1000,9 +999,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
         </div>
       )}
 
-      {/* =================================================================== */}
-      {/* MODAL 1: ECG AI PROMPT GENERATOR                                    */}
-      {/* =================================================================== */}
+      {/* MODAL 1: AI PROMPT GENERATOR */}
       {showPromptModal && (
         <div
           onClick={() => setShowPromptModal(false)}
@@ -1016,7 +1013,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <div className="flex items-center gap-2">
                 <Wand2 className="w-4 h-4 text-violet-500" />
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  مولّد برومبتات تخطيط القلب (ECG)
+                  ECG AI Prompt Builder
                 </h2>
               </div>
               <button
@@ -1032,7 +1029,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               type="text"
               value={promptTopic}
               onChange={(e) => setPromptTopic(e.target.value)}
-              placeholder="موضوع المحاضرة أو الحالات..."
+              placeholder="Lecture or topic focus..."
               className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
             />
 
@@ -1056,8 +1053,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <div className="flex items-center gap-1">
                 {(
                   [
-                    { id: 'foundational', label: 'أساسي' },
-                    { id: 'clinical', label: 'سريري' },
+                    { id: 'foundational', label: 'Basic' },
+                    { id: 'clinical', label: 'Clinical' },
                     { id: 'osce_hard', label: 'OSCE' }
                   ] as const
                 ).map((d) => (
@@ -1087,24 +1084,22 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 });
                 try {
                   await navigator.clipboard.writeText(text);
-                  showToast('تم نسخ برومبت ECG الاحترافي للحافظة', 'success');
+                  showToast('Copied ECG prompt to clipboard', 'success');
                 } catch {
-                  showToast('تعذر النسخ التلقائي للحافظة', 'info');
+                  showToast('Could not access clipboard', 'info');
                 }
                 setShowPromptModal(false);
               }}
               className="w-full h-10 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold flex items-center justify-center gap-2"
             >
               <Copy className="w-4 h-4" />
-              <span>نسخ برومبت التوليد</span>
+              <span>Copy Generation Prompt</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* =================================================================== */}
-      {/* MODAL 2: ECG JSON IMPORTER                                          */}
-      {/* =================================================================== */}
+      {/* MODAL 2: JSON IMPORTER */}
       {showImportModal && (
         <div
           onClick={() => setShowImportModal(false)}
@@ -1118,7 +1113,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <div className="flex items-center gap-2">
                 <Upload className="w-4 h-4 text-emerald-500" />
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  استيراد حزمة حالات ECG (JSON)
+                  Import ECG Pack (JSON)
                 </h2>
               </div>
               <button
@@ -1134,8 +1129,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               rows={7}
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
-              dir="ltr"
-              placeholder='{"cases": [{"titleEn": "Atrial Flutter", "titleAr": "الرفرفة الأذينية", "conditionId": "aflutter", ...}]}'
+              placeholder='{"cases": [{"titleEn": "Atrial Flutter", "conditionId": "aflutter", ...}]}'
               className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"
             />
 
@@ -1145,7 +1139,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-2"
             >
               <Upload className="w-4 h-4" />
-              <span>استيراد ودمج في بنك ECG</span>
+              <span>Import into ECG Bank</span>
             </button>
           </div>
         </div>
