@@ -113,11 +113,9 @@ import type { LibrarySubMode, StagedTermItem } from './components/LibraryView';
 const TopicsHub = lazy(() =>
   import('./components/TopicsHub').then((m) => ({ default: m.TopicsHub }))
 );
-const ExamStudioView = lazy(() =>
-  import('./components/ExamStudioView').then((m) => ({ default: m.ExamStudioView }))
-);
-const MindMapStudioModal = lazy(() =>
-  import('./components/MindMapStudioModal').then((m) => ({ default: m.MindMapStudioModal }))
+import type { PracticalSectionId } from './components/PracticalHubView';
+const PracticalHubView = lazy(() =>
+  import('./components/PracticalHubView').then((m) => ({ default: m.PracticalHubView }))
 );
 const LibraryView = lazy(() =>
   import('./components/LibraryView').then((m) => ({ default: m.LibraryView }))
@@ -197,18 +195,22 @@ import {
   clearLocallyRemovedRegistry
 } from './services/cloudLibrarySyncService';
 
-type MainTab = 'home' | 'topics' | 'exams' | 'mindmaps' | 'library' | 'settings';
+type MainTab = 'home' | 'topics' | 'practical' | 'library' | 'settings';
 
 const ROUTE_TO_TAB: Record<string, MainTab> = {
   '/': 'home',
   '/home': 'home',
   '/search': 'home',
   '/topics': 'topics',
-  '/exams': 'exams',
-  '/exam-studio': 'exams',
+  '/practical': 'practical',
+  '/exams': 'practical',
+  '/exam-studio': 'practical',
+  '/ecg': 'practical',
+  '/drugs': 'practical',
+  '/whiteboard': 'practical',
   '/translator': 'topics',
-  '/mindmaps': 'mindmaps',
-  '/mindmap': 'mindmaps',
+  '/mindmaps': 'practical',
+  '/mindmap': 'practical',
   '/datacenter': 'library',
   '/medical-data-center': 'library',
   '/ingest': 'library',
@@ -219,8 +221,7 @@ const ROUTE_TO_TAB: Record<string, MainTab> = {
 const TAB_TO_HASH: Record<MainTab, string> = {
   home: '#home',
   topics: '#topics',
-  exams: '#exams',
-  mindmaps: '#mindmaps',
+  practical: '#practical',
   library: '#library',
   settings: '#settings'
 };
@@ -228,8 +229,7 @@ const TAB_TO_HASH: Record<MainTab, string> = {
 const PAGE_LABELS: Record<MainTab, string> = {
   home: 'Dictionary',
   topics: 'Topics',
-  exams: 'Exams',
-  mindmaps: 'Maps',
+  practical: 'العملي',
   library: 'Library',
   settings: 'Settings'
 };
@@ -240,8 +240,7 @@ function isValidMainTab(val: string | null): val is MainTab {
   return (
     val === 'home' ||
     val === 'topics' ||
-    val === 'exams' ||
-    val === 'mindmaps' ||
+    val === 'practical' ||
     val === 'library' ||
     val === 'settings'
   );
@@ -251,7 +250,17 @@ function resolveInitialTabFromLocation(): MainTab {
   if (typeof window === 'undefined') return 'home';
   const hashClean = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (hashClean === 'translator') return 'topics';
-  if (hashClean === 'mindmaps' || hashClean === 'mindmap') return 'mindmaps';
+  if (
+    hashClean === 'practical' ||
+    hashClean === 'mindmaps' ||
+    hashClean === 'mindmap' ||
+    hashClean === 'exams' ||
+    hashClean === 'ecg' ||
+    hashClean === 'drugs' ||
+    hashClean === 'whiteboard'
+  ) {
+    return 'practical';
+  }
   if (
     hashClean === 'datacenter' ||
     hashClean === 'medical-data-center' ||
@@ -328,6 +337,7 @@ export default function App() {
   );
   const [activeTab, setActiveTab] = useState<MainTab>(() => resolveInitialTabFromLocation());
   const mindMapReturnTabRef = useRef<MainTab>('home');
+  const [practicalInitialSection, setPracticalInitialSection] = useState<PracticalSectionId | null>(null);
   const [mindMapContext, setMindMapContext] = useState<{
     blockId?: string;
     subjectId?: string;
@@ -3644,8 +3654,8 @@ export default function App() {
   }, []);
 
   const handleSelectMainTab = (nextTab: MainTab) => {
-    if (nextTab === 'mindmaps' && activeTab !== 'mindmaps') {
-      mindMapReturnTabRef.current = activeTab;
+    if (nextTab === 'practical') {
+      setPracticalInitialSection(null);
     }
     startTransition(() => {
       setDetailTermId(null);
@@ -3834,12 +3844,13 @@ export default function App() {
               mindMapReturnTabRef.current = 'topics';
               setMindMapContext(ctx || {});
               if (ctx?.topicId) setTopicsInitialTopicId(ctx.topicId);
-              setActiveTab('mindmaps');
+              setPracticalInitialSection('mindmaps');
+              setActiveTab('practical');
             }}
             onOpenDrug={(drugId) => {
-              setDictionaryCategory('drugs');
               setInitialSelectedDrugId(drugId);
-              setActiveTab('home');
+              setPracticalInitialSection('drugs');
+              setActiveTab('practical');
             }}
             onOpenFlashcards={() => {
               setLibraryInitialMode('flashcards');
@@ -3852,33 +3863,25 @@ export default function App() {
           </AppErrorBoundary>
         )}
 
-        {activeTab === 'exams' && (
-          <AppErrorBoundary sectionName="استوديو الاختبارات">
+        {activeTab === 'practical' && (
+          <AppErrorBoundary sectionName="القسم العملي">
           <Suspense fallback={<TabLoadingFallback />}>
-          <ExamStudioView
+          <PracticalHubView
             topics={topics}
             terms={terms}
-            showToast={showToast}
-            onSubPageOpenChange={setIsSubPageOpen}
-          />
-          </Suspense>
-          </AppErrorBoundary>
-        )}
-
-        {activeTab === 'mindmaps' && (
-          <AppErrorBoundary sectionName="الخرائط الذهنية">
-          <Suspense fallback={<TabLoadingFallback />}>
-          <MindMapStudioModal
-            isOpen={true}
-            isStandalonePage={true}
-            onClose={() => setActiveTab(mindMapReturnTabRef.current || 'home')}
-            topics={topics}
-            terms={terms}
-            initialTopic={
+            initialSection={practicalInitialSection}
+            onInitialSectionConsumed={() => setPracticalInitialSection(null)}
+            initialMindMapTopic={
               mindMapContext.topicId
                 ? topics.find((t) => t.id === mindMapContext.topicId) || null
                 : null
             }
+            initialSelectedDrugId={initialSelectedDrugId}
+            onInitialDrugConsumed={() => setInitialSelectedDrugId(null)}
+            onOpenTopic={(topicId) => {
+              setTopicsInitialTopicId(topicId);
+              setActiveTab('topics');
+            }}
             onOpenTermDetail={(term) => openTermDetail(term.id)}
             onEmbedMapInTopic={(targetTopic, mindMap) => {
               const firstSec = targetTopic.sections[0] || {
@@ -3913,9 +3916,19 @@ export default function App() {
                   : [{ ...firstSec, contentBlocks: nextBlocks }];
               handleSaveTopic({ ...targetTopic, sections: nextSections }, true);
             }}
-            onOpenLinkedTopic={(topicId) => {
-              setTopicsInitialTopicId(topicId);
-              setActiveTab('topics');
+            onToggleDrugTopicLink={handleToggleDrugTopicLink}
+            onTriggerTTS={triggerTTS}
+            speakingKey={speakingKey}
+            onCopyToClipboard={copyToClipboard}
+            copiedId={copiedId}
+            onOpenLibraryImport={() => {
+              setLibraryInitialMode('hub');
+              setActiveTab('library');
+            }}
+            onOpenDrugImport={() => {
+              setLibraryInitialMode('add_offline');
+              setLibraryOpenDrugImport(true);
+              setActiveTab('library');
             }}
             onSubPageOpenChange={setIsSubPageOpen}
             showToast={showToast}
@@ -4130,13 +4143,12 @@ export default function App() {
           aria-label="Primary Navigation"
           className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/90 dark:border-slate-800 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_-8px_rgba(0,0,0,0.12)]"
         >
-          <div className="max-w-2xl mx-auto grid grid-cols-6 gap-0.5 px-1.5 py-1.5">
+          <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
             {(
               [
                 { id: 'settings', label: 'Settings', ariaLabel: PAGE_LABELS.settings, icon: Settings },
                 { id: 'library', label: 'Library', ariaLabel: PAGE_LABELS.library, icon: Star },
-                { id: 'mindmaps', label: 'Maps', ariaLabel: PAGE_LABELS.mindmaps, icon: GitFork },
-                { id: 'exams', label: 'Exams', ariaLabel: PAGE_LABELS.exams, icon: ClipboardCheck },
+                { id: 'practical', label: 'العملي', ariaLabel: PAGE_LABELS.practical, icon: Stethoscope },
                 { id: 'topics', label: 'Topics', ariaLabel: PAGE_LABELS.topics, icon: BookOpen },
                 { id: 'home', label: 'Dictionary', ariaLabel: PAGE_LABELS.home, icon: Search }
               ] as const
