@@ -4,6 +4,7 @@
     <external-path name="downloads" path="Download" />
     <external-path name="umedt_downloads" path="Download/UMEDT" />
     <external-files-path name="external_files" path="." />
+    <files-path name="updates" path="updates/" />
     <files-path name="internal_files" path="." />
     <cache-path name="my_cache_images" path="." />
 </paths>

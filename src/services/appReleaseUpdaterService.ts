@@ -124,6 +124,13 @@ export function formatBytesReadable(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function isVersionStrictlyNewerThanCurrent(versionTag: string | undefined): boolean {
+  if (!versionTag) return true;
+  const trimmed = versionTag.trim();
+  if (!/^v?\d+\.\d+\.\d+/.test(trimmed)) return true;
+  return compareSemver(trimmed, APP_VERSION) > 0;
+}
+
 function hydratePartialDiskStatus(
   tag: string,
   apkFileName: string | undefined,
@@ -144,8 +151,13 @@ function hydratePartialDiskStatus(
       percent?: number;
       downloadedBytes?: number;
       totalBytes?: number;
+      version?: string;
+      fileName?: string;
+      message?: string;
     };
     if (!parsed.ok) return {};
+    if (!isVersionStrictlyNewerThanCurrent(parsed.version || tag)) return {};
+
     const downloadedBytes = Number(parsed.downloadedBytes) || 0;
     const totalBytes =
       Number(parsed.totalBytes) > 0 ? Number(parsed.totalBytes) : apkSizeBytes || 0;
@@ -156,13 +168,49 @@ function hydratePartialDiskStatus(
           ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
           : 0;
 
+    if (parsed.state === 'downloading') {
+      return {
+        status: 'downloading',
+        downloadPercent: percent,
+        downloadedBytes,
+        totalBytes,
+        message:
+          typeof parsed.message === 'string' && parsed.message.trim()
+            ? parsed.message.trim()
+            : 'يستمر التحميل في الخلفية حتى عند الخروج من التطبيق.',
+        errorText: undefined
+      };
+    }
     if (parsed.state === 'downloaded') {
       return {
         status: 'downloaded',
         downloadPercent: 100,
         downloadedBytes: downloadedBytes || totalBytes,
         totalBytes: totalBytes || downloadedBytes,
-        message: 'تم تحميل التحديث مسبقاً — جاهز للتثبيت.'
+        message: parsed.message || 'تم تحميل التحديث مسبقاً — جاهز للتثبيت.',
+        errorText: undefined
+      };
+    }
+    if (parsed.state === 'installing') {
+      return {
+        status: 'installing',
+        downloadPercent: 100,
+        downloadedBytes: downloadedBytes || totalBytes,
+        totalBytes: totalBytes || downloadedBytes,
+        message: parsed.message || 'تم فتح مثبّت الأندرويد لإكمال التحديث.',
+        errorText: undefined
+      };
+    }
+    if (parsed.state === 'permission_required') {
+      return {
+        status: 'permission_required',
+        downloadPercent: 100,
+        downloadedBytes: downloadedBytes || totalBytes,
+        totalBytes: totalBytes || downloadedBytes,
+        message:
+          parsed.message ||
+          'فعّل السماح بتثبيت التطبيقات من هذا المصدر ثم ارجع واضغط تثبيت الآن.',
+        errorText: undefined
       };
     }
     if (parsed.state === 'paused' && downloadedBytes > 0) {
@@ -171,7 +219,9 @@ function hydratePartialDiskStatus(
         downloadPercent: percent,
         downloadedBytes,
         totalBytes,
-        message: `تم حفظ ${percent}% من التحميل — اضغط استكمال للمتابعة.`
+        message:
+          parsed.message || `تم حفظ ${percent}% من التحميل — اضغط استكمال للمتابعة.`,
+        errorText: undefined
       };
     }
   } catch {
@@ -180,9 +230,151 @@ function hydratePartialDiskStatus(
   return {};
 }
 
+export function syncAppUpdateStatusFromNative(): AppReleaseUpdateState {
+  const bridge = getNativeUpdaterBridge();
+  if (!bridge || typeof bridge.getApkDownloadStatus !== 'function') {
+    return { ...state };
+  }
+  try {
+    const raw = bridge.getApkDownloadStatus(
+      state.latestTag || '',
+      state.apkFileName || ''
+    );
+    const parsed = JSON.parse(raw || '{}') as {
+      ok?: boolean;
+      state?: string;
+      percent?: number;
+      downloadedBytes?: number;
+      totalBytes?: number;
+      version?: string;
+      fileName?: string;
+      message?: string;
+    };
+    if (!parsed.ok) return { ...state };
+
+    const nativeVersion =
+      typeof parsed.version === 'string' && parsed.version.trim()
+        ? parsed.version.trim()
+        : undefined;
+    const isLatestTagNewer = nativeVersion
+      ? isVersionStrictlyNewerThanCurrent(nativeVersion)
+      : true;
+    if (!isLatestTagNewer) {
+      return { ...state };
+    }
+
+    const downloadedBytes = Number(parsed.downloadedBytes) || 0;
+    const totalBytes =
+      Number(parsed.totalBytes) > 0 ? Number(parsed.totalBytes) : state.apkSizeBytes || 0;
+    const percent =
+      typeof parsed.percent === 'number' && Number.isFinite(parsed.percent)
+        ? Math.max(0, Math.min(100, Math.round(parsed.percent)))
+        : totalBytes > 0
+          ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
+          : state.downloadPercent;
+
+    const tagPatch: Partial<AppReleaseUpdateState> =
+      nativeVersion && nativeVersion !== 'latest' && !state.latestTag
+        ? {
+            latestTag: nativeVersion,
+            latestVersion: nativeVersion.replace(/^v/i, '').split('-')[0],
+            apkFileName:
+              typeof parsed.fileName === 'string' && parsed.fileName.trim()
+                ? parsed.fileName.trim()
+                : state.apkFileName
+          }
+        : {};
+
+    if (parsed.state === 'downloading') {
+      return patchState({
+        ...tagPatch,
+        status: 'downloading',
+        downloadPercent: percent,
+        downloadedBytes,
+        totalBytes,
+        message:
+          parsed.message || 'يستمر التحميل في الخلفية حتى عند الخروج من التطبيق.',
+        errorText: undefined
+      });
+    }
+    if (parsed.state === 'downloaded') {
+      return patchState({
+        ...tagPatch,
+        status: 'downloaded',
+        downloadPercent: 100,
+        downloadedBytes: downloadedBytes || totalBytes,
+        totalBytes: totalBytes || downloadedBytes,
+        message: parsed.message || 'تم تحميل التحديث — جاهز للتثبيت.',
+        errorText: undefined
+      });
+    }
+    if (parsed.state === 'installing') {
+      return patchState({
+        ...tagPatch,
+        status: 'installing',
+        downloadPercent: 100,
+        downloadedBytes: downloadedBytes || totalBytes,
+        totalBytes: totalBytes || downloadedBytes,
+        message: parsed.message || 'تم فتح مثبّت الأندرويد لإكمال التحديث.',
+        errorText: undefined
+      });
+    }
+    if (parsed.state === 'permission_required') {
+      return patchState({
+        ...tagPatch,
+        status: 'permission_required',
+        downloadPercent: 100,
+        downloadedBytes: downloadedBytes || totalBytes,
+        totalBytes: totalBytes || downloadedBytes,
+        message:
+          parsed.message ||
+          'فعّل السماح بتثبيت التطبيقات من هذا المصدر ثم ارجع واضغط تثبيت الآن.',
+        errorText: undefined
+      });
+    }
+    if (parsed.state === 'paused' && downloadedBytes > 0) {
+      return patchState({
+        ...tagPatch,
+        status: 'paused',
+        downloadPercent: percent,
+        downloadedBytes,
+        totalBytes,
+        message:
+          parsed.message || `تم حفظ ${percent}% من التحميل — اضغط استكمال للمتابعة.`,
+        errorText: undefined
+      });
+    }
+    if (parsed.state === 'error' && state.status === 'downloading') {
+      return patchState({
+        ...tagPatch,
+        status: 'error',
+        errorText: parsed.message || 'تعذر إكمال تحميل التحديث.',
+        message: undefined
+      });
+    }
+  } catch {
+    // ignore
+  }
+  return { ...state };
+}
+
 function ensureNativeProgressListener(): void {
   if (nativeEventListenerBound || typeof window === 'undefined') return;
   nativeEventListenerBound = true;
+
+  const handleResumeSync = () => {
+    syncAppUpdateStatusFromNative();
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        handleResumeSync();
+      }
+    });
+  }
+  window.addEventListener('focus', handleResumeSync);
+  window.addEventListener('pageshow', handleResumeSync);
+
   window.addEventListener('umed-apk-update-progress', (ev: Event) => {
     const detail = (ev as CustomEvent<{
       state?: string;
@@ -194,6 +386,7 @@ function ensureNativeProgressListener(): void {
       message?: string;
     }>).detail;
     if (!detail || typeof detail !== 'object') return;
+    if (detail.version && !isVersionStrictlyNewerThanCurrent(detail.version)) return;
 
     const downloadedBytes = Number(detail.downloadedBytes) || 0;
     const totalBytes =
@@ -205,9 +398,19 @@ function ensureNativeProgressListener(): void {
           ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
           : state.downloadPercent;
 
+    const versionPatch: Partial<AppReleaseUpdateState> =
+      detail.version && detail.version !== 'latest' && !state.latestTag
+        ? {
+            latestTag: detail.version,
+            latestVersion: detail.version.replace(/^v/i, '').split('-')[0],
+            apkFileName: detail.fileName || state.apkFileName
+          }
+        : {};
+
     switch (detail.state) {
       case 'downloading':
         patchState({
+          ...versionPatch,
           status: 'downloading',
           downloadPercent: percent,
           downloadedBytes,
@@ -218,6 +421,7 @@ function ensureNativeProgressListener(): void {
         break;
       case 'paused':
         patchState({
+          ...versionPatch,
           status: 'paused',
           downloadPercent: percent,
           downloadedBytes,
@@ -228,6 +432,7 @@ function ensureNativeProgressListener(): void {
         break;
       case 'downloaded':
         patchState({
+          ...versionPatch,
           status: 'downloaded',
           downloadPercent: 100,
           downloadedBytes,
@@ -238,6 +443,7 @@ function ensureNativeProgressListener(): void {
         break;
       case 'installing':
         patchState({
+          ...versionPatch,
           status: 'installing',
           downloadPercent: 100,
           downloadedBytes,
@@ -248,6 +454,7 @@ function ensureNativeProgressListener(): void {
         break;
       case 'permission_required':
         patchState({
+          ...versionPatch,
           status: 'permission_required',
           downloadPercent: 100,
           downloadedBytes,
@@ -269,6 +476,7 @@ function ensureNativeProgressListener(): void {
         break;
       case 'error':
         patchState({
+          ...versionPatch,
           status: 'error',
           errorText: detail.message || 'تعذر تحميل التحديث. حاول مرة أخرى.',
           message: undefined
@@ -278,6 +486,9 @@ function ensureNativeProgressListener(): void {
         break;
     }
   });
+
+  // Immediately hydrate any ongoing/paused/completed background download from native disk state
+  syncAppUpdateStatusFromNative();
 }
 
 export function getAppUpdateState(): AppReleaseUpdateState {
@@ -308,6 +519,7 @@ export async function checkForAppUpdate(options?: {
   const force = Boolean(options?.force);
   const silent = Boolean(options?.silent);
 
+  syncAppUpdateStatusFromNative();
   if (state.status === 'downloading') {
     return { ...state };
   }
@@ -461,8 +673,8 @@ export function startInAppApkUpdate(): { ok: boolean; error?: string } {
       status: 'downloading',
       errorText: undefined,
       message: isResuming
-        ? `جاري استكمال التحميل من ${state.downloadPercent}%...`
-        : 'جاري بدء تحميل التحديث داخل التطبيق...'
+        ? `جاري استكمال التحميل في الخلفية من ${state.downloadPercent}%...`
+        : 'يستمر التحميل في الخلفية حتى عند الخروج من التطبيق.'
     });
     try {
       const raw = nativeBridge.downloadAndInstallApk(
@@ -470,7 +682,14 @@ export function startInAppApkUpdate(): { ok: boolean; error?: string } {
         state.latestTag || state.latestVersion || 'latest',
         state.apkFileName || `UMEDT-${state.latestTag || 'latest'}-release.apk`
       );
-      const parsed = JSON.parse(raw || '{}') as { ok?: boolean; error?: string };
+      const parsed = JSON.parse(raw || '{}') as {
+        ok?: boolean;
+        alreadyRunning?: boolean;
+        error?: string;
+      };
+      if (parsed.alreadyRunning) {
+        return { ok: true };
+      }
       if (!parsed.ok) {
         patchState({
           status: 'error',

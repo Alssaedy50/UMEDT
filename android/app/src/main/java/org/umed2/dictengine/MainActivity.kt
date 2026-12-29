@@ -48,6 +48,7 @@ import org.umed2.dictengine.engine.NativeCloudSyncEngine
 import org.umed2.dictengine.engine.NativeMediaStorageEngine
 import org.umed2.dictengine.engine.NativePharmacologyLinker
 import org.umed2.dictengine.engine.TermIdentityEngine
+import org.umed2.dictengine.nativebridge.ApkUpdateService
 import org.umed2.dictengine.nativebridge.KeystoreCryptoManager
 import org.umed2.dictengine.nativebridge.NativeApkUpdater
 import org.umed2.dictengine.nativebridge.NativeFileManager
@@ -55,6 +56,7 @@ import org.umed2.dictengine.nativebridge.NativeNetworkBridge
 import org.umed2.dictengine.nativebridge.NativeSpeechTtsManager
 import org.umed2.dictengine.storage.NativeUmedPackageVerifier
 import org.umed2.dictengine.storage.NativeUmedtDatabase
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -79,6 +81,18 @@ class MainActivity : BridgeActivity() {
     private lateinit var nativeDatabase: NativeUmedtDatabase
     private var lastRootBackPressAtMs: Long = 0L
     private var backExitToast: Toast? = null
+    private val updaterEventSink: (String, String) -> Unit = { eventName, detailJson ->
+        dispatchJsEvent(eventName, detailJson)
+    }
+    private val updaterInstallSink: (File, String, String) -> Unit = { apkFile, version, fileName ->
+        NativeApkUpdater.launchApkInstallerOnUi(
+            activity = this,
+            apkFile = apkFile,
+            version = version,
+            fileName = fileName,
+            dispatchJsEvent = updaterEventSink
+        )
+    }
 
     private fun ensureSpeechTtsManager(): NativeSpeechTtsManager {
         if (!::speechTtsManager.isInitialized) {
@@ -174,9 +188,52 @@ class MainActivity : BridgeActivity() {
     override fun onStart() {
         super.onStart()
         attachNativeDownloadBridge()
+        NativeApkUpdater.attachHost(
+            isForeground = false,
+            eventSink = updaterEventSink,
+            installSink = updaterInstallSink
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        NativeApkUpdater.attachHost(
+            isForeground = true,
+            eventSink = updaterEventSink,
+            installSink = updaterInstallSink
+        )
+        NativeApkUpdater.emitCurrentSnapshot(applicationContext)
+        consumePendingInstallIntent(intent)
+    }
+
+    override fun onPause() {
+        NativeApkUpdater.setAppInForeground(false)
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        NativeApkUpdater.attachHost(
+            isForeground = true,
+            eventSink = updaterEventSink,
+            installSink = updaterInstallSink
+        )
+        consumePendingInstallIntent(intent)
+    }
+
+    private fun consumePendingInstallIntent(targetIntent: Intent?) {
+        try {
+            if (targetIntent?.getBooleanExtra(ApkUpdateService.EXTRA_INSTALL_PENDING_APK, false) == true) {
+                targetIntent.removeExtra(ApkUpdateService.EXTRA_INSTALL_PENDING_APK)
+                NativeApkUpdater.installPendingApk(this, updaterEventSink)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {
+        NativeApkUpdater.detachHost(updaterEventSink)
         if (::speechTtsManager.isInitialized) {
             speechTtsManager.shutdown()
         }
@@ -729,20 +786,19 @@ class MainActivity : BridgeActivity() {
                 activity = this@MainActivity,
                 urlString = urlString,
                 versionTag = versionTag,
-                fileName = fileName,
-                dispatchJsEvent = { eventName, detailJson -> dispatchJsEvent(eventName, detailJson) }
+                fileName = fileName
             )
 
         @JavascriptInterface
         fun installPendingApk(): String =
             NativeApkUpdater.installPendingApk(
                 activity = this@MainActivity,
-                dispatchJsEvent = { eventName, detailJson -> dispatchJsEvent(eventName, detailJson) }
+                dispatchJsEvent = updaterEventSink
             )
 
         @JavascriptInterface
         fun pauseApkDownload(): String =
-            NativeApkUpdater.pauseDownload()
+            NativeApkUpdater.pauseDownload(this@MainActivity)
 
         @JavascriptInterface
         fun getApkDownloadStatus(versionTag: String?, fileName: String?): String =

@@ -333,6 +333,9 @@ async function main() {
   const kotlinDir = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'java', 'org.umed2.dictengine'.replace(/\./g, path.sep));
   const requiredKotlinFiles = [
     'MainActivity.kt',
+    path.join('nativebridge', 'ApkUpdateService.kt'),
+    path.join('nativebridge', 'ApkUpdateSupport.kt'),
+    path.join('nativebridge', 'NativeApkUpdater.kt'),
     path.join('nativebridge', 'KeystoreCryptoManager.kt'),
     path.join('nativebridge', 'NativeFileManager.kt'),
     path.join('nativebridge', 'NativeNetworkBridge.kt'),
@@ -353,6 +356,28 @@ async function main() {
     path.join('storage', 'NativeUmedtDatabase.kt'),
     path.join('storage', 'NativeUmedPackageVerifier.kt')
   ];
+  const filePathsXmlContent = fs.readFileSync(
+    path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'res', 'xml', 'file_paths.xml'),
+    'utf8'
+  );
+  const updaterServiceTsContent = fs.readFileSync(
+    path.join(ROOT_DIR, 'src', 'services', 'appReleaseUpdaterService.ts'),
+    'utf8'
+  );
+  assertCondition(
+    androidManifestContent.includes('android:name=".nativebridge.ApkUpdateService"') &&
+      androidManifestContent.includes('android:foregroundServiceType="dataSync"') &&
+      androidManifestContent.includes('android:stopWithTask="false"') &&
+      androidManifestContent.includes('android.permission.FOREGROUND_SERVICE_DATA_SYNC') &&
+      androidManifestContent.includes('android.permission.FOREGROUND_SERVICE') &&
+      androidManifestContent.includes('android.permission.POST_NOTIFICATIONS') &&
+      androidManifestContent.includes('android.permission.WAKE_LOCK') &&
+      androidManifestContent.includes('android.permission.ACCESS_NETWORK_STATE') &&
+      filePathsXmlContent.includes('<files-path name="updates" path="updates/" />') &&
+      updaterServiceTsContent.includes("parsed.state === 'downloading'") &&
+      updaterServiceTsContent.includes("document.addEventListener('visibilitychange'"),
+    'Background APK updater must declare dataSync Foreground Service with stopWithTask="false", persistent files-path, and JS resume sync'
+  );
   assertCondition(
     (gradleContent.includes('id("org.jetbrains.kotlin.android")') || gradleContent.includes("apply plugin: 'org.jetbrains.kotlin.android'")),
     'android/app/build.gradle must apply org.jetbrains.kotlin.android plugin'

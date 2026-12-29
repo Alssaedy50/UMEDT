@@ -1,10 +1,19 @@
 package org.umed2.dictengine.nativebridge
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -13,20 +22,46 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+data class SavedUpdateRequest(
+    val url: String,
+    val version: String,
+    val fileName: String,
+    val active: Boolean
+)
+
+data class DownloadOutcome(
+    val state: String,
+    val apkFile: File?,
+    val percent: Int,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val version: String,
+    val fileName: String,
+    val message: String?
+)
+
 object NativeApkUpdater {
 
-    private const val CONNECT_TIMEOUT_MS = 20_000
-    private const val READ_TIMEOUT_MS = 25_000
+    private const val CONNECT_TIMEOUT_MS = 25_000
+    private const val READ_TIMEOUT_MS = 35_000
     private const val MAX_REDIRECTS = 6
-    private const val MAX_AUTO_RETRIES = 3
-    private const val MIN_VALID_APK_BYTES = 100_000L
+
+    private const val PREFS_NAME = "umedt_apk_updater"
+    private const val KEY_URL = "last_url"
+    private const val KEY_VERSION = "last_version"
+    private const val KEY_FILE_NAME = "last_file_name"
+    private const val KEY_ACTIVE = "download_active"
 
     private const val STOP_NONE = 0
     private const val STOP_PAUSE = 1
     private const val STOP_CANCEL = 2
+
+    const val REQ_POST_NOTIFICATIONS_CODE = 7103
 
     private val isDownloading = AtomicBoolean(false)
     private val stopMode = AtomicInteger(STOP_NONE)
@@ -37,72 +72,160 @@ object NativeApkUpdater {
     @Volatile
     private var lastDownloadedVersion: String? = null
 
+    @Volatile
+    private var currentSnapshot: JSONObject? = null
+
+    @Volatile
+    private var jsEventSink: ((String, String) -> Unit)? = null
+
+    @Volatile
+    private var foregroundInstallSink: ((File, String, String) -> Unit)? = null
+
+    @Volatile
+    private var appInForeground: Boolean = false
+
+    fun attachHost(
+        isForeground: Boolean,
+        eventSink: (String, String) -> Unit,
+        installSink: (File, String, String) -> Unit
+    ) {
+        jsEventSink = eventSink
+        foregroundInstallSink = installSink
+        appInForeground = isForeground
+    }
+
+    fun detachHost(eventSink: (String, String) -> Unit) {
+        if (jsEventSink === eventSink) {
+            jsEventSink = null
+            foregroundInstallSink = null
+            appInForeground = false
+        }
+    }
+
+    fun setAppInForeground(inForeground: Boolean) {
+        appInForeground = inForeground
+    }
+
+    fun isActiveDownload(): Boolean = isDownloading.get()
+
+    internal fun tryClaimDownloadSlot(): Boolean {
+        val claimed = isDownloading.compareAndSet(false, true)
+        if (claimed) {
+            stopMode.set(STOP_NONE)
+        }
+        return claimed
+    }
+
+    internal fun releaseDownloadSlot() {
+        isDownloading.set(false)
+    }
+
+    fun getUpdatesDir(context: Context): File = File(context.applicationContext.filesDir, "updates").apply {
+        if (!exists()) mkdirs()
+    }
+
+    fun getLegacyCacheDir(context: Context): File = File(context.applicationContext.cacheDir, "updates")
+
+    fun saveRequest(context: Context, url: String, version: String, fileName: String, active: Boolean) {
+        try {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString(KEY_URL, url)
+                .putString(KEY_VERSION, version)
+                .putString(KEY_FILE_NAME, fileName)
+                .putBoolean(KEY_ACTIVE, active)
+                .apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun readSavedRequest(context: Context): SavedUpdateRequest? {
+        return try {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val url = prefs.getString(KEY_URL, null)?.trim().orEmpty()
+            if (url.isEmpty()) return null
+            val version = prefs.getString(KEY_VERSION, "latest")?.trim().takeUnless { it.isNullOrEmpty() } ?: "latest"
+            val fileName = prefs.getString(KEY_FILE_NAME, null)?.trim().takeUnless { it.isNullOrEmpty() }
+                ?: ApkUpdateSupport.sanitizeApkFileName(null, version)
+            SavedUpdateRequest(
+                url = url,
+                version = version,
+                fileName = fileName,
+                active = prefs.getBoolean(KEY_ACTIVE, false)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun emitCurrentSnapshot(context: Context) {
+        val sink = jsEventSink ?: return
+        val status = getDownloadStatus(context, null, null)
+        try {
+            val obj = JSONObject(status)
+            if (obj.optString("state", "idle") != "idle") {
+                sink("umed-apk-update-progress", obj.toString())
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     fun getDownloadStatus(
-        activity: Activity,
+        context: Context,
         versionTag: String?,
         fileName: String?
     ): String {
-        val safeVersion = versionTag?.trim().takeUnless { it.isNullOrEmpty() } ?: "latest"
-        val safeFileName = sanitizeApkFileName(fileName, safeVersion)
-        val updatesDir = File(activity.cacheDir, "updates")
-        val targetFile = File(updatesDir, safeFileName)
-        val partFile = File(updatesDir, "$safeFileName.part")
-        val metaFile = File(updatesDir, "$safeFileName.meta.json")
-
-        val meta = readMeta(metaFile)
-        val expectedTotal = meta?.optLong("totalBytes", -1L) ?: -1L
-
-        if (targetFile.exists() && targetFile.length() >= MIN_VALID_APK_BYTES) {
-            if (expectedTotal <= 0L || targetFile.length() == expectedTotal) {
-                lastDownloadedApkPath = targetFile.absolutePath
-                lastDownloadedVersion = safeVersion
-                return JSONObject().apply {
-                    put("ok", true)
-                    put("state", "downloaded")
-                    put("percent", 100)
-                    put("downloadedBytes", targetFile.length())
-                    put("totalBytes", targetFile.length())
-                    put("version", safeVersion)
-                    put("fileName", safeFileName)
-                }.toString()
+        val cleanVersion = versionTag?.trim().orEmpty()
+        val snap = currentSnapshot
+        if (snap != null) {
+            val snapState = snap.optString("state", "idle")
+            val snapVersion = snap.optString("version", "")
+            val matchesVersion = cleanVersion.isEmpty() || snapVersion.isEmpty() || snapVersion == cleanVersion
+            if (matchesVersion && (isDownloading.get() || snapState in setOf("installing", "permission_required", "downloaded", "error"))) {
+                // Re-verify downloaded APK still exists on disk before trusting cached snapshot
+                if (snapState == "downloaded" || snapState == "installing" || snapState == "permission_required") {
+                    val existing = ApkUpdateSupport.resolveUpdateFiles(
+                        primaryDir = getUpdatesDir(context),
+                        legacyDir = getLegacyCacheDir(context),
+                        requestedVersion = snapVersion,
+                        requestedFileName = snap.optString("fileName", null)
+                    )
+                    if (existing != null && existing.targetFile.exists() && existing.targetFile.length() >= ApkUpdateSupport.MIN_VALID_APK_BYTES) {
+                        return snap.toString()
+                    }
+                } else {
+                    return snap.toString()
+                }
             }
         }
 
-        if (partFile.exists() && partFile.length() > 0L) {
-            val downloaded = partFile.length()
-            val percent = if (expectedTotal > 0L) {
-                ((downloaded * 100L) / expectedTotal).toInt().coerceIn(0, 99)
-            } else {
-                0
+        val diskStatus = ApkUpdateSupport.resolveDiskStatus(
+            primaryDir = getUpdatesDir(context),
+            legacyDir = getLegacyCacheDir(context),
+            requestedVersion = versionTag,
+            requestedFileName = fileName,
+            isCurrentlyDownloading = isDownloading.get()
+        )
+        if (diskStatus.optString("state") == "downloaded") {
+            val resolved = ApkUpdateSupport.resolveUpdateFiles(
+                primaryDir = getUpdatesDir(context),
+                legacyDir = getLegacyCacheDir(context),
+                requestedVersion = diskStatus.optString("version"),
+                requestedFileName = diskStatus.optString("fileName")
+            )
+            if (resolved != null) {
+                lastDownloadedApkPath = resolved.targetFile.absolutePath
+                lastDownloadedVersion = resolved.safeVersion
             }
-            return JSONObject().apply {
-                put("ok", true)
-                put("state", if (isDownloading.get()) "downloading" else "paused")
-                put("percent", percent)
-                put("downloadedBytes", downloaded)
-                put("totalBytes", expectedTotal)
-                put("version", safeVersion)
-                put("fileName", safeFileName)
-            }.toString()
         }
-
-        return JSONObject().apply {
-            put("ok", true)
-            put("state", "idle")
-            put("percent", 0)
-            put("downloadedBytes", 0L)
-            put("totalBytes", -1L)
-            put("version", safeVersion)
-            put("fileName", safeFileName)
-        }.toString()
+        return diskStatus.toString()
     }
 
     fun startDownloadAndInstall(
         activity: Activity,
         urlString: String?,
         versionTag: String?,
-        fileName: String?,
-        dispatchJsEvent: (String, String) -> Unit
+        fileName: String?
     ): String {
         val trimmedUrl = urlString?.trim().orEmpty()
         if (!trimmedUrl.startsWith("https://")) {
@@ -112,352 +235,64 @@ object NativeApkUpdater {
             }.toString()
         }
 
-        if (!isDownloading.compareAndSet(false, true)) {
+        val safeVersion = versionTag?.trim().takeUnless { it.isNullOrEmpty() } ?: "latest"
+        val safeFileName = ApkUpdateSupport.sanitizeApkFileName(fileName, safeVersion)
+        val appContext = activity.applicationContext
+
+        // Request POST_NOTIFICATIONS on Android 13+ so the background progress bar is visible.
+        // Never block the download if the user has not granted or denies notification permission.
+        requestNotificationPermissionIfNeeded(activity)
+
+        if (isDownloading.get()) {
+            emitCurrentSnapshot(appContext)
             return JSONObject().apply {
-                put("ok", false)
+                put("ok", true)
+                put("started", false)
                 put("alreadyRunning", true)
-                put("error", "يتم حالياً تحميل التحديث بالفعل.")
+                put("fileName", safeFileName)
+                put("version", safeVersion)
             }.toString()
         }
 
-        stopMode.set(STOP_NONE)
-        val safeVersion = versionTag?.trim().takeUnless { it.isNullOrEmpty() } ?: "latest"
-        val safeFileName = sanitizeApkFileName(fileName, safeVersion)
-        val hasExistingPartial = File(File(activity.cacheDir, "updates"), "$safeFileName.part").let { it.exists() && it.length() > 0L }
+        val primaryDir = getUpdatesDir(appContext)
+        val legacyDir = getLegacyCacheDir(appContext)
+        val resolved = ApkUpdateSupport.resolveUpdateFiles(primaryDir, legacyDir, safeVersion, safeFileName)
+        val hasExistingPartial = resolved?.partFile?.let { it.exists() && it.length() > 0L } == true
 
-        Thread({
-            val updatesDir = File(activity.cacheDir, "updates").apply {
-                if (!exists()) mkdirs()
-            }
-            val targetFile = File(updatesDir, safeFileName)
-            val partFile = File(updatesDir, "$safeFileName.part")
-            val metaFile = File(updatesDir, "$safeFileName.meta.json")
+        saveRequest(appContext, trimmedUrl, safeVersion, safeFileName, active = true)
+        ApkUpdateService.ensureChannels(appContext)
 
-            var totalBytes = readMeta(metaFile)?.optLong("totalBytes", -1L) ?: -1L
-            var downloadedBytes = if (partFile.exists()) partFile.length() else 0L
+        val serviceIntent = Intent(appContext, ApkUpdateService::class.java).apply {
+            action = ApkUpdateService.ACTION_START
+            putExtra(ApkUpdateService.EXTRA_URL, trimmedUrl)
+            putExtra(ApkUpdateService.EXTRA_VERSION, safeVersion)
+            putExtra(ApkUpdateService.EXTRA_FILE_NAME, safeFileName)
+        }
 
-            try {
-                cleanupOtherVersionFiles(updatesDir, keepBaseName = safeFileName)
-
-                // If the exact APK is already completely downloaded on disk, launch installer immediately
-                if (targetFile.exists() && targetFile.length() >= MIN_VALID_APK_BYTES &&
-                    (totalBytes <= 0L || targetFile.length() == totalBytes)
-                ) {
-                    lastDownloadedApkPath = targetFile.absolutePath
-                    lastDownloadedVersion = safeVersion
-                    emitProgress(
-                        dispatchJsEvent = dispatchJsEvent,
-                        state = "downloaded",
-                        percent = 100,
-                        downloadedBytes = targetFile.length(),
-                        totalBytes = targetFile.length(),
-                        version = safeVersion,
-                        fileName = safeFileName,
-                        message = "الملف محمّل بالفعل، جاري فتح المثبّت..."
-                    )
-                    launchApkInstallerOnUi(activity, targetFile, safeVersion, safeFileName, dispatchJsEvent)
-                    return@Thread
-                }
-
-                // If metadata URL/version doesn't match the current request, discard stale .part
-                val existingMeta = readMeta(metaFile)
-                if (existingMeta != null) {
-                    val prevUrl = existingMeta.optString("url", "")
-                    val prevVersion = existingMeta.optString("version", "")
-                    if ((prevUrl.isNotEmpty() && prevUrl != trimmedUrl) ||
-                        (prevVersion.isNotEmpty() && prevVersion != safeVersion)
-                    ) {
-                        partFile.delete()
-                        metaFile.delete()
-                        downloadedBytes = 0L
-                        totalBytes = -1L
-                    }
-                }
-
-                var attempt = 0
-                var completed = false
-
-                while (!completed) {
-                    var conn: HttpURLConnection? = null
+        try {
+            ContextCompat.startForegroundService(appContext, serviceIntent)
+        } catch (_: Exception) {
+            // Fallback in rare restricted environments where foreground service start is rejected:
+            // still execute on a process-level daemon thread backed by applicationContext (no Activity leak).
+            if (tryClaimDownloadSlot()) {
+                Thread({
                     try {
-                        downloadedBytes = if (partFile.exists()) partFile.length() else 0L
-                        val initialPercent = computePercent(downloadedBytes, totalBytes)
-                        emitProgress(
-                            dispatchJsEvent = dispatchJsEvent,
-                            state = "downloading",
-                            percent = initialPercent,
-                            downloadedBytes = downloadedBytes,
-                            totalBytes = totalBytes,
-                            version = safeVersion,
+                        val outcome = executeDownloadBlocking(
+                            appContext = appContext,
+                            urlString = trimmedUrl,
+                            versionTag = safeVersion,
                             fileName = safeFileName,
-                            message = if (downloadedBytes > 0L) {
-                                "جاري استكمال التحميل من $initialPercent%..."
-                            } else {
-                                "جاري الاتصال بخادم التحديث..."
-                            }
+                            onProgress = { _, _, _, _, _, _, _ -> }
                         )
-
-                        conn = openFollowingRedirects(
-                            initialUrl = trimmedUrl,
-                            rangeStartBytes = if (downloadedBytes > 0L) downloadedBytes else null
-                        )
-                        val statusCode = conn.responseCode
-
-                        var appendMode = false
-                        when (statusCode) {
-                            HttpURLConnection.HTTP_PARTIAL -> {
-                                // 206 Partial Content: true resume!
-                                appendMode = true
-                                val parsedTotal = parseTotalFromContentRange(conn.getHeaderField("Content-Range"))
-                                if (parsedTotal > 0L) {
-                                    totalBytes = parsedTotal
-                                } else if (conn.contentLengthLong > 0L) {
-                                    totalBytes = downloadedBytes + conn.contentLengthLong
-                                }
-                            }
-                            HttpURLConnection.HTTP_OK -> {
-                                // 200 OK: server returned full file from byte 0
-                                appendMode = false
-                                downloadedBytes = 0L
-                                if (conn.contentLengthLong > 0L) {
-                                    totalBytes = conn.contentLengthLong
-                                }
-                            }
-                            416 -> {
-                                // 416 Range Not Satisfiable: either already complete or stale offset
-                                conn.disconnect()
-                                conn = null
-                                if (totalBytes > 0L && downloadedBytes >= totalBytes && downloadedBytes >= MIN_VALID_APK_BYTES) {
-                                    completed = true
-                                    break
-                                } else {
-                                    partFile.delete()
-                                    downloadedBytes = 0L
-                                    continue
-                                }
-                            }
-                            else -> {
-                                throw IOException("فشل التحميل من الخادم (HTTP $statusCode).")
-                            }
-                        }
-
-                        writeMeta(metaFile, trimmedUrl, safeVersion, safeFileName, totalBytes, downloadedBytes)
-
-                        var lastEmitAt = 0L
-                        var lastPercent = computePercent(downloadedBytes, totalBytes)
-                        var bytesReadThisAttempt = 0L
-
-                        BufferedInputStream(conn.inputStream, 32 * 1024).use { input ->
-                            FileOutputStream(partFile, appendMode).use { output ->
-                                val buffer = ByteArray(32 * 1024)
-                                while (true) {
-                                    val stop = stopMode.get()
-                                    if (stop != STOP_NONE) {
-                                        output.flush()
-                                        if (stop == STOP_CANCEL) {
-                                            output.close()
-                                            partFile.delete()
-                                            metaFile.delete()
-                                            emitProgress(
-                                                dispatchJsEvent = dispatchJsEvent,
-                                                state = "cancelled",
-                                                percent = 0,
-                                                downloadedBytes = 0L,
-                                                totalBytes = totalBytes,
-                                                version = safeVersion,
-                                                fileName = safeFileName,
-                                                message = "تم إلغاء التحميل وحذف الملف المؤقت."
-                                            )
-                                        } else {
-                                            writeMeta(metaFile, trimmedUrl, safeVersion, safeFileName, totalBytes, downloadedBytes)
-                                            emitProgress(
-                                                dispatchJsEvent = dispatchJsEvent,
-                                                state = "paused",
-                                                percent = computePercent(downloadedBytes, totalBytes),
-                                                downloadedBytes = downloadedBytes,
-                                                totalBytes = totalBytes,
-                                                version = safeVersion,
-                                                fileName = safeFileName,
-                                                message = "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال من نفس النقطة."
-                                            )
-                                        }
-                                        return@Thread
-                                    }
-
-                                    val read = input.read(buffer)
-                                    if (read == -1) break
-                                    output.write(buffer, 0, read)
-                                    downloadedBytes += read
-                                    bytesReadThisAttempt += read
-
-                                    val now = System.currentTimeMillis()
-                                    val percent = computePercent(downloadedBytes, totalBytes)
-                                    if (now - lastEmitAt >= 180L ||
-                                        (percent != lastPercent && (percent == 100 || percent - lastPercent >= 2))
-                                    ) {
-                                        lastEmitAt = now
-                                        lastPercent = percent
-                                        emitProgress(
-                                            dispatchJsEvent = dispatchJsEvent,
-                                            state = "downloading",
-                                            percent = percent,
-                                            downloadedBytes = downloadedBytes,
-                                            totalBytes = totalBytes,
-                                            version = safeVersion,
-                                            fileName = safeFileName,
-                                            message = null
-                                        )
-                                    }
-                                }
-                                output.flush()
-                            }
-                        }
-
-                        // Reset retry counter if we made forward progress before an EOF
-                        if (bytesReadThisAttempt > 0L) {
-                            attempt = 0
-                        }
-
-                        // Verify completeness if totalBytes is known
-                        if (totalBytes > 0L && downloadedBytes < totalBytes) {
-                            throw IOException("انقطع الاتصال قبل اكتمال تحميل الحزمة.")
-                        }
-
-                        completed = true
-                    } catch (ioe: Exception) {
-                        // Preserve .part file on network error!
-                        downloadedBytes = if (partFile.exists()) partFile.length() else downloadedBytes
-                        writeMeta(metaFile, trimmedUrl, safeVersion, safeFileName, totalBytes, downloadedBytes)
-
-                        val stop = stopMode.get()
-                        if (stop == STOP_CANCEL) {
-                            partFile.delete()
-                            metaFile.delete()
-                            emitProgress(
-                                dispatchJsEvent = dispatchJsEvent,
-                                state = "cancelled",
-                                percent = 0,
-                                downloadedBytes = 0L,
-                                totalBytes = totalBytes,
-                                version = safeVersion,
-                                fileName = safeFileName,
-                                message = "تم إلغاء التحميل."
-                            )
-                            return@Thread
-                        }
-                        if (stop == STOP_PAUSE) {
-                            emitProgress(
-                                dispatchJsEvent = dispatchJsEvent,
-                                state = "paused",
-                                percent = computePercent(downloadedBytes, totalBytes),
-                                downloadedBytes = downloadedBytes,
-                                totalBytes = totalBytes,
-                                version = safeVersion,
-                                fileName = safeFileName,
-                                message = "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال من نفس النقطة."
-                            )
-                            return@Thread
-                        }
-
-                        attempt += 1
-                        if (attempt <= MAX_AUTO_RETRIES) {
-                            val delayMs = attempt * 2000L
-                            emitProgress(
-                                dispatchJsEvent = dispatchJsEvent,
-                                state = "downloading",
-                                percent = computePercent(downloadedBytes, totalBytes),
-                                downloadedBytes = downloadedBytes,
-                                totalBytes = totalBytes,
-                                version = safeVersion,
-                                fileName = safeFileName,
-                                message = "انقطع الاتصال، جاري الاستكمال تلقائياً ($attempt/$MAX_AUTO_RETRIES)..."
-                            )
-                            try {
-                                Thread.sleep(delayMs)
-                            } catch (_: InterruptedException) {
-                                break
-                            }
-                        } else {
-                            // Keep .part so user can resume manually once internet returns!
-                            if (downloadedBytes > 0L) {
-                                emitProgress(
-                                    dispatchJsEvent = dispatchJsEvent,
-                                    state = "paused",
-                                    percent = computePercent(downloadedBytes, totalBytes),
-                                    downloadedBytes = downloadedBytes,
-                                    totalBytes = totalBytes,
-                                    version = safeVersion,
-                                    fileName = safeFileName,
-                                    message = "انقطع الإنترنت — تم حفظ ${computePercent(downloadedBytes, totalBytes)}% ويمكنك الاستكمال عند عودة الاتصال."
-                                )
-                            } else {
-                                emitProgress(
-                                    dispatchJsEvent = dispatchJsEvent,
-                                    state = "error",
-                                    percent = 0,
-                                    downloadedBytes = 0L,
-                                    totalBytes = totalBytes,
-                                    version = safeVersion,
-                                    fileName = safeFileName,
-                                    message = ioe.message ?: "تعذر الاتصال بخادم التحديث. تحقق من الإنترنت وحاول مرة أخرى."
-                                )
-                            }
-                            return@Thread
+                        if (outcome.state == "downloaded" && outcome.apkFile != null) {
+                            tryLaunchInstallerIfForeground(outcome.apkFile, outcome.version, outcome.fileName)
                         }
                     } finally {
-                        try {
-                            conn?.disconnect()
-                        } catch (_: Exception) {
-                        }
+                        releaseDownloadSlot()
                     }
-                }
-
-                // Finalize completed file
-                val finalSize = if (partFile.exists()) partFile.length() else 0L
-                if (finalSize < MIN_VALID_APK_BYTES) {
-                    partFile.delete()
-                    metaFile.delete()
-                    emitProgress(
-                        dispatchJsEvent = dispatchJsEvent,
-                        state = "error",
-                        percent = 0,
-                        downloadedBytes = 0L,
-                        totalBytes = totalBytes,
-                        version = safeVersion,
-                        fileName = safeFileName,
-                        message = "الملف المحمّل غير مكتمل أو تالف. أعد المحاولة."
-                    )
-                    return@Thread
-                }
-
-                if (targetFile.exists()) {
-                    targetFile.delete()
-                }
-                if (!partFile.renameTo(targetFile)) {
-                    partFile.copyTo(targetFile, overwrite = true)
-                    partFile.delete()
-                }
-                writeMeta(metaFile, trimmedUrl, safeVersion, safeFileName, targetFile.length(), targetFile.length())
-
-                lastDownloadedApkPath = targetFile.absolutePath
-                lastDownloadedVersion = safeVersion
-
-                emitProgress(
-                    dispatchJsEvent = dispatchJsEvent,
-                    state = "downloaded",
-                    percent = 100,
-                    downloadedBytes = targetFile.length(),
-                    totalBytes = targetFile.length(),
-                    version = safeVersion,
-                    fileName = safeFileName,
-                    message = "اكتمل التحميل، جاري فتح المثبّت..."
-                )
-
-                launchApkInstallerOnUi(activity, targetFile, safeVersion, safeFileName, dispatchJsEvent)
-            } finally {
-                isDownloading.set(false)
+                }, "umedt-apk-updater-fallback").start()
             }
-        }, "umedt-apk-updater").start()
+        }
 
         return JSONObject().apply {
             put("ok", true)
@@ -468,7 +303,375 @@ object NativeApkUpdater {
         }.toString()
     }
 
-    fun pauseDownload(): String {
+    private fun requestNotificationPermissionIfNeeded(activity: Activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        try {
+            val granted = ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                ActivityCompat.requestPermissions(
+                    activity,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQ_POST_NOTIFICATIONS_CODE
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    internal fun executeDownloadBlocking(
+        appContext: Context,
+        urlString: String,
+        versionTag: String,
+        fileName: String,
+        onProgress: (
+            state: String,
+            percent: Int,
+            downloadedBytes: Long,
+            totalBytes: Long,
+            version: String,
+            fileName: String,
+            message: String?
+        ) -> Unit
+    ): DownloadOutcome {
+        val safeVersion = versionTag.trim().ifEmpty { "latest" }
+        val safeFileName = ApkUpdateSupport.sanitizeApkFileName(fileName, safeVersion)
+        val updatesDir = getUpdatesDir(appContext)
+        val legacyDir = getLegacyCacheDir(appContext)
+
+        // Migrate any existing partial/complete file from legacy cacheDir/updates into persistent filesDir/updates
+        migrateLegacyUpdateIfPresent(updatesDir, legacyDir, safeFileName)
+
+        val targetFile = File(updatesDir, safeFileName)
+        val partFile = File(updatesDir, "$safeFileName.part")
+        val metaFile = File(updatesDir, "$safeFileName.meta.json")
+
+        var existingMeta = ApkUpdateSupport.readUpdateMeta(metaFile)
+        var totalBytes = existingMeta?.totalBytes ?: -1L
+        var downloadedBytes = if (partFile.exists()) partFile.length() else 0L
+
+        fun notifyAll(state: String, percent: Int, downloaded: Long, total: Long, message: String?) {
+            emitProgress(state, percent, downloaded, total, safeVersion, safeFileName, message)
+            onProgress(state, percent, downloaded, total, safeVersion, safeFileName, message)
+        }
+
+        fun persistMeta(state: String, userPaused: Boolean) {
+            ApkUpdateSupport.writeUpdateMetaAtomic(
+                metaFile,
+                UpdateDiskMeta(
+                    url = urlString,
+                    version = safeVersion,
+                    fileName = safeFileName,
+                    totalBytes = totalBytes,
+                    downloadedBytes = downloadedBytes,
+                    state = state,
+                    userPaused = userPaused,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+
+        try {
+            ApkUpdateSupport.cleanupOtherVersionFiles(updatesDir, keepBaseName = safeFileName)
+            ApkUpdateSupport.cleanupOtherVersionFiles(legacyDir, keepBaseName = safeFileName)
+
+            // Already completely downloaded?
+            if (targetFile.exists() && targetFile.length() >= ApkUpdateSupport.MIN_VALID_APK_BYTES &&
+                (totalBytes <= 0L || targetFile.length() == totalBytes)
+            ) {
+                lastDownloadedApkPath = targetFile.absolutePath
+                lastDownloadedVersion = safeVersion
+                downloadedBytes = targetFile.length()
+                totalBytes = targetFile.length()
+                persistMeta("downloaded", userPaused = false)
+                val msg = "الملف محمّل بالفعل، جاري فتح المثبّت..."
+                notifyAll("downloaded", 100, downloadedBytes, totalBytes, msg)
+                return DownloadOutcome("downloaded", targetFile, 100, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+            }
+
+            // If metadata URL/version doesn't match the current request, discard stale .part
+            if (!ApkUpdateSupport.shouldAcceptResumeMeta(existingMeta, urlString, safeVersion)) {
+                partFile.delete()
+                metaFile.delete()
+                downloadedBytes = 0L
+                totalBytes = -1L
+                existingMeta = null
+            }
+
+            var attempt = 0
+            var completed = false
+
+            while (!completed) {
+                var conn: HttpURLConnection? = null
+                try {
+                    downloadedBytes = if (partFile.exists()) partFile.length() else 0L
+                    val initialPercent = ApkUpdateSupport.computeDownloadPercent(downloadedBytes, totalBytes)
+                    val initialMsg = if (downloadedBytes > 0L) {
+                        "جاري استكمال التحميل في الخلفية من $initialPercent%..."
+                    } else {
+                        "يستمر التحميل في الخلفية حتى عند الخروج من التطبيق."
+                    }
+                    persistMeta("downloading", userPaused = false)
+                    notifyAll("downloading", initialPercent, downloadedBytes, totalBytes, initialMsg)
+
+                    conn = openFollowingRedirects(
+                        initialUrl = urlString,
+                        rangeStartBytes = if (downloadedBytes > 0L) downloadedBytes else null
+                    )
+                    val statusCode = conn.responseCode
+                    val decision = ApkUpdateSupport.resolveHttpDecision(
+                        statusCode = statusCode,
+                        totalBytes = totalBytes,
+                        downloadedBytes = downloadedBytes
+                    )
+
+                    val appendMode: Boolean
+                    when (decision) {
+                        DownloadHttpDecision.RESUME_APPEND -> {
+                            appendMode = true
+                            val parsedTotal = ApkUpdateSupport.parseTotalFromContentRange(conn.getHeaderField("Content-Range"))
+                            if (parsedTotal > 0L) {
+                                totalBytes = parsedTotal
+                            } else if (conn.contentLengthLong > 0L) {
+                                totalBytes = downloadedBytes + conn.contentLengthLong
+                            }
+                        }
+
+                        DownloadHttpDecision.RESTART_FULL -> {
+                            appendMode = false
+                            downloadedBytes = 0L
+                            if (conn.contentLengthLong > 0L) {
+                                totalBytes = conn.contentLengthLong
+                            }
+                        }
+
+                        DownloadHttpDecision.COMPLETE_FROM_416 -> {
+                            conn.disconnect()
+                            conn = null
+                            completed = true
+                            break
+                        }
+
+                        DownloadHttpDecision.RESET_AND_RETRY -> {
+                            conn.disconnect()
+                            conn = null
+                            partFile.delete()
+                            downloadedBytes = 0L
+                            continue
+                        }
+
+                        DownloadHttpDecision.FAIL -> {
+                            throw IOException("فشل التحميل من الخادم (HTTP $statusCode).")
+                        }
+                    }
+
+                    persistMeta("downloading", userPaused = false)
+
+                    var lastEmitAt = 0L
+                    var lastPercent = ApkUpdateSupport.computeDownloadPercent(downloadedBytes, totalBytes)
+                    var bytesReadThisAttempt = 0L
+
+                    BufferedInputStream(conn.inputStream, 64 * 1024).use { input ->
+                        FileOutputStream(partFile, appendMode).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val stop = stopMode.get()
+                                if (stop != STOP_NONE) {
+                                    output.flush()
+                                    if (stop == STOP_CANCEL) {
+                                        output.close()
+                                        partFile.delete()
+                                        metaFile.delete()
+                                        val msg = "تم إلغاء التحميل وحذف الملف المؤقت."
+                                        notifyAll("cancelled", 0, 0L, totalBytes, msg)
+                                        return DownloadOutcome("cancelled", null, 0, 0L, totalBytes, safeVersion, safeFileName, msg)
+                                    } else {
+                                        val pct = ApkUpdateSupport.computeDownloadPercent(downloadedBytes, totalBytes)
+                                        persistMeta("paused", userPaused = true)
+                                        val msg = "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال من نفس النقطة."
+                                        notifyAll("paused", pct, downloadedBytes, totalBytes, msg)
+                                        return DownloadOutcome("paused", null, pct, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+                                    }
+                                }
+
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                output.write(buffer, 0, read)
+                                downloadedBytes += read
+                                bytesReadThisAttempt += read
+
+                                val now = System.currentTimeMillis()
+                                val percent = ApkUpdateSupport.computeDownloadPercent(downloadedBytes, totalBytes)
+                                if (now - lastEmitAt >= 180L ||
+                                    (percent != lastPercent && (percent == 100 || percent - lastPercent >= 2))
+                                ) {
+                                    lastEmitAt = now
+                                    lastPercent = percent
+                                    notifyAll("downloading", percent, downloadedBytes, totalBytes, null)
+                                }
+                            }
+                            output.flush()
+                        }
+                    }
+
+                    if (bytesReadThisAttempt > 0L) {
+                        attempt = 0
+                    }
+                    if (totalBytes > 0L && downloadedBytes < totalBytes) {
+                        throw IOException("انقطع الاتصال قبل اكتمال تحميل الحزمة.")
+                    }
+                    completed = true
+                } catch (ioe: Exception) {
+                    downloadedBytes = if (partFile.exists()) partFile.length() else downloadedBytes
+                    val stop = stopMode.get()
+                    if (stop == STOP_CANCEL) {
+                        partFile.delete()
+                        metaFile.delete()
+                        val msg = "تم إلغاء التحميل."
+                        notifyAll("cancelled", 0, 0L, totalBytes, msg)
+                        return DownloadOutcome("cancelled", null, 0, 0L, totalBytes, safeVersion, safeFileName, msg)
+                    }
+                    if (stop == STOP_PAUSE) {
+                        val pct = ApkUpdateSupport.computeDownloadPercent(downloadedBytes, totalBytes)
+                        persistMeta("paused", userPaused = true)
+                        val msg = "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال من نفس النقطة."
+                        notifyAll("paused", pct, downloadedBytes, totalBytes, msg)
+                        return DownloadOutcome("paused", null, pct, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+                    }
+
+                    persistMeta("downloading", userPaused = false)
+                    val pct = ApkUpdateSupport.computeDownloadPercent(downloadedBytes, totalBytes)
+
+                    // If device temporarily lost connectivity (e.g., Wi-Fi <-> cellular handoff),
+                    // wait up to 90s for network restoration before burning retry attempts.
+                    if (!isNetworkConnected(appContext)) {
+                        val waitMsg = if (downloadedBytes > 0L) {
+                            "بانتظار عودة الإنترنت لاستكمال التحميل ($pct%)..."
+                        } else {
+                            "بانتظار عودة الإنترنت لبدء التحميل..."
+                        }
+                        notifyAll("downloading", pct, downloadedBytes, totalBytes, waitMsg)
+                        val restored = waitForNetworkOrStop(appContext, ApkUpdateSupport.OFFLINE_WAIT_MAX_MS)
+                        val afterWaitStop = stopMode.get()
+                        if (afterWaitStop == STOP_CANCEL) {
+                            partFile.delete()
+                            metaFile.delete()
+                            val msg = "تم إلغاء التحميل."
+                            notifyAll("cancelled", 0, 0L, totalBytes, msg)
+                            return DownloadOutcome("cancelled", null, 0, 0L, totalBytes, safeVersion, safeFileName, msg)
+                        }
+                        if (afterWaitStop == STOP_PAUSE) {
+                            persistMeta("paused", userPaused = true)
+                            val msg = "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال من نفس النقطة."
+                            notifyAll("paused", pct, downloadedBytes, totalBytes, msg)
+                            return DownloadOutcome("paused", null, pct, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+                        }
+                        if (restored) {
+                            continue
+                        }
+                    }
+
+                    attempt += 1
+                    if (attempt <= ApkUpdateSupport.MAX_AUTO_RETRIES) {
+                        val delayMs = ApkUpdateSupport.computeRetryBackoffMs(attempt)
+                        val retryMsg = "انقطع الاتصال، جاري الاستكمال تلقائياً ($attempt/${ApkUpdateSupport.MAX_AUTO_RETRIES})..."
+                        notifyAll("downloading", pct, downloadedBytes, totalBytes, retryMsg)
+                        if (sleepInterruptibleByStop(delayMs)) {
+                            val postStop = stopMode.get()
+                            if (postStop == STOP_CANCEL) {
+                                partFile.delete()
+                                metaFile.delete()
+                                val msg = "تم إلغاء التحميل."
+                                notifyAll("cancelled", 0, 0L, totalBytes, msg)
+                                return DownloadOutcome("cancelled", null, 0, 0L, totalBytes, safeVersion, safeFileName, msg)
+                            }
+                            persistMeta("paused", userPaused = true)
+                            val msg = "تم إيقاف التحميل مؤقتاً — يمكنك الاستكمال من نفس النقطة."
+                            notifyAll("paused", pct, downloadedBytes, totalBytes, msg)
+                            return DownloadOutcome("paused", null, pct, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+                        }
+                    } else {
+                        return if (downloadedBytes > 0L) {
+                            persistMeta("paused", userPaused = false)
+                            val msg = "تم حفظ $pct% — يمكنك الاستكمال عند تحسّن الاتصال."
+                            notifyAll("paused", pct, downloadedBytes, totalBytes, msg)
+                            DownloadOutcome("paused", null, pct, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+                        } else {
+                            persistMeta("error", userPaused = false)
+                            val msg = ioe.message ?: "تعذر الاتصال بخادم التحديث. تحقق من الإنترنت وحاول مرة أخرى."
+                            notifyAll("error", 0, 0L, totalBytes, msg)
+                            DownloadOutcome("error", null, 0, 0L, totalBytes, safeVersion, safeFileName, msg)
+                        }
+                    }
+                } finally {
+                    try {
+                        conn?.disconnect()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
+            // Finalize completed file
+            val finalSize = if (partFile.exists()) partFile.length() else 0L
+            if (finalSize < ApkUpdateSupport.MIN_VALID_APK_BYTES) {
+                partFile.delete()
+                metaFile.delete()
+                val msg = "الملف المحمّل غير مكتمل أو تالف. أعد المحاولة."
+                notifyAll("error", 0, 0L, totalBytes, msg)
+                return DownloadOutcome("error", null, 0, 0L, totalBytes, safeVersion, safeFileName, msg)
+            }
+
+            if (targetFile.exists()) {
+                targetFile.delete()
+            }
+            if (!partFile.renameTo(targetFile)) {
+                partFile.copyTo(targetFile, overwrite = true)
+                partFile.delete()
+            }
+
+            downloadedBytes = targetFile.length()
+            totalBytes = targetFile.length()
+            persistMeta("downloaded", userPaused = false)
+            lastDownloadedApkPath = targetFile.absolutePath
+            lastDownloadedVersion = safeVersion
+
+            val msg = if (appInForeground) {
+                "اكتمل التحميل، جاري فتح المثبّت..."
+            } else {
+                "اكتمل تحميل التحديث — اضغط على الإشعار للتثبيت."
+            }
+            notifyAll("downloaded", 100, downloadedBytes, totalBytes, msg)
+            return DownloadOutcome("downloaded", targetFile, 100, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+        } catch (e: Exception) {
+            val pct = ApkUpdateSupport.computeDownloadPercent(downloadedBytes, totalBytes)
+            val msg = e.message ?: "تعذر إكمال تحميل التحديث."
+            val fallbackState = if (downloadedBytes > 0L) "paused" else "error"
+            persistMeta(fallbackState, userPaused = false)
+            notifyAll(fallbackState, pct, downloadedBytes, totalBytes, msg)
+            return DownloadOutcome(fallbackState, null, pct, downloadedBytes, totalBytes, safeVersion, safeFileName, msg)
+        }
+    }
+
+    internal fun tryLaunchInstallerIfForeground(apkFile: File, version: String, fileName: String): Boolean {
+        if (!appInForeground) return false
+        val sink = foregroundInstallSink ?: return false
+        return try {
+            sink(apkFile, version, fileName)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun pauseDownload(context: Context? = null): String {
+        context?.let { ctx ->
+            val saved = readSavedRequest(ctx)
+            if (saved != null) {
+                saveRequest(ctx, saved.url, saved.version, saved.fileName, active = false)
+            }
+        }
         if (!isDownloading.get()) {
             return JSONObject().apply {
                 put("ok", true)
@@ -482,7 +685,14 @@ object NativeApkUpdater {
         }.toString()
     }
 
-    fun cancelDownload(activity: Activity? = null): String {
+    fun cancelDownload(context: Context? = null): String {
+        context?.let { ctx ->
+            val saved = readSavedRequest(ctx)
+            if (saved != null) {
+                saveRequest(ctx, saved.url, saved.version, saved.fileName, active = false)
+            }
+            ApkUpdateService.cancelNotifications(ctx)
+        }
         if (isDownloading.get()) {
             stopMode.set(STOP_CANCEL)
             return JSONObject().apply {
@@ -490,14 +700,20 @@ object NativeApkUpdater {
                 put("wasRunning", true)
             }.toString()
         }
-        // Not actively downloading: clean any paused .part files in cache/updates
+        // Not actively downloading: clean any paused .part / .meta.json files in both persistent & legacy dirs
         try {
-            val dir = activity?.let { File(it.cacheDir, "updates") }
-            dir?.listFiles()?.forEach { f ->
-                if (f.isFile && (f.name.endsWith(".part") || f.name.endsWith(".meta.json"))) {
-                    f.delete()
+            val dirs = listOfNotNull(
+                context?.let { getUpdatesDir(it) },
+                context?.let { getLegacyCacheDir(it) }
+            )
+            dirs.forEach { dir ->
+                dir.listFiles()?.forEach { f ->
+                    if (f.isFile && (f.name.endsWith(".part") || f.name.endsWith(".meta.json"))) {
+                        f.delete()
+                    }
                 }
             }
+            currentSnapshot = null
         } catch (_: Exception) {
         }
         return JSONObject().apply {
@@ -511,12 +727,11 @@ object NativeApkUpdater {
         dispatchJsEvent: (String, String) -> Unit
     ): String {
         var file: File? = lastDownloadedApkPath?.let { File(it) }
-        if (file == null || !file.exists() || file.length() < MIN_VALID_APK_BYTES) {
-            // Also scan cache/updates in case the app was restarted after download
-            val updatesDir = File(activity.cacheDir, "updates")
-            file = updatesDir.listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) && it.length() >= MIN_VALID_APK_BYTES }
-                ?.maxByOrNull { it.lastModified() }
+        if (file == null || !file.exists() || file.length() < ApkUpdateSupport.MIN_VALID_APK_BYTES) {
+            val dirs = listOf(getUpdatesDir(activity), getLegacyCacheDir(activity))
+            file = dirs.flatMap { it.listFiles()?.toList().orEmpty() }
+                .filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) && it.length() >= ApkUpdateSupport.MIN_VALID_APK_BYTES }
+                .maxByOrNull { it.lastModified() }
         }
         if (file == null || !file.exists()) {
             lastDownloadedApkPath = null
@@ -526,7 +741,7 @@ object NativeApkUpdater {
             }.toString()
         }
         lastDownloadedApkPath = file.absolutePath
-        val version = lastDownloadedVersion ?: "latest"
+        val version = lastDownloadedVersion ?: ApkUpdateSupport.inferVersionFromFileName(file.name)
         launchApkInstallerOnUi(activity, file, version, file.name, dispatchJsEvent)
         return JSONObject().apply {
             put("ok", true)
@@ -534,7 +749,7 @@ object NativeApkUpdater {
         }.toString()
     }
 
-    private fun launchApkInstallerOnUi(
+    fun launchApkInstallerOnUi(
         activity: Activity,
         apkFile: File,
         version: String,
@@ -542,19 +757,20 @@ object NativeApkUpdater {
         dispatchJsEvent: (String, String) -> Unit
     ) {
         activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                     !activity.packageManager.canRequestPackageInstalls()
                 ) {
                     emitProgress(
-                        dispatchJsEvent = dispatchJsEvent,
                         state = "permission_required",
                         percent = 100,
                         downloadedBytes = apkFile.length(),
                         totalBytes = apkFile.length(),
                         version = version,
                         fileName = fileName,
-                        message = "فعّل خيار «السماح من هذا المصدر» ثم ارجع واضغط تثبيت الآن."
+                        message = "فعّل خيار «السماح من هذا المصدر» ثم ارجع واضغط تثبيت الآن.",
+                        explicitSink = dispatchJsEvent
                     )
                     val settingsIntent = Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -577,29 +793,124 @@ object NativeApkUpdater {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 activity.startActivity(installIntent)
+                ApkUpdateService.cancelNotifications(activity.applicationContext)
                 emitProgress(
-                    dispatchJsEvent = dispatchJsEvent,
                     state = "installing",
                     percent = 100,
                     downloadedBytes = apkFile.length(),
                     totalBytes = apkFile.length(),
                     version = version,
                     fileName = fileName,
-                    message = "تم فتح مثبّت الأندرويد لإكمال التحديث."
+                    message = "تم فتح مثبّت الأندرويد لإكمال التحديث.",
+                    explicitSink = dispatchJsEvent
                 )
             } catch (e: Exception) {
                 emitProgress(
-                    dispatchJsEvent = dispatchJsEvent,
                     state = "error",
                     percent = 100,
                     downloadedBytes = apkFile.length(),
                     totalBytes = apkFile.length(),
                     version = version,
                     fileName = fileName,
-                    message = e.message ?: "تعذر فتح مثبّت الحزمة على الجهاز."
+                    message = e.message ?: "تعذر فتح مثبّت الحزمة على الجهاز.",
+                    explicitSink = dispatchJsEvent
                 )
             }
         }
+    }
+
+    private fun migrateLegacyUpdateIfPresent(primaryDir: File, legacyDir: File, safeFileName: String) {
+        try {
+            if (!legacyDir.exists() || legacyDir.absolutePath == primaryDir.absolutePath) return
+            for (suffix in listOf("", ".part", ".meta.json")) {
+                val oldFile = File(legacyDir, "$safeFileName$suffix")
+                val newFile = File(primaryDir, "$safeFileName$suffix")
+                if (oldFile.exists() && !newFile.exists()) {
+                    if (!oldFile.renameTo(newFile)) {
+                        oldFile.copyTo(newFile, overwrite = true)
+                        oldFile.delete()
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun isNetworkConnected(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val network = cm.activeNetwork ?: return false
+                val caps = cm.getNetworkCapabilities(network) ?: return false
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } else {
+                @Suppress("DEPRECATION")
+                cm.activeNetworkInfo?.isConnected == true
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun waitForNetworkOrStop(context: Context, maxWaitMs: Long): Boolean {
+        val cm = try {
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        } catch (_: Exception) {
+            null
+        } ?: return !sleepInterruptibleByStop(5_000L)
+
+        val latch = CountDownLatch(1)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                latch.countDown()
+            }
+        }
+        val registered = try {
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, callback)
+            true
+        } catch (_: Exception) {
+            false
+        }
+
+        try {
+            val deadline = System.currentTimeMillis() + maxWaitMs
+            while (System.currentTimeMillis() < deadline) {
+                if (stopMode.get() != STOP_NONE) return false
+                if (isNetworkConnected(context)) return true
+                try {
+                    if (latch.await(1_000L, TimeUnit.MILLISECONDS)) {
+                        return true
+                    }
+                } catch (_: InterruptedException) {
+                    return false
+                }
+            }
+            return isNetworkConnected(context)
+        } finally {
+            if (registered) {
+                try {
+                    cm.unregisterNetworkCallback(callback)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun sleepInterruptibleByStop(durationMs: Long): Boolean {
+        val endAt = System.currentTimeMillis() + durationMs
+        while (System.currentTimeMillis() < endAt) {
+            if (stopMode.get() != STOP_NONE) return true
+            val chunk = (endAt - System.currentTimeMillis()).coerceIn(1L, 250L)
+            try {
+                Thread.sleep(chunk)
+            } catch (_: InterruptedException) {
+                return true
+            }
+        }
+        return stopMode.get() != STOP_NONE
     }
 
     private fun openFollowingRedirects(
@@ -635,87 +946,27 @@ object NativeApkUpdater {
         throw IOException("تجاوز التحميل الحد الأقصى لإعادة التوجيه.")
     }
 
-    private fun parseTotalFromContentRange(header: String?): Long {
-        if (header.isNullOrBlank()) return -1L
-        val slash = header.lastIndexOf('/')
-        if (slash == -1 || slash + 1 >= header.length) return -1L
-        return header.substring(slash + 1).trim().toLongOrNull() ?: -1L
-    }
-
-    private fun computePercent(downloaded: Long, total: Long): Int {
-        if (total <= 0L) return 0
-        return ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
-    }
-
-    private fun writeMeta(
-        metaFile: File,
-        url: String,
-        version: String,
-        fileName: String,
-        totalBytes: Long,
-        downloadedBytes: Long
-    ) {
-        try {
-            val obj = JSONObject().apply {
-                put("url", url)
-                put("version", version)
-                put("fileName", fileName)
-                put("totalBytes", totalBytes)
-                put("downloadedBytes", downloadedBytes)
-                put("updatedAt", System.currentTimeMillis())
-            }
-            metaFile.writeText(obj.toString())
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun readMeta(metaFile: File): JSONObject? {
-        return try {
-            if (!metaFile.exists()) return null
-            JSONObject(metaFile.readText())
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun sanitizeApkFileName(rawName: String?, version: String): String {
-        val base = rawName?.trim().takeUnless { it.isNullOrEmpty() } ?: "UMEDT-$version-release.apk"
-        val cleaned = base.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return if (cleaned.endsWith(".apk", ignoreCase = true)) cleaned else "$cleaned.apk"
-    }
-
-    private fun cleanupOtherVersionFiles(dir: File, keepBaseName: String) {
-        try {
-            dir.listFiles()?.forEach { f ->
-                if (f.isFile && !f.name.startsWith(keepBaseName)) {
-                    f.delete()
-                }
-            }
-        } catch (_: Exception) {
-        }
-    }
-
     private fun emitProgress(
-        dispatchJsEvent: (String, String) -> Unit,
         state: String,
         percent: Int,
         downloadedBytes: Long,
         totalBytes: Long,
         version: String,
         fileName: String,
-        message: String?
+        message: String?,
+        explicitSink: ((String, String) -> Unit)? = null
     ) {
-        val payload = JSONObject().apply {
-            put("state", state)
-            put("percent", percent)
-            put("downloadedBytes", downloadedBytes)
-            put("totalBytes", totalBytes)
-            put("version", version)
-            put("fileName", fileName)
-            if (!message.isNullOrBlank()) {
-                put("message", message)
-            }
-        }
-        dispatchJsEvent("umed-apk-update-progress", payload.toString())
+        val payload = ApkUpdateSupport.buildStatusJson(
+            state = state,
+            percent = percent,
+            downloadedBytes = downloadedBytes,
+            totalBytes = totalBytes,
+            version = version,
+            fileName = fileName,
+            message = message
+        )
+        currentSnapshot = payload
+        val sink = explicitSink ?: jsEventSink ?: return
+        sink("umed-apk-update-progress", payload.toString())
     }
 }
