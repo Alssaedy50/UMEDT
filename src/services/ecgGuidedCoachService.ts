@@ -1,0 +1,872 @@
+import {
+  ECG_CONDITIONS,
+  generateEcgStrip,
+  type EcgConditionDefinition,
+  type EcgConditionId,
+  type EcgGeneratedStrip
+} from './ecgGeneratorService';
+import type { SavedEcgCase } from './ecgStorageService';
+
+export type EcgCoachMode = 'guided' | 'exam';
+
+export type EcgStepKey =
+  | 'calibration'
+  | 'rate'
+  | 'rhythm'
+  | 'p_pr'
+  | 'qrs_axis'
+  | 'st_t_qt'
+  | 'diagnosis';
+
+export interface EcgStepOption {
+  id: string;
+  label: string;
+  detail?: string;
+  isCorrect: boolean;
+}
+
+export interface EcgGuidedStep {
+  stepNumber: number;
+  key: EcgStepKey;
+  titleEn: string;
+  titleAr: string;
+  lookAtLeads: string;
+  needsCalipers: boolean;
+  questionEn: string;
+  doctorRuleEn: string;
+  doctorRuleAr: string;
+  options: EcgStepOption[];
+  correctSummary: string;
+  rationaleEn: string;
+  rationaleAr: string;
+}
+
+export interface EcgGuidedSession {
+  id: string;
+  strip: EcgGeneratedStrip;
+  sourceLabel: string;
+  steps: EcgGuidedStep[];
+  structuredReportLines: string[];
+  highYieldPearlEn: string;
+  highYieldPearlAr: string;
+}
+
+function deterministicShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let s = Math.abs(Math.floor(seed)) || 1337;
+  for (let i = arr.length - 1; i > 0; i--) {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    const j = s % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function classifyHrCategory(hr: number, condId: EcgConditionId): {
+  label: string;
+  rangeNote: string;
+} {
+  if (condId === 'vfib') {
+    return {
+      label: 'Unmeasurable / Chaotic (> 250 bpm)',
+      rangeNote: 'No discernible QRS complexes to count'
+    };
+  }
+  if (hr < 60) {
+    return { label: 'Bradycardia (< 60 bpm)', rangeNote: 'Slow ventricular rate' };
+  }
+  if (hr <= 100) {
+    return { label: 'Normal Rate (60–100 bpm)', rangeNote: 'Physiological adult resting range' };
+  }
+  return { label: 'Tachycardia (> 100 bpm)', rangeNote: 'Elevated ventricular rate' };
+}
+
+function buildStep1Calibration(strip: EcgGeneratedStrip): EcgGuidedStep {
+  const speed = strip.paperSpeedMmPerSec ?? 25;
+  const isStandard = speed === 25;
+  const correctLabel = isStandard
+    ? 'Standard 25 mm/s & 10 mm/mV (1 small box = 0.04 s; aVR negative)'
+    : `Non-standard ${speed} mm/s paper speed (adjust rate formula accordingly)`;
+
+  const options: EcgStepOption[] = deterministicShuffle(
+    [
+      {
+        id: 'cal-std',
+        label: 'Standard 25 mm/s & 10 mm/mV (1 small box = 0.04 s; aVR negative)',
+        detail: '2 large boxes calibration pulse = 1.0 mV; normal limb lead placement',
+        isCorrect: isStandard
+      },
+      {
+        id: 'cal-50',
+        label: 'Double speed 50 mm/s & 10 mm/mV (1 small box = 0.02 s)',
+        detail: 'Waves appear twice as wide; standard 300/RR would halve the true HR',
+        isCorrect: speed === 50
+      },
+      {
+        id: 'cal-half-gain',
+        label: 'Half-gain calibration 25 mm/s & 5 mm/mV (1 large box = 1.0 mV)',
+        detail: 'Amplitudes appear halved — must double voltage measurements',
+        isCorrect: false
+      },
+      {
+        id: 'cal-lead-reversal',
+        label: 'LA–RA Limb Lead Reversal (positive P & QRS in aVR, inverted in Lead I)',
+        detail: 'Technical artifact requiring repeat ECG before interpretation',
+        isCorrect: false
+      }
+    ],
+    strip.seed + 11
+  );
+
+  return {
+    stepNumber: 1,
+    key: 'calibration',
+    titleEn: 'Calibration & Technical Check',
+    titleAr: 'المعايرة وفحص الأقطاب',
+    lookAtLeads: 'Calibration Pulse & aVR',
+    needsCalipers: false,
+    questionEn: 'Step 1 — Verify paper speed, voltage gain, and lead placement:',
+    doctorRuleEn:
+      'Always verify 25 mm/s (1 small box = 0.04 s, 1 large box = 0.20 s), 10 mm/mV (2 large boxes tall), and negative P/QRS in aVR before reading any wave.',
+    doctorRuleAr:
+      'تحقق دائماً من سرعة الورقة (25 ملم/ثانية) والمعايرة (10 ملم/مللي فولت = مربعين كبيرين) وسلبية aVR قبل قراءة أي موجة.',
+    options,
+    correctSummary: correctLabel,
+    rationaleEn:
+      'This 12-lead ECG is recorded at standard hospital calibration (25 mm/s, 10 mm/mV) with proper lead placement (aVR predominantly negative). Every 1 mm horizontally = 40 ms (0.04 s) and 5 mm (1 large box) = 200 ms (0.20 s).',
+    rationaleAr:
+      'التخطيط مضبوط على المعايرة القياسية (25 ملم/ثانية و10 ملم/مللي فولت) مع توصيل صحيح للأقطاب. كل مربع صغير أفقياً = 40 مللي ثانية، والمربع الكبير = 200 مللي ثانية.'
+  };
+}
+
+function buildStep2Rate(strip: EcgGeneratedStrip): EcgGuidedStep {
+  const cond = strip.condition;
+  const hr = strip.heartRateBpm;
+  const cat = classifyHrCategory(hr, cond.id);
+  const largeBoxes = Number((strip.rrMmAvg / 5).toFixed(1));
+  const isIrregular = !cond.regular;
+
+  if (cond.id === 'vfib') {
+    const options: EcgStepOption[] = deterministicShuffle(
+      [
+        {
+          id: 'rate-vfib',
+          label: 'Unmeasurable — Chaotic baseline (> 250/min, no QRS)',
+          detail: 'Do not apply 300/R-R rule when no organized QRS exists',
+          isCorrect: true
+        },
+        {
+          id: 'rate-reg-norm',
+          label: 'Regular ~75 bpm using 300 ÷ 4 large boxes',
+          detail: 'Requires organized, regularly spaced R waves',
+          isCorrect: false
+        },
+        {
+          id: 'rate-irreg-80',
+          label: 'Irregular ~80 bpm using 6-second strip × 10',
+          detail: 'Used for organized irregular rhythms such as AFib',
+          isCorrect: false
+        },
+        {
+          id: 'rate-brady',
+          label: 'Bradycardia ~40 bpm using 1500 ÷ small boxes',
+          detail: 'Used for slow regular rhythms such as complete heart block',
+          isCorrect: false
+        }
+      ],
+      strip.seed + 23
+    );
+
+    return {
+      stepNumber: 2,
+      key: 'rate',
+      titleEn: 'Heart Rate & Formula',
+      titleAr: 'حساب معدل القلب والمعادلة',
+      lookAtLeads: 'Rhythm II Strip',
+      needsCalipers: false,
+      questionEn: 'Step 2 — Determine the ventricular rate and the medically valid method:',
+      doctorRuleEn:
+        'Regular rhythm → 1500 ÷ small boxes (or 300 ÷ large boxes). Irregular rhythm → Count QRS in 6 seconds (30 large boxes) × 10. Chaotic VFib → Unmeasurable.',
+      doctorRuleAr:
+        'للنظم المنتظم: 1500 ÷ المربعات الصغيرة (أو 300 ÷ الكبيرة). لغير المنتظم: عدد النبضات في 6 ثوانٍ × 10. وفي الرجفان البطيني لا يمكن القياس لغياب QRS.',
+      options,
+      correctSummary: 'Unmeasurable — Chaotic fibrillatory waves (VFib)',
+      rationaleEn:
+        'Ventricular fibrillation produces completely chaotic, disorganized electrical oscillations with zero identifiable QRS complexes, making a ventricular rate unmeasurable — immediate defibrillation is required.',
+      rationaleAr:
+        'الرجفان البطيني يعطي تذبذباً عشوائياً بلا مركبات QRS واضحة، لذلك لا يُقاس له معدل نبض منتظم ويُعد حالة طارئة تستوجب الصدمة الكهربائية الفورية.'
+    };
+  }
+
+  const validMethodLabel = isIrregular
+    ? `~${hr} bpm — ${cat.label} (6-sec rule: beats × 10)`
+    : `~${hr} bpm — ${cat.label} (1500 ÷ ${strip.rrMmAvg} mm or 300 ÷ ${largeBoxes} large boxes)`;
+
+  // Build 3 medically distinct, non-overlapping distractors (testing BOTH math AND formula rule!)
+  const wrongFormulaSameHr = isIrregular
+    ? `~${hr} bpm — using single R-R (300 ÷ large boxes) [Wrong method for irregular]`
+    : `~${hr} bpm — using 6-second irregular estimate only [Suboptimal for regular]`;
+
+  const altHr1 = hr < 60 ? hr + 35 : hr > 110 ? Math.max(55, hr - 45) : hr + 42;
+  const altCat1 = classifyHrCategory(altHr1, cond.id);
+  const altHr2 = hr < 65 ? Math.max(28, hr - 18) : Math.max(42, hr - 32);
+  const altCat2 = classifyHrCategory(altHr2, cond.id);
+
+  const options: EcgStepOption[] = deterministicShuffle(
+    [
+      {
+        id: 'rate-correct',
+        label: validMethodLabel,
+        detail: isIrregular
+          ? 'Irregular R-R requires averaging over 6–10 seconds (30 large boxes × 10)'
+          : `Measured R-R ≈ ${strip.rrMmAvg} mm (${largeBoxes} large boxes)`,
+        isCorrect: true
+      },
+      {
+        id: 'rate-wrong-formula',
+        label: wrongFormulaSameHr,
+        detail: isIrregular
+          ? 'A single R-R interval fluctuates beat-to-beat and gives a false rate'
+          : 'Regular rhythms should be calculated precisely with 1500/mm or 300/large boxes',
+        isCorrect: false
+      },
+      {
+        id: 'rate-alt-1',
+        label: `~${altHr1} bpm — ${altCat1.label}`,
+        detail: 'Does not match the R-R spacing on the Rhythm II grid',
+        isCorrect: false
+      },
+      {
+        id: 'rate-alt-2',
+        label: `~${altHr2} bpm — ${altCat2.label}`,
+        detail: 'Does not match the R-R spacing on the Rhythm II grid',
+        isCorrect: false
+      }
+    ],
+    strip.seed + 29
+  );
+
+  return {
+    stepNumber: 2,
+    key: 'rate',
+    titleEn: 'Heart Rate & Formula',
+    titleAr: 'حساب معدل القلب والمعادلة',
+    lookAtLeads: 'Rhythm II (Use Calipers)',
+    needsCalipers: true,
+    questionEn: 'Step 2 — Measure the ventricular rate and choose the valid formula:',
+    doctorRuleEn:
+      'Regular rhythm: 1500 ÷ small boxes (mm) or 300 ÷ large boxes between R-R. Irregular rhythm: Count QRS complexes in 6 seconds (30 large boxes) × 10. Normal adult HR = 60–100 bpm.',
+    doctorRuleAr:
+      'للنظم المنتظم: اقسم 1500 على المربعات الصغيرة (أو 300 على الكبيرة) بين قمتي R. لغير المنتظم: احسب عدد مركبات QRS في 6 ثوانٍ (30 مربعاً كبيراً) × 10. الطبيعي 60–100.',
+    options,
+    correctSummary: validMethodLabel,
+    rationaleEn: isIrregular
+      ? `Because R-R intervals vary across the strip, a single R-R formula is unreliable. Counting complexes over 6 seconds (30 large boxes) × 10 yields an average ventricular rate of ~${hr} bpm (${cat.label}).`
+      : `The R-R interval is constant at ~${strip.rrMmAvg} mm (${largeBoxes} large boxes). Applying 1500 ÷ ${strip.rrMmAvg} (or 300 ÷ ${largeBoxes}) gives ~${hr} bpm (${cat.label}).`,
+    rationaleAr: isIrregular
+      ? `بما أن المسافات بين R-R غير ثابتة، فإن قاعدة 300 تعطي رقماً مضللاً؛ لذا نستخدم قاعدة 6 ثوانٍ (عدد النبضات في 30 مربعاً كبيراً × 10) ليعطي متوسطاً ≈ ${hr} نبضة/دقيقة.`
+      : `المسافة R-R ثابتة وتساوي ≈ ${strip.rrMmAvg} ملم (${largeBoxes} مربع كبير)، وبقسمة 1500 ÷ ${strip.rrMmAvg} ينتج ≈ ${hr} نبضة/دقيقة.`
+  };
+}
+
+function buildStep3Rhythm(strip: EcgGeneratedStrip): EcgGuidedStep {
+  const id = strip.condition.id;
+  let correctKey: 'reg_sinus' | 'reg_nonsinus' | 'irreg_irreg' | 'reg_irreg_ectopy' | 'chaotic';
+
+  if (id === 'vfib' || id === 'torsades') {
+    correctKey = 'chaotic';
+  } else if (id === 'afib') {
+    correctKey = 'irreg_irreg';
+  } else if (
+    id === 'sinus_arrhythmia' ||
+    id === 'pac' ||
+    id === 'pvc' ||
+    id === 'av_block_2_mobitz1' ||
+    id === 'av_block_2_mobitz2'
+  ) {
+    correctKey = 'reg_irreg_ectopy';
+  } else if (id === 'aflutter' || id === 'svt' || id === 'vtach' || id === 'av_block_3') {
+    correctKey = 'reg_nonsinus';
+  } else {
+    correctKey = 'reg_sinus';
+  }
+
+  const allOptions: Array<{ key: typeof correctKey; label: string; detail: string }> = [
+    {
+      key: 'reg_sinus',
+      label: 'Regular Sinus Rhythm (constant R-R, sinus P before every QRS)',
+      detail: 'Includes NSR, Sinus Tachy/Brady, 1st° AV Block, BBB, WPW, STEMI, Pericarditis, Electrolytes'
+    },
+    {
+      key: 'reg_nonsinus',
+      label: 'Regular Non-Sinus / Escape Rhythm (constant R-R without normal 1:1 sinus conduction)',
+      detail: 'Includes Atrial Flutter (fixed ratio), SVT, Monomorphic VT, or Complete AV Block escape'
+    },
+    {
+      key: 'irreg_irreg',
+      label: 'Irregularly Irregular Rhythm (no repeating R-R pattern, chaotic atrial activity)',
+      detail: 'Hallmark of Atrial Fibrillation (AFib)'
+    },
+    {
+      key: 'reg_irreg_ectopy',
+      label: 'Regularly Irregular / Interrupted Rhythm (grouped beats, dropped beats, or ectopic beats)',
+      detail: 'Seen in Mobitz I/II AV block, PAC/PVC ectopy, or Respiratory Sinus Arrhythmia'
+    },
+    {
+      key: 'chaotic',
+      label: 'Chaotic / Polymorphic Ventricular Rhythm (no stable baseline or regular R-R)',
+      detail: 'Life-threatening VFib or Torsades de Pointes'
+    }
+  ];
+
+  // Always pick the correct option + 3 most relevant distractors
+  const correctObj = allOptions.find((o) => o.key === correctKey)!;
+  const distractorObjs = allOptions.filter((o) => o.key !== correctKey).slice(0, 3);
+  const options: EcgStepOption[] = deterministicShuffle(
+    [correctObj, ...distractorObjs].map((o) => ({
+      id: `rhythm-${o.key}`,
+      label: o.label,
+      detail: o.detail,
+      isCorrect: o.key === correctKey
+    })),
+    strip.seed + 37
+  );
+
+  const rationaleMap: Record<typeof correctKey, { en: string; ar: string }> = {
+    reg_sinus: {
+      en: 'R-R intervals march out evenly on Rhythm II and each QRS is preceded by a consistent upright sinus P wave in Lead II.',
+      ar: 'المسافات R-R منتظمة تماماً في شريط Rhythm II، وكل مركب QRS تسبقه موجة P جيبية موجبة.'
+    },
+    reg_nonsinus: {
+      en: 'Ventricular R-R spacing is regular, but normal 1:1 sinus P-to-QRS conduction is absent (flutter waves, reentry SVT, monomorphic VT, or independent ventricular escape in 3rd° block).',
+      ar: 'المسافة بين مركبات QRS منتظمة، لكن التوصيل الجيبي الطبيعي 1:1 غائب (رفرفة أذينية، تسرع فوق بطيني، تسرع بطيني، أو نظم هروب في الإحصار الكامل).'
+    },
+    irreg_irreg: {
+      en: 'R-R intervals vary unpredictably with no repeating pattern and no discrete P waves — diagnostic of an irregularly irregular rhythm (Atrial Fibrillation).',
+      ar: 'المسافات R-R غير منتظمة إطلاقاً بلا أي نمط متكرر وبلا موجات P واضحة — وهي السمة المميزة للرجفان الأذيني.'
+    },
+    reg_irreg_ectopy: {
+      en: 'The underlying rhythm is interrupted by patterned pauses, dropped beats (AV block), premature ectopic beats (PAC/PVC), or phasic respiratory variation.',
+      ar: 'النظم الأساسي تتخلله وقفات منتظمة أو نبضات ساقطة (إحصار أذيني بطيني) أو نبضات هاجرة مبكرة أو تغير تنفسي.'
+    },
+    chaotic: {
+      en: 'There is no organized supraventricular rhythm; ventricular depolarization is completely chaotic or twisting around the isoelectric axis.',
+      ar: 'لا يوجد نظم منتظم، بل نشاط بطيني فوضوي بالكامل أو ملتف حول المحور الكهربائي.'
+    }
+  };
+
+  return {
+    stepNumber: 3,
+    key: 'rhythm',
+    titleEn: 'Rhythm & Regularity',
+    titleAr: 'النظم والانتظام',
+    lookAtLeads: 'Rhythm II Strip',
+    needsCalipers: true,
+    questionEn: 'Step 3 — Assess R-R regularity and rhythm origin on the long Rhythm II strip:',
+    doctorRuleEn:
+      'March out consecutive R-R intervals along Rhythm II: Regular vs. Regularly Irregular (pauses/ectopy/Wenckebach) vs. Irregularly Irregular (AFib). Then ask: is it sinus?',
+    doctorRuleAr:
+      'قارن المسافات R-R المتتالية على شريط Rhythm II: هل هي منتظمة؟ أم غير منتظمة بنمط (نبضات ساقطة/هاجرة)؟ أم غير منتظمة تماماً (رجفان أذيني)؟',
+    options,
+    correctSummary: correctObj.label,
+    rationaleEn: rationaleMap[correctKey].en,
+    rationaleAr: rationaleMap[correctKey].ar
+  };
+}
+
+function buildStep4PWaveAndPr(strip: EcgGeneratedStrip): EcgGuidedStep {
+  const cond = strip.condition;
+  const id = cond.id;
+  const prMs = strip.prMs;
+
+  let correctKey:
+    | 'normal_p_pr'
+    | 'prolonged_pr'
+    | 'wenckebach'
+    | 'mobitz2_dropped'
+    | 'av_dissociation'
+    | 'short_pr_delta'
+    | 'absent_p_afib_flutter'
+    | 'absent_p_tachy_vent';
+
+  if (id === 'av_block_1') {
+    correctKey = 'prolonged_pr';
+  } else if (id === 'av_block_2_mobitz1') {
+    correctKey = 'wenckebach';
+  } else if (id === 'av_block_2_mobitz2') {
+    correctKey = 'mobitz2_dropped';
+  } else if (id === 'av_block_3') {
+    correctKey = 'av_dissociation';
+  } else if (id === 'wpw') {
+    correctKey = 'short_pr_delta';
+  } else if (id === 'afib' || id === 'aflutter') {
+    correctKey = 'absent_p_afib_flutter';
+  } else if (!cond.pWavePresent) {
+    correctKey = 'absent_p_tachy_vent';
+  } else if (prMs > 200) {
+    correctKey = 'prolonged_pr';
+  } else if (prMs > 0 && prMs < 120) {
+    correctKey = 'short_pr_delta';
+  } else {
+    correctKey = 'normal_p_pr';
+  }
+
+  const catalog: Record<
+    typeof correctKey,
+    { label: string; detail: string; en: string; ar: string }
+  > = {
+    normal_p_pr: {
+      label: `Upright P wave before every QRS • Normal PR (${prMs || 160} ms = 3–5 small boxes)`,
+      detail: 'Normal 1:1 AV conduction (120–200 ms)',
+      en: `Upright sinus P waves precede each QRS in Lead II with a constant physiological PR interval of ${prMs || 160} ms (normal = 120–200 ms, or 3–5 small boxes).`,
+      ar: `توجد موجة P جيبية موجبة قبل كل QRS ومسافة PR ثابتة وطبيعية (${prMs || 160} مللي ثانية، والطبيعي 120–200 مللي ثانية أي 3 إلى 5 مربعات صغيرة).`
+    },
+    prolonged_pr: {
+      label: `Constant prolonged PR > 200 ms (${prMs} ms, > 5 small boxes) with 1:1 conduction`,
+      detail: 'Every P wave is conducted, no dropped beats (1st-degree AV block)',
+      en: `Each P wave is followed by a QRS, but the PR interval is constantly prolonged at ${prMs} ms (> 200 ms / > 5 small boxes) — classic First-Degree AV Block.`,
+      ar: `كل موجة P متبوعة بـ QRS ولكن مسافة PR ممتدة بشكل ثابت (${prMs} مللي ثانية، أكثر من 5 مربعات صغيرة) — وهو إحصار أذيني بطيني من الدرجة الأولى.`
+    },
+    wenckebach: {
+      label: 'Progressively lengthening PR interval until a QRS is dropped (Wenckebach)',
+      detail: 'Classic Mobitz Type I 2nd-degree AV block with grouped beating',
+      en: 'PR lengthens beat by beat until a P wave fails to conduct a QRS, then the cycle resets with a shorter PR (Mobitz I / Wenckebach).',
+      ar: 'تستطيل مسافة PR تدريجياً من نبضة لأخرى حتى تسقط نبضة QRS بعد موجة P، ثم تعود الدورة للبدء (موبتس النوع الأول / فنكيباخ).'
+    },
+    mobitz2_dropped: {
+      label: 'Constant PR interval on conducted beats with sudden dropped QRS complexes',
+      detail: 'High-risk Mobitz Type II 2nd-degree AV block',
+      en: `PR remains fixed (${prMs} ms) before every conducted QRS, followed abruptly by non-conducted P waves — diagnostic of Mobitz Type II AV block.`,
+      ar: `تبقى مسافة PR ثابتة (${prMs} مللي ثانية) ثم تسقط مركبات QRS فجأة بعد موجات P دون استطالة مسبقة (موبتس النوع الثاني).`
+    },
+    av_dissociation: {
+      label: 'Complete AV dissociation — independent P waves marching through regular QRS',
+      detail: 'Atrial rate > ventricular escape rate; PR varies randomly (3rd° AV block)',
+      en: 'P waves march out at their own faster atrial rate completely independent of the slow, regular ventricular escape rhythm — Complete (3rd-Degree) AV Block.',
+      ar: 'انفصال أذيني بطيني كامل؛ موجات P تسير بمعدلها الخاص دون أي علاقة بمركبات QRS البطيئة والمنتظمة (إحصار من الدرجة الثالثة).'
+    },
+    short_pr_delta: {
+      label: `Short PR < 120 ms (${prMs} ms) with slurred QRS upstroke (Delta wave)`,
+      detail: 'Ventricular pre-excitation via accessory pathway (WPW)',
+      en: `PR is abnormally short (${prMs} ms < 120 ms / < 3 small boxes) because impulses bypass the AV node via the Bundle of Kent, producing a slurred Delta wave.`,
+      ar: `مسافة PR قصيرة جداً (${prMs} مللي ثانية، أقل من 3 مربعات صغيرة) مع صعود مائل في بداية QRS (موجة دلتا) بسبب التوصيل الإضافي في متلازمة WPW.`
+    },
+    absent_p_afib_flutter: {
+      label:
+        id === 'aflutter'
+          ? 'No normal P waves — Sawtooth atrial flutter waves (~300/min in II, III, aVF)'
+          : 'Absent P waves — Chaotic fibrillatory (f) waves on the baseline',
+      detail: 'PR interval is not measurable',
+      en:
+        id === 'aflutter'
+          ? 'Normal P waves are replaced by uniform "sawtooth" flutter (F) waves best seen in inferior leads II, III, and aVF at ~300/min.'
+          : 'Discrete P waves are completely absent and replaced by irregular low-amplitude fibrillatory (f) waves.',
+      ar:
+        id === 'aflutter'
+          ? 'تغيب موجات P الطبيعية وتحل محلها موجات رفرفة بشكل أسنان المنشار في II و III و aVF بمعدل ~300/دقيقة.'
+          : 'تغيب موجات P تماماً وتستبدل بتموجات رجفانية دقيقة وغير منتظمة على خط الأساس.'
+    },
+    absent_p_tachy_vent: {
+      label: 'No preceding sinus P waves visible (buried, retrograde, or ventricular origin)',
+      detail: 'PR interval cannot be measured',
+      en: 'Normal sinus P waves are absent or obscured by rapid ventricular/reentry complexes, so no physiological PR interval can be measured.',
+      ar: 'لا تظهر موجات P جيبية سابقة لمركب QRS (إما مخفية بسبب السرعة الفائقة أو لأن المنشأ بطيني).'
+    }
+  };
+
+  const distractorPool: Array<typeof correctKey> = (
+    [
+      'normal_p_pr',
+      'prolonged_pr',
+      'wenckebach',
+      'av_dissociation',
+      'short_pr_delta',
+      'absent_p_afib_flutter',
+      'mobitz2_dropped',
+      'absent_p_tachy_vent'
+    ] as Array<typeof correctKey>
+  ).filter((k) => k !== correctKey);
+
+  const pickedKeys = [correctKey, ...deterministicShuffle(distractorPool, strip.seed + 41).slice(0, 3)];
+  const options: EcgStepOption[] = deterministicShuffle(
+    pickedKeys.map((k) => ({
+      id: `ppr-${k}`,
+      label: catalog[k].label,
+      detail: catalog[k].detail,
+      isCorrect: k === correctKey
+    })),
+    strip.seed + 43
+  );
+
+  return {
+    stepNumber: 4,
+    key: 'p_pr',
+    titleEn: 'P Wave & PR Interval',
+    titleAr: 'الموجة P ومسافة PR',
+    lookAtLeads: 'Lead II & V1',
+    needsCalipers: true,
+    questionEn: 'Step 4 — Evaluate P-wave morphology, P-to-QRS relationship, and PR interval:',
+    doctorRuleEn:
+      'Ask 3 questions in Lead II: (1) Are P waves present and upright? (2) Is every P followed by a QRS (1:1)? (3) Is PR 120–200 ms (3–5 small boxes)?',
+    doctorRuleAr:
+      'اسأل 3 أسئلة في المسرى II: هل توجد موجة P موجبة؟ هل كل P متبوعة بـ QRS؟ وهل مسافة PR بين 3 و5 مربعات صغيرة (120–200 مللي ثانية)؟',
+    options,
+    correctSummary: catalog[correctKey].label,
+    rationaleEn: catalog[correctKey].en,
+    rationaleAr: catalog[correctKey].ar
+  };
+}
+
+function buildStep5QrsAndAxis(strip: EcgGeneratedStrip): EcgGuidedStep {
+  const cond = strip.condition;
+  const qrsMs = strip.qrsMs;
+  const isWide = qrsMs >= 120 || cond.id === 'rbbb' || cond.id === 'lbbb' || cond.id === 'vtach' || cond.id === 'vfib' || cond.id === 'torsades' || cond.id === 'wpw';
+
+  let correctKey:
+    | 'narrow_normal'
+    | 'wide_rbbb'
+    | 'wide_lbbb'
+    | 'wide_vent_extreme'
+    | 'wide_wpw'
+    | 'narrow_with_pvc';
+
+  if (cond.id === 'rbbb') {
+    correctKey = 'wide_rbbb';
+  } else if (cond.id === 'lbbb') {
+    correctKey = 'wide_lbbb';
+  } else if (cond.id === 'wpw') {
+    correctKey = 'wide_wpw';
+  } else if (cond.id === 'pvc') {
+    correctKey = 'narrow_with_pvc';
+  } else if (isWide) {
+    correctKey = 'wide_vent_extreme';
+  } else {
+    correctKey = 'narrow_normal';
+  }
+
+  const catalog: Record<
+    typeof correctKey,
+    { label: string; detail: string; en: string; ar: string }
+  > = {
+    narrow_normal: {
+      label: `Narrow QRS (${qrsMs} ms < 120 ms) • ${cond.axisLabelEn}`,
+      detail: 'Normal His–Purkinje conduction (< 3 small boxes); Lead I (+) & aVF (+)',
+      en: `QRS duration is narrow at ${qrsMs} ms (< 120 ms / < 3 small boxes), confirming supraventricular conduction via the normal His–Purkinje system, with ${cond.axisLabelEn} (Lead I positive, aVF positive).`,
+      ar: `مركب QRS ضيق (${qrsMs} مللي ثانية، أقل من 3 مربعات صغيرة) مما يؤكد التوصيل السريع الطبيعي عبر حزمة هيس، مع محور كهربائي: ${cond.axisLabelEn}.`
+    },
+    wide_rbbb: {
+      label: `Wide QRS (${qrsMs} ms ≥ 120 ms) • RSR' ("M-shaped") in V1 & wide slurred S in V6`,
+      detail: `Right Bundle Branch Block pattern • ${cond.axisLabelEn}`,
+      en: `QRS is widened to ${qrsMs} ms (≥ 3 small boxes) with the hallmark RBBB morphology: triphasic RSR' ("rabbit ears") in V1 and a deep, wide slurred S wave in lateral leads I and V6.`,
+      ar: `مركب QRS واسع (${qrsMs} مللي ثانية ≥ 3 مربعات صغيرة) مع الشكل المميز لإحصار الحزمة اليمنى: موجة RSR' في V1 وموجة S عريضة في I و V6.`
+    },
+    wide_lbbb: {
+      label: `Wide QRS (${qrsMs} ms ≥ 120 ms) • Broad notched R in I/V6, deep S in V1 & Left Axis`,
+      detail: 'Left Bundle Branch Block ("WiLLiaM") • Left Axis Deviation',
+      en: `QRS is widened to ${qrsMs} ms with dominant deep QS/rS in V1, broad monophasic/notched R in I and V6 (no septal Q), and Left Axis Deviation (Lead I positive, aVF negative).`,
+      ar: `مركب QRS واسع (${qrsMs} مللي ثانية) مع موجة S عميقة في V1 وموجة R عريضة مشطورة في I و V6 وانحراف المحور لليسار.`
+    },
+    wide_wpw: {
+      label: `Widened QRS (${qrsMs} ms ≥ 120 ms) due to slurred initial Delta wave`,
+      detail: `Pre-excitation widening • ${cond.axisLabelEn}`,
+      en: `QRS is widened to ${qrsMs} ms specifically because of the slurred initial upstroke (Delta wave) caused by early ventricular activation over an accessory pathway.`,
+      ar: `اتساع مركب QRS (${qrsMs} مللي ثانية) ناتج تحديداً عن الصعود البطيء في بدايته (موجة دلتا) بسبب التنبيه المبكر عبر المسار الإضافي.`
+    },
+    narrow_with_pvc: {
+      label: `Narrow sinus QRS (${qrsMs} ms) interrupted by premature wide bizarre QRS (> 120 ms)`,
+      detail: 'Normal baseline axis with discordant ST-T on premature ventricular beats',
+      en: `Baseline sinus beats have a narrow QRS (${qrsMs} ms) and Normal Axis, interrupted intermittently by wide, premature, bizarre ventricular complexes (PVCs) without preceding P waves.`,
+      ar: `النبضات الجيبية الأساسية ذات QRS ضيق (${qrsMs} مللي ثانية) وتتخللها نبضات بطينية هاجرة مبكرة واسعة وشاذة الشكل بلا موجة P.`
+    },
+    wide_vent_extreme: {
+      label: `Wide / Disorganized Ventricular QRS (${qrsMs > 0 ? `${qrsMs} ms ≥ 120 ms` : 'Chaotic'}) • ${cond.axisLabelEn}`,
+      detail: 'Ventricular origin bypassing rapid His–Purkinje conduction',
+      en: `Depolarization originates in the ventricular myocardium rather than the His–Purkinje system, producing wide/abnormal complexes (${qrsMs > 0 ? `${qrsMs} ms` : 'chaotic'}) and ${cond.axisLabelEn}.`,
+      ar: `إزالة الاستقطاب تنشأ مباشرة من عضلة البطين خارج نظام التوصيل السريع، مما ينتج مركبات واسعة أو شاذة مع ${cond.axisLabelEn}.`
+    }
+  };
+
+  const distractorPool: Array<typeof correctKey> = (
+    [
+      'narrow_normal',
+      'wide_rbbb',
+      'wide_lbbb',
+      'wide_vent_extreme',
+      'wide_wpw',
+      'narrow_with_pvc'
+    ] as Array<typeof correctKey>
+  ).filter((k) => k !== correctKey);
+
+  const pickedKeys = [correctKey, ...deterministicShuffle(distractorPool, strip.seed + 53).slice(0, 3)];
+  const options: EcgStepOption[] = deterministicShuffle(
+    pickedKeys.map((k) => ({
+      id: `qrs-${k}`,
+      label: catalog[k].label,
+      detail: catalog[k].detail,
+      isCorrect: k === correctKey
+    })),
+    strip.seed + 59
+  );
+
+  return {
+    stepNumber: 5,
+    key: 'qrs_axis',
+    titleEn: 'QRS Width & Electrical Axis',
+    titleAr: 'عرض QRS والمحور الكهربائي',
+    lookAtLeads: 'Lead I, aVF, V1 & V6',
+    needsCalipers: true,
+    questionEn: 'Step 5 — Measure QRS duration (< 120 vs ≥ 120 ms) and determine the electrical axis:',
+    doctorRuleEn:
+      'Normal QRS < 120 ms (< 3 small boxes). Axis quick-check: I(+) & aVF(+) = Normal; I(+) & aVF(−) = Left Axis; I(−) & aVF(+) = Right Axis. If wide QRS, check V1 & V6 for RBBB vs LBBB vs VT.',
+    doctorRuleAr:
+      'مركب QRS الطبيعي أقل من 3 مربعات صغيرة (< 120 مللي ثانية). للمحور انظر I و aVF: كلاهما موجب = طبيعي، I موجب و aVF سالب = انحراف أيسر، I سالب و aVF موجب = انحراف أيمن.',
+    options,
+    correctSummary: catalog[correctKey].label,
+    rationaleEn: catalog[correctKey].en,
+    rationaleAr: catalog[correctKey].ar
+  };
+}
+
+function buildStep6StTAndQt(strip: EcgGeneratedStrip): EcgGuidedStep {
+  const cond = strip.condition;
+  const id = cond.id;
+
+  let correctKey:
+    | 'st_anterior'
+    | 'st_inferior'
+    | 'st_pericarditis'
+    | 'peaked_t_hyperk'
+    | 'flat_t_u_hypok'
+    | 'discordant_bbb_vt'
+    | 'baseline_normal';
+
+  if (id === 'stemi_anterior') {
+    correctKey = 'st_anterior';
+  } else if (id === 'stemi_inferior') {
+    correctKey = 'st_inferior';
+  } else if (id === 'pericarditis') {
+    correctKey = 'st_pericarditis';
+  } else if (id === 'hyperkalemia') {
+    correctKey = 'peaked_t_hyperk';
+  } else if (id === 'hypokalemia') {
+    correctKey = 'flat_t_u_hypok';
+  } else if (id === 'rbbb' || id === 'lbbb' || id === 'vtach') {
+    correctKey = 'discordant_bbb_vt';
+  } else {
+    correctKey = 'baseline_normal';
+  }
+
+  const catalog: Record<
+    typeof correctKey,
+    { label: string; detail: string; en: string; ar: string }
+  > = {
+    st_anterior: {
+      label: 'Convex ST elevation in V1–V4 (Anterior / LAD) + reciprocal inferior depression',
+      detail: 'Localized acute transmural anterior myocardial injury',
+      en: 'Convex ("tombstone") ST elevation > 2 mm is localized to precordial leads V1–V4 (LAD territory) with reciprocal ST depression in inferior leads II, III, and aVF.',
+      ar: 'ارتفاع محدّب في قطعة ST في المساري الأمامية V1–V4 (الشريان النازل الأمامي LAD) مع انخفاض عكسي في المساري السفلية II و III و aVF.'
+    },
+    st_inferior: {
+      label: 'ST elevation in II, III, aVF (Inferior / RCA) + reciprocal depression in I & aVL',
+      detail: 'Localized acute inferior STEMI territory',
+      en: 'ST elevation ≥ 1 mm is localized to contiguous inferior leads II, III, and aVF (most commonly RCA occlusion), accompanied by reciprocal ST depression in high lateral leads I and aVL.',
+      ar: 'ارتفاع قطعة ST في المساري السفلية المتجاورة II و III و aVF (غالباً الشريان التاجي الأيمن RCA) مع انخفاض عكسي في I و aVL.'
+    },
+    st_pericarditis: {
+      label: 'Diffuse concave ("saddle-shaped") ST elevation + PR depression (no reciprocal change)',
+      detail: 'Widespread across multiple territories except aVR (PR elevation in aVR)',
+      en: 'Unlike STEMI, ST elevation is concave upward and diffuse across limb and precordial leads (crossing arterial territories) with PR-segment depression and no reciprocal ST depression (except aVR).',
+      ar: 'ارتفاع مقعّر منتشر في معظم المساري لا يتقيد بشريان واحد، مصحوب بانخفاض قطعة PR ودون تغيرات عكسية (باستثناء aVR).'
+    },
+    peaked_t_hyperk: {
+      label: 'Tall, narrow-based, symmetrical "tented" T waves (Hyperkalemia)',
+      detail: 'Earliest classic ECG hallmark of elevated serum K+',
+      en: 'Diffuse tall, narrow-based, symmetric peaked T waves (most prominent in precordial leads) are the classic hallmark of Hyperkalemia; always check QRS widening for impending sine-wave arrest.',
+      ar: 'موجات T طويلة وحادة ومتناظرة وضيقة القاعدة في معظم المساري — وهي العلامة الكلاسيكية المبكرة لفرط بوتاسيوم الدم.'
+    },
+    flat_t_u_hypok: {
+      label: 'ST depression, flattened/inverted T waves, prominent U waves & prolonged QU',
+      detail: 'Classic electrolyte repolarization triad of Hypokalemia',
+      en: 'Hypokalemia delays ventricular repolarization, producing mild ST depression, flattened T waves, and prominent positive U waves after the T wave (mimicking prolonged QT).',
+      ar: 'نقص البوتاسيوم يسبب انخفاضاً خفيفاً في ST وتسطحاً في موجة T وظهور موجة U بارزة بعدها مع استطالة ظاهرية في QT.'
+    },
+    discordant_bbb_vt: {
+      label: 'Secondary discordant ST-T changes (opposite direction to terminal QRS)',
+      detail: 'Expected repolarization shift in Bundle Branch Block or Ventricular Tachycardia',
+      en: 'When ventricular depolarization is abnormal (RBBB, LBBB, or VT), repolarization reverses accordingly, producing "appropriate discordance" where ST-T points opposite to the main/terminal QRS deflection.',
+      ar: 'تغيرات ثانوية متعاكسة في ST-T (باتجاه معاكس لمركب QRS)، وهي متوقعة في إحصار الحزم والتسرع البطيني.'
+    },
+    baseline_normal: {
+      label: 'Isoelectric ST segment at J-point • Upright normal T waves • Normal QTc',
+      detail: 'No acute ischemic ST-T elevation/depression or electrolyte T-wave distortion',
+      en: 'The ST segment sits flat on the isoelectric baseline across the 12 leads with normal asymmetric upright T waves (inverted only in aVR/V1) and no acute injury pattern.',
+      ar: 'قطعة ST مستقرة على خط الأساس في المساري الـ 12 مع موجات T طبيعية دون علامات إقفار حاد أو اضطراب شوارد.'
+    }
+  };
+
+  const distractorPool: Array<typeof correctKey> = (
+    [
+      'baseline_normal',
+      'st_anterior',
+      'st_inferior',
+      'st_pericarditis',
+      'peaked_t_hyperk',
+      'flat_t_u_hypok',
+      'discordant_bbb_vt'
+    ] as Array<typeof correctKey>
+  ).filter((k) => k !== correctKey);
+
+  const pickedKeys = [correctKey, ...deterministicShuffle(distractorPool, strip.seed + 67).slice(0, 3)];
+  const options: EcgStepOption[] = deterministicShuffle(
+    pickedKeys.map((k) => ({
+      id: `stt-${k}`,
+      label: catalog[k].label,
+      detail: catalog[k].detail,
+      isCorrect: k === correctKey
+    })),
+    strip.seed + 71
+  );
+
+  return {
+    stepNumber: 6,
+    key: 'st_t_qt',
+    titleEn: 'ST Segment, T Wave & QT',
+    titleAr: 'قطعة ST وموجة T ومسافة QT',
+    lookAtLeads: 'V1–V6, II, III, aVF, I, aVL',
+    needsCalipers: false,
+    questionEn: 'Step 6 — Inspect the J-point/ST segment, T-wave morphology, and territory:',
+    doctorRuleEn:
+      'Compare the J-point to the TP baseline in contiguous leads: Anterior (V1–V4 = LAD), Inferior (II/III/aVF = RCA), Lateral (I/aVL/V5–V6 = LCx). Check reciprocal depression vs. diffuse concave pericarditis vs. peaked/flat T waves.',
+    doctorRuleAr:
+      'قارن نقطة J بخط الأساس TP في المساري المتجاورة (أمامية V1-V4، سفلية II/III/aVF، جانبية I/aVL/V5-V6)، وتفحص التغيرات العكسية وشكل موجة T.',
+    options,
+    correctSummary: catalog[correctKey].label,
+    rationaleEn: catalog[correctKey].en,
+    rationaleAr: catalog[correctKey].ar
+  };
+}
+
+function buildStep7Diagnosis(strip: EcgGeneratedStrip): EcgGuidedStep {
+  const target = strip.condition;
+
+  let distractors: EcgConditionDefinition[] = [];
+  if (target.differentialPairIds?.length) {
+    distractors = target.differentialPairIds
+      .map((id) => ECG_CONDITIONS.find((c) => c.id === id))
+      .filter((c): c is EcgConditionDefinition => Boolean(c && c.id !== target.id));
+  }
+  const sameCat = ECG_CONDITIONS.filter(
+    (c) =>
+      c.id !== target.id &&
+      c.category === target.category &&
+      !distractors.some((d) => d.id === c.id)
+  );
+  const others = ECG_CONDITIONS.filter(
+    (c) => c.id !== target.id && !distractors.some((d) => d.id === c.id) && !sameCat.some((s) => s.id === c.id)
+  );
+
+  const pickedDistractors = [
+    ...distractors,
+    ...deterministicShuffle(sameCat, strip.seed + 79),
+    ...deterministicShuffle(others, strip.seed + 83)
+  ].slice(0, 3);
+
+  const options: EcgStepOption[] = deterministicShuffle(
+    [
+      {
+        id: `dx-${target.id}`,
+        label: target.nameEn,
+        detail: target.subtitleEn,
+        isCorrect: true
+      },
+      ...pickedDistractors.map((d) => ({
+        id: `dx-${d.id}`,
+        label: d.nameEn,
+        detail: d.subtitleEn,
+        isCorrect: false
+      }))
+    ],
+    strip.seed + 89
+  );
+
+  const findingsSummary = target.keyFindingsEn.map((f, idx) => `${idx + 1}. ${f}`).join(' ');
+
+  return {
+    stepNumber: 7,
+    key: 'diagnosis',
+    titleEn: 'Final Clinical Diagnosis',
+    titleAr: 'التشخيص النهائي وصياغة التقرير',
+    lookAtLeads: 'All 12 Leads Integrated',
+    needsCalipers: false,
+    questionEn: 'Step 7 — Synthesize Steps 1–6 into the final exam diagnosis:',
+    doctorRuleEn:
+      'Combine Rate + Rhythm + P/PR + QRS/Axis + ST-T into one cohesive clinical impression. Never jump to the diagnosis before verifying all 6 steps.',
+    doctorRuleAr:
+      'ادمج نتائج الخطوات الست السابقة (المعدل + النظم + P/PR + QRS/المحور + ST-T) للوصول إلى التشخيص السريري النهائي وصياغة التقرير الطبي.',
+    options,
+    correctSummary: target.nameEn,
+    rationaleEn: `${target.nameEn}: ${findingsSummary}`,
+    rationaleAr: `التشخيص النهائي هو ${target.nameEn} استناداً إلى تكامل قراءة الخطوات الست السابقة.`
+  };
+}
+
+export function buildEcgGuidedSession(
+  conditionId?: EcgConditionId,
+  options?: { overrideHr?: number; sourceLabel?: string; seed?: number }
+): EcgGuidedSession {
+  const targetCond =
+    (conditionId ? ECG_CONDITIONS.find((c) => c.id === conditionId) : null) ||
+    ECG_CONDITIONS[Math.floor(Math.random() * ECG_CONDITIONS.length)] ||
+    ECG_CONDITIONS[0];
+
+  const strip = generateEcgStrip(targetCond.id, {
+    layout: '12lead',
+    overrideHr: options?.overrideHr,
+    seed: options?.seed
+  });
+
+  const steps: EcgGuidedStep[] = [
+    buildStep1Calibration(strip),
+    buildStep2Rate(strip),
+    buildStep3Rhythm(strip),
+    buildStep4PWaveAndPr(strip),
+    buildStep5QrsAndAxis(strip),
+    buildStep6StTAndQt(strip),
+    buildStep7Diagnosis(strip)
+  ];
+
+  const structuredReportLines = [
+    `1. Calibration: ${strip.paperSpeedMmPerSec ?? 25} mm/s, 10 mm/mV (Standard; aVR negative)`,
+    `2. Rate: ${targetCond.id === 'vfib' ? 'Unmeasurable (Chaotic)' : `~${strip.heartRateBpm} bpm`} (${targetCond.regular ? 'Regular formula' : '6-second rule'})`,
+    `3. Rhythm: ${steps[2].correctSummary}`,
+    `4. P & PR: ${steps[3].correctSummary}`,
+    `5. QRS & Axis: ${steps[4].correctSummary}`,
+    `6. ST–T & QT: ${steps[5].correctSummary}`,
+    `7. Impression: ${targetCond.nameEn}`
+  ];
+
+  return {
+    id: `coach-${targetCond.id}-${strip.seed}-${Date.now()}`,
+    strip,
+    sourceLabel: options?.sourceLabel || '24-Pattern Clinical Engine',
+    steps,
+    structuredReportLines,
+    highYieldPearlEn: targetCond.highYieldEn,
+    highYieldPearlAr: `ملاحظة امتحانية: ${targetCond.nameEn} — راجع الخطوات السبع بدقة قبل حسم التشخيص.`
+  };
+}
+
+export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgGuidedSession | null {
+  if (!savedCase.conditionId) return null;
+  const session = buildEcgGuidedSession(savedCase.conditionId, {
+    overrideHr: savedCase.overrideHr || savedCase.heartRateBpm,
+    sourceLabel: `Lab Bank • ${savedCase.titleEn}`
+  });
+  return {
+    ...session,
+    highYieldPearlEn: savedCase.highYieldEn || session.highYieldPearlEn,
+    highYieldPearlAr: savedCase.highYieldAr || session.highYieldPearlAr
+  };
+}

@@ -65,11 +65,20 @@ import {
 import { buildStandaloneEcgHtml } from '../services/ecgStandaloneExportService';
 import { prepareAndDownloadFile } from '../utils/downloadHelper';
 import { EcgInteractiveViewer } from './EcgInteractiveViewer';
+import { EcgGuidedCoachPanel } from './EcgGuidedCoachPanel';
+import {
+  buildEcgGuidedSession,
+  buildEcgGuidedSessionFromBankCase,
+  type EcgCoachMode,
+  type EcgGuidedSession
+} from '../services/ecgGuidedCoachService';
+import { writeClipboardTextSafe } from '../utils/clipboardHelper';
 import { StructuredExplanationView } from './StructuredExplanationView';
 
 interface EcgStudioViewProps {
   onBack?: () => void;
   onOpenLibraryImport?: () => void;
+  initialDrillMode?: EcgQuestionMode;
   showToast: (message: string, tone?: 'success' | 'info') => void;
 }
 
@@ -80,10 +89,10 @@ const DRILL_MODES: ReadonlyArray<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
+  { id: 'guided_steps', label: '7-Step Coach', icon: ListChecks },
   { id: 'rhythm_id', label: '12-Lead', icon: Activity },
   { id: 'rate_calc', label: 'Rate', icon: Gauge },
   { id: 'axis_leads', label: 'Axis', icon: Compass },
-  { id: 'guided_steps', label: '7-Step', icon: ListChecks },
   { id: 'rapid_osce', label: 'OSCE', icon: Zap }
 ];
 
@@ -225,10 +234,11 @@ function buildStripForSavedCase(saved: SavedEcgCase) {
 
 export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   onBack,
+  initialDrillMode = 'guided_steps',
   showToast
 }) => {
   const [studioTab, setStudioTab] = useState<StudioTab>('drill');
-  const [drillMode, setDrillMode] = useState<EcgQuestionMode>('rhythm_id');
+  const [drillMode, setDrillMode] = useState<EcgQuestionMode>(initialDrillMode);
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Prompt Generator & JSON Importer modals
@@ -246,6 +256,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [timeLeftSec, setTimeLeftSec] = useState<number | null>(null);
   const [stats, setStats] = useState({ answered: 0, correct: 0, streak: 0 });
+
+  // Interactive 7-Step Doctor's ECG Coach state
+  const [coachMode, setCoachMode] = useState<EcgCoachMode>('guided');
+  const [coachSource, setCoachSource] = useState<'all_patterns' | 'bank_cases'>('all_patterns');
+  const [coachSession, setCoachSession] = useState<EcgGuidedSession>(() => buildEcgGuidedSession());
+  const [coachCalipersNeeded, setCoachCalipersNeeded] = useState<boolean>(false);
+  const [coachCompleted, setCoachCompleted] = useState<boolean>(false);
 
   // Live 12-Lead Explorer state (24 pathologies)
   const [explorerCondId, setExplorerCondId] = useState<EcgConditionId>('nsr');
@@ -355,9 +372,34 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     setBankQuizScore(0);
   };
 
+  const bankConditionCases = useMemo(
+    () => savedCases.filter((c) => Boolean(c.conditionId)),
+    [savedCases]
+  );
+
+  const startNextCoachSession = (nextSource: 'all_patterns' | 'bank_cases' = coachSource) => {
+    setCoachSource(nextSource);
+    setCoachCompleted(false);
+    setCoachCalipersNeeded(false);
+    if (nextSource === 'bank_cases' && bankConditionCases.length > 0) {
+      const picked =
+        bankConditionCases[Math.floor(Math.random() * bankConditionCases.length)];
+      const built = buildEcgGuidedSessionFromBankCase(picked);
+      if (built) {
+        setCoachSession(built);
+        return;
+      }
+    }
+    setCoachSession(buildEcgGuidedSession());
+  };
+
   const startNextQuestion = (nextMode: EcgQuestionMode = drillMode) => {
     setDrillMode(nextMode);
     setSelectedOptionId(null);
+    if (nextMode === 'guided_steps') {
+      startNextCoachSession(coachSource);
+      return;
+    }
     const nextQ = generateDynamicEcgQuestion(nextMode);
     setQuestion(nextQ);
     setTimeLeftSec(nextQ.timeLimitSec ?? null);
@@ -849,6 +891,47 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             </button>
           </div>
 
+          {drillMode === 'guided_steps' ? (
+            <>
+              <EcgInteractiveViewer
+                key={coachSession.id}
+                strip={coachSession.strip}
+                showCalipersDefault={coachMode === 'guided' && coachCalipersNeeded}
+                hideAutoCalcInExam={!coachCompleted}
+                showVisualClue={coachCompleted}
+              />
+              <EcgGuidedCoachPanel
+                session={coachSession}
+                coachMode={coachMode}
+                onCoachModeChange={(nextMode) => {
+                  setCoachMode(nextMode);
+                  setCoachCompleted(false);
+                }}
+                sourceFilter={coachSource}
+                bankCasesCount={bankConditionCases.length}
+                onSourceFilterChange={(nextSrc) => startNextCoachSession(nextSrc)}
+                onActiveStepChange={(_stepIdx, needsCalipers, isCompleted) => {
+                  setCoachCalipersNeeded(needsCalipers);
+                  setCoachCompleted(isCompleted);
+                }}
+                onCompleteSession={(score, total) => {
+                  setCoachCompleted(true);
+                  const passed = score >= Math.ceil(total * 0.7);
+                  setStats((prev) => ({
+                    answered: prev.answered + 1,
+                    correct: prev.correct + (passed ? 1 : 0),
+                    streak: passed ? prev.streak + 1 : 0
+                  }));
+                }}
+                onNextCase={() => startNextCoachSession(coachSource)}
+                onCopyReport={async (txt) => {
+                  const ok = await writeClipboardTextSafe(txt);
+                  showToast(ok ? '7-Step ECG report copied' : 'Unable to copy report', ok ? 'success' : 'info');
+                }}
+              />
+            </>
+          ) : (
+            <>
           <EcgInteractiveViewer
             key={question.id}
             strip={question.strip}
@@ -930,6 +1013,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 primaryAnswer={question.correctAnswerLabel}
               />
             </div>
+          )}
+            </>
           )}
         </div>
       )}

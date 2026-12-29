@@ -6,6 +6,8 @@ import {
   ClipboardCheck,
   Download,
   GitFork,
+  GraduationCap,
+  Layers,
   MoreVertical,
   PenTool,
   Pill,
@@ -42,7 +44,7 @@ const DrugPromptGeneratorModal = lazy(() =>
   import('./DrugPromptGeneratorModal').then((m) => ({ default: m.DrugPromptGeneratorModal }))
 );
 
-export type PracticalSectionId = 'exams' | 'ecg' | 'mindmaps' | 'drugs' | 'whiteboard';
+export type PracticalSectionId = 'training' | 'exams' | 'ecg' | 'mindmaps' | 'drugs' | 'whiteboard';
 
 export interface PracticalSectionConfig {
   id: PracticalSectionId;
@@ -62,24 +64,24 @@ export interface PracticalSectionConfig {
  */
 export const PRACTICAL_SECTIONS: ReadonlyArray<PracticalSectionConfig> = [
   {
+    id: 'training',
+    title: 'Practical Training',
+    subtitle: 'Step-by-step lab trainers: ECG 7-Step Coach & Practical Slides',
+    icon: GraduationCap,
+    iconBgClass: 'bg-rose-500/15 dark:bg-rose-500/20',
+    iconTextClass: 'text-rose-600 dark:text-rose-400',
+    borderHoverClass: 'hover:border-rose-400/70 dark:hover:border-rose-500/60',
+    badgeClass: 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+  },
+  {
     id: 'exams',
     title: 'Exams & Quizzes',
-    subtitle: 'All test modes, practical slides & self-checks',
+    subtitle: 'Theoretical question banks: MCQ, T/F, Matching & Fill-in',
     icon: ClipboardCheck,
     iconBgClass: 'bg-emerald-500/15 dark:bg-emerald-500/20',
     iconTextClass: 'text-emerald-600 dark:text-emerald-400',
     borderHoverClass: 'hover:border-emerald-400/70 dark:hover:border-emerald-500/60',
     badgeClass: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-  },
-  {
-    id: 'ecg',
-    title: 'ECG Studio',
-    subtitle: '12-Lead drills, offline photo scanner & calipers',
-    icon: Activity,
-    iconBgClass: 'bg-rose-500/15 dark:bg-rose-500/20',
-    iconTextClass: 'text-rose-600 dark:text-rose-400',
-    borderHoverClass: 'hover:border-rose-400/70 dark:hover:border-rose-500/60',
-    badgeClass: 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
   },
   {
     id: 'mindmaps',
@@ -167,14 +169,23 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   const [drugsMenuOpen, setDrugsMenuOpen] = useState(false);
   const [showDrugPromptModal, setShowDrugPromptModal] = useState(false);
   const [innerSubPageOpen, setInnerSubPageOpen] = useState(false);
+  const [returnToTraining, setReturnToTraining] = useState(false);
 
-  const [counts, setCounts] = useState(() => ({
-    exams: loadQuizQuestions(topics, terms).length,
-    ecg: ECG_CONDITIONS.length,
-    mindmaps: loadMindMaps().length,
-    drugs: loadDrugs().length,
-    whiteboard: loadMedicalDrawings().length
-  }));
+  const computeCounts = () => {
+    const allQs = loadQuizQuestions(topics, terms);
+    const slidesCount = allQs.filter((q) => Boolean(q.imageUrl?.trim())).length;
+    return {
+      training: 2,
+      slides: slidesCount,
+      exams: allQs.length,
+      ecg: ECG_CONDITIONS.length,
+      mindmaps: loadMindMaps().length,
+      drugs: loadDrugs().length,
+      whiteboard: loadMedicalDrawings().length
+    };
+  };
+
+  const [counts, setCounts] = useState(computeCounts);
 
   useEffect(() => {
     if (initialSection) {
@@ -192,13 +203,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
 
   useEffect(() => {
     const refreshCounts = () => {
-      setCounts({
-        exams: loadQuizQuestions(topics, terms).length,
-        ecg: ECG_CONDITIONS.length,
-        mindmaps: loadMindMaps().length,
-        drugs: loadDrugs().length,
-        whiteboard: loadMedicalDrawings().length
-      });
+      setCounts(computeCounts());
     };
     refreshCounts();
     window.addEventListener(DRUGS_UPDATED_EVENT, refreshCounts);
@@ -224,6 +229,12 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
         return;
       }
       if (activeSection !== null) {
+        if ((activeSection === 'ecg' || activeSection === 'exams') && returnToTraining) {
+          setReturnToTraining(false);
+          setActiveSection('training');
+          setInnerSubPageOpen(false);
+          return;
+        }
         setActiveSection(null);
         setInnerSubPageOpen(false);
       }
@@ -232,6 +243,13 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   );
 
   const closeSection = () => {
+    if ((activeSection === 'ecg' || activeSection === 'exams') && returnToTraining) {
+      setReturnToTraining(false);
+      setActiveSection('training');
+      setInnerSubPageOpen(false);
+      return;
+    }
+    setReturnToTraining(false);
     setActiveSection(null);
     setInnerSubPageOpen(false);
     setDrugsMenuOpen(false);
@@ -240,12 +258,132 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   // =========================================================================
   // DEDICATED SECTION PAGES
   // =========================================================================
+  if (activeSection === 'training') {
+    return (
+      <div dir="ltr" className="space-y-4 pb-8">
+        <header className="sticky top-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={closeSection}
+              aria-label="Back to Practical Lab"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+              <GraduationCap className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                Practical Training
+              </h1>
+              <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                Guided step-by-step clinical &amp; lab exam trainers
+              </p>
+            </div>
+          </div>
+        </header>
+
+        <div className="space-y-3">
+          {/* Module 1: ECG Systematic 7-Step Trainer */}
+          <button
+            type="button"
+            onClick={() => {
+              setReturnToTraining(true);
+              setActiveSection('ecg');
+            }}
+            className="w-full group text-left rounded-2xl bg-white dark:bg-slate-900/95 border border-rose-200/80 dark:border-rose-900/50 p-4 shadow-xs hover:shadow-md hover:border-rose-400/70 transition-all active:scale-[0.99] space-y-2.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <Activity className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                      ECG Systematic Trainer
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-md bg-rose-500/12 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold shrink-0">
+                      7-Step Coach
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                    Guided doctor&apos;s reading steps, exam grading sheet, calipers, 24 patterns &amp; photo scanner
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-rose-500 shrink-0 mt-1" />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="px-2 py-0.5 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">
+                Guided Coach + Exam Mode
+              </span>
+              <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                {counts.ecg} Clinical Patterns + Lab Bank
+              </span>
+            </div>
+          </button>
+
+          {/* Module 2: Practical Slides & Image Spotters */}
+          <button
+            type="button"
+            onClick={() => {
+              setReturnToTraining(true);
+              setActiveSection('exams');
+            }}
+            className="w-full group text-left rounded-2xl bg-white dark:bg-slate-900/95 border border-slate-200/85 dark:border-slate-800 p-4 shadow-xs hover:shadow-md hover:border-indigo-400/70 transition-all active:scale-[0.99] space-y-2"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                      Practical Slides &amp; Spotters
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold shrink-0">
+                      {counts.slides} slides
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                    Image occlusion masking, clinical spotter identification &amp; practical slide banks
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 shrink-0 mt-1" />
+            </div>
+          </button>
+
+          {/* Extensible Future Practical Trainers Slot */}
+          <div className="rounded-2xl border border-dashed border-slate-300/90 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/40 p-3.5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+              <Plus className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                Extensible Practical Topics
+              </h3>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                Ready for additional practical modules (Radiology, ABG/Labs, OSCE checklists)
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (activeSection === 'ecg') {
     return (
       <Suspense fallback={<SectionLoadingFallback />}>
         <EcgStudioView
           onBack={closeSection}
           onOpenLibraryImport={onOpenLibraryImport}
+          initialDrillMode="guided_steps"
           showToast={showToast}
         />
       </Suspense>
@@ -459,6 +597,8 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   // =========================================================================
   const getCountLabel = (id: PracticalSectionId): string => {
     switch (id) {
+      case 'training':
+        return `${counts.training} trainers`;
       case 'exams':
         return `${counts.exams.toLocaleString()} Qs`;
       case 'ecg':
@@ -546,7 +686,7 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
       <div className="grid grid-cols-2 gap-3">
         {PRACTICAL_SECTIONS.map((sec) => {
           const Icon = sec.icon;
-          const isFeatured = sec.id === 'exams' || sec.id === 'ecg';
+          const isFeatured = sec.id === 'training' || sec.id === 'exams';
           return (
             <button
               key={sec.id}
