@@ -860,7 +860,13 @@ object EcgSignalDsp {
             20 -> 0.5f
             else -> 1.0f
         }
-        var signalMm = FloatArray(w) { x -> (signalMmRaw[x] * gainScale).coerceIn(-18f, 22f) }
+        var signalMm = FloatArray(w) { x ->
+            if ((leftPulse.found && x < calPulseEndCol) || (rightPulse.found && x >= trimRight)) {
+                0f
+            } else {
+                (signalMmRaw[x] * gainScale).coerceIn(-18f, 22f)
+            }
+        }
 
         // Pan-Tompkins++ steep-slope QRS detector
         val diffSpan = max(1, min(3, (0.014 * safeSpeed * pxPerMmX).roundToInt()))
@@ -1120,16 +1126,33 @@ object EcgSignalDsp {
                 }
             }
             var maxPos = 0f; var minNeg = 0f
-            var seenPosEarly = false; var seenNegMid = false; var termRPrime = false
+            var seenPosEarly = false; var seenNegMid = false
+            var rPrimePeakVal = 0f; var rPrimePeakIdx = -1
             for (k in left..right) {
                 val v = sig[k]
                 if (v > maxPos) maxPos = v
                 if (v < minNeg) minNeg = v
-                if (!seenNegMid && v > 1.0f) seenPosEarly = true
-                if (seenPosEarly && v < -0.9f) seenNegMid = true
-                if (seenNegMid && v > 1.5f && k > left + (right - left) * 0.45) termRPrime = true
+                if (!seenNegMid && v > 0.9f) seenPosEarly = true
+                if (seenPosEarly && v < -0.8f) seenNegMid = true
+                if (seenNegMid && v > 1.5f && k > left + (right - left) * 0.45) {
+                    if (v > rPrimePeakVal) {
+                        rPrimePeakVal = v
+                        rPrimePeakIdx = k
+                    }
+                }
             }
-            return QrsBounds(left, right, (maxPos + minNeg).toDouble(), termRPrime)
+            var rPrimeReturns = false
+            if (rPrimePeakIdx > 0) {
+                for (k in (rPrimePeakIdx + 1)..min(activeEnd - 1, right + 2)) {
+                    if (sig[k] <= rPrimePeakVal - 0.8f || sig[k] <= 0.6f) {
+                        rPrimeReturns = true
+                        break
+                    }
+                }
+            }
+            val netMmVal = (maxPos + minNeg).toDouble()
+            val termRPrime = rPrimePeakIdx > 0 && rPrimeReturns && netMmVal > -2.0
+            return QrsBounds(left, right, netMmVal, termRPrime)
         }
 
         // Stage 2 piecewise-linear T-P / P-R anchor baseline
@@ -1248,7 +1271,7 @@ object EcgSignalDsp {
             }
 
             val jtMs = if (bestTX > jPoint) (bestTX - jPoint) * msPerPx else 180.0
-            val stOffsetMs = if (heartRateBpm > 100 || jtMs < 165.0) max(16.0, min(36.0, jtMs * 0.24)) else 48.0
+            val stOffsetMs = min(20.0, jtMs * 0.14).coerceIn(12.0, 20.0)
             var stIdx = min(activeEnd - 1, jPoint + ((stOffsetMs / 1000.0) * safeSpeed * pxPerMmX).roundToInt())
             if (bestTX > jPoint + 4) {
                 stIdx = min(stIdx, max(jPoint + 1, bestTX - (0.075 * safeSpeed * pxPerMmX).roundToInt()))
@@ -1484,7 +1507,7 @@ object EcgSignalDsp {
             findingsEn.add("QRS ~$qrsMs ms (${if (qrsMs >= 120) "Wide" else "Narrow"})${if (qtcFMs > 0) " • QTcF ~$qtcFMs ms (Bazett $qtcMs ms)" else ""}.")
         }
         if (!looksChaotic) {
-            findingsEn.add("ST (${if (heartRateBpm > 100) "J+40ms" else "J+60ms"}): ${if (stDeviationMm >= 0) "+" else ""}$stDeviationMm mm${if (stDeviationMm >= 1.0) " ($stShape)" else ""}.")
+            findingsEn.add("ST (J+20ms): ${if (stDeviationMm >= 0) "+" else ""}$stDeviationMm mm${if (stDeviationMm >= 1.0) " ($stShape)" else ""}.")
         }
 
         val outPoints = min(w, 900)

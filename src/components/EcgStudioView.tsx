@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   BookmarkCheck,
   Camera,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Compass,
   Copy,
@@ -25,6 +27,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Share2,
@@ -198,6 +201,41 @@ function buildBankQuizOptions(target: SavedEcgCase, allCases: SavedEcgCase[]): B
 }
 
 function buildStripForSavedCase(saved: SavedEcgCase) {
+  if (saved.digitizedLeads && saved.digitizedLeads.length >= 2) {
+    const speed = saved.paperSpeedMmPerSec || 25;
+    const widthMm = saved.digitizedWidthMm || 262;
+    const hasRhythmRow = saved.digitizedLeads.some((l) => l.gridRow >= 3);
+    const heightMm = saved.digitizedHeightMm || (hasRhythmRow ? 140 : 105);
+    const hr = saved.heartRateBpm || saved.overrideHr || 0;
+    const matchedCond =
+      (saved.conditionId && ECG_CONDITIONS.find((c) => c.id === saved.conditionId)) ||
+      ECG_CONDITIONS[0];
+    return {
+      seed: 2026 + saved.id.length * 17,
+      condition: {
+        ...matchedCond,
+        nameEn: saved.titleEn || matchedCond.nameEn,
+        axisLabelEn: saved.axisLabel || matchedCond.axisLabelEn
+      },
+      heartRateBpm: hr,
+      prMs: saved.prMs || 0,
+      qrsMs: saved.qrsMs || 0,
+      rrMmAvg: hr > 0 ? Number(((60 / hr) * speed).toFixed(2)) : 20,
+      durationSec: Number((widthMm / speed).toFixed(1)),
+      paperSpeedMmPerSec: speed,
+      widthMm,
+      heightMm,
+      layout: saved.digitizedLayout || ('12lead' as const),
+      leads: saved.digitizedLeads.map((l) => ({
+        leadName: l.leadName,
+        gridCol: l.gridCol,
+        gridRow: l.gridRow,
+        pathD: l.pathD,
+        rPeaksMm: l.leadName === 'Rhythm II' || l.leadName === 'II' ? (saved.rPeaksMm || []) : []
+      })),
+      clueRangeMm: [28, 75] as [number, number]
+    };
+  }
   if (saved.conditionId) {
     return generateEcgStrip(saved.conditionId, {
       layout: '12lead',
@@ -249,6 +287,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [studioTab, setStudioTab] = useState<StudioTab>('drill');
   const [drillMode, setDrillMode] = useState<EcgQuestionMode>(initialDrillMode);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [drillModeMenuOpen, setDrillModeMenuOpen] = useState(false);
+  const [coachSettingsOpen, setCoachSettingsOpen] = useState(false);
+  const [scanSettingsOpen, setScanSettingsOpen] = useState(false);
+  const [bankDetailMenuOpen, setBankDetailMenuOpen] = useState(false);
+  const [openBankCardMenuId, setOpenBankCardMenuId] = useState<string | null>(null);
+  const [bankDetailViewMode, setBankDetailViewMode] = useState<'digital' | 'photo'>('digital');
+  const [bankPerLeadExpanded, setBankPerLeadExpanded] = useState(false);
 
   // Prompt Generator & JSON Importer modals
   const [showPromptModal, setShowPromptModal] = useState(false);
@@ -867,9 +912,6 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <ArrowLeft className="w-4 h-4" />
             </button>
           )}
-          <div className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-            <Activity className="w-4 h-4" />
-          </div>
           {studioTab === 'drill' && stats.answered > 0 && (
             <span
               title={`Accuracy ${accuracy}% • Streak ${stats.streak}`}
@@ -994,40 +1036,173 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       {/* =================================================================== */}
       {studioTab === 'drill' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
-              {DRILL_MODES.map((m) => {
-                const Icon = m.icon;
-                const active = drillMode === m.id;
+          <div className="flex items-center justify-between gap-2">
+            {/* Compact Mode Picker Popover */}
+            <div className="relative min-w-0">
+              {(() => {
+                const activeMode = DRILL_MODES.find((m) => m.id === drillMode) || DRILL_MODES[0];
+                const ActiveIcon = activeMode.icon;
                 return (
                   <button
-                    key={m.id}
                     type="button"
-                    onClick={() => startNextQuestion(m.id)}
-                    title={m.label}
-                    aria-label={m.label}
-                    className={`h-9 px-2.5 rounded-xl flex items-center gap-1.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-all border ${
-                      active
-                        ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                    }`}
+                    onClick={() => {
+                      setDrillModeMenuOpen((v) => !v);
+                      setCoachSettingsOpen(false);
+                    }}
+                    className="h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition-colors"
                   >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    {active && <span>{m.label}</span>}
+                    <ActiveIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{activeMode.label}</span>
+                    <ChevronDown className="w-3.5 h-3.5 opacity-85 shrink-0" />
                   </button>
                 );
-              })}
+              })()}
+
+              {drillModeMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setDrillModeMenuOpen(false)} />
+                  <div className="absolute left-0 top-11 z-40 w-52 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+                    {DRILL_MODES.map((m) => {
+                      const Icon = m.icon;
+                      const active = drillMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setDrillModeMenuOpen(false);
+                            startNextQuestion(m.id);
+                          }}
+                          className={`w-full px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+                            active
+                              ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span>{m.label}</span>
+                          </span>
+                          {active && <Check className="w-3.5 h-3.5 text-rose-600 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => startNextQuestion(drillMode)}
-              title="Generate new ECG"
-              aria-label="New ECG question"
-              className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {drillMode === 'guided_steps' && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCoachSettingsOpen((v) => !v);
+                      setDrillModeMenuOpen(false);
+                    }}
+                    title="Coach settings"
+                    aria-label="Coach settings"
+                    className="h-9 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold flex items-center gap-1.5 hover:border-rose-400/60 transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <span>{coachMode === 'guided' ? 'Guided' : 'Exam'}</span>
+                  </button>
+
+                  {coachSettingsOpen && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setCoachSettingsOpen(false)} />
+                      <div className="absolute right-0 top-11 z-40 w-60 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-3 space-y-3">
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                            Mode
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCoachMode('guided');
+                                setCoachCompleted(false);
+                                setCoachSettingsOpen(false);
+                              }}
+                              className={`px-2.5 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                                coachMode === 'guided'
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              Guided
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCoachMode('exam');
+                                setCoachCompleted(false);
+                                setCoachSettingsOpen(false);
+                              }}
+                              className={`px-2.5 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                                coachMode === 'exam'
+                                  ? 'bg-rose-600 text-white border-rose-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              Exam
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                            Case Source
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                startNextCoachSession('all_patterns');
+                                setCoachSettingsOpen(false);
+                              }}
+                              className={`px-2.5 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                                coachSource === 'all_patterns'
+                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              24 Patterns
+                            </button>
+                            <button
+                              type="button"
+                              disabled={bankConditionCases.length === 0}
+                              onClick={() => {
+                                startNextCoachSession('bank_cases');
+                                setCoachSettingsOpen(false);
+                              }}
+                              className={`px-2.5 py-2 rounded-xl text-[11px] font-extrabold border transition-colors disabled:opacity-40 ${
+                                coachSource === 'bank_cases'
+                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              Bank ({bankConditionCases.length})
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => startNextQuestion(drillMode)}
+                title="Generate new ECG"
+                aria-label="New ECG question"
+                className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {drillMode === 'guided_steps' ? (
@@ -1040,6 +1215,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 showVisualClue={coachCompleted}
               />
               <EcgGuidedCoachPanel
+                hideModeSourceHeader={true}
                 session={coachSession}
                 coachMode={coachMode}
                 onCoachModeChange={(nextMode) => {
@@ -1171,20 +1347,148 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             className="hidden"
           />
 
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <Cpu className="w-4 h-4" />
-                </div>
-                <div className="flex items-center gap-2 min-w-0">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Cpu className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
                   <h2 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
                     ECG Digitizer
                   </h2>
-                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold whitespace-nowrap">
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold whitespace-nowrap">
                     Offline
                   </span>
                 </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setScanSettingsOpen((v) => !v)}
+                  title="Scan calibration settings"
+                  aria-label="Scan calibration settings"
+                  className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-mono font-extrabold flex items-center gap-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                >
+                  <span>{scanDurationSec}s · {scanSpeedMmSec} · {scanBandMode === 'middle' ? 'Mid' : scanBandMode.charAt(0).toUpperCase() + scanBandMode.slice(1)}</span>
+                  <SlidersHorizontal className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
+                </button>
+
+                {scanSettingsOpen && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setScanSettingsOpen(false)} />
+                    <div className="absolute right-0 top-10 z-40 w-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-3 space-y-3">
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                          Strip Duration
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[3, 6, 10].map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => {
+                                setScanDurationSec(sec);
+                                setScanSettingsOpen(false);
+                                if (uploadedDataUrl) {
+                                  setGrid12Result(null);
+                                  setScanLayoutMode('single');
+                                  void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, sec, scanBandMode);
+                                }
+                              }}
+                              className={`py-1.5 rounded-xl text-[11px] font-mono font-extrabold border ${
+                                scanDurationSec === sec
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              {sec}s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                          Paper Speed
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {[25, 50].map((sp) => (
+                            <button
+                              key={sp}
+                              type="button"
+                              onClick={() => {
+                                setScanSpeedMmSec(sp);
+                                setScanSettingsOpen(false);
+                                if (!uploadedDataUrl) return;
+                                if (grid12Result && scanLayoutMode !== 'single') {
+                                  void run12LeadGridAnalysis(
+                                    uploadedDataUrl,
+                                    scanLayoutMode,
+                                    { top: cropTopPct, bottom: cropBottomPct, left: cropLeftPct, right: cropRightPct },
+                                    scanRotationDeg,
+                                    sp
+                                  );
+                                } else {
+                                  setGrid12Result(null);
+                                  void runOfflineImageAnalysis(uploadedDataUrl, sp, scanDurationSec, scanBandMode);
+                                }
+                              }}
+                              className={`py-1.5 rounded-xl text-[11px] font-mono font-extrabold border ${
+                                scanSpeedMmSec === sp
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              {sp} mm/s
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                          Single-Strip Row Band
+                        </div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {(
+                            [
+                              { id: 'auto', label: 'Auto' },
+                              { id: 'top', label: 'Top' },
+                              { id: 'middle', label: 'Mid' },
+                              { id: 'bottom', label: 'Bot' }
+                            ] as const
+                          ).map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => {
+                                setScanBandMode(b.id);
+                                setUseCustomCrop(false);
+                                setGrid12Result(null);
+                                setScanLayoutMode('single');
+                                setScanSettingsOpen(false);
+                                if (uploadedDataUrl) {
+                                  void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, b.id, null);
+                                }
+                              }}
+                              className={`py-1.5 rounded-xl text-[10px] font-extrabold border ${
+                                scanBandMode === b.id
+                                  ? 'bg-rose-600 text-white border-rose-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              {b.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               {uploadedDataUrl && (
@@ -1193,108 +1497,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   onClick={() => fileInputRef.current?.click()}
                   title="Upload another photo"
                   aria-label="Upload another ECG photo"
-                  className="h-8 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 shadow-xs"
+                  className="h-8 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold flex items-center gap-1 shrink-0 shadow-xs"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>New</span>
                 </button>
               )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-1">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Strip:</span>
-                {[3, 6, 10].map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => {
-                      setScanDurationSec(sec);
-                      if (uploadedDataUrl) {
-                        setGrid12Result(null);
-                        setScanLayoutMode('single');
-                        void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, sec, scanBandMode);
-                      }
-                    }}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-mono font-extrabold ${
-                      scanDurationSec === sec
-                        ? 'bg-slate-900 text-white dark:bg-emerald-600'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {sec}s
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-1">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Speed:</span>
-                {[25, 50].map((sp) => (
-                  <button
-                    key={sp}
-                    type="button"
-                    onClick={() => {
-                      setScanSpeedMmSec(sp);
-                      if (!uploadedDataUrl) return;
-                      if (grid12Result && scanLayoutMode !== 'single') {
-                        void run12LeadGridAnalysis(
-                          uploadedDataUrl,
-                          scanLayoutMode,
-                          { top: cropTopPct, bottom: cropBottomPct, left: cropLeftPct, right: cropRightPct },
-                          scanRotationDeg,
-                          sp
-                        );
-                      } else {
-                        setGrid12Result(null);
-                        void runOfflineImageAnalysis(uploadedDataUrl, sp, scanDurationSec, scanBandMode);
-                      }
-                    }}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-mono font-extrabold ${
-                      scanSpeedMmSec === sp
-                        ? 'bg-slate-900 text-white dark:bg-emerald-600'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {sp}mm/s
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Lead Row Band Selector for 12-Lead Printout Photos */}
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">Row:</span>
-              <div className="flex items-center gap-1">
-                {(
-                  [
-                    { id: 'auto', label: 'Auto' },
-                    { id: 'top', label: 'Top' },
-                    { id: 'middle', label: 'Mid' },
-                    { id: 'bottom', label: 'Bottom' }
-                  ] as const
-                ).map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => {
-                      setScanBandMode(b.id);
-                      setUseCustomCrop(false);
-                      setGrid12Result(null);
-                      setScanLayoutMode('single');
-                      if (uploadedDataUrl) {
-                        void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, b.id, null);
-                      }
-                    }}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
-                      scanBandMode === b.id
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
             </div>
           </div>
 
@@ -2428,60 +2636,136 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             </div>
           ) : activeBankCase ? (
             <div className="space-y-3">
+              {/* Clean Case Detail Header: Back + Full Title + Blind Toggle + ⋮ Action Popover */}
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveBankCase(null);
                     setBankBlindMode(false);
+                    setBankDetailMenuOpen(false);
+                    setBankDetailViewMode('digital');
+                    setBankPerLeadExpanded(false);
                   }}
-                  className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 shrink-0"
+                  aria-label="Back to all cases"
+                  className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 flex items-center justify-center shrink-0 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>All Cases</span>
+                  <ArrowLeft className="w-4 h-4" />
                 </button>
 
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-xs font-extrabold text-rose-600 dark:text-rose-400 truncate">
-                    {bankBlindMode ? 'OSCE Blind Mode (Hidden)' : activeBankCase.titleEn}
-                  </span>
+                <span className="flex-1 min-w-0 text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                  {bankBlindMode ? 'OSCE Blind Mode' : activeBankCase.titleEn}
+                </span>
+
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => void handleExportCaseHtml(activeBankCase)}
-                    title="Export Interactive Standalone ECG HTML"
-                    aria-label="Export ECG HTML"
-                    className="h-8 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold flex items-center gap-1 shrink-0"
+                    onClick={() => setBankBlindMode((v) => !v)}
+                    title={bankBlindMode ? 'Reveal diagnosis' : 'Hide diagnosis (OSCE Blind)'}
+                    aria-label={bankBlindMode ? 'Reveal diagnosis' : 'Blind mode'}
+                    className={`h-9 px-2.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1 shrink-0 transition-colors ${
+                      bankBlindMode
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>HTML</span>
+                    {bankBlindMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    <span>{bankBlindMode ? 'Reveal' : 'Blind'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportCaseXml(activeBankCase)}
-                    title="Share / Export Complete ECG XML"
-                    aria-label="Share ECG XML"
-                    className="h-8 px-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-[11px] font-extrabold flex items-center gap-1 shrink-0"
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span>XML</span>
-                  </button>
+
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setBankDetailMenuOpen((v) => !v)}
+                      aria-label="Case actions"
+                      className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+
+                    {bankDetailMenuOpen && (
+                      <>
+                        <div className="fixed inset-0 z-30" onClick={() => setBankDetailMenuOpen(false)} />
+                        <div className="absolute right-0 top-11 z-40 w-48 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBankDetailMenuOpen(false);
+                              void handleExportCaseHtml(activeBankCase);
+                            }}
+                            className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                          >
+                            <Download className="w-4 h-4 text-emerald-500 shrink-0" />
+                            <span>Export HTML</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBankDetailMenuOpen(false);
+                              void handleExportCaseXml(activeBankCase);
+                            }}
+                            className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                          >
+                            <Share2 className="w-4 h-4 text-sky-500 shrink-0" />
+                            <span>Share XML</span>
+                          </button>
+                          {activeBankCase.source !== 'physiology_lab' && (
+                            <>
+                              <div className="my-1 border-t border-slate-200/70 dark:border-slate-800" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const idToDelete = activeBankCase.id;
+                                  setBankDetailMenuOpen(false);
+                                  setActiveBankCase(null);
+                                  void deleteEcgCaseWithMediaAsync(idToDelete).then((updated) => {
+                                    setSavedCases(updated);
+                                    showToast('Deleted case from ECG Bank', 'info');
+                                  });
+                                }}
+                                className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2.5"
+                              >
+                                <Trash2 className="w-4 h-4 shrink-0" />
+                                <span>Delete Case</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setBankBlindMode((v) => !v)}
-                  className={`h-8 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center gap-1 shrink-0 ${
-                    bankBlindMode
-                      ? 'bg-amber-500 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  {bankBlindMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                  <span>{bankBlindMode ? 'Reveal' : 'Blind'}</span>
-                </button>
               </div>
 
-              {activeBankStrip ? (
+              {/* Digital 12-Lead vs Original Photo Switcher (when both exist) */}
+              {activeBankStrip && resolvedActiveBankImg && (
+                <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
+                  <button
+                    type="button"
+                    onClick={() => setBankDetailViewMode('digital')}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                      bankDetailViewMode === 'digital'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {activeBankStrip.layout === '12lead' ? '12-Lead Digital' : 'Digital Trace'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBankDetailViewMode('photo')}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                      bankDetailViewMode === 'photo'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Original Photo
+                  </button>
+                </div>
+              )}
+
+              {activeBankStrip && (bankDetailViewMode === 'digital' || !resolvedActiveBankImg) ? (
                 <EcgInteractiveViewer
                   strip={activeBankStrip}
                   showCalipersDefault={false}
@@ -2505,106 +2789,23 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     OSCE Blind Mode Active
                   </div>
                   <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                    Inspect the 12-Lead ECG & Digital Calipers first, then tap here to reveal Per-Lead Findings & Final Diagnosis.
+                    Inspect the 12-Lead ECG & Digital Calipers first, then tap here to reveal Final Diagnosis & Per-Lead Findings.
                   </div>
                 </button>
               ) : (
                 <>
-                  {/* Per-Lead 12-Lead Breakdown Card (from Photo-to-12-Lead AI Twin) */}
-                  {activeBankCase.perLeadOverrides &&
-                    Object.keys(activeBankCase.perLeadOverrides).length > 0 && (
-                      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                            Per-Lead Clinical Analysis (12-Lead Breakdown)
-                          </span>
-                          {activeBankCase.axisLabel && (
-                            <span className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
-                              {activeBankCase.axisLabel}
-                            </span>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {(
-                            ['I', 'aVR', 'V1', 'V4', 'II', 'aVL', 'V2', 'V5', 'III', 'aVF', 'V3', 'V6'] as StandardLeadName[]
-                          ).map((ln) => {
-                            const info = activeBankCase.perLeadOverrides?.[ln];
-                            const isAbn = Boolean(info?.abnormal);
-                            const isSel = selectedBankLead === ln;
-                            return (
-                              <button
-                                key={ln}
-                                type="button"
-                                onClick={() => setSelectedBankLead(ln)}
-                                className={`px-2 py-1.5 rounded-xl text-[11px] font-mono font-extrabold border transition-all ${
-                                  isSel
-                                    ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
-                                    : isAbn
-                                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/50'
-                                      : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                }`}
-                              >
-                                {ln}
-                                {isAbn ? ' •' : ''}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {(() => {
-                          const det = activeBankCase.perLeadOverrides?.[selectedBankLead];
-                          if (!det) {
-                            return (
-                              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5 text-[11px] text-slate-500">
-                                Lead {selectedBankLead}: No specific abnormality recorded.
-                              </div>
-                            );
-                          }
-                          return (
-                            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 p-2.5 space-y-1">
-                              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                                  Lead {selectedBankLead}{' '}
-                                  <span
-                                    className={`ml-1 px-1.5 py-0.5 rounded text-[9px] ${
-                                      det.abnormal
-                                        ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
-                                        : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                                    }`}
-                                  >
-                                    {det.abnormal ? 'Abnormal' : 'Normal'}
-                                  </span>
-                                </span>
-                                <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
-                                  {typeof det.stMm === 'number' && (
-                                    <span>ST {det.stMm >= 0 ? `+${det.stMm}` : det.stMm}mm</span>
-                                  )}
-                                  {typeof det.qDepthMm === 'number' && det.qDepthMm > 0 && (
-                                    <span>Q {det.qDepthMm}mm</span>
-                                  )}
-                                  {typeof det.tScale === 'number' && det.tScale < 0 && <span>T-Inv</span>}
-                                </div>
-                              </div>
-                              {det.findingAr && (
-                                <p className="text-xs font-bold text-slate-800 dark:text-slate-100" dir="rtl">
-                                  {det.findingAr}
-                                </p>
-                              )}
-                              {det.findingEn && (
-                                <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                                  {det.findingEn}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    )}
-
-                  {/* Final Diagnosis + Differentials + Management */}
+                  {/* Final Diagnosis + KPIs + Differentials + Management (Primary Card Directly Below ECG) */}
                   <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
                     <div className="space-y-0.5">
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-500">
-                        Final Diagnosis
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-rose-500">
+                          Final Diagnosis
+                        </div>
+                        {activeBankCase.axisLabel && (
+                          <span className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                            {activeBankCase.axisLabel}
+                          </span>
+                        )}
                       </div>
                       <div className="text-sm font-black text-slate-900 dark:text-white">
                         {activeBankCase.titleEn}
@@ -2709,6 +2910,115 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       primaryAnswer={activeBankCase.titleEn}
                     />
                   </div>
+
+                  {/* Collapsible Per-Lead 12-Lead Breakdown Accordion */}
+                  {activeBankCase.perLeadOverrides &&
+                    Object.keys(activeBankCase.perLeadOverrides).length > 0 && (() => {
+                      const abnCount = Object.values(activeBankCase.perLeadOverrides).filter((v) => v?.abnormal).length;
+                      return (
+                        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => setBankPerLeadExpanded((v) => !v)}
+                            className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                Per-Lead 12-Lead Breakdown
+                              </span>
+                              {abnCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold shrink-0">
+                                  {abnCount} flagged
+                                </span>
+                              )}
+                            </div>
+                            <ChevronDown
+                              className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                                bankPerLeadExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {bankPerLeadExpanded && (
+                            <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-slate-100 dark:border-slate-800">
+                              <div className="grid grid-cols-4 gap-1.5 pt-1.5">
+                                {(
+                                  ['I', 'aVR', 'V1', 'V4', 'II', 'aVL', 'V2', 'V5', 'III', 'aVF', 'V3', 'V6'] as StandardLeadName[]
+                                ).map((ln) => {
+                                  const info = activeBankCase.perLeadOverrides?.[ln];
+                                  const isAbn = Boolean(info?.abnormal);
+                                  const isSel = selectedBankLead === ln;
+                                  return (
+                                    <button
+                                      key={ln}
+                                      type="button"
+                                      onClick={() => setSelectedBankLead(ln)}
+                                      className={`px-2 py-1.5 rounded-xl text-[11px] font-mono font-extrabold border transition-all ${
+                                        isSel
+                                          ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                                          : isAbn
+                                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/50'
+                                            : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                      }`}
+                                    >
+                                      {ln}
+                                      {isAbn ? ' •' : ''}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              {(() => {
+                                const det = activeBankCase.perLeadOverrides?.[selectedBankLead];
+                                if (!det) {
+                                  return (
+                                    <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5 text-[11px] text-slate-500">
+                                      Lead {selectedBankLead}: No specific abnormality recorded.
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 p-2.5 space-y-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                                        Lead {selectedBankLead}{' '}
+                                        <span
+                                          className={`ml-1 px-1.5 py-0.5 rounded text-[9px] ${
+                                            det.abnormal
+                                              ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                                              : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                          }`}
+                                        >
+                                          {det.abnormal ? 'Abnormal' : 'Normal'}
+                                        </span>
+                                      </span>
+                                      <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                                        {typeof det.stMm === 'number' && (
+                                          <span>ST {det.stMm >= 0 ? `+${det.stMm}` : det.stMm}mm</span>
+                                        )}
+                                        {typeof det.qDepthMm === 'number' && det.qDepthMm > 0 && (
+                                          <span>Q {det.qDepthMm}mm</span>
+                                        )}
+                                        {typeof det.tScale === 'number' && det.tScale < 0 && <span>T-Inv</span>}
+                                      </div>
+                                    </div>
+                                    {det.findingAr && (
+                                      <p className="text-xs font-bold text-slate-800 dark:text-slate-100" dir="rtl">
+                                        {det.findingAr}
+                                      </p>
+                                    )}
+                                    {det.findingEn && (
+                                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                        {det.findingEn}
+                                      </p>
+                                    )}
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                 </>
               )}
             </div>
@@ -2723,26 +3033,26 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 className="hidden"
               />
 
-              {/* Bank Top Action Bar with Import XML & Start Quiz */}
+              {/* Single-Line Bank Top Action Bar */}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
-                  {savedCases.length} Saved ECG Cases
+                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  {savedCases.length} {savedCases.length === 1 ? 'Case' : 'Cases'}
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => xmlFileInputRef.current?.click()}
-                    className="h-9 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5"
+                    className="h-9 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Import XML</span>
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>Import</span>
                   </button>
                   <button
                     type="button"
                     onClick={startBankQuiz}
-                    className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+                    className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
                   >
-                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                     <span>Quiz Bank</span>
                   </button>
                 </div>
@@ -2756,7 +3066,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   >
                     <button
                       type="button"
-                      onClick={() => setActiveBankCase(c)}
+                      onClick={() => {
+                        setBankDetailViewMode('digital');
+                        setBankPerLeadExpanded(false);
+                        setOpenBankCardMenuId(null);
+                        setActiveBankCase(c);
+                      }}
                       className="flex-1 min-w-0 text-left flex items-center gap-2.5"
                     >
                       <div className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -2780,44 +3095,78 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                                   ? 'XML'
                                   : 'Imported'}
                           </span>
+                          {c.digitizedLeads && c.digitizedLeads.length >= 2 && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-bold">
+                              12-Lead
+                            </span>
+                          )}
                           {c.heartRateBpm ? <span className="font-mono">~{c.heartRateBpm} bpm</span> : null}
                         </div>
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="relative shrink-0">
                       <button
                         type="button"
-                        onClick={() => void handleExportCaseHtml(c)}
-                        title="Export Interactive ECG HTML"
-                        aria-label="Export HTML"
-                        className="w-8 h-8 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-center shrink-0"
+                        onClick={() =>
+                          setOpenBankCardMenuId((cur) => (cur === c.id ? null : c.id))
+                        }
+                        aria-label="Case options"
+                        className="w-8 h-8 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
                       >
-                        <Download className="w-4 h-4" />
+                        <MoreVertical className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleExportCaseXml(c)}
-                        title="Share / Export as single XML file"
-                        aria-label="Export XML"
-                        className="w-8 h-8 rounded-lg text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center justify-center shrink-0"
-                      >
-                        <Share2 className="w-4 h-4" />
-                      </button>
-                      {c.source !== 'physiology_lab' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void deleteEcgCaseWithMediaAsync(c.id).then((updated) => {
-                              setSavedCases(updated);
-                              showToast('Deleted case from ECG Bank', 'info');
-                            });
-                          }}
-                          aria-label="Delete case"
-                          className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+
+                      {openBankCardMenuId === c.id && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-30"
+                            onClick={() => setOpenBankCardMenuId(null)}
+                          />
+                          <div className="absolute right-0 top-9 z-40 w-44 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenBankCardMenuId(null);
+                                void handleExportCaseHtml(c);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <Download className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <span>Export HTML</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenBankCardMenuId(null);
+                                void handleExportCaseXml(c);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <Share2 className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                              <span>Share XML</span>
+                            </button>
+                            {c.source !== 'physiology_lab' && (
+                              <>
+                                <div className="my-1 border-t border-slate-200/70 dark:border-slate-800" />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenBankCardMenuId(null);
+                                    void deleteEcgCaseWithMediaAsync(c.id).then((updated) => {
+                                      setSavedCases(updated);
+                                      showToast('Deleted case from ECG Bank', 'info');
+                                    });
+                                  }}
+                                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Delete</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </>
                       )}
                     </div>
                   </div>

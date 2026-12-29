@@ -32,6 +32,7 @@ interface EcgGuidedCoachPanelProps {
   onCompleteSession?: (score: number, total: number) => void;
   onNextCase: () => void;
   onCopyReport?: (reportText: string) => void;
+  hideModeSourceHeader?: boolean;
 }
 
 export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
@@ -44,7 +45,8 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
   onActiveStepChange,
   onCompleteSession,
   onNextCase,
-  onCopyReport
+  onCopyReport,
+  hideModeSourceHeader = false
 }) => {
   const [stepIdx, setStepIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<number, { optionId: string; isCorrect: boolean }>>({});
@@ -125,6 +127,7 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
     <div dir="ltr" className="space-y-3">
       {/* Mode & Source Header Bar */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 p-3 space-y-2.5">
+        {!hideModeSourceHeader && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl">
             <button
@@ -179,6 +182,7 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
             </button>
           </div>
         </div>
+        )}
 
         {/* 7-Step Progress Pills */}
         <div className="grid grid-cols-7 gap-1">

@@ -65,7 +65,7 @@ export interface PracticalSectionConfig {
 export const PRACTICAL_SECTIONS: ReadonlyArray<PracticalSectionConfig> = [
   {
     id: 'training',
-    title: 'Practical Training',
+    title: 'Lab Trainers',
     subtitle: 'Step-by-step lab trainers: ECG 7-Step Coach & Practical Slides',
     icon: GraduationCap,
     iconBgClass: 'bg-rose-500/15 dark:bg-rose-500/20',
@@ -643,19 +643,19 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   const getCountLabel = (id: PracticalSectionId): string => {
     switch (id) {
       case 'training':
-        return `${counts.training} trainers`;
+        return `${counts.training} ${counts.training === 1 ? 'trainer' : 'trainers'}`;
       case 'slides':
-        return `${counts.slides} slides`;
+        return `${counts.slides} ${counts.slides === 1 ? 'slide' : 'slides'}`;
       case 'exams':
         return `${counts.exams.toLocaleString()} Qs`;
       case 'ecg':
-        return `${counts.ecg} patterns`;
+        return `${counts.ecg} ${counts.ecg === 1 ? 'pattern' : 'patterns'}`;
       case 'mindmaps':
-        return `${counts.mindmaps.toLocaleString()} maps`;
+        return `${counts.mindmaps.toLocaleString()} ${counts.mindmaps === 1 ? 'map' : 'maps'}`;
       case 'drugs':
-        return `${counts.drugs.toLocaleString()} drugs`;
+        return `${counts.drugs.toLocaleString()} ${counts.drugs === 1 ? 'drug' : 'drugs'}`;
       case 'whiteboard':
-        return `${counts.whiteboard.toLocaleString()} boards`;
+        return `${counts.whiteboard.toLocaleString()} ${counts.whiteboard === 1 ? 'board' : 'boards'}`;
     }
   };
 
@@ -771,26 +771,6 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
           );
         })}
 
-        {/* Extensible Future Modules Slot */}
-        <button
-          type="button"
-          onClick={() =>
-            showToast('Modular registry ready for future clinical & practical tools', 'info')
-          }
-          className="text-left rounded-2xl border border-dashed border-slate-300/90 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-900/40 p-3.5 min-h-[124px] flex flex-col justify-between gap-3 hover:border-emerald-400/60 transition-colors"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center">
-            <Plus className="w-5 h-5" />
-          </div>
-          <div className="space-y-0.5">
-            <h2 className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
-              More Modules
-            </h2>
-            <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-snug">
-              Extensible architecture for future clinical labs
-            </p>
-          </div>
-        </button>
       </div>
 
       {showDrugPromptModal && (

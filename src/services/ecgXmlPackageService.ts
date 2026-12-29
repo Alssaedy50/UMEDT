@@ -179,9 +179,14 @@ export function buildEcgCaseXml(
     '  <media>',
     imageData ? `    <imageDataUrl>${wrapCdata(imageData)}</imageDataUrl>` : '    <imageDataUrl/>',
     savedCase.digitizedWidthMm != null ? `    <digitizedWidthMm>${savedCase.digitizedWidthMm}</digitizedWidthMm>` : '',
+    savedCase.digitizedHeightMm != null ? `    <digitizedHeightMm>${savedCase.digitizedHeightMm}</digitizedHeightMm>` : '',
+    savedCase.digitizedLayout ? `    <digitizedLayout>${escapeXml(savedCase.digitizedLayout)}</digitizedLayout>` : '',
     savedCase.rPeaksMm?.length ? `    <rPeaksMm>${savedCase.rPeaksMm.join(',')}</rPeaksMm>` : '',
     savedCase.digitizedSamplesMmY?.length
       ? `    <digitizedSamplesMmY>${savedCase.digitizedSamplesMmY.map((n) => Number(n.toFixed(3))).join(',')}</digitizedSamplesMmY>`
+      : '',
+    savedCase.digitizedLeads?.length
+      ? `    <digitizedLeadsJson>${wrapCdata(JSON.stringify(savedCase.digitizedLeads))}</digitizedLeadsJson>`
       : '',
     savedCase.perLeadOverrides
       ? `    <perLeadOverridesJson>${wrapCdata(JSON.stringify(savedCase.perLeadOverrides))}</perLeadOverridesJson>`
@@ -266,6 +271,25 @@ function parseSingleCaseXmlBlock(block: string, idx: number): SavedEcgCase | nul
     }
   }
 
+  let digitizedLeads: SavedEcgCase['digitizedLeads'];
+  const leadsRaw = extractTagTextRegex(block, 'digitizedLeadsJson').trim();
+  if (leadsRaw) {
+    try {
+      const parsedLeads = JSON.parse(leadsRaw);
+      if (Array.isArray(parsedLeads) && parsedLeads.length > 0) {
+        digitizedLeads = parsedLeads.filter(
+          (l: any) => l && typeof l.leadName === 'string' && typeof l.pathD === 'string'
+        );
+      }
+    } catch {
+      digitizedLeads = undefined;
+    }
+  }
+
+  const rawLayout = extractTagTextRegex(block, 'digitizedLayout').trim();
+  const digitizedLayout: '12lead' | 'rhythm_ii' | undefined =
+    rawLayout === '12lead' || rawLayout === 'rhythm_ii' ? rawLayout : undefined;
+
   // Parse 7-step guide notes
   const stepRegex = /<step\s+number="(\d+)"[^>]*>([\s\S]*?)<\/step>/gi;
   const sevenStepNotes: EcgXmlSevenStepItem[] = [];
@@ -312,6 +336,9 @@ function parseSingleCaseXmlBlock(block: string, idx: number): SavedEcgCase | nul
     overrideHr: num('overrideHr'),
     imageDataUrl,
     digitizedWidthMm: num('digitizedWidthMm'),
+    digitizedHeightMm: num('digitizedHeightMm'),
+    digitizedLayout,
+    digitizedLeads,
     rPeaksMm,
     digitizedSamplesMmY,
     paperSpeedMmPerSec: num('paperSpeedMmPerSec'),
