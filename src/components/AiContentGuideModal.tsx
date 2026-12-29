@@ -39,6 +39,7 @@ interface AiContentGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: GeneratorMode;
+  questionScope?: 'all' | 'theoretical' | 'practical_slides';
   showToast?: (msg: string, type?: string) => void;
   onOpenPasteModal?: (targetType?: 'terms' | 'topics') => void;
   onOpenUploadModal?: (targetType?: 'terms' | 'topics') => void;
@@ -69,6 +70,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
   isOpen,
   onClose,
   initialMode,
+  questionScope = 'all',
   showToast,
   onOpenPasteModal,
   onOpenUploadModal
@@ -128,10 +130,22 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
   const [mode, setMode] = useState<GeneratorMode>(initialMode || initialGuideDraft.mode);
   useEffect(() => {
-    if (isOpen && initialMode) {
+    if (!isOpen) return;
+    if (initialMode) {
       setMode(initialMode);
     }
-  }, [isOpen, initialMode]);
+    if (questionScope === 'theoretical') {
+      setIncludeSlideSpotters(false);
+    } else if (questionScope === 'practical_slides') {
+      setIncludeSlideSpotters(true);
+      setIncludeSingleChoice(false);
+      setIncludeMultipleChoice(false);
+      setIncludeTrueFalse(false);
+      setIncludeMatching(false);
+      setIncludeFillBlank(false);
+      setIncludeShortAnswer(false);
+    }
+  }, [isOpen, initialMode, questionScope]);
   const [selectedBlockId, setSelectedBlockId] = useState(initialGuideDraft.selectedBlockId);
   const [selectedSubjectId, setSelectedSubjectId] = useState(initialGuideDraft.selectedSubjectId);
   const [topicTitleEn, setTopicTitleEn] = useState(initialGuideDraft.topicTitleEn);
@@ -491,7 +505,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
             ? 'ALL `image_based` questions MUST be applied/conceptual slide questions (`"slideQuestionKind": "conceptual"`) testing function, pathology, clinical correlation, or underlying anatomy shown on the specimen.'
             : 'Include a clear mix of BOTH direct identification spotters (`"slideQuestionKind": "identify"` with `"targetMaskIds": ["m1", "m2"]` and `"isTarget": true` on target masks) AND applied/conceptual slide questions (`"slideQuestionKind": "conceptual"`). ALWAYS set `"slideQuestionKind"` explicitly on every `image_based` item.';
       rules.push(
-        '- For `image_based` Practical Slides / Spotters: attach a SINGLE HIGH-RESOLUTION, crisp, uncropped, original-aspect-ratio medical image (minimum 1200px+ on the longer edge when available; never blurry thumbnails and DO NOT permanently paint black rectangles onto the image pixels) via a verified image URL or bundled full-resolution ZIP path (e.g., `"imageUrl": "images/slide-01.jpg"` preserved at original dimensions). To hide arrow text labels interactively with <5% error, include `"occlusionMasks": [{ "id": "m1", "box_2d": [240, 120, 300, 310], "label": "Structure Name", "labelAr": "الاسم بالعربي", "angle": 0, "isTarget": true }]` using Gemini native 0-1000 `[ymin, xmin, ymax, xmax]` coordinates (or 0-100 `x,y,w,h` percentages) tightly hugging ONLY the printed text ink with minimal margin while NEVER covering arrow tips or extra tissue. NEVER merge two separate labels into one wide box or place masks on blank tissue. ' +
+        '- For `image_based` Practical Slides / Spotters: attach a SINGLE HIGH-RESOLUTION, crisp, uncropped, original-aspect-ratio medical image (minimum 1200px+ on the longer edge when available; never blurry thumbnails and DO NOT permanently paint black rectangles onto the image pixels) via a verified image URL or bundled full-resolution ZIP path (e.g., `"imageUrl": "images/slide-01.jpg"` preserved at original dimensions). To hide arrow text labels interactively with <5% error, include `"occlusionMasks": [{ "id": "m1", "box_2d": [240, 120, 300, 310], "label": "Structure Name", "labelAr": "الاسم بالعربي", "angle": 0, "isTarget": true }]` using Gemini native 0-1000 `[ymin, xmin, ymax, xmax]` coordinates (or 0-100 `x,y,w,h` percentages) tightly hugging ONLY the printed text ink with minimal margin while NEVER covering arrow tips or extra tissue. NEVER merge two separate labels into one wide box or place masks on blank tissue. CRITICAL ALIGNMENT RULE: Cover EVERY single printed label on the slide from first letter to last letter (never leave partial words like "Br...ery" or "Artery" exposed), and ensure every mask number mentioned in the question/answer (e.g. #3, #4) matches the EXACT 1-based index in occlusionMasks AND is listed in both `targetMaskIds` and `isTarget: true`. ' +
           focusInstruction +
           ' CRITICAL NAMING RULE FOR TARGET MASKS: Refer to masked labels strictly by their numeric mask index (`#1`, `#2`, etc.) — NEVER label masks as "A" or "B" inside MCQ options (A-D) to avoid A/B collision! Example option text: `"#1: Mitral valve; #2: Pulmonary veins"`. ' +
           styleInstruction
@@ -2114,6 +2128,10 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       ? 'Topic Content & Media Options'
                       : activeOptionsPopup === 'terms'
                       ? 'Term Field Options'
+                      : questionScope === 'practical_slides'
+                      ? 'Practical Slides Prompt Options'
+                      : questionScope === 'theoretical'
+                      ? 'Theory Exam Prompt Options'
                       : 'Question Difficulty & Types'}
                   </h4>
                 </div>
@@ -2321,59 +2339,78 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       </select>
                     </label>
                     <div className="space-y-2.5">
-                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                        <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
-                          قوالب امتحانات جاهزة (Exam Presets):
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          <button type="button" onClick={() => applyExamPreset('clinical_sba')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">نظري سريري (SBA)</button>
-                          <button type="button" onClick={() => applyExamPreset('practical_ospe')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">عملي وسلايدات (OSPE)</button>
-                          <button type="button" onClick={() => applyExamPreset('full_university')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">جامعي شامل (الأنواع الـ 7)</button>
-                        </div>
-                      </div>
+                      {questionScope !== 'practical_slides' && (
+                        <>
+                          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                            <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
+                              Exam Presets
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button type="button" onClick={() => applyExamPreset('clinical_sba')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">Clinical SBA</button>
+                              {questionScope === 'all' && (
+                                <button type="button" onClick={() => applyExamPreset('practical_ospe')} className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-500">Practical OSPE</button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  applyExamPreset('full_university');
+                                  if (questionScope === 'theoretical') setIncludeSlideSpotters(false);
+                                }}
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              >
+                                {questionScope === 'theoretical' ? 'All 6 Theory Types' : 'Full Exam (All 7)'}
+                              </button>
+                            </div>
+                          </div>
 
-                      <span className="text-xs font-bold block">أنواع الأسئلة (All 7 UMEDT Question Types)</span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {[
-                          { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
-                          { label: 'Multiple Select (متعدد الإجابات)', value: includeMultipleChoice, set: setIncludeMultipleChoice },
-                          { label: 'True / False (صح / خطأ)', value: includeTrueFalse, set: setIncludeTrueFalse },
-                          { label: 'Matching / توصيل (EMQ)', value: includeMatching, set: setIncludeMatching },
-                          { label: 'Fill in the Blank / أكمل الفراغ', value: includeFillBlank, set: setIncludeFillBlank },
-                          { label: 'Short Answer / كتابة وتوقّع', value: includeShortAnswer, set: setIncludeShortAnswer },
-                          { label: 'Practical Slides / سلايدات وصور', value: includeSlideSpotters, set: setIncludeSlideSpotters },
-                          { label: 'Clinical Vignettes (حالات سريرية)', value: includeClinicalVignettes, set: setIncludeClinicalVignettes }
-                        ].map((opt) => (
-                          <label
-                            key={opt.label}
-                            className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold cursor-pointer transition-colors ${
-                              opt.value
-                                ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
-                                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={opt.value}
-                              onChange={(event) => opt.set(event.target.checked)}
-                            />
-                            <span>{opt.label}</span>
-                          </label>
-                        ))}
-                      </div>
+                          <span className="text-xs font-bold block">
+                            {questionScope === 'theoretical' ? 'Theory Question Types' : 'Question Types'}
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {[
+                              { label: 'Single Choice (MCQ)', value: includeSingleChoice, set: setIncludeSingleChoice },
+                              { label: 'Multiple Select', value: includeMultipleChoice, set: setIncludeMultipleChoice },
+                              { label: 'True / False', value: includeTrueFalse, set: setIncludeTrueFalse },
+                              { label: 'Matching (EMQ)', value: includeMatching, set: setIncludeMatching },
+                              { label: 'Fill in the Blank', value: includeFillBlank, set: setIncludeFillBlank },
+                              { label: 'Short Answer', value: includeShortAnswer, set: setIncludeShortAnswer },
+                              ...(questionScope === 'all'
+                                ? [{ label: 'Practical Slides (OSPE)', value: includeSlideSpotters, set: setIncludeSlideSpotters }]
+                                : []),
+                              { label: 'Clinical Vignettes', value: includeClinicalVignettes, set: setIncludeClinicalVignettes }
+                            ].map((opt) => (
+                              <label
+                                key={opt.label}
+                                className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold cursor-pointer transition-colors ${
+                                  opt.value
+                                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={opt.value}
+                                  onChange={(event) => opt.set(event.target.checked)}
+                                />
+                                <span>{opt.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </>
+                      )}
 
-                      {includeSlideSpotters && (
+                      {(questionScope === 'practical_slides' || (questionScope === 'all' && includeSlideSpotters)) && (
                         <div className="p-2.5 rounded-xl bg-emerald-500/8 border border-emerald-500/25 space-y-2">
                           <div className="space-y-1">
                             <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 block">
-                              طريقة الإجابة على السلايدات (Slide Answer Style):
+                              Slide Answer Style
                             </span>
                             <div className="flex flex-wrap items-center gap-1.5">
                               {(
                                 [
-                                  { id: 'spotter', label: 'كتابة / توقّع وإظهار (Spotter)' },
-                                  { id: 'mcq', label: 'خيارات متعددة (MCQ)' },
-                                  { id: 'mixed', label: 'مختلط' }
+                                  { id: 'spotter', label: 'Spotter (Type & Reveal)' },
+                                  { id: 'mcq', label: 'MCQ' },
+                                  { id: 'mixed', label: 'Mixed' }
                                 ] as const
                               ).map((st) => (
                                 <button
@@ -2393,14 +2430,14 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                           </div>
                           <div className="space-y-1 pt-1 border-t border-emerald-500/20">
                             <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 block">
-                              طبيعة سؤال الصورة (Slide Question Focus):
+                              Slide Question Focus
                             </span>
                             <div className="flex flex-wrap items-center gap-1.5">
                               {(
                                 [
-                                  { id: 'identify', label: 'تحديد مباشر (#1، #2)' },
-                                  { id: 'conceptual', label: 'فهم وتطبيق على العينة' },
-                                  { id: 'both', label: 'مختلط (تحديد + فهم)' }
+                                  { id: 'identify', label: 'Direct ID (#1, #2)' },
+                                  { id: 'conceptual', label: 'Applied / Conceptual' },
+                                  { id: 'both', label: 'Mixed (ID + Applied)' }
                                 ] as const
                               ).map((fc) => (
                                 <button
@@ -2424,13 +2461,13 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
                           <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
-                            مصدر الأسئلة (Source Mode):
+                            Source Mode
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             {(
                               [
-                                { id: 'general', label: 'معرفة طبية عامة' },
-                                { id: 'attached_only', label: 'حصرياً من الملفات المرفقة' }
+                                { id: 'general', label: 'General Medical' },
+                                { id: 'attached_only', label: 'Attached Files Only' }
                               ] as const
                             ).map((sm) => (
                               <button
@@ -2451,14 +2488,14 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
 
                         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
                           <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
-                            لغة الأسئلة (Language):
+                            Language
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             {(
                               [
-                                { id: 'en_only', label: 'إنجليزي فقط' },
-                                { id: 'en_ar_exp', label: 'إنجليزي + شرح عربي' },
-                                { id: 'bilingual', label: 'ثنائي اللغة بالكامل' }
+                                { id: 'en_only', label: 'English Only' },
+                                { id: 'en_ar_exp', label: 'EN + Brief AR Exp' },
+                                { id: 'bilingual', label: 'Bilingual' }
                               ] as const
                             ).map((lm) => (
                               <button
@@ -2482,7 +2519,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                       </div>
                       <div className="pt-1 space-y-1">
                         <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
-                          ملاحظات إضافية لتوليد الأسئلة (اختياري)
+                          Extra Notes (Optional)
                         </label>
                         <textarea
                           dir="auto"

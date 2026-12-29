@@ -3764,13 +3764,13 @@ export function generateStandaloneExamHtmlDocument(
 
       if (isSpotterQ(q)) {
         html += '<input class="text-input" dir="auto" placeholder="اكتب إجابتك أو اضغط إظهار الحل..." value="' + esc(resp.text || '') + '" oninput="setTextResp(\\'' + esc(q.id) + '\\', this.value)" />';
-        html += '<div class="spotter-actions" dir="rtl">';
+        html += '<div class="spotter-actions" dir="ltr">';
         if (!showExp) {
           html += '<button type="button" class="btn btn-primary" onclick="revealMulti(\\'' + esc(q.id) + '\\')">إظهار الحل / Reveal Answer</button>';
         } else {
-          html += '<span style="font-size:0.76rem;color:var(--muted);font-weight:700;">تقييمك الذاتي:</span>';
-          html += '<button type="button" class="btn" style="' + (resp.selfCorrect === true ? 'background:#10b981;color:#fff;border-color:#10b981;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', true)">✓ أجبت صح</button>';
-          html += '<button type="button" class="btn" style="' + (resp.selfCorrect === false ? 'background:#f43f5e;color:#fff;border-color:#f43f5e;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', false)">✕ أخطأت</button>';
+          html += '<span style="font-size:0.76rem;color:var(--muted);font-weight:700;">Self-Grade:</span>';
+          html += '<button type="button" class="btn" style="' + (resp.selfCorrect === true ? 'background:#10b981;color:#fff;border-color:#10b981;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', true)">✓ Correct</button>';
+          html += '<button type="button" class="btn" style="' + (resp.selfCorrect === false ? 'background:#f43f5e;color:#fff;border-color:#f43f5e;' : '') + '" onclick="setSelfGrade(\\'' + esc(q.id) + '\\', false)">✕ Incorrect</button>';
         }
         html += '</div>';
       } else if (q.type === 'matching') {
@@ -3811,7 +3811,7 @@ export function generateStandaloneExamHtmlDocument(
       var primaryAns = (q.correctOptionKeys || []).length ? q.correctOptionKeys.join(', ') : ((q.acceptableAnswers || [])[0] || '');
       html += '<div class="q-exp' + (showExp ? ' visible' : '') + '">';
       if (primaryAns) {
-        html += '<div class="ans-primary" dir="auto">الإجابة الصحيحة: ' + esc(primaryAns) + '</div>';
+        html += '<div class="ans-primary" dir="ltr"><span style="opacity:0.75;font-weight:700;">Answer: </span>' + esc(primaryAns) + '</div>';
       }
       var enTerms = (q.acceptableAnswers || []).concat((q.occlusionMasks || []).map(function(m) { return m.label || ''; }));
       var arTerms = (q.occlusionMasks || []).map(function(m) { return m.labelAr || ''; });
@@ -3822,9 +3822,9 @@ export function generateStandaloneExamHtmlDocument(
       var statusBadge = '';
       if (showExp) {
         if (pendingSelf) {
-          statusBadge = '<span style="color:var(--info)">بانتظار التقييم الذاتي</span>';
+          statusBadge = '<span style="color:var(--info)">Pending Self-Grade</span>';
         } else {
-          statusBadge = '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ صحيح' : '✕ خطأ') + '</span>';
+          statusBadge = '<span style="color:' + (isOk ? '#10b981' : '#f43f5e') + '">' + (isOk ? '✓ Correct' : '✕ Wrong') + '</span>';
         }
       }
       return { bodyHtml: html, statusBadge: statusBadge, isOk: isOk };
@@ -3852,16 +3852,16 @@ export function generateStandaloneExamHtmlDocument(
         }
       }
       var html = '<div id="qcard-' + i + '" class="q-card">';
-      html += '<div class="q-meta" dir="rtl"><span>سؤال ' + (i + 1) + ' / ' + QUESTIONS.length + ' · ' + esc(typeLabel) + '</span><span id="qstatus-' + i + '">' + built.statusBadge + '</span></div>';
+      html += '<div class="q-meta" dir="ltr"><span>Q ' + (i + 1) + ' / ' + QUESTIONS.length + ' · ' + esc(typeLabel) + '</span><span id="qstatus-' + i + '">' + built.statusBadge + '</span></div>';
       if (qMasks.length > 0) {
-        html += '<div class="q-slide-pills" dir="rtl">';
+        html += '<div class="q-slide-pills" dir="ltr">';
         if (q.slideQuestionKind === 'identify') {
-          html += '<span class="q-pill q-pill-identify">🎯 تحديد على الصورة · Identify</span>';
+          html += '<span class="q-pill q-pill-identify">🎯 Identify</span>';
           if (q.targetNumbers && q.targetNumbers.length) {
-            html += '<span class="q-pill q-pill-target">المطلوب: ' + q.targetNumbers.map(function(n) { return '#' + n; }).join(' ، ') + '</span>';
+            html += '<span class="q-pill q-pill-target">Target: ' + q.targetNumbers.map(function(n) { return '#' + n; }).join(', ') + '</span>';
           }
         } else {
-          html += '<span class="q-pill q-pill-concept">🧠 سؤال فهم على العينة · Conceptual</span>';
+          html += '<span class="q-pill q-pill-concept">🧠 Conceptual</span>';
         }
         html += '</div>';
       }

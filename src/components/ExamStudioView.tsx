@@ -737,6 +737,7 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
         subjects={subjects}
         topics={topics}
         terms={terms}
+        scope={scope}
         existingQuestions={questions}
         onCommitQuestions={(merged, addedCount) => {
           persistQuestions(merged);
@@ -750,6 +751,7 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
         isOpen={isAiGuideOpen}
         onClose={() => setIsAiGuideOpen(false)}
         initialMode="questions"
+        questionScope={scope}
         showToast={showToast}
       />
 

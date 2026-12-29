@@ -44,7 +44,7 @@ export function normalizeOcclusionMasks(
   options?: NormalizeOcclusionOptions
 ): SlideOcclusionMask[] {
   if (!Array.isArray(rawInput) || rawInput.length === 0) return [];
-  const padPct = typeof options?.padBox2dPct === 'number' ? Math.max(0, options.padBox2dPct) : 0.25;
+  const padPct = typeof options?.padBox2dPct === 'number' ? Math.max(0, options.padBox2dPct) : 0.65;
 
   const parsed: SlideOcclusionMask[] = [];
 
@@ -304,9 +304,12 @@ export function resolveSlideQuestionMeta(question: {
     }
   }
 
-  // 3. Backward-compatible auto-extraction from question text (e.g. "Mask 1", "Mask #2", "#1", "المربع 1", "رقم 2")
+  // 3. Extract explicit mask numbers from question text (e.g. "#3 and #4", "Mask 1") and ALWAYS merge
+  // when explicit targetMaskIds wasn't set, so multi-target questions (#3 & #4) highlight ALL requested masks!
   const combinedText = `${question.questionEn || ''} ${question.questionAr || ''}`;
-  if (resolvedIds.length === 0 && masks.length > 0 && combinedText.trim()) {
+  const hasExplicitTargetArray = Array.isArray(question.targetMaskIds) && question.targetMaskIds.length > 0;
+  if (!hasExplicitTargetArray && masks.length > 0 && combinedText.trim()) {
+    const textIds: string[] = [];
     const patterns = [
       /\b(?:masks?|labels?|arrows?|pins?|markers?)\s*#?\s*(\d{1,2})\b/gi,
       /(?:^|[\s(])#(\d{1,2})(?=[\s),.:;؟،]|$)/g,
@@ -317,9 +320,13 @@ export function resolveSlideQuestionMeta(question: {
       while ((match = re.exec(combinedText)) !== null) {
         const idx = parseInt(match[1], 10) - 1;
         if (idx >= 0 && idx < masks.length) {
-          addId(masks[idx].id);
+          const id = masks[idx].id;
+          if (!textIds.includes(id)) textIds.push(id);
         }
       }
+    }
+    if (textIds.length > 0) {
+      for (const id of textIds) addId(id);
     }
   }
 

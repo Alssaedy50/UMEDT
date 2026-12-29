@@ -30,6 +30,7 @@ import { SlideOcclusionPrepModal } from './SlideOcclusionPrepModal';
 interface QuestionImportWorkflowModalProps {
   isOpen: boolean;
   onClose: () => void;
+  scope?: 'all' | 'theoretical' | 'practical_slides';
   blocks: MedicalBlock[];
   subjects: MedicalSubject[];
   topics: TopicArticle[];
@@ -43,6 +44,7 @@ interface QuestionImportWorkflowModalProps {
 export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalProps> = ({
   isOpen,
   onClose,
+  scope = 'all',
   blocks,
   subjects,
   topics,
@@ -180,7 +182,22 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
 
   const handleCommit = () => {
     if (stagedQuestions.length === 0) {
-      showToast('لا توجد أسئلة صالحة للحفظ.', 'info');
+      showToast('No valid questions to import.', 'info');
+      return;
+    }
+    const scopedQuestions =
+      scope === 'theoretical'
+        ? stagedQuestions.filter((q) => q.type !== 'image_based' && !q.imageUrl?.trim())
+        : scope === 'practical_slides'
+          ? stagedQuestions.filter((q) => q.type === 'image_based' || Boolean(q.imageUrl?.trim()))
+          : stagedQuestions;
+    if (scopedQuestions.length === 0) {
+      showToast(
+        scope === 'theoretical'
+          ? 'This file contains Practical Slides only — import it inside Practical Training > Slides.'
+          : 'This file contains Theory questions only — import it inside Exams Studio.',
+        'info'
+      );
       return;
     }
     const cleanBankName = customBankName.trim();
@@ -209,7 +226,7 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
       finalStandaloneLabel = `${rawBaseTitle} (${suffix})`;
     }
 
-    const preparedQuestions = stagedQuestions.map((q, idx) => {
+    const preparedQuestions = scopedQuestions.map((q, idx) => {
       if (targetTopicId) {
         return {
           ...q,
@@ -259,10 +276,10 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
         <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-              استيراد بنوك الأسئلة والاختبارات
+              {scope === 'practical_slides' ? 'Import Practical Slides (OSPE)' : scope === 'theoretical' ? 'Import Theory Questions' : 'Import Question Banks'}
             </h2>
             <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-              يدعم ملفات ZIP (مع صور السلايدات) · JSON · TXT · CSV أو اللصق المباشر
+              {scope === 'practical_slides' ? 'ZIP (with Slide Images) · JSON · Paste' : 'JSON · TXT · CSV · ZIP or Direct Paste'}
             </p>
           </div>
           <button
