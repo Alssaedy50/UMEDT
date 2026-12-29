@@ -1190,6 +1190,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
       ? termDomain.trim().length > 0 && parsedTermCount > 0
       : mode === 'mindmap'
       ? mindMapTopic.trim().length > 0
+      : useStandaloneBank
+      ? Boolean(standaloneBankName.trim() && effectiveQuestionCount > 0)
       : Boolean(
           selectedBlock &&
             selectedSubject &&
@@ -1230,7 +1232,7 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
         ? 'UMEDT_Global_Terms_Prompt_' + termsOutputFormat.toUpperCase() + '.txt'
         : mode === 'mindmap'
         ? 'UMEDT_Mind_Map_Prompt_' + slugify(mindMapTopic) + '.txt'
-        : 'UMEDT_Questions_Prompt_' + questionsOutputFormat.toUpperCase() + '_' + slugify(questionTopicId) + '.txt';
+        : 'UMEDT_Questions_Prompt_' + questionsOutputFormat.toUpperCase() + '_' + slugify(useStandaloneBank ? standaloneBankName : questionTopicId) + '.txt';
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);
@@ -1242,7 +1244,9 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
     topicTitleEn.trim() ||
       topicTitleAr.trim() ||
       extraInstructions.trim() ||
-      mindMapTopic.trim()
+      mindMapTopic.trim() ||
+      standaloneBankName.trim() ||
+      extraQuestionNotes.trim()
   );
 
   if (!isOpen) return null;
@@ -1715,60 +1719,25 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3">
+            <div dir="ltr" className="rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3 text-left">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-extrabold">Generate Questions for Saved Topic</h3>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {useStandaloneBank ? 'Standalone Question Bank' : 'Questions for Saved Topic'}
+                </h3>
                 <button
                   type="button"
                   onClick={() => setActiveOptionsPopup('questions')}
                   className="min-h-9 px-3 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  Difficulty & Types
+                  <span>Difficulty & Types ({activeQuestionTypes.length})</span>
                 </button>
               </div>
-              <div className="grid sm:grid-cols-2 gap-3">
-                <label className="space-y-1 block">
-                  <span className="text-xs font-bold">Existing Block *</span>
-                  <select
-                    dir="auto"
-                    value={selectedBlockId}
-                    onChange={(event) => {
-                      setSelectedBlockId(event.target.value);
-                      setSelectedSubjectId('');
-                    }}
-                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
-                  >
-                    <option value="">Select a saved block</option>
-                    {blocks.map((block) => (
-                      <option key={block.id} value={block.id}>
-                        {block.code} — {block.titleEn || block.titleAr}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1 block">
-                  <span className="text-xs font-bold">Existing Subject *</span>
-                  <select
-                    dir="auto"
-                    value={selectedSubjectId}
-                    onChange={(event) => setSelectedSubjectId(event.target.value)}
-                    disabled={!selectedBlockId}
-                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-50"
-                  >
-                    <option value="">Select a subject in this block</option>
-                    {availableSubjects.map((subject) => (
-                      <option key={subject.id} value={subject.id}>
-                        {subject.code} — {subject.titleEn || subject.titleAr}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
 
+              {/* 1. Bank Scope Toggle FIRST */}
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
                 <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300 block">
-                  نطاق بنك الأسئلة (Bank Scope):
+                  Question Bank Scope
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -1776,31 +1745,34 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     onClick={() => setUseStandaloneBank(false)}
                     className={`min-h-9 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
                       !useStandaloneBank
-                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    مرتبط بموضوع / مادة
+                    Linked to Topic
                   </button>
                   <button
                     type="button"
                     onClick={() => setUseStandaloneBank(true)}
                     className={`min-h-9 px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
                       useStandaloneBank
-                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    بنك مستقل (بدون موضوع)
+                    Standalone Bank
                   </button>
                 </div>
+
                 {useStandaloneBank && (
                   <label className="space-y-1 block pt-1">
-                    <span className="text-xs font-bold">اسم البنك المستقل (Bank Title) *</span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Standalone Bank Title <span className="text-rose-500">*</span>
+                    </span>
                     <MobileSafeInput
                       value={standaloneBankName}
                       onValueChange={setStandaloneBankName}
-                      placeholder="مثال: CVS Pathology Lab — Practical Spotters"
+                      placeholder="e.g. Anatomy Lab Pre-Exam — Practical Spotters"
                       className="w-full min-h-11 rounded-xl border border-emerald-500/40 bg-white dark:bg-slate-900 px-3 text-sm"
                       dir="auto"
                     />
@@ -1808,67 +1780,156 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 )}
               </div>
 
+              {/* 2. Hierarchy Fields (ONLY shown in Linked-to-Topic mode) */}
               {!useStandaloneBank && (
                 <>
-              {availableTopicsForSubject.length > 0 ? (
-                <label className="space-y-1 block">
-                  <span className="text-xs font-bold">Pick from saved topics (auto-fills ID and title)</span>
-                  <select
-                    dir="auto"
-                    value={availableTopicsForSubject.some((tp) => tp.id === questionTopicId) ? questionTopicId : ''}
-                    onChange={(event) => {
-                      const picked = availableTopicsForSubject.find((tp) => tp.id === event.target.value);
-                      if (picked) {
-                        setQuestionTopicId(picked.id);
-                        setTopicTitleEn(picked.titleEn || picked.titleAr || '');
-                      }
-                    }}
-                    className="w-full min-h-11 rounded-xl border border-emerald-500/40 bg-emerald-500/5 dark:bg-slate-950 px-3 text-sm"
-                  >
-                    <option value="">— Select a saved topic —</option>
-                    {availableTopicsForSubject.map((tp) => (
-                      <option key={tp.id} value={tp.id}>
-                        {tp.titleEn || tp.titleAr} ({tp.id})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <label className="space-y-1 block">
+                      <span className="text-xs font-bold">
+                        Existing Block <span className="text-rose-500">*</span>
+                      </span>
+                      <select
+                        dir="auto"
+                        value={selectedBlockId}
+                        onChange={(event) => {
+                          setSelectedBlockId(event.target.value);
+                          setSelectedSubjectId('');
+                        }}
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
+                      >
+                        <option value="">Select a saved block</option>
+                        {blocks.map((block) => (
+                          <option key={block.id} value={block.id}>
+                            {block.code} — {block.titleEn || block.titleAr}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1 block">
+                      <span className="text-xs font-bold">
+                        Existing Subject <span className="text-rose-500">*</span>
+                      </span>
+                      <select
+                        dir="auto"
+                        value={selectedSubjectId}
+                        onChange={(event) => setSelectedSubjectId(event.target.value)}
+                        disabled={!selectedBlockId}
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-50"
+                      >
+                        <option value="">Select a subject in this block</option>
+                        {availableSubjects.map((subject) => (
+                          <option key={subject.id} value={subject.id}>
+                            {subject.code} — {subject.titleEn || subject.titleAr}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
 
-              <div className="grid sm:grid-cols-2 gap-3">
-                <label className="space-y-1 block">
-                  <span className="text-xs font-bold">Existing Topic ID (topicId) *</span>
-                  <MobileSafeInput
-                    value={questionTopicId}
-                    onValueChange={setQuestionTopicId}
-                    placeholder="Paste or pick existing topic ID"
-                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left"
-                    dir="ltr"
-                  />
-                </label>
-                <label className="space-y-1 block">
-                  <span className="text-xs font-bold">Topic Title for Question Scope *</span>
-                  <MobileSafeInput
-                    value={topicTitleEn}
-                    onValueChange={setTopicTitleEn}
-                    placeholder="e.g. Acute Coronary Syndrome"
-                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left"
-                    dir="auto"
-                  />
-                </label>
-              </div>
+                  {availableTopicsForSubject.length > 0 ? (
+                    <label className="space-y-1 block">
+                      <span className="text-xs font-bold">Pick from saved topics (auto-fills ID and title)</span>
+                      <select
+                        dir="auto"
+                        value={availableTopicsForSubject.some((tp) => tp.id === questionTopicId) ? questionTopicId : ''}
+                        onChange={(event) => {
+                          const picked = availableTopicsForSubject.find((tp) => tp.id === event.target.value);
+                          if (picked) {
+                            setQuestionTopicId(picked.id);
+                            setTopicTitleEn(picked.titleEn || picked.titleAr || '');
+                          }
+                        }}
+                        className="w-full min-h-11 rounded-xl border border-emerald-500/40 bg-emerald-500/5 dark:bg-slate-950 px-3 text-sm"
+                      >
+                        <option value="">— Select a saved topic —</option>
+                        {availableTopicsForSubject.map((tp) => (
+                          <option key={tp.id} value={tp.id}>
+                            {tp.titleEn || tp.titleAr} ({tp.id})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <label className="space-y-1 block">
+                      <span className="text-xs font-bold">
+                        Existing Topic ID (topicId) <span className="text-rose-500">*</span>
+                      </span>
+                      <MobileSafeInput
+                        value={questionTopicId}
+                        onValueChange={setQuestionTopicId}
+                        placeholder="Paste or pick existing topic ID"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left"
+                        dir="ltr"
+                      />
+                    </label>
+                    <label className="space-y-1 block">
+                      <span className="text-xs font-bold">
+                        Topic Title for Question Scope <span className="text-rose-500">*</span>
+                      </span>
+                      <MobileSafeInput
+                        value={topicTitleEn}
+                        onValueChange={setTopicTitleEn}
+                        placeholder="e.g. Acute Coronary Syndrome"
+                        className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-left"
+                        dir="auto"
+                      />
+                    </label>
+                  </div>
                 </>
               )}
 
-              <div className="space-y-2 pt-1">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Questions Data Output Format
+              {/* 3. Live Active Settings Summary Strip (tap to customize) */}
+              <button
+                type="button"
+                onClick={() => setActiveOptionsPopup('questions')}
+                className="w-full text-left rounded-xl bg-slate-50/80 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 px-2.5 py-2 flex flex-wrap items-center gap-1.5 hover:border-emerald-500/50 transition-colors"
+              >
+                {activeQuestionTypes.map((qt) => (
+                  <span
+                    key={qt}
+                    className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25"
+                  >
+                    {qt === 'single_choice'
+                      ? 'MCQ'
+                      : qt === 'multiple_select'
+                      ? 'Multi-Select'
+                      : qt === 'true_false'
+                      ? 'True/False'
+                      : qt === 'matching'
+                      ? 'Matching'
+                      : qt === 'fill_blank'
+                      ? 'Fill Blank'
+                      : qt === 'short_answer'
+                      ? 'Short Answer'
+                      : 'Slide Spotters'}
+                  </span>
+                ))}
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  {questionLanguageMode === 'bilingual'
+                    ? 'Bilingual'
+                    : questionLanguageMode === 'en_ar_exp'
+                    ? 'EN + AR Exp'
+                    : 'EN Only'}
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {questionSourceMode === 'attached_only' && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    Attached Files Only
+                  </span>
+                )}
+              </button>
+
+              {/* 4. Compact 3-Column Output Format Selector */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                  Output Format
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: 'text' as QuestionsOutputFormat, label: 'JSON Text (Paste)', icon: FileText },
-                    { id: 'json' as QuestionsOutputFormat, label: 'JSON File (.json)', icon: FileJson },
-                    { id: 'zip' as QuestionsOutputFormat, label: 'ZIP Archive (.zip)', icon: FileArchive }
+                    { id: 'text' as QuestionsOutputFormat, label: 'JSON Text', icon: FileText },
+                    { id: 'json' as QuestionsOutputFormat, label: 'JSON File', icon: FileJson },
+                    { id: 'zip' as QuestionsOutputFormat, label: 'ZIP (.zip)', icon: FileArchive }
                   ].map((opt) => {
                     const IconComp = opt.icon;
                     const active = questionsOutputFormat === opt.id;
@@ -1878,20 +1939,21 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         type="button"
                         onClick={() => setQuestionsOutputFormat(opt.id)}
                         className={
-                          'rounded-xl border p-2.5 text-left transition-all flex items-center gap-2 ' +
+                          'rounded-xl border px-2 py-2.5 text-center transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 ' +
                           (active
-                            ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                            ? 'border-emerald-500 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
                             : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 text-slate-700 dark:text-slate-300')
                         }
                       >
                         <IconComp className="w-4 h-4 shrink-0" />
-                        <span className="text-xs font-extrabold">{opt.label}</span>
+                        <span className="text-[11px] font-extrabold leading-tight">{opt.label}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
+              {/* 5. Question Count + Interactive Difficulty Button */}
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
                   <span className="text-xs font-bold">Question Count (1–100)</span>
@@ -1904,10 +1966,14 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                     className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
                   />
                 </label>
-                <div className="flex items-end">
-                  <div className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold flex items-center justify-between bg-slate-50 dark:bg-slate-950">
-                    <span>Difficulty:</span>
-                    <span className="text-emerald-600 dark:text-emerald-400">
+                <div className="space-y-1 flex flex-col justify-end">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400">Difficulty</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveOptionsPopup('questions')}
+                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500/60 px-3 py-2 text-xs font-bold flex items-center justify-between bg-slate-50 dark:bg-slate-950 transition-colors"
+                  >
+                    <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">
                       {questionsDifficulty === 'mixed'
                         ? 'Mixed'
                         : questionsDifficulty === 'easy'
@@ -1916,18 +1982,20 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                         ? 'Medium'
                         : 'Hard'}
                     </span>
-                  </div>
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
                 </div>
               </div>
-              {selectedBlock && selectedSubject ? (
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+
+              {!useStandaloneBank && selectedBlock && selectedSubject ? (
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-mono">
                   IDs used: {selectedBlock.id} / {selectedSubject.id}
                 </p>
               ) : null}
             </div>
           )}
 
-          <section className="rounded-2xl bg-slate-950 text-slate-100 p-3 sm:p-4 space-y-3">
+          <section dir="ltr" className="rounded-2xl bg-slate-950 text-slate-100 p-3 sm:p-4 space-y-3 text-left">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <div className="text-sm font-extrabold">
@@ -1969,6 +2037,8 @@ export const AiContentGuideModal: React.FC<AiContentGuideModalProps> = ({
                 ? 'Enter the terminology domain and desired count to generate the final prompt.'
                 : mode === 'mindmap'
                 ? 'Enter a mind map title to generate the official prompt.'
+                : useStandaloneBank
+                ? 'Enter a standalone bank title and question count (1–100) to generate the final prompt.'
                 : 'Select a block and subject, then pick or enter a topicId, topic title, and question count.'}
             </pre>
             <div className="flex flex-wrap gap-2">
