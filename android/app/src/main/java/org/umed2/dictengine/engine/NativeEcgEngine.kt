@@ -37,7 +37,7 @@ object NativeEcgEngine {
     private fun round2(v: Double): Double = (v * 100.0).roundToInt() / 100.0
     private fun round4(v: Double): Double = (v * 10000.0).roundToInt() / 10000.0
 
-    private fun detectGridPitchPx(profile: FloatArray, minLag: Int, maxLag: Int): Pair<Float, Double> {
+    private fun detectGridPitchPx(profile: FloatArray, minLag: Int, maxLag: Int, minCorr: Double = 0.28): Pair<Float, Double> {
         val n = profile.size
         if (n < 120 || maxLag <= minLag) return Pair(-1f, 0.0)
         var mean = 0.0
@@ -66,7 +66,7 @@ object NativeEcgEngine {
                 bestLag = lag
             }
         }
-        if (bestLag > 0 && bestCorr >= 0.28) {
+        if (bestLag > 0 && bestCorr >= minCorr) {
             // Harmonic aliasing guard: if lag/2 or lag/3 is a strong fundamental peak, snap to it
             for (div in intArrayOf(3, 2)) {
                 val sub = bestLag / div
@@ -179,19 +179,32 @@ object NativeEcgEngine {
                 cropped
             }
 
-            // Step 1: Adaptive background luminance + multi-color grid suppression + 2D grid profiles
-            var lumSum = 0.0
-            var lumCount = 0
+            // Step 1: Adaptive paper-color & Red-Channel grid-free ink extraction + 2D grid profiles
             val sampleStep = max(1, (w * h) / 3600)
+            val lumSamples = FloatArray(min(4096, (w * h) / sampleStep + 2))
+            val redSamples = FloatArray(lumSamples.size)
+            var sCnt = 0
+            var pinkPixels = 0
             var pi = 0
-            while (pi < pixels.size) {
+            while (pi < pixels.size && sCnt < lumSamples.size) {
                 val c = pixels[pi]
-                lumSum += 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
-                lumCount++
+                val r = Color.red(c)
+                val g = Color.green(c)
+                val b = Color.blue(c)
+                lumSamples[sCnt] = 0.299f * r + 0.587f * g + 0.114f * b
+                redSamples[sCnt] = r.toFloat()
+                if (r - g > 12 && r > 140) pinkPixels++
+                sCnt++
                 pi += sampleStep
             }
-            val bgLum = if (lumCount > 0) (lumSum / lumCount).toFloat().coerceIn(130f, 245f) else 210f
-            val darkThresh = (bgLum * 0.68f).coerceIn(95f, 160f)
+            if (sCnt > 4) {
+                lumSamples.sort(0, sCnt)
+                redSamples.sort(0, sCnt)
+            }
+            val bgLum = if (sCnt > 4) lumSamples[(sCnt * 0.85f).toInt().coerceIn(0, sCnt - 1)].coerceIn(135f, 248f) else 210f
+            val bgRed = if (sCnt > 4) redSamples[(sCnt * 0.85f).toInt().coerceIn(0, sCnt - 1)].coerceIn(145f, 252f) else 225f
+            val isPinkPaper = sCnt > 10 && (pinkPixels.toFloat() / sCnt.toFloat()) > 0.14f
+            val darkThresh = (bgLum * 0.74f).coerceIn(100f, 175f)
 
             val ink = FloatArray(w * h)
             val rowEnergy = FloatArray(h)
@@ -215,14 +228,15 @@ object NativeEcgEngine {
                     val lum = 0.299f * r + 0.587f * g + 0.114f * b
 
                     val redExcess = r - (g + b) * 0.5f
-                    val isRedPinkGrid = (r - g > 16 && r - b > 12 && lum > 72f)
+                    val isRedPinkGrid = (r - g > 14 && r - b > 10 && lum > 72f)
+                    val isRedAnnotation = (r - g > 36 && r - b > 30 && r > 95)
                     val isGreenCyanGrid = ((g - r > 18 || b - r > 22) && lum > 85f)
 
                     val maxCh = max(r, max(g, b))
                     val minCh = min(r, min(g, b))
                     val saturation = maxCh - minCh
 
-                    if (isRedPinkGrid && redExcess > 14f) {
+                    if (isRedPinkGrid && redExcess > 12f) {
                         gridColProfile[x] += redExcess
                         gRowSum += redExcess
                         colorGridEnergy += redExcess.toDouble()
@@ -239,17 +253,23 @@ object NativeEcgEngine {
                         grayGRowSum += faintGrid
                     }
 
+                    // On red/pink ECG paper, Red channel R is blind to the pink grid while thin 1px black/gray QRS spikes drop R sharply!
                     val score = when {
-                        isRedPinkGrid || isGreenCyanGrid -> 0f
+                        isRedAnnotation || isGreenCyanGrid -> 0f
+                        isPinkPaper -> {
+                            val redDrop = bgRed - 16f - r.toFloat()
+                            if (redDrop > 0f) (redDrop * 2.5f).coerceIn(0f, 255f) else 0f
+                        }
+                        isRedPinkGrid -> 0f
                         lum < darkThresh -> {
                             val darkness = (darkThresh - lum) / max(1f, darkThresh)
-                            val neutralBoost = if (saturation < 42) 1.35f else 0.9f
-                            (darkness * 220f * neutralBoost).coerceIn(0f, 255f)
+                            val neutralBoost = if (saturation < 42) 1.35f else 0.95f
+                            (darkness * 230f * neutralBoost).coerceIn(0f, 255f)
                         }
                         else -> 0f
                     }
                     ink[rowOff + x] = score
-                    if (score > 28f && x >= marginX && x < w - marginX) {
+                    if (score > 26f && x >= marginX && x < w - marginX) {
                         rSum += score
                     }
                 }
@@ -275,8 +295,9 @@ object NativeEcgEngine {
             )
             val (candPxMmY, _) = detectGridPitchPx(
                 activeRowProfile,
-                max(8, (h / 55.0).roundToInt()),
-                min(h / 4, (h / 6.0).roundToInt())
+                max(8, (h / 60.0).roundToInt()),
+                min(h / 4, (h / 5.0).roundToInt()),
+                0.21
             )
 
             var gridCalibrated = false
@@ -404,23 +425,64 @@ object NativeEcgEngine {
                 return errorJson("No clear ECG waveform detected. Adjust Crop or Tilt to isolate one lead.")
             }
 
+            // Estimate dominant continuous ECG baseline state inside the band
+            val bestStatesBuf = IntArray(w)
+            var bsCnt = 0
+            for (x in 0 until w) {
+                val xOff = x * states
+                var bS = -1
+                var bV = 24f
+                for (s in 0 until states) {
+                    val v = colInk[xOff + s]
+                    if (v > bV) {
+                        bV = v
+                        bS = s
+                    }
+                }
+                if (bS >= 0) bestStatesBuf[bsCnt++] = bS
+            }
+            if (bsCnt > 2) bestStatesBuf.sort(0, bsCnt)
+            val baseState = if (bsCnt > 2) bestStatesBuf[bsCnt / 2].toFloat() else (states / 2f)
+
+            // Suppress disconnected printed lead labels (e.g. aVL, V2, V5) that sit away from baseline
+            // Printed text forms wide horizontal dense ink clusters (>= 6 dark cols in 11-col window), whereas QRS spikes are narrow (1-3 cols)
+            val labelDistThresh = max(5f, states * 0.16f)
+            val rowRun = IntArray(w)
+            for (s in 0 until states) {
+                if (abs(s - baseState) >= labelDistThresh) {
+                    var winSum = 0
+                    for (x in 0 until w) {
+                        val dark = if (colInk[x * states + s] > 42f) 1 else 0
+                        rowRun[x] = dark
+                        winSum += dark
+                        if (x >= 11) winSum -= rowRun[x - 11]
+                        if (winSum >= 6) {
+                            val clearStart = max(0, x - 10)
+                            for (cx in clearStart..x) {
+                                colInk[cx * states + s] = 0f
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sharp-QRS Viterbi DP: piecewise-linear capped jump penalty so thin 1-2px R/S peaks are climbed cleanly!
             val dpPrev = FloatArray(states)
             val dpCurr = FloatArray(states)
             val backPtr = ShortArray(w * states)
-            val midState = states / 2f
             for (s in 0 until states) {
-                dpPrev[s] = colInk[s] - 0.8f * abs(s - midState)
+                dpPrev[s] = colInk[s] - 0.5f * abs(s - baseState)
             }
 
-            val maxJump = min(26, max(10, (states * 0.30f).roundToInt()))
-            val jumpPenalty = 2.5f
-            val blankStepPenalty = 5.5f
+            val maxJump = min(30, max(12, (states * 0.45f).roundToInt()))
+            val jumpPenalty = 0.9f
+            val blankStepPenalty = 4.2f
 
             for (x in 1 until w) {
                 val xOff = x * states
                 var colHasInk = false
                 for (s in 0 until states) {
-                    if (colInk[xOff + s] > 28f) {
+                    if (colInk[xOff + s] > 22f) {
                         colHasInk = true
                         break
                     }
@@ -428,14 +490,15 @@ object NativeEcgEngine {
                 val pen = if (colHasInk) jumpPenalty else blankStepPenalty
 
                 for (s in 0 until states) {
-                    val emit = colInk[xOff + s]
+                    val emit = colInk[xOff + s] - 0.12f * abs(s - baseState)
                     val pStart = max(0, s - maxJump)
                     val pEnd = min(states - 1, s + maxJump)
                     var bestVal = -1e12f
                     var bestPrev = s
                     for (p in pStart..pEnd) {
                         val diff = abs(s - p)
-                        val cost = dpPrev[p] - pen * diff - (if (diff > 6) 0.12f * diff * diff else 0f)
+                        val jumpCost = if (diff <= 6) pen * diff else pen * 6f + 0.25f * (diff - 6)
+                        val cost = dpPrev[p] - jumpCost
                         if (cost > bestVal) {
                             bestVal = cost
                             bestPrev = p
@@ -553,7 +616,7 @@ object NativeEcgEngine {
             activeInt.sort()
             val intP99 = if (activeInt.isNotEmpty()) activeInt[(activeInt.size * 0.99f).toInt().coerceIn(0, activeInt.size - 1)] else 1f
             val meanInt = if (activeInt.isNotEmpty()) activeInt.average().toFloat() else 0f
-            val threshold = meanInt + (intP99 - meanInt) * 0.30f
+            val threshold = meanInt + (intP99 - meanInt) * 0.22f
 
             val minPeakDistPx = max(10, (pxPerMmX * 6.0f).roundToInt())
             val rawPeaks = mutableListOf<Int>()
@@ -571,7 +634,7 @@ object NativeEcgEngine {
                             bestX = k
                         }
                     }
-                    if (bestAmp >= 2.0f) {
+                    if (bestAmp >= 1.6f) {
                         if (rawPeaks.isEmpty() || bestX - rawPeaks.last() >= minPeakDistPx) {
                             rawPeaks.add(bestX)
                         } else if (bestAmp > abs(signalMm[rawPeaks.last()])) {

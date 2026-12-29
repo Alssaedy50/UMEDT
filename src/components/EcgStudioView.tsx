@@ -413,6 +413,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       });
       setAnalysis(res);
       if (res.ok) {
+        if (!applyCrop) {
+          setCropTopPct(Math.max(0, Math.min(85, Math.round(res.bandTopRatio * 100))));
+          setCropBottomPct(Math.max(15, Math.min(100, Math.round(res.bandBottomRatio * 100))));
+          setCropLeftPct(Math.max(0, Math.min(80, Math.round((res.cropLeftRatio ?? 0) * 100))));
+          setCropRightPct(Math.max(20, Math.min(100, Math.round((res.cropRightRatio ?? 1) * 100))));
+        }
         const primaryCond = ECG_CONDITIONS.find((c) => c.id === res.suspectedPatterns?.[0]);
         setSaveTitle(primaryCond ? `${primaryCond.nameEn} (Scanned)` : 'Scanned ECG Strip');
         setScannerDisplayMode('digitized');
