@@ -20,6 +20,10 @@ interface FocusedLeadBox {
   h: number;
 }
 
+interface NativeOrientationBridge {
+  setScreenOrientation?: (mode: 'landscape' | 'portrait' | 'unspecified') => void;
+}
+
 export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   strip,
   showCalipersDefault = false,
@@ -31,26 +35,43 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const [hideCalc, setHideCalc] = useState(hideAutoCalcInExam);
   const [fullscreenLandscape, setFullscreenLandscape] = useState(false);
   const [focusedLead, setFocusedLead] = useState<FocusedLeadBox | null>(null);
-  const [isPortraitViewport, setIsPortraitViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : true
-  );
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 390,
+    h: typeof window !== 'undefined' ? window.innerHeight : 844
+  }));
 
-  // Automatic 2-finger pinch zoom & double-tap zoom (no manual zoom buttons)
+  // Unified zero-jitter Pointer Events zoom/pan state (no Touch+Pointer collision)
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isInteracting, setIsInteracting] = useState(false);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const lastTapRef = useRef(0);
-  const pinchRef = useRef<{ dist: number; startScale: number } | null>(null);
-  const panDragRef = useRef<{ x: number; y: number; startX: number; startY: number } | null>(null);
+
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStateRef = useRef<{
+    startDist: number;
+    startScale: number;
+    startMidX: number;
+    startMidY: number;
+    startPanX: number;
+    startPanY: number;
+  } | null>(null);
+  const panStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    moved: boolean;
+  } | null>(null);
+  const tapMetaRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
 
   const colWidthMm = (strip.widthMm - 10) / 4;
   const rowHeightMm = strip.layout === '12lead' ? strip.heightMm / 4 : strip.heightMm;
 
   const activeViewBox = useMemo(() => {
-    if (focusedLead) {
-      return focusedLead;
-    }
+    if (focusedLead) return focusedLead;
     return {
       leadName: strip.layout === '12lead' ? '12-Lead' : 'Lead II',
       x: 0,
@@ -62,9 +83,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
   const [pinA, setPinA] = useState<number>(() => Math.min(strip.widthMm - 25, 35));
   const [pinB, setPinB] = useState<number>(() => Math.min(strip.widthMm - 10, 55));
-  const [draggingPin, setDraggingPin] = useState<'A' | 'B' | null>(null);
+  const draggingPinRef = useRef<{ pin: 'A' | 'B'; pointerId: number } | null>(null);
 
-  // Reset focus & smart caliper defaults cleanly whenever the strip or focused lead changes
   useEffect(() => {
     setFocusedLead(null);
     setScale(1);
@@ -88,28 +108,46 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
   useEffect(() => {
     const onResize = () => {
-      setIsPortraitViewport(window.innerHeight > window.innerWidth);
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
     };
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
   }, []);
 
-  // Attempt native screen orientation lock when entering Fullscreen Landscape (with seamless CSS fallback)
+  // True Native Android Hardware Landscape rotation (with web screen.orientation + fixed CSS fallback)
   useEffect(() => {
     if (!fullscreenLandscape) return;
+    const bridge = (window as unknown as { UMEDAndroidBridge?: NativeOrientationBridge })
+      .UMEDAndroidBridge;
     const orientationApi = (
       screen as unknown as { orientation?: { lock?: (o: string) => Promise<void>; unlock?: () => void } }
     ).orientation;
+
+    try {
+      bridge?.setScreenOrientation?.('landscape');
+    } catch {
+      // Ignore native bridge error
+    }
     try {
       orientationApi?.lock?.('landscape')?.catch(() => {});
     } catch {
-      // Fallback to CSS rotated full-screen landscape
+      // Ignore web lock error
     }
+
     return () => {
+      try {
+        bridge?.setScreenOrientation?.('unspecified');
+      } catch {
+        // Ignore native unlock error
+      }
       try {
         orientationApi?.unlock?.();
       } catch {
-        // Ignore unlock errors
+        // Ignore web unlock error
       }
     };
   }, [fullscreenLandscape]);
@@ -117,25 +155,38 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   useAndroidBackHandler(
     fullscreenLandscape,
     () => {
+      setScale(1);
+      setPan({ x: 0, y: 0 });
       setFullscreenLandscape(false);
     },
     BACK_PRIORITY.MODAL
   );
 
-  const caliperStats = useMemo(() => {
-    const distMm = Math.abs(pinB - pinA);
-    const largeBoxes = distMm / 5;
-    const ms = Math.round(distMm * 40);
-    const bpm = distMm > 1.5 ? Math.round(1500 / distMm) : 0;
-    return {
-      distMm: Number(distMm.toFixed(1)),
-      largeBoxes: Number(largeBoxes.toFixed(2)),
-      ms,
-      bpm
-    };
-  }, [pinA, pinB]);
+  const isPortraitViewport = viewport.h > viewport.w;
+  const isCssRotated = fullscreenLandscape && isPortraitViewport;
 
-  const clientPointToMm = (clientX: number, clientY: number, isCssRotated: boolean): number => {
+  const clampPan = (nx: number, ny: number, targetScale: number) => {
+    if (targetScale <= 1.02) return { x: 0, y: 0 };
+    const el = containerRef.current;
+    const cw = el?.clientWidth || (isCssRotated ? viewport.h : viewport.w);
+    const ch = el?.clientHeight || (isCssRotated ? viewport.w : 220);
+    const maxX = ((targetScale - 1) * cw) / 2;
+    const maxY = ((targetScale - 1) * ch) / 2;
+    return {
+      x: Math.max(-maxX, Math.min(maxX, nx)),
+      y: Math.max(-maxY, Math.min(maxY, ny))
+    };
+  };
+
+  const mapDeltaToLocal = (rawDx: number, rawDy: number) => {
+    // When container is rotated +90deg clockwise in CSS fallback, screen +Y maps to local +X, screen -X maps to local +Y
+    if (isCssRotated) {
+      return { dx: rawDy, dy: -rawDx };
+    }
+    return { dx: rawDx, dy: rawDy };
+  };
+
+  const clientPointToMm = (clientX: number, clientY: number): number => {
     const svg = svgRef.current;
     if (!svg) return activeViewBox.x + 15;
     const rect = svg.getBoundingClientRect();
@@ -150,8 +201,6 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     const mm = activeViewBox.x + rel * activeViewBox.w;
     return Math.max(activeViewBox.x + 1, Math.min(activeViewBox.x + activeViewBox.w - 1, mm));
   };
-
-  const isCssRotated = fullscreenLandscape && isPortraitViewport;
 
   const focusSingleLead = (lead: EcgLeadTrace) => {
     if (strip.layout !== '12lead') return;
@@ -178,91 +227,157 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     setPan({ x: 0, y: 0 });
   };
 
-  const handlePointerDownSvg = (e: React.PointerEvent<SVGSVGElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // 2 fingers -> pure pinch-zoom + 2-finger pan (immediately cancels 1-finger pan/caliper/double-tap)
+    if (activePointersRef.current.size === 2) {
+      draggingPinRef.current = null;
+      panStateRef.current = null;
+      tapMetaRef.current = { time: 0, x: 0, y: 0 };
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchStateRef.current = {
+        startDist: Math.max(12, dist),
+        startScale: scale,
+        startMidX: (pts[0].x + pts[1].x) / 2,
+        startMidY: (pts[0].y + pts[1].y) / 2,
+        startPanX: pan.x,
+        startPanY: pan.y
+      };
+      setIsInteracting(true);
+      return;
+    }
+
+    if (activePointersRef.current.size > 2) return;
+
+    // 1 finger: check Digital Caliper pins first
     if (calipersActive) {
-      const xMm = clientPointToMm(e.clientX, e.clientY, isCssRotated);
-      const hitRadius = Math.max(4, activeViewBox.w * 0.055);
+      const xMm = clientPointToMm(e.clientX, e.clientY);
+      const hitRadius = Math.max(4, activeViewBox.w * 0.06);
       const dA = Math.abs(xMm - pinA);
       const dB = Math.abs(xMm - pinB);
       if (Math.min(dA, dB) < hitRadius) {
-        e.stopPropagation();
-        (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
-        setDraggingPin(dA <= dB ? 'A' : 'B');
+        draggingPinRef.current = { pin: dA <= dB ? 'A' : 'B', pointerId: e.pointerId };
+        setIsInteracting(true);
         return;
       }
     }
 
+    // Double-tap zoom toggle (only if close in space & time)
     const now = Date.now();
-    if (now - lastTapRef.current < 280) {
-      lastTapRef.current = 0;
+    const tapDist = Math.hypot(e.clientX - tapMetaRef.current.x, e.clientY - tapMetaRef.current.y);
+    if (now - tapMetaRef.current.time < 280 && tapDist < 28) {
+      tapMetaRef.current = { time: 0, x: 0, y: 0 };
+      panStateRef.current = null;
       if (scale > 1.05) {
         setScale(1);
         setPan({ x: 0, y: 0 });
       } else {
         setScale(2.1);
+        setPan({ x: 0, y: 0 });
       }
       return;
     }
-    lastTapRef.current = now;
+    tapMetaRef.current = { time: now, x: e.clientX, y: e.clientY };
 
+    // Start 1-finger pan when zoomed
     if (scale > 1.05) {
-      panDragRef.current = { x: e.clientX, y: e.clientY, startX: pan.x, startY: pan.y };
+      panStateRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startPanX: pan.x,
+        startPanY: pan.y,
+        moved: false
+      };
+      setIsInteracting(true);
     }
   };
 
-  const handlePointerMoveSvg = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (draggingPin) {
-      const xMm = clientPointToMm(e.clientX, e.clientY, isCssRotated);
-      if (draggingPin === 'A') setPinA(Number(xMm.toFixed(1)));
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // 2-finger pinch zoom + simultaneous midpoint pan
+    if (activePointersRef.current.size === 2 && pinchStateRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+
+      const ratio = dist / pinchStateRef.current.startDist;
+      const nextScale = Math.max(1, Math.min(4.0, Number((pinchStateRef.current.startScale * ratio).toFixed(3))));
+      const { dx, dy } = mapDeltaToLocal(
+        midX - pinchStateRef.current.startMidX,
+        midY - pinchStateRef.current.startMidY
+      );
+      setScale(nextScale);
+      setPan(
+        clampPan(
+          pinchStateRef.current.startPanX + dx,
+          pinchStateRef.current.startPanY + dy,
+          nextScale
+        )
+      );
+      return;
+    }
+
+    // Caliper drag
+    if (draggingPinRef.current && draggingPinRef.current.pointerId === e.pointerId) {
+      const xMm = clientPointToMm(e.clientX, e.clientY);
+      if (draggingPinRef.current.pin === 'A') setPinA(Number(xMm.toFixed(1)));
       else setPinB(Number(xMm.toFixed(1)));
       return;
     }
-    if (panDragRef.current && scale > 1.05) {
-      const rawDx = e.clientX - panDragRef.current.x;
-      const rawDy = e.clientY - panDragRef.current.y;
-      const dx = isCssRotated ? rawDy : rawDx;
-      const dy = isCssRotated ? -rawDx : rawDy;
-      const maxX = ((scale - 1) * (containerRef.current?.clientWidth || 320)) / 2;
-      const maxY = ((scale - 1) * (containerRef.current?.clientHeight || 180)) / 2;
-      setPan({
-        x: Math.max(-maxX, Math.min(maxX, panDragRef.current.startX + dx)),
-        y: Math.max(-maxY, Math.min(maxY, panDragRef.current.startY + dy))
-      });
-    }
-  };
 
-  const handlePointerUpSvg = () => {
-    setDraggingPin(null);
-    panDragRef.current = null;
-  };
-
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchRef.current = { dist: Math.hypot(dx, dy), startScale: scale };
-    }
-  };
-
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 2 && pinchRef.current) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      if (pinchRef.current.dist > 10) {
-        const nextScale = Math.max(
-          1,
-          Math.min(3.8, pinchRef.current.startScale * (dist / pinchRef.current.dist))
-        );
-        setScale(Number(nextScale.toFixed(2)));
-        if (nextScale <= 1.02) setPan({ x: 0, y: 0 });
+    // 1-finger pan
+    if (panStateRef.current && panStateRef.current.pointerId === e.pointerId && scale > 1.05) {
+      const rawDx = e.clientX - panStateRef.current.startX;
+      const rawDy = e.clientY - panStateRef.current.startY;
+      if (Math.hypot(rawDx, rawDy) > 4) {
+        panStateRef.current.moved = true;
       }
+      const { dx, dy } = mapDeltaToLocal(rawDx, rawDy);
+      setPan(
+        clampPan(
+          panStateRef.current.startPanX + dx,
+          panStateRef.current.startPanY + dy,
+          scale
+        )
+      );
     }
   };
 
-  const handleTouchEnd = () => {
-    pinchRef.current = null;
+  const handlePointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (draggingPinRef.current?.pointerId === e.pointerId) {
+      draggingPinRef.current = null;
+    }
+    if (panStateRef.current?.pointerId === e.pointerId) {
+      panStateRef.current = null;
+    }
+    if (activePointersRef.current.size < 2) {
+      pinchStateRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      setIsInteracting(false);
+    }
   };
+
+  const caliperStats = useMemo(() => {
+    const distMm = Math.abs(pinB - pinA);
+    const largeBoxes = distMm / 5;
+    const ms = Math.round(distMm * 40);
+    const bpm = distMm > 1.5 ? Math.round(1500 / distMm) : 0;
+    return {
+      distMm: Number(distMm.toFixed(1)),
+      largeBoxes: Number(largeBoxes.toFixed(2)),
+      ms,
+      bpm
+    };
+  }, [pinA, pinB]);
 
   const gridIdSmall = `ecg-gs-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
   const gridIdLarge = `ecg-gl-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
@@ -271,29 +386,30 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const renderEcgSvg = () => (
     <div
       ref={containerRef}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUpOrCancel}
+      onPointerCancel={handlePointerUpOrCancel}
       className={`relative w-full overflow-hidden touch-none flex items-center justify-center ${
-        fullscreenLandscape ? 'flex-1 h-full' : ''
+        fullscreenLandscape ? 'flex-1 min-h-0 h-full' : ''
       }`}
     >
       <div
-        className="w-full"
+        className={`w-full ${fullscreenLandscape ? 'h-full flex items-center justify-center' : ''}`}
         style={{
           transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${scale})`,
           transformOrigin: 'center center',
-          transition: draggingPin || pinchRef.current ? 'none' : 'transform 140ms ease-out'
+          transition: isInteracting ? 'none' : 'transform 140ms ease-out',
+          willChange: 'transform'
         }}
       >
         <svg
           ref={svgRef}
           viewBox={`${activeViewBox.x} ${activeViewBox.y} ${activeViewBox.w} ${activeViewBox.h}`}
-          className="w-full h-auto max-h-full block cursor-grab active:cursor-grabbing"
-          onPointerDown={handlePointerDownSvg}
-          onPointerMove={handlePointerMoveSvg}
-          onPointerUp={handlePointerUpSvg}
-          onPointerCancel={handlePointerUpSvg}
+          preserveAspectRatio="xMidYMid meet"
+          className={`block select-none ${
+            fullscreenLandscape ? 'w-full h-full' : 'w-full h-auto'
+          } ${scale > 1.05 ? 'cursor-grab active:cursor-grabbing' : ''}`}
         >
           <defs>
             <pattern id={gridIdSmall} width="1" height="1" patternUnits="userSpaceOnUse">
@@ -360,7 +476,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
             />
           )}
 
-          {/* All Leads & Tap-to-Focus Labels */}
+          {/* All Leads & Tap-to-Focus Cells */}
           {strip.leads.map((lead) => {
             const labelX = lead.gridCol <= 0 ? 11.5 : 10 + lead.gridCol * colWidthMm + 1.5;
             const labelY = lead.gridRow * rowHeightMm + 4.1;
@@ -384,6 +500,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                     fill="transparent"
                     className="cursor-pointer hover:fill-rose-500/5"
                     onClick={(e) => {
+                      if (panStateRef.current?.moved || activePointersRef.current.size > 0) return;
                       e.stopPropagation();
                       focusSingleLead(lead);
                     }}
@@ -465,7 +582,9 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
             <span>12-Lead</span>
           </button>
         ) : null}
-        <span className="truncate">{focusedLead ? `Lead ${focusedLead.leadName}` : strip.layout === '12lead' ? '12-Lead' : 'Lead II'}</span>
+        <span className="truncate">
+          {focusedLead ? `Lead ${focusedLead.leadName}` : strip.layout === '12lead' ? '12-Lead' : 'Lead II'}
+        </span>
         <span className="opacity-40">•</span>
         <span>25mm/s</span>
         <span className="opacity-40 hidden sm:inline">•</span>
@@ -562,18 +681,23 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
   if (fullscreenLandscape) {
     return (
-      <div className="fixed inset-0 z-[100] bg-[#120b0d] flex items-center justify-center overflow-hidden">
+      <div className="fixed inset-0 z-[100] bg-[#120b0d] overflow-hidden">
         <div
           className="bg-[#fff7f7] dark:bg-[#120b0d] flex flex-col overflow-hidden"
           style={
             isCssRotated
               ? {
-                  width: '100dvh',
-                  height: '100dvw',
-                  transform: 'rotate(90deg)',
+                  position: 'fixed',
+                  top: '50%',
+                  left: '50%',
+                  width: `${viewport.h}px`,
+                  height: `${viewport.w}px`,
+                  transform: 'translate(-50%, -50%) rotate(90deg)',
                   transformOrigin: 'center center'
                 }
               : {
+                  position: 'fixed',
+                  inset: 0,
                   width: '100dvw',
                   height: '100dvh'
                 }

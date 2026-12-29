@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -771,6 +772,21 @@ class MainActivity : BridgeActivity() {
             stripDurationSec = stripDurationSec,
             bandMode = bandMode ?: "auto"
         )
+
+        @JavascriptInterface
+        fun setScreenOrientation(mode: String?) {
+            val m = (mode ?: "unspecified").lowercase().trim()
+            runOnUiThread {
+                try {
+                    requestedOrientation = when (m) {
+                        "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
 
         @JavascriptInterface
         fun cancelApkDownload(): String =

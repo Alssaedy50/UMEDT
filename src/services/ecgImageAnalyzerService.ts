@@ -60,7 +60,8 @@ export function buildInteractiveStripFromAnalysis(
   const n = Math.max(2, samples.length);
   for (let i = 0; i < samples.length; i += 1) {
     const xMm = calOffsetMm + (i / (n - 1)) * analysis.widthMm;
-    const yMm = baselineMm - samples[i];
+    const clampedSample = Math.max(-11.5, Math.min(14.5, samples[i]));
+    const yMm = Math.max(2.0, Math.min(heightMmPerLead - 1.5, baselineMm - clampedSample));
     segs.push(`L ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
   }
 

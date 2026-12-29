@@ -355,7 +355,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       heartRateBpm: analysis.heartRateBpm,
       qrsMs: analysis.qrsMs,
       stDeviationMm: analysis.stDeviationMm,
-      explanationEn: `Description: Offline digitized analysis — HR ~${analysis.heartRateBpm} bpm, QRS ~${analysis.qrsMs} ms, ST ${analysis.stDeviationMm >= 0 ? '+' : ''}${analysis.stDeviationMm} mm. ${analysis.findingsEn.join(' ')}`,
+      explanationEn: `Description: Offline digitized analysis — HR ~${analysis.heartRateBpm} bpm, QRS ~${analysis.qrsMs} ms, ST ${analysis.stDeviationMm >= 0 ? '+' : ''}${Number(analysis.stDeviationMm).toFixed(1)} mm. ${analysis.findingsEn.join(' ')}`,
       explanationAr: '',
       highYieldEn:
         primaryCond?.highYieldEn ||
@@ -917,7 +917,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2 text-center">
                   <div className="text-[10px] text-slate-400 font-bold">ST Dev</div>
                   <div className="text-xs font-mono font-black text-amber-600 dark:text-amber-400">
-                    {analysis.stDeviationMm >= 0 ? `+${analysis.stDeviationMm}` : analysis.stDeviationMm}mm
+                    {analysis.stDeviationMm >= 0 ? `+${Number(analysis.stDeviationMm).toFixed(1)}` : Number(analysis.stDeviationMm).toFixed(1)}mm
                   </div>
                 </div>
               </div>
