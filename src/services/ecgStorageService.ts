@@ -256,12 +256,39 @@ export function parseImportedEcgJson(rawJson: string): {
   const errors: string[] = [];
   const cases: SavedEcgCase[] = [];
   try {
-    const cleaned = rawJson
+    let cleaned = rawJson
       .trim()
       .replace(/^```(?:json)?/i, '')
       .replace(/```$/, '')
       .trim();
-    const parsed = JSON.parse(cleaned);
+
+    // Strip any leading/trailing AI chatter (e.g. "Worked for 18s", "Here is the JSON:")
+    const firstBrace = cleaned.indexOf('{');
+    const firstBracket = cleaned.indexOf('[');
+    const startIdx =
+      firstBrace === -1
+        ? firstBracket
+        : firstBracket === -1
+          ? firstBrace
+          : Math.min(firstBrace, firstBracket);
+    const lastBrace = cleaned.lastIndexOf('}');
+    const lastBracket = cleaned.lastIndexOf(']');
+    const endIdx = Math.max(lastBrace, lastBracket);
+    if (startIdx !== -1 && endIdx > startIdx) {
+      cleaned = cleaned.slice(startIdx, endIdx + 1);
+    }
+
+    // Repair mobile AI copy-paste Markdown escapes (\[ \] \{ \} \_) and trailing commas
+    const repaired = cleaned
+      .replace(/\\([\[\]\{\}_*])/g, '$1')
+      .replace(/,(\s*[}\]])/g, '$1');
+
+    let parsed: any;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      parsed = JSON.parse(repaired);
+    }
     const list = Array.isArray(parsed)
       ? parsed
       : Array.isArray(parsed?.cases)
