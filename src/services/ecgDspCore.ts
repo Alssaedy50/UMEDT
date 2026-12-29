@@ -1,3 +1,4 @@
+import { extractSpectralFeatures100Hz, predictEcgNeuralProbabilities, resampleSignalTo100HzMv } from './ecgNeuralClassifier';
 /**
  * Pure TypeScript Classical Biomedical ECG DSP Core (Zero DOM / Node dependencies).
  * Shared identically by:
@@ -2067,6 +2068,46 @@ export function analyzeSignalFromTrace(params: {
     }
     if (qtcFMs >= 470 || qtcMs >= 490) bump('torsades', 58);
     if (scoreMap.size === 0) bump('nsr', 25);
+  }
+
+  // v2.9.0 Hybrid Offline Neural + 100 Hz Spectral Fusion Layer (PTB-XL Standard Vector)
+  const signal100HzMv = resampleSignalTo100HzMv(signalMm, activeStart, activeEnd, pxPerMmX, safeSpeed);
+  const spectral = extractSpectralFeatures100Hz(signal100HzMv);
+  const v1DeepNeg = isV1 && qrsNetMm < -1.5 ? Math.min(1.0, Math.abs(qrsNetMm) / 8.0) : 0.0;
+  const neuralPred = predictEcgNeuralProbabilities({
+    heartRateBpm,
+    rrCvPercent,
+    pWaveRatio,
+    prMs,
+    qrsMs,
+    qtcFMs,
+    stDeviationMm,
+    stConvex: stShape === 'convex',
+    tToRRatio,
+    flutterScore,
+    flatBaselineFrac,
+    crestFactor: spectral.crestFactor,
+    spindleRatio,
+    zcrHz,
+    band2to4Ratio: spectral.band2to4Ratio,
+    band4to6Ratio: spectral.band4to6Ratio,
+    spectralEntropy: spectral.spectralEntropy,
+    v1DeepNeg,
+    hasTerminalRPrime,
+    isInferiorLead: isInfLead,
+  });
+  if (!isTorsades && !isVfib && neuralPred.topProb >= 0.55) {
+    const nc = neuralPred.topClass;
+    const blockedBySafety =
+      (nc === 'sinus_brady' && heartRateBpm >= 60) ||
+      (nc === 'sinus_tachy' && heartRateBpm <= 100) ||
+      (nc === 'nsr' && (heartRateBpm < 60 || heartRateBpm > 100)) ||
+      (nc === 'vtach' && (qrsMs < 105 || heartRateBpm < 130)) ||
+      (scoreMap.has('vtach') && (nc === 'sinus_tachy' || nc === 'stemi_anterior' || nc === 'stemi_inferior')) ||
+      (qrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc === 'rbbb' || nc === 'stemi_anterior'));
+    if (!blockedBySafety) {
+      bump(neuralPred.topClass, Math.round(neuralPred.topProb * 22));
+    }
   }
 
   const ranked = Array.from(scoreMap.entries())

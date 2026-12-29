@@ -1526,6 +1526,46 @@ object EcgSignalDsp {
             if (scoreMap.isEmpty()) bump("nsr", 25)
         }
 
+        // v2.9.0 Hybrid Offline Neural + 100 Hz Spectral Fusion Layer (PTB-XL Standard Vector)
+        val signal100HzMv = EcgNeuralClassifier.resampleTo100HzMv(signalMm, activeStart, activeEnd, pxPerMmX, safeSpeed)
+        val spectral = EcgNeuralClassifier.extractSpectralFeatures(signal100HzMv)
+        val v1DeepNeg = if (isV1 && qrsNetMm < -1.5) min(1.0, abs(qrsNetMm) / 8.0) else 0.0
+        val neuralPred = EcgNeuralClassifier.predict(
+            heartRateBpm = heartRateBpm,
+            rrCvPercent = rrCvPercent,
+            pWaveRatio = pWaveRatio,
+            prMs = prMs,
+            qrsMs = qrsMs,
+            qtcFMs = qtcFMs,
+            stDeviationMm = stDeviationMm,
+            stConvex = stShape == "convex",
+            tToRRatio = tToRRatio,
+            flutterScore = flutterScore,
+            flatBaselineFrac = flatBaselineFrac,
+            crestFactor = spectral.crestFactor,
+            spindleRatio = spindleRatio,
+            zcrHz = zcrHz,
+            band2to4Ratio = spectral.band2to4Ratio,
+            band4to6Ratio = spectral.band4to6Ratio,
+            spectralEntropy = spectral.spectralEntropy,
+            v1DeepNeg = v1DeepNeg,
+            hasTerminalRPrime = hasTerminalRPrime,
+            isInferiorLead = isInfLead
+        )
+        if (!isTorsades && !isVfib && neuralPred.topProb >= 0.55) {
+            val nc = neuralPred.topClass
+            val blockedBySafety =
+                (nc == "sinus_brady" && heartRateBpm >= 60) ||
+                (nc == "sinus_tachy" && heartRateBpm <= 100) ||
+                (nc == "nsr" && (heartRateBpm < 60 || heartRateBpm > 100)) ||
+                (nc == "vtach" && (qrsMs < 105 || heartRateBpm < 130)) ||
+                (scoreMap.containsKey("vtach") && (nc == "sinus_tachy" || nc == "stemi_anterior" || nc == "stemi_inferior")) ||
+                (qrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc == "rbbb" || nc == "stemi_anterior"))
+            if (!blockedBySafety) {
+                bump(neuralPred.topClass, (neuralPred.topProb * 22.0).roundToInt())
+            }
+        }
+
         val ranked = scoreMap.entries.sortedByDescending { it.value }.take(3)
         val suspectedPatterns = ranked.map { it.key }
         val differentialScores = ranked.map { (id, s) ->
