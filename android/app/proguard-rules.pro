@@ -30,3 +30,9 @@
 # Preserve Native C++ OpenCV 4.10.0 JNI bindings
 -keep class org.opencv.** { *; }
 -dontwarn org.opencv.**
+
+# Preserve Google ML Kit Text Recognition (Offline OCR)
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**

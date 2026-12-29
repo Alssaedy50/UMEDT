@@ -172,30 +172,43 @@ export const ExamStudioView: React.FC<ExamStudioViewProps> = ({
     saveQuizAttempts(next);
   };
 
-  // Group questions into clean banks by Topic (plus Standalone bank for unassigned)
+  // Group questions into clean banks by Topic, or by independent bank name (sourceLabel) when unassigned
   const banks = useMemo<QuestionBankGroup[]>(() => {
     const topicMap = new Map(topics.map((t) => [t.id, t]));
-    const grouped = new Map<string, UnifiedQuizQuestion[]>();
+    const grouped = new Map<string, { title: string; list: UnifiedQuizQuestion[]; topic?: TopicArticle }>();
 
     for (const q of questions) {
-      const key = q.topicId && topicMap.has(q.topicId) ? q.topicId : '__standalone__';
-      const arr = grouped.get(key) || [];
-      arr.push(q);
-      grouped.set(key, arr);
+      if (q.topicId && topicMap.has(q.topicId)) {
+        const topic = topicMap.get(q.topicId)!;
+        const entry = grouped.get(topic.id) || { title: topic.title, list: [], topic };
+        entry.list.push(q);
+        grouped.set(topic.id, entry);
+      } else {
+        const rawLabel = (q.sourceLabel || '').replace(/\.(zip|json|csv|txt)$/i, '').trim();
+        const bankTitle = rawLabel || 'بنك الأسئلة المستقل (Standalone)';
+        const key = `standalone::${bankTitle.toLowerCase()}`;
+        const entry = grouped.get(key) || { title: bankTitle, list: [] };
+        entry.list.push(q);
+        grouped.set(key, entry);
+      }
     }
 
     const result: QuestionBankGroup[] = [];
-    for (const [key, list] of grouped.entries()) {
-      const topic = key !== '__standalone__' ? topicMap.get(key) : undefined;
+    for (const [key, entry] of grouped.entries()) {
+      const { topic, list, title } = entry;
       const slides = list.filter((q) => Boolean(q.imageUrl?.trim()));
       const maskedSlides = slides.filter((q) => (q.occlusionMasks?.length || 0) > 0);
       const latestAttempt = attempts.find((a) =>
-        topic ? Boolean(a.topicIds && a.topicIds.includes(topic.id)) : (!a.topicIds || a.topicIds.length === 0)
+        topic ? Boolean(a.topicIds && a.topicIds.includes(topic.id)) : false
       );
       result.push({
         id: key,
-        title: topic ? topic.title : 'بنك الأسئلة المستقل (Standalone)',
-        subtitle: topic && topic.titleEn && topic.titleEn !== topic.title ? topic.titleEn : undefined,
+        title,
+        subtitle: topic
+          ? topic.titleEn && topic.titleEn !== topic.title
+            ? topic.titleEn
+            : undefined
+          : 'بنك مستقل',
         topicId: topic?.id,
         subjectId: topic?.subjectId,
         blockId: topic?.subjectId

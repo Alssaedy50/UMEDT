@@ -842,7 +842,7 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
           onClick={async () => {
             if (isDetectingAi) return;
             setIsDetectingAi(true);
-            setAiStatusMsg({ type: 'info', text: 'جاري الكشف التلقائي أوفلاين (OpenCV)...' });
+            setAiStatusMsg({ type: 'info', text: 'جاري الكشف التلقائي أوفلاين (ML Kit OCR)...' });
             try {
               const res = await detectSlideOcclusionMasksOfflineAsync(imageSrc);
               if (!res.ok) {
@@ -858,15 +858,15 @@ export const SlideOcclusionEditorModal: React.FC<SlideOcclusionEditorModalProps>
               setSelectedId(res.masks[0]?.id || null);
               setAiStatusMsg({
                 type: 'success',
-                text: `تم اكتشاف ${res.masks.length} مربع نص أوفلاين (OpenCV) ✓`
+                text: `تم اكتشاف ${res.masks.length} مربع نص أوفلاين (ML Kit OCR) ✓`
               });
             } finally {
               setIsDetectingAi(false);
             }
           }}
           className="h-9 w-9 rounded-full bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border border-cyan-500/40 inline-flex items-center justify-center disabled:opacity-60"
-          title="كشف تلقائي أوفلاين (OpenCV)"
-          aria-label="كشف تلقائي OpenCV أوفلاين"
+          title="كشف تلقائي أوفلاين (ML Kit OCR)"
+          aria-label="كشف تلقائي ML Kit OCR أوفلاين"
         >
           {isDetectingAi ? (
             <Loader2 className="w-4 h-4 animate-spin" />

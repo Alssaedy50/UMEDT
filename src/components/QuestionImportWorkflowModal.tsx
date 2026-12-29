@@ -63,6 +63,7 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
 
   const [inputMode, setInputMode] = useState<'file' | 'paste'>('file');
   const [targetTopicId, setTargetTopicId] = useState<string>(initialTopicId || '');
+  const [customBankName, setCustomBankName] = useState<string>('');
   const [pasteText, setPasteText] = useState<string>('');
   const [validationReport, setValidationReport] = useState<ReturnType<typeof parseAndValidateQuestionsJsonOrCsv> | null>(null);
   const [stagedQuestions, setStagedQuestions] = useState<UnifiedQuizQuestion[]>([]);
@@ -92,6 +93,11 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
     if (!file) return;
     e.target.value = '';
     setIsParsing(true);
+
+    const inferredBankName = file.name.replace(/\.(zip|json|csv|txt)$/i, '').trim();
+    if (inferredBankName) {
+      setCustomBankName((prev) => prev.trim() || inferredBankName);
+    }
 
     const isZip =
       file.name.toLowerCase().endsWith('.zip') ||
@@ -177,16 +183,38 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
       showToast('لا توجد أسئلة صالحة للحفظ.', 'info');
       return;
     }
-    const mergedRes = mergeAndDeduplicateQuizQuestions(existingQuestions, stagedQuestions, {
+    const cleanBankName = customBankName.trim();
+    const preparedQuestions = stagedQuestions.map((q) => {
+      if (targetTopicId) {
+        return {
+          ...q,
+          topicId: targetTopicId,
+          subjectId: targetSubjectId || q.subjectId,
+          blockId: targetBlockId || q.blockId
+        };
+      }
+      // Unassigned standalone bank: preserve its own bank name and clear any stale/unrelated topicId
+      return {
+        ...q,
+        topicId: undefined,
+        subjectId: undefined,
+        blockId: undefined,
+        sourceLabel: cleanBankName || q.sourceLabel || 'بنك أسئلة مستورد'
+      };
+    });
+
+    const mergedRes = mergeAndDeduplicateQuizQuestions(existingQuestions, preparedQuestions, {
       conflictPolicy: 'merge',
       blocks,
       subjects,
-      topics
+      topics,
+      skipFuzzyTopicMatch: !targetTopicId
     });
     onCommitQuestions(mergedRes.mergedQuestions, mergedRes.addedQuestions.length);
     setValidationReport(null);
     setStagedQuestions([]);
     setPasteText('');
+    setCustomBankName('');
     onClose();
   };
 
@@ -260,13 +288,22 @@ export const QuestionImportWorkflowModal: React.FC<QuestionImportWorkflowModalPr
               onChange={(e) => setTargetTopicId(e.target.value)}
               className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
             >
-              <option value="">تلقائي (حسب الملف أو بنك مستقل)</option>
+              <option value="">بنك مستقل باسمه (بدون ربط بموضوع)</option>
               {topics.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.title}
                 </option>
               ))}
             </select>
+            {!targetTopicId && (
+              <input
+                type="text"
+                value={customBankName}
+                onChange={(e) => setCustomBankName(e.target.value)}
+                placeholder="اسم البنك المستقل (يُملأ تلقائياً من اسم الملف عند الاختيار)..."
+                className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-emerald-500/40 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+              />
+            )}
           </div>
 
           {/* Input Surface */}

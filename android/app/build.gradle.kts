@@ -34,8 +34,8 @@ android {
         applicationId = "org.umed2.dictengine"
         minSdk = minSdkProp
         targetSdk = targetSdkProp
-        versionCode = 20869
-        versionName = "2.8.69"
+        versionCode = 20870
+        versionName = "2.8.70"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -109,6 +109,7 @@ dependencies {
     implementation("androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersionProp")
     implementation("androidx.core:core-splashscreen:$coreSplashScreenVersionProp")
     implementation("org.opencv:opencv:4.10.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation(project(":capacitor-android"))
     implementation(project(":capacitor-cordova-android-plugins"))
     testImplementation("junit:junit:$junitVersionProp")

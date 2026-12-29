@@ -184,7 +184,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
       total: unmaskedGroups.length,
       maskedNow: 0,
       errors: 0,
-      lastMessage: 'جاري بدء التغطية التلقائية أوفلاين (OpenCV)...'
+      lastMessage: 'جاري بدء التغطية التلقائية أوفلاين (ML Kit OCR)...'
     });
 
     for (let i = 0; i < unmaskedGroups.length; i += 1) {
@@ -195,7 +195,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
         total: unmaskedGroups.length,
         maskedNow,
         errors,
-        lastMessage: `OpenCV أوفلاين: تحليل صورة ${i + 1} من ${unmaskedGroups.length}...`
+        lastMessage: `ML Kit OCR أوفلاين: تحليل صورة ${i + 1} من ${unmaskedGroups.length}...`
       });
 
       const imgSrc = await resolveSingleImageAsync(g.imageKey);
@@ -206,7 +206,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
       const res = await detectSlideOcclusionMasksOfflineAsync(imgSrc);
       if (!res.ok) {
         errors += 1;
-        lastErrorMsg = res.errorMessage || 'تعذّر تشغيل محرك OpenCV أوفلاين.';
+        lastErrorMsg = res.errorMessage || 'تعذّر تشغيل محرك ML Kit OCR أوفلاين.';
       } else if (res.masks.length > 0) {
         applyMasksToGroup(g, res.masks);
         maskedNow += 1;
@@ -223,7 +223,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
         ? `تم إيقاف التغطية أوفلاين (تمت تغطية ${maskedNow} صورة).`
         : lastErrorMsg && maskedNow === 0
           ? lastErrorMsg
-          : `اكتمل التجهيز أوفلاين (OpenCV): تمت تغطية ${maskedNow} صورة فريدة ومزامنتها تلقائياً ✓`
+          : `اكتمل التجهيز أوفلاين (ML Kit OCR): تمت تغطية ${maskedNow} صورة فريدة ومزامنتها تلقائياً ✓`
     });
   };
 
@@ -401,7 +401,7 @@ export const SlideOcclusionPrepModal: React.FC<SlideOcclusionPrepModalProps> = (
                   className="h-8 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                 >
                   <Cpu className="w-3.5 h-3.5" />
-                  <span>تغطية أوفلاين (OpenCV)</span>
+                  <span>تغطية أوفلاين (ML Kit OCR)</span>
                 </button>
               )}
               {unmaskedGroups.length > 0 && (

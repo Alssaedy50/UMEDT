@@ -1265,10 +1265,18 @@ export function resolveQuestionHierarchyLink(
     topicIdRemap?: Map<string, string>;
     fallbackSourceLabel?: string;
     clearUnknownIds?: boolean;
+    skipFuzzyTopicMatch?: boolean;
   }
 ): UnifiedQuizQuestion {
-  const { blocks, subjects, topics, topicIdRemap, fallbackSourceLabel, clearUnknownIds = true } =
-    context;
+  const {
+    blocks,
+    subjects,
+    topics,
+    topicIdRemap,
+    fallbackSourceLabel,
+    clearUnknownIds = true,
+    skipFuzzyTopicMatch = false
+  } = context;
 
   const blockById = new Map(blocks.map((b) => [b.id, b]));
   const subjectById = new Map(subjects.map((s) => [s.id, s]));
@@ -1284,8 +1292,8 @@ export function resolveQuestionHierarchyLink(
     resolvedTopic = topicById.get(rawTopicId);
   }
 
-  // Try matching broken/slugified topicId or sourceLabel against local topic titles
-  if (!resolvedTopic && topics.length > 0) {
+  // Try matching broken/slugified topicId or sourceLabel against local topic titles (only when allowed)
+  if (!resolvedTopic && !skipFuzzyTopicMatch && topics.length > 0) {
     const hints = [rawTopicId, q.sourceLabel, fallbackSourceLabel]
       .map((h) => normalizeTextToken(h))
       .filter((h) => h.length >= 3);
@@ -1445,6 +1453,7 @@ export function mergeAndDeduplicateQuizQuestions(
     topicIdRemap?: Map<string, string>;
     fallbackSourceLabel?: string;
     clearUnknownIds?: boolean;
+    skipFuzzyTopicMatch?: boolean;
   }
 ): {
   mergedQuestions: UnifiedQuizQuestion[];
@@ -1482,12 +1491,25 @@ export function mergeAndDeduplicateQuizQuestions(
           topics: topics || [],
           topicIdRemap: options?.topicIdRemap,
           fallbackSourceLabel: options?.fallbackSourceLabel,
-          clearUnknownIds: options?.clearUnknownIds ?? true
+          clearUnknownIds: options?.clearUnknownIds ?? true,
+          skipFuzzyTopicMatch: options?.skipFuzzyTopicMatch ?? false
         })
       : rawQ;
 
     const fp = computeQuestionIdentityFingerprint(resolvedQ);
-    let matchIdx = byId.has(resolvedQ.id) ? byId.get(resolvedQ.id)! : -1;
+    let matchIdx = -1;
+    if (byId.has(resolvedQ.id)) {
+      const candIdx = byId.get(resolvedQ.id)!;
+      const candPrev = result[candIdx];
+      const prevFp = computeQuestionIdentityFingerprint(candPrev);
+      const samePrompt =
+        (candPrev.questionEn || candPrev.questionAr || '').trim().toLowerCase() === (resolvedQ.questionEn || resolvedQ.questionAr || '').trim().toLowerCase();
+      // Only treat an ID match as the same question if content/fingerprint actually matches.
+      // Prevents two different banks that both use generic IDs (q1..q68) from overwriting each other!
+      if ((fp && prevFp && fp === prevFp) || samePrompt) {
+        matchIdx = candIdx;
+      }
+    }
     if (matchIdx === -1 && fp && byFingerprint.has(fp)) {
       matchIdx = byFingerprint.get(fp)!;
     }
