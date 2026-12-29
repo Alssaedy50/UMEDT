@@ -1236,31 +1236,34 @@ export function analyzeSignalFromTrace(params: {
 
   // True Rectangular Calibration Pulse Detector (Left & Right edges)
   // Requires flat plateau (~120–280 ms wide = 3–7 mm @ 25 mm/s) + low variance + steep flanks + near 5/10/20 mm height.
-  const detectCalPulse = (startX: number, endX: number): { found: boolean; xMin: number; xMax: number; heightMm: number } => {
-    const minW = Math.max(4, Math.round(0.11 * safeSpeed * pxPerMmX));
-    const maxW = Math.max(minW + 4, Math.round(0.32 * safeSpeed * pxPerMmX));
+  const detectCalPulse = (startX: number, endX: number, isRightEdge: boolean): { found: boolean; xMin: number; xMax: number; heightMm: number } => {
+    const minW = Math.max(3, Math.round(0.09 * safeSpeed * pxPerMmX));
+    const maxW = Math.max(minW + 4, Math.round(0.36 * safeSpeed * pxPerMmX));
     let best = { found: false, xMin: -1, xMax: -1, heightMm: 0 };
     let runStart = -1;
-    for (let x = Math.max(1, startX); x <= Math.min(w - 2, endX); x += 1) {
-      const v = signalMmRaw[x];
-      if (v >= 3.8) {
+    const scanStart = Math.max(1, startX);
+    const scanEnd = Math.min(w - 1, endX);
+    for (let x = scanStart; x <= scanEnd + 1; x += 1) {
+      const v = x <= scanEnd ? signalMmRaw[x] : 0;
+      if (v >= 3.0) {
         if (runStart < 0) runStart = x;
       } else if (runStart >= 0) {
         const len = x - runStart;
         if (len >= minW && len <= maxW) {
-          // Verify plateau flatness (low variance) and steep edges!
+          // Verify plateau flatness (low variance) and steep edges (handles unclosed right-edge pulses)
           const innerStart = runStart + Math.max(1, Math.floor(len * 0.15));
           const innerEnd = x - Math.max(1, Math.ceil(len * 0.15));
           const plat: number[] = [];
           for (let k = innerStart; k < innerEnd; k += 1) plat.push(signalMmRaw[k]);
-          if (plat.length >= 3) {
+          if (plat.length >= 2) {
             const pMed = medianOf(plat);
             let maxDev = 0;
             for (const pv of plat) maxDev = Math.max(maxDev, Math.abs(pv - pMed));
             const leftLow = runStart >= 2 ? Math.min(signalMmRaw[runStart - 1], signalMmRaw[Math.max(0, runStart - 2)]) : 0;
-            const rightLow = x < w - 1 ? Math.min(signalMmRaw[x], signalMmRaw[Math.min(w - 1, x + 1)]) : 0;
-            if (maxDev <= Math.max(0.85, pMed * 0.12) && pMed - leftLow >= 2.8 && pMed - rightLow >= 2.8) {
-              best = { found: true, xMin: runStart, xMax: x - 1, heightMm: pMed };
+            const atRightBoundary = isRightEdge && x >= w - 2;
+            const rightLow = atRightBoundary ? 0 : (x < w - 1 ? Math.min(signalMmRaw[x], signalMmRaw[Math.min(w - 1, x + 1)]) : 0);
+            if (maxDev <= Math.max(1.1, pMed * 0.16) && pMed - leftLow >= 2.4 && (atRightBoundary || pMed - rightLow >= 2.4)) {
+              best = { found: true, xMin: runStart, xMax: Math.min(w - 1, x - 1), heightMm: pMed };
               break;
             }
           }
@@ -1276,7 +1279,7 @@ export function analyzeSignalFromTrace(params: {
   let detectedGainMmPerMv = 10;
 
   const leftScanEnd = Math.min(Math.floor(w * 0.22), Math.round(16 * pxPerMmX));
-  const leftPulse = detectCalPulse(0, leftScanEnd);
+  const leftPulse = detectCalPulse(0, leftScanEnd, false);
   if (leftPulse.found) {
     calPulseEndCol = Math.min(Math.floor(w * 0.25), leftPulse.xMax + Math.max(2, Math.round(0.06 * safeSpeed * pxPerMmX)));
     if (leftPulse.heightMm >= 4.0 && leftPulse.heightMm <= 6.2) detectedGainMmPerMv = 5;
@@ -1285,7 +1288,7 @@ export function analyzeSignalFromTrace(params: {
   }
 
   const rightScanStart = Math.max(calPulseEndCol + Math.round(10 * pxPerMmX), w - Math.min(Math.floor(w * 0.22), Math.round(16 * pxPerMmX)));
-  const rightPulse = detectCalPulse(rightScanStart, w - 1);
+  const rightPulse = detectCalPulse(rightScanStart, w - 1, true);
   if (rightPulse.found) {
     trimRight = Math.max(calPulseEndCol + 16, rightPulse.xMin - Math.max(2, Math.round(0.06 * safeSpeed * pxPerMmX)));
     if (!leftPulse.found) {
@@ -1322,9 +1325,12 @@ export function analyzeSignalFromTrace(params: {
     integrated[x] = runSum / intWin;
   }
 
-  // Bradycardia-safe adaptive threshold (blends max energy with active quantile so 40 bpm QRS never collapses!)
-  const activeStart = Math.min(calPulseEndCol, Math.max(0, trimRight - 2));
-  const activeEnd = Math.max(activeStart + 2, trimRight);
+  // Cell boundary guard: ignore left 11% (lead labels like I, II, III, V1..V6) and right 7% (dividers / right cal pulse) on short 2.5s lead cells
+  const isShortLeadCell = w / Math.max(1, safeSpeed * pxPerMmX) <= 4.0;
+  const leftMarginCol = isShortLeadCell ? Math.round(w * 0.11) : 0;
+  const rightMarginCol = isShortLeadCell ? Math.round(w * 0.07) : 0;
+  const activeStart = Math.min(Math.max(calPulseEndCol, leftMarginCol), Math.max(0, trimRight - 2));
+  const activeEnd = Math.max(activeStart + 2, Math.min(trimRight, w - rightMarginCol));
   let maxInt = 0;
   const activeIntVals: number[] = [];
   for (let x = activeStart; x < activeEnd; x += 1) {
@@ -1334,9 +1340,10 @@ export function analyzeSignalFromTrace(params: {
   }
   activeIntVals.sort((a, b) => a - b);
   const p75 = activeIntVals[Math.floor(activeIntVals.length * 0.75)] ?? 0;
+  const p95Int = activeIntVals[Math.floor(activeIntVals.length * 0.95)] ?? maxInt;
   const p98Int = activeIntVals[Math.floor(activeIntVals.length * 0.98)] ?? maxInt;
-  const robustPeak = Math.max(p98Int, maxInt * 0.85);
-  const threshold = Math.max(0.018, p75 + (robustPeak - p75) * 0.22);
+  const robustPeak = Math.max(p95Int, p98Int * 0.92);
+  const threshold = Math.max(0.016, p75 + (robustPeak - p75) * 0.22);
 
   const minPeakDistPx = Math.max(8, Math.round(0.20 * safeSpeed * pxPerMmX)); // 200 ms refractory period
   const tWaveWindowPx = Math.round(0.38 * safeSpeed * pxPerMmX); // 380 ms T-wave discrimination window
@@ -1871,37 +1878,45 @@ export function analyzeSignalFromTrace(params: {
     }
   }
 
-  // Mask-normalized Atrial Flutter sawtooth periodicity autocorrelation (220-380 /min -> 158-273 ms)
+  // Strict Atrial Flutter sawtooth detector (250-350 /min -> 171-240 ms, >=1.5mm p2p, no flat TP segment)
   let flutterScore = 0;
   if (!looksChaotic && w >= Math.round(1.6 * safeSpeed * pxPerMmX)) {
-    const fMinLag = Math.max(4, Math.round(0.158 * safeSpeed * pxPerMmX));
-    const fMaxLag = Math.min(Math.floor(w * 0.35), Math.round(0.273 * safeSpeed * pxPerMmX));
+    const fMinLag = Math.max(4, Math.round(0.171 * safeSpeed * pxPerMmX));
+    const fMaxLag = Math.min(Math.floor(w * 0.35), Math.round(0.240 * safeSpeed * pxPerMmX));
     if (fMaxLag > fMinLag) {
-      let meanRes = 0;
-      let cntRes = 0;
+      const resVals: number[] = [];
       for (let x = activeStart; x < activeEnd; x += 1) {
-        if (residualMask[x]) { meanRes += residual[x]; cntRes += 1; }
+        if (residualMask[x]) resVals.push(residual[x]);
       }
-      meanRes = cntRes > 0 ? meanRes / cntRes : 0;
-      for (let lag = fMinLag; lag <= fMaxLag; lag += 1) {
-        let num = 0;
-        let denA = 0;
-        let denB = 0;
-        let pairs = 0;
-        const lim = activeEnd - lag;
-        for (let x = activeStart; x < lim; x += 1) {
-          if (residualMask[x] && residualMask[x + lag]) {
-            const a = residual[x] - meanRes;
-            const b = residual[x + lag] - meanRes;
-            num += a * b;
-            denA += a * a;
-            denB += b * b;
-            pairs += 1;
+      if (resVals.length >= 16) {
+        const meanRes = resVals.reduce((a, b) => a + b, 0) / resVals.length;
+        const sortedRes = [...resVals].sort((a, b) => a - b);
+        const p05 = sortedRes[Math.floor(sortedRes.length * 0.05)] ?? 0;
+        const p95 = sortedRes[Math.min(sortedRes.length - 1, Math.floor(sortedRes.length * 0.95))] ?? 0;
+        const resP2pMm = p95 - p05;
+        const flatFrac = resVals.filter((v) => Math.abs(v - meanRes) < 0.28).length / resVals.length;
+        if (resP2pMm >= 1.15 && flatFrac < 0.62) {
+          for (let lag = fMinLag; lag <= fMaxLag; lag += 1) {
+            let num = 0;
+            let denA = 0;
+            let denB = 0;
+            let pairs = 0;
+            const lim = activeEnd - lag;
+            for (let x = activeStart; x < lim; x += 1) {
+              if (residualMask[x] && residualMask[x + lag]) {
+                const a = residual[x] - meanRes;
+                const b = residual[x + lag] - meanRes;
+                num += a * b;
+                denA += a * a;
+                denB += b * b;
+                pairs += 1;
+              }
+            }
+            if (pairs >= Math.max(12, Math.round((activeEnd - activeStart) * 0.25)) && denA > 1.5 && denB > 1.5) {
+              const corr = num / Math.sqrt(denA * denB);
+              if (corr > flutterScore) flutterScore = corr;
+            }
           }
-        }
-        if (pairs >= Math.max(12, Math.round((activeEnd - activeStart) * 0.25)) && denA > 0.4 && denB > 0.4) {
-          const corr = num / Math.sqrt(denA * denB);
-          if (corr > flutterScore) flutterScore = corr;
         }
       }
     }
@@ -1934,6 +1949,9 @@ export function analyzeSignalFromTrace(params: {
   const pWaveRatio = round2(fWavePolluted ? Math.min(rawPRatio, 0.30) : rawPRatio);
   const pAmpMm = !clippedEdge && !fWavePolluted && pAmpList.length > 0 ? round1(medianOf(pAmpList)) : 0;
   const prMs = !clippedEdge && !fWavePolluted && prList.length > 0 ? Math.round(medianOf(prList)) : 0;
+  if (isRegular && heartRateBpm > 0 && heartRateBpm < 118 && pWaveRatio >= 0.60 && pPolarityConsistent && prMs >= 115 && prMs <= 220 && prVarMs < 22 && flutterScore < 0.85) {
+    flutterScore = 0;
+  }
 
   const qtMs = !clippedEdge && qtList.length > 0 ? Math.round(medianOf(qtList)) : 0;
   const rrSec = heartRateBpm > 0 ? 60 / heartRateBpm : 0;
@@ -2256,13 +2274,15 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
   const v6Lead = byName.get('V6');
   const latUprightLead = v6Lead || v5Lead || leadI || byName.get('aVL');
   if (!lowResWarning && consensusQrs >= 120 && consensusHr < 135) {
-    const v1DeepNeg = Boolean(v1Lead && (v1Lead.qrsNetMm ?? 0) < -1.0 && !v1Lead.hasTerminalRPrime);
+    const v1Net = v1Lead?.qrsNetMm ?? 0;
     const v2DeepNeg = Boolean(v2Lead && (v2Lead.qrsNetMm ?? 0) < -1.5);
+    const v1VeryDeepNeg = Boolean(v1Lead && v1Net <= -1.5);
+    const v1ModNeg = Boolean(v1Lead && v1Net < -1.0 && !v1Lead.hasTerminalRPrime);
     const latPos = !latUprightLead || (latUprightLead.qrsNetMm ?? 0) > 0.5 || (leadI && (leadI.qrsNetMm ?? 0) > 0.5) || (byName.get('aVL') && (byName.get('aVL')!.qrsNetMm ?? 0) > 0.5);
-    if (v1DeepNeg && (latPos || v2DeepNeg)) {
+    if (v1VeryDeepNeg || (v1ModNeg && (latPos || v2DeepNeg))) {
       bundleBranch = 'lbbb';
-      bullets.push(`Wide QRS (~${consensusQrs} ms) with deep QS/rS in V1${v2DeepNeg ? '/V2' : ''} and broad upright R in lateral leads confirms LBBB.`);
-    } else if (v1Lead?.hasTerminalRPrime || (v1Lead && v1Lead.qrsMs >= 120 && (v1Lead.qrsNetMm ?? 0) > 0.8)) {
+      bullets.push(`Wide QRS (~${consensusQrs} ms) with deep QS/rS in V1${v2DeepNeg ? '/V2' : ''} confirms LBBB.`);
+    } else if (v1Lead && v1Net > -1.0 && (v1Lead.hasTerminalRPrime || (v1Lead.qrsMs >= 120 && v1Net > 0.8))) {
       bundleBranch = 'rbbb';
       bullets.push(`Wide QRS (~${consensusQrs} ms) with terminal R' / upright complex in V1 favors RBBB.`);
     } else {
@@ -2271,18 +2291,26 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     }
   }
 
-  // 3. ST Territory & Modified Sgarbossa Gate (ACC/AHA & ESC: V2-V3 >= 2.0 mm, other leads >= 1.0 mm)
+  // 3. ST Territory & Modified Sgarbossa Gate (ACC/AHA & ESC + physiological concave V1-V3 guard)
   const stOf = (name: string) => byName.get(name)?.stDeviationMm ?? 0;
+  const infDepr = ['II', 'III', 'aVF'].filter((n) => byName.has(n) && stOf(n) <= -0.9);
   const meetsStElev = (name: string): boolean => {
-    if (!byName.has(name)) return false;
-    const thresh = name === 'V2' || name === 'V3' ? 2.0 : 1.0;
-    return stOf(name) >= thresh;
+    const lead = byName.get(name);
+    if (!lead) return false;
+    const isConcaveNoRecip = lead.stShape !== 'convex' && infDepr.length === 0;
+    if (name === 'V2' || name === 'V3') {
+      return lead.stDeviationMm >= (isConcaveNoRecip ? 2.5 : 2.0);
+    }
+    if (name === 'V1') {
+      const v3OrV4High = stOf('V3') >= 2.0 || stOf('V4') >= 1.0;
+      return lead.stDeviationMm >= (isConcaveNoRecip && !v3OrV4High ? 2.0 : 1.0);
+    }
+    return lead.stDeviationMm >= 1.0;
   };
   const antElev = ['V1', 'V2', 'V3', 'V4'].filter(meetsStElev);
   const infElev = ['II', 'III', 'aVF'].filter(meetsStElev);
   const latElev = ['I', 'aVL', 'V5', 'V6'].filter(meetsStElev);
   const allElev = valid.filter((l) => l.leadName !== 'aVR' && l.leadName !== 'Rhythm II' && meetsStElev(l.leadName));
-  const infDepr = ['II', 'III', 'aVF'].filter((n) => byName.has(n) && stOf(n) <= -0.9);
   const latDepr = ['I', 'aVL'].filter((n) => byName.has(n) && stOf(n) <= -0.9);
   const diffDepr = valid.filter((l) => l.leadName !== 'aVR' && l.leadName !== 'Rhythm II' && l.stDeviationMm <= -1.0);
   const concaveCount = allElev.filter((l) => l.stShape === 'concave').length;
@@ -2355,19 +2383,27 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     consensusRegular &&
     (consensusPrVar >= 35 || valid.some((l) => l.suspectedPatterns?.[0] === 'av_block_3'));
   const isAfib = !consensusRegular && globalP < 0.45 && consensusRrCvPercent >= 12;
-  const isAflutter = !isAfib && maxFlutter >= 0.40 && consensusQrs < 120;
+  const flutterLeadCount = valid.filter((l) => (l.flutterScore ?? 0) >= 0.45).length;
+  const infFlutter = Math.max(0, ...['II', 'III', 'aVF', 'Rhythm II'].map((n) => byName.get(n)?.flutterScore ?? 0));
+  const clearSinusP = consensusRegular && globalP >= 0.55 && consensusPr >= 110 && consensusPr <= 220 && consensusPrVar < 24;
+  const isAflutter = !isAfib && !clearSinusP && consensusQrs < 120 && maxFlutter >= 0.52 && (flutterLeadCount >= 2 || infFlutter >= 0.55);
   const isSvt = !isAfib && !isAflutter && consensusHr >= 145 && consensusRegular && globalP < 0.45 && consensusQrs < 120;
 
   if (isAfib || isAflutter || isChb || isVtach || isTorsades || isVfib) {
     consensusPr = 0;
   }
 
-  // 5. Right Atrial Enlargement (P pulmonale) & RVH (blocked during AFib/Flutter)
+  // 5. Right Atrial Enlargement (P pulmonale) & RVH (blocked during AFib/Flutter; require Lead II or >=2 inferior leads)
   const infLeadsForP = ['II', 'III', 'aVF', 'Rhythm II']
     .map((n) => byName.get(n))
     .filter((l): l is EcgLeadForSynthesis => Boolean(l && !l.clippedEdge && l.pWaveRatio >= 0.45 && (l.pAmpMm ?? 0) >= 2.5));
+  const leadIIHasTallP = Boolean(leadII && !leadII.clippedEdge && leadII.pWaveRatio >= 0.55 && (leadII.pAmpMm ?? 0) >= 2.5);
   const maxInfPAmp = infLeadsForP.reduce((mx, l) => Math.max(mx, l.pAmpMm ?? 0), 0);
-  const hasPPulmonale = !isAfib && !isAflutter && maxInfPAmp >= 2.5;
+  const hasPPulmonale =
+    !isAfib &&
+    !isAflutter &&
+    maxInfPAmp >= 2.5 &&
+    (bundleBranch === 'lbbb' ? leadIIHasTallP : (leadIIHasTallP || infLeadsForP.length >= 2));
   const v1DominantR = Boolean(v1Lead && (v1Lead.qrsNetMm ?? 0) >= 0.6);
   const lateralDeepS = Boolean((v5Lead && (v5Lead.qrsNetMm ?? 0) <= -0.5) || (v6Lead && (v6Lead.qrsNetMm ?? 0) <= -0.5));
   const hasRvhPattern = axisQuadrant === 'rad' && bundleBranch !== 'rbbb' && (v1DominantR || lateralDeepS);

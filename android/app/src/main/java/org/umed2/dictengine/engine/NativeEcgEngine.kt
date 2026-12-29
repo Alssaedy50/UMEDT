@@ -834,6 +834,7 @@ object NativeEcgEngine {
             val safeSpeed = paperSpeedMmPerSec.coerceIn(10.0, 50.0)
             val normMode = when (layoutMode) {
                 "grid_4x3" -> "grid_4x3"
+                "grid_4x3_3rhythm" -> "grid_4x3_3rhythm"
                 "stacked_4_rows" -> "stacked_4_rows"
                 else -> "grid_4x3_rhythm"
             }
@@ -854,7 +855,11 @@ object NativeEcgEngine {
                 is12LeadGrid = true
             )
 
-            val rowCount = if (normMode == "grid_4x3") 3 else 4
+            val rowCount = when (normMode) {
+                "grid_4x3" -> 3
+                "grid_4x3_3rhythm" -> 6
+                else -> 4
+            }
             val totalH = bottom - top
             val totalW = right - left
             val rowH = totalH / rowCount.toDouble()
@@ -961,6 +966,17 @@ object NativeEcgEngine {
                         row = 3,
                         cTop = top + 3 * rowH,
                         cBot = bottom,
+                        cLeft = left,
+                        cRight = right
+                    )
+                } else if (normMode == "grid_4x3_3rhythm") {
+                    // 6-row ECG (3 rows of 12 leads + 3 rhythm strips V1, II, V5) -> middle rhythm strip (row 4) is Lead II
+                    scanCell(
+                        leadName = "Rhythm II",
+                        col = -1,
+                        row = 3,
+                        cTop = top + 4 * rowH,
+                        cBot = top + 5 * rowH,
                         cLeft = left,
                         cRight = right
                     )
