@@ -99,6 +99,13 @@ export interface EcgInkExtraction {
   useGrayGrid: boolean;
 }
 
+export interface EcgResNet1DPrediction {
+  available: boolean;
+  inferenceMs?: number;
+  probabilities?: Record<string, number>;
+  topLabels?: Array<{ label: string; prob: number }>;
+}
+
 export interface EcgMultiLeadSynthesis {
   consensusHr: number;
   consensusQrs: number;
@@ -118,6 +125,7 @@ export interface EcgMultiLeadSynthesis {
   differentials: string[];
   consensusDifferentials: EcgDifferentialItem[];
   bullets: string[];
+  resnet1D?: EcgResNet1DPrediction | null;
 }
 
 export interface EcgLeadForSynthesis {
@@ -2398,7 +2406,7 @@ function makeErrorDsp(error: string, widthMm: number, durationSec: number, speed
  *  - RBBB vs LBBB differentiation (V1 rSR' vs deep QS + I/V6 broad R vs slurred S)
  *  - Consensus Rhythm, HR, PR, QRS, QTcF
  */
-export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMultiLeadSynthesis {
+export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?: EcgResNet1DPrediction | null): EcgMultiLeadSynthesis {
   const valid = leads.filter((l) => l.ok);
   const byName = new Map(valid.map((l) => [l.leadName, l]));
   const bullets: string[] = [];
@@ -2949,6 +2957,48 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     if (bundleBranch !== 'lbbb') addDiff('torsades', 'Long QT / Torsades Risk', 52, 'consider');
   }
 
+  // 7. v3.0.0 PTB-XL 1D-ResNet TFLite Live Fusion (real-patient 21,837-ECG 100 Hz waveform corroboration)
+  if (resnet1D?.available && resnet1D.probabilities) {
+    const probs = resnet1D.probabilities;
+    const PTBXL_HUMAN: Record<string, { label: string; id: string }> = {
+      AMI: { label: 'Anterior MI (PTB-XL ResNet)', id: 'stemi_anterior' },
+      IMI: { label: 'Inferior MI (PTB-XL ResNet)', id: 'stemi_inferior' },
+      LMI: { label: 'Lateral MI (PTB-XL ResNet)', id: 'stemi_anterior' },
+      PMI: { label: 'Posterior MI (PTB-XL ResNet)', id: 'stemi_inferior' },
+      CLBBB: { label: 'Complete LBBB (PTB-XL ResNet)', id: 'lbbb' },
+      CRBBB: { label: 'Complete RBBB (PTB-XL ResNet)', id: 'rbbb' },
+      WPW: { label: 'WPW Pre-Excitation (PTB-XL ResNet)', id: 'wpw' },
+      AFIB: { label: 'Atrial Fibrillation (PTB-XL ResNet)', id: 'afib' },
+      AFLT: { label: 'Atrial Flutter (PTB-XL ResNet)', id: 'aflutter' },
+      AVB: { label: 'AV Block (PTB-XL ResNet)', id: 'av_block_1' },
+      LVH: { label: 'Left Ventricular Hypertrophy (PTB-XL ResNet)', id: 'nsr' },
+      RVH: { label: 'Right Ventricular Hypertrophy (PTB-XL ResNet)', id: 'nsr' },
+      STTC: { label: 'ST-T Ischemic / Repolarization Change (PTB-XL ResNet)', id: 'stemi_anterior' },
+    };
+    const highEntries = Object.entries(probs)
+      .filter(([k, v]) => k !== 'NORM' && typeof v === 'number' && v >= 0.55)
+      .sort((a, b) => b[1] - a[1]);
+    if (highEntries.length > 0) {
+      const summary = highEntries.slice(0, 3).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(', ');
+      bullets.push(`PTB-XL 1D-ResNet (100 Hz • ${resnet1D.inferenceMs ?? 0} ms): ${summary}.`);
+      for (const [code, prob] of highEntries.slice(0, 2)) {
+        const mapped = PTBXL_HUMAN[code];
+        if (mapped && prob >= 0.72) {
+          addDiff(mapped.id, mapped.label, Math.min(90, Math.round(prob * 95)), prob >= 0.80 ? 'strong' : 'consider');
+        }
+      }
+      // If rule engine fell back to generic NSR but real-patient 1D-ResNet strongly detects a specific pathology (>=0.82), surface it cleanly
+      const bestSpecific = highEntries.find(([code, prob]) => prob >= 0.82 && Boolean(PTBXL_HUMAN[code]));
+      if (primaryConditionId === 'nsr' && !hasLvhPattern && !hasPPulmonale && !hasRvhPattern && bestSpecific) {
+        const [topCode, topProb] = bestSpecific;
+        primaryConclusion = `${PTBXL_HUMAN[topCode].label} (${Math.round(topProb * 100)}%)`;
+        primaryConditionId = PTBXL_HUMAN[topCode].id;
+      }
+    } else if ((probs.NORM ?? 0) >= 0.75) {
+      bullets.push(`PTB-XL 1D-ResNet (100 Hz • ${resnet1D.inferenceMs ?? 0} ms): NORM ${Math.round((probs.NORM ?? 0) * 100)}%.`);
+    }
+  }
+
   if (bullets.length === 0) {
     bullets.push(`Synthesized ${valid.length} digitized leads: HR ~${consensusHr || '--'} bpm, QRS ~${consensusQrs || '--'} ms.`);
   }
@@ -2971,6 +3021,7 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     primaryConditionId,
     differentials,
     consensusDifferentials: consensusDifferentials.slice(0, 3),
-    bullets
+    bullets,
+    resnet1D: resnet1D ?? null
   };
 }

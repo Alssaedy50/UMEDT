@@ -1,5 +1,6 @@
 package org.umed2.dictengine.engine
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -804,6 +805,24 @@ object NativeEcgEngine {
      * global 2D comb-filter grid pitch ONCE — then slices & tracks all 12 (or 13) leads
      * sharing the exact same millimeter scale! ~10x faster and immune to per-cell scaling distortion.
      */
+    private fun resampleMmTo100HzMv(samplesMmY: List<Double>, durationSec: Double, gainMmPerMv: Double): FloatArray {
+        val n = samplesMmY.size
+        if (n < 4 || durationSec <= 0.2) return FloatArray(0)
+        val safeGain = gainMmPerMv.coerceIn(2.5, 25.0)
+        val targetN = (durationSec * 100.0).roundToInt().coerceIn(50, 1000)
+        val out = FloatArray(targetN)
+        val scale = (n - 1).toDouble() / (targetN - 1).coerceAtLeast(1).toDouble()
+        for (i in 0 until targetN) {
+            val pos = i * scale
+            val i0 = pos.toInt().coerceIn(0, n - 1)
+            val i1 = (i0 + 1).coerceAtMost(n - 1)
+            val frac = pos - i0
+            val mm = samplesMmY[i0] * (1.0 - frac) + samplesMmY[i1] * frac
+            out[i] = (mm / safeGain).toFloat().coerceIn(-5.0f, 5.0f)
+        }
+        return out
+    }
+
     fun analyzeEcg12LeadGridOffline(
         base64Image: String?,
         layoutMode: String = "grid_4x3_rhythm",
@@ -812,7 +831,8 @@ object NativeEcgEngine {
         cropBottomRatio: Double = 0.94,
         cropLeftRatio: Double = 0.02,
         cropRightRatio: Double = 0.98,
-        rotationDeg: Double = 0.0
+        rotationDeg: Double = 0.0,
+        context: Context? = null
     ): String {
         return try {
             var frame = decodeAndOrientBitmap(base64Image, rotationDeg)
@@ -866,6 +886,7 @@ object NativeEcgEngine {
             val colW = totalW / 4.0
 
             val cellsArray = JSONArray()
+            val leads100HzMv = HashMap<String, FloatArray>(12)
             var okCount = 0
 
             fun scanCell(leadName: String, col: Int, row: Int, cTop: Double, cBot: Double, cLeft: Double, cRight: Double) {
@@ -906,7 +927,19 @@ object NativeEcgEngine {
                     activeCols = trace.activeCols,
                     leadNameHint = leadName
                 )
-                if (out.ok) okCount++
+                if (out.ok) {
+                    okCount++
+                    if (out.samplesMmY.size >= 8 && out.durationSec > 0.3) {
+                        val wf = resampleMmTo100HzMv(out.samplesMmY, out.durationSec, out.detectedGainMmPerMv)
+                        if (wf.isNotEmpty()) {
+                            val targetLead = if (leadName == "Rhythm II") "II" else leadName
+                            val existing = leads100HzMv[targetLead]
+                            if (existing == null || wf.size > existing.size) {
+                                leads100HzMv[targetLead] = wf
+                            }
+                        }
+                    }
+                }
                 val (ov, pk) = if (out.ok) buildOverlayArrays(out.smoothTraceY, out.rPeaksCol, x0, y0, cw, frame)
                     else Pair(Pair(JSONArray(), JSONArray()), Pair(JSONArray(), JSONArray()))
 
@@ -983,6 +1016,30 @@ object NativeEcgEngine {
                 }
             }
 
+            val resnetPred = if (context != null && leads100HzMv.isNotEmpty()) {
+                EcgResNetTfliteEngine.predict12Lead(context, leads100HzMv)
+            } else null
+
+            val resnetJson = if (resnetPred != null && resnetPred.available) {
+                JSONObject().apply {
+                    put("available", true)
+                    put("inferenceMs", resnetPred.inferenceMs)
+                    val probsObj = JSONObject()
+                    for ((k, v) in resnetPred.probabilities) probsObj.put(k, v)
+                    put("probabilities", probsObj)
+                    val topArr = JSONArray()
+                    for ((lbl, pr) in resnetPred.topLabels) {
+                        topArr.put(JSONObject().apply {
+                            put("label", lbl)
+                            put("prob", pr)
+                        })
+                    }
+                    put("topLabels", topArr)
+                }
+            } else {
+                JSONObject().apply { put("available", false) }
+            }
+
             JSONObject().apply {
                 put("ok", okCount > 0)
                 put("layoutMode", normMode)
@@ -991,6 +1048,7 @@ object NativeEcgEngine {
                 put("gridCalibrated", grid.gridCalibrated)
                 put("grid2DLocked", grid.grid2DLocked)
                 put("openCvUsed", prep.openCvUsed)
+                put("resnet1D", resnetJson)
                 put("leads", cellsArray)
             }.toString()
         } catch (e: Exception) {

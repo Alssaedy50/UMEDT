@@ -892,7 +892,8 @@ class MainActivity : BridgeActivity() {
             cropBottomRatio = cropBottomRatio,
             cropLeftRatio = cropLeftRatio,
             cropRightRatio = cropRightRatio,
-            rotationDeg = rotationDeg
+            rotationDeg = rotationDeg,
+            context = applicationContext
         )
 
         @JavascriptInterface

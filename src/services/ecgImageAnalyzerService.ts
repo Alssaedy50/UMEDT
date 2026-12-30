@@ -11,6 +11,7 @@ import {
   type EcgLayoutDetection,
   type EcgMatchTier,
   type EcgMultiLeadSynthesis,
+  EcgResNet1DPrediction,
   type EcgStShape
 } from './ecgDspCore';
 
@@ -104,6 +105,7 @@ export interface Ecg12LeadScanResult {
   gridCalibrated?: boolean;
   grid2DLocked?: boolean;
   openCvUsed?: boolean;
+  resnet1D?: EcgResNet1DPrediction | null;
 }
 
 interface UmedBridgeWithEcg {
@@ -787,7 +789,7 @@ export async function analyzeEcg12LeadGridOffline(
   try {
     const bridge = getBridge();
     if (bridge && typeof bridge.analyzeEcg12LeadGridOffline === 'function') {
-      const raw = options.layoutMode !== 'grid_4x3_3rhythm' ? bridge.analyzeEcg12LeadGridOffline(dataUrl, options.layoutMode, speed, top, bottom, left, right, rot) : null;
+      const raw = bridge.analyzeEcg12LeadGridOffline(dataUrl, options.layoutMode, speed, top, bottom, left, right, rot);
       if (raw) {
         const parsed = JSON.parse(raw) as {
           ok: boolean;
@@ -798,6 +800,7 @@ export async function analyzeEcg12LeadGridOffline(
           gridCalibrated?: boolean;
           grid2DLocked?: boolean;
           openCvUsed?: boolean;
+          resnet1D?: EcgResNet1DPrediction;
         };
         if (parsed && Array.isArray(parsed.leads)) {
           return finalize12LeadResult(parsed.leads, parsed.layoutMode || options.layoutMode, speed, parsed);
@@ -994,6 +997,7 @@ function finalize12LeadResult(
     gridCalibrated?: boolean;
     grid2DLocked?: boolean;
     openCvUsed?: boolean;
+    resnet1D?: EcgResNet1DPrediction | null;
   }
 ): Ecg12LeadScanResult {
   const valid = leads.filter((r) => r.analysis.ok);
@@ -1040,7 +1044,8 @@ function finalize12LeadResult(
           hasPathologicalQ: c.analysis.hasPathologicalQ,
           suspectedPatterns: c.analysis.suspectedPatterns,
           clippedEdge: c.analysis.clippedEdge
-        }))
+        })),
+        meta.resnet1D ?? null
       )
     : null;
 
@@ -1056,6 +1061,7 @@ function finalize12LeadResult(
     globalPxPerMmY: meta.globalPxPerMmY,
     gridCalibrated: meta.gridCalibrated,
     grid2DLocked: meta.grid2DLocked,
-    openCvUsed: meta.openCvUsed
+    openCvUsed: meta.openCvUsed,
+    resnet1D: meta.resnet1D ?? null
   };
 }

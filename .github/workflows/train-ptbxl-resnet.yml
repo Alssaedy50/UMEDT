@@ -1,0 +1,50 @@
+name: Train PTB-XL 1D-ResNet TFLite
+
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        description: "Number of training epochs (default 18)"
+        required: false
+        default: "18"
+
+permissions:
+  contents: write
+
+jobs:
+  train-ptbxl-resnet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install TensorFlow CPU & WFDB
+        run: |
+          python -m pip install --upgrade pip
+          pip install tensorflow-cpu wfdb pandas scikit-learn numpy
+
+      - name: Train Real-Patient PTB-XL 1D-ResNet & Export TFLite
+        env:
+          PTBXL_EPOCHS: ${{ github.event.inputs.epochs || '18' }}
+          PTBXL_BATCH: "64"
+        run: |
+          python3 scripts/train_ptbxl_resnet_ci.py
+
+      - name: Commit Trained TFLite Model to main
+        run: |
+          git config user.name "UMEDT AI Trainer"
+          git config user.email "actions@github.com"
+          git add android/app/src/main/assets/models/ecg_resnet_ptbxl.tflite android/app/src/main/assets/models/ecg_resnet_ptbxl_meta.json
+          if git diff --cached --quiet; then
+            echo "No model changes to commit"
+          else
+            git commit -m "v3.0.0: Bundle trained real-patient PTB-XL 1D-ResNet TFLite model (21,837 ECGs)"
+            git push origin main
+          fi
