@@ -1,4 +1,4 @@
-import { extractSpectralFeatures100Hz, predict12LeadMultiLabelProbabilities, predictEcgNeuralProbabilities, resampleSignalTo100HzMv } from './ecgNeuralClassifier';
+import { extractSpectralFeatures100Hz, predictEcgNeuralProbabilities, resampleSignalTo100HzMv } from './ecgNeuralClassifier';
 /**
  * Pure TypeScript Classical Biomedical ECG DSP Core (Zero DOM / Node dependencies).
  * Shared identically by:
@@ -2383,9 +2383,18 @@ export function analyzeSignalFromTrace(params: {
   const isV1 = leadNameHint === 'V1' || leadNameHint === 'V2';
   const isV6OrI = leadNameHint === 'V5' || leadNameHint === 'V6' || leadNameHint === 'I' || leadNameHint === 'aVL';
   const isInfLead = leadNameHint === 'II' || leadNameHint === 'III' || leadNameHint === 'aVF' || leadNameHint === 'Rhythm II';
+  const clearSinusTachyBbb =
+    isRegular &&
+    pPolarityConsistent &&
+    pWaveRatio >= 0.72 &&
+    prMs >= 110 &&
+    prMs <= 240 &&
+    prVarMs < 20 &&
+    heartRateBpm < 165;
   const looksMonomorphicVtach =
     !isTorsades &&
     !isVfib &&
+    !clearSinusTachyBbb &&
     heartRateBpm >= 135 &&
     isRegular &&
     (qrsMs >= 120 || (qrsMs >= 105 && flatBaselineFrac < 0.30 && p2pPx / verticalPxPerMm >= 5.0));
@@ -2458,7 +2467,7 @@ export function analyzeSignalFromTrace(params: {
       if (pvcCount >= 1) bump('pvc', 68);
       if (pacCount >= 1 && !scoreMap.has('afib') && !isMobitz1 && !isMobitz2) bump('pac', 64);
     }
-    if (!looksMonomorphicVtach && outQrsMs >= 120 && outHr < 135 && outHr > 0) {
+    if (!looksMonomorphicVtach && outQrsMs >= 120 && outHr < 165 && outHr > 0) {
       if (isV1 && hasTerminalRPrime) bump('rbbb', 80);
       else if (isV1 && qrsNetMm < -1.0) bump('lbbb', 80);
       else if (isV6OrI && qrsNetMm > 1.5) bump('lbbb', 60);
@@ -2481,7 +2490,9 @@ export function analyzeSignalFromTrace(params: {
       } else if (outStDeviationMm <= -1.0 && !singleLooksLbbb) {
         bump('hypokalemia', 52);
       }
-      if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && outQrsMs < 120 && !singleLooksLbbb) bump('hyperkalemia', 72);
+      if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && !singleLooksLbbb) {
+        bump('hyperkalemia', outQrsMs >= 120 && pAmpMm < 1.8 && tAmpMm >= 4.5 ? 78 : 72);
+      }
       if (
         qtcFMs >= 480 &&
         outQrsMs < 120 &&
@@ -2528,13 +2539,16 @@ export function analyzeSignalFromTrace(params: {
     pvcCount,
     pacCount,
   });
-  if (!isTorsades && !isVfib && neuralPred.topProb >= 0.55) {
+  // v3.4.8: Isolate synthetic Head A so it cannot override confident deterministic DSP classifications;
+  // only permitted as a low-weight tie-breaker (+8 max) when deterministic DSP has no confident match (< 60).
+  const maxDspScore = scoreMap.size > 0 ? Math.max(...scoreMap.values()) : 0;
+  if (!isTorsades && !isVfib && maxDspScore < 60 && neuralPred.topProb >= 0.70) {
     const nc = neuralPred.topClass;
     const blockedBySafety =
       (nc === 'sinus_brady' && outHr >= 60) ||
       (nc === 'sinus_tachy' && (outHr <= 100 || scoreMap.has('aflutter'))) ||
       (nc === 'nsr' && (outHr < 60 || outHr > 100)) ||
-      (nc === 'vtach' && (outQrsMs < 105 || outHr < 130)) ||
+      (nc === 'vtach' && (outQrsMs < 105 || outHr < 130 || clearSinusTachyBbb)) ||
       (nc === 'wpw' && (prMs <= 0 || prMs >= 120)) ||
       (nc === 'av_block_1' && (prMs <= 205 || scoreMap.has('aflutter'))) ||
       (nc === 'afib' && (isRegular || scoreMap.has('av_block_2_mobitz1') || scoreMap.has('av_block_2_mobitz2'))) ||
@@ -2545,7 +2559,7 @@ export function analyzeSignalFromTrace(params: {
       (scoreMap.has('vtach') && (nc === 'sinus_tachy' || nc === 'stemi_anterior' || nc === 'stemi_inferior' || nc === 'hypokalemia' || nc === 'torsades')) ||
       (outQrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc === 'rbbb' || nc === 'stemi_anterior'));
     if (!blockedBySafety) {
-      bump(neuralPred.topClass, Math.round(neuralPred.topProb * 22));
+      bump(neuralPred.topClass, Math.round(neuralPred.topProb * 8));
     }
   }
 
@@ -2877,7 +2891,10 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   const v5Lead = byName.get('V5');
   const v6Lead = byName.get('V6');
   const avlLead = byName.get('aVL');
-  if (!suppressMetrics && !lowResWarning && consensusHr < 135 && consensusQrs >= 120) {
+  const allowBbbAtRate =
+    consensusHr < 135 ||
+    (consensusHr < 165 && consensusRegular && globalP >= 0.72 && consensusPr >= 110 && consensusPr <= 240 && consensusPrVar < 20);
+  if (!suppressMetrics && !lowResWarning && allowBbbAtRate && consensusQrs >= 120) {
     const v1Net = v1Lead?.qrsNetMm ?? 0;
     const v1DeepQsOrRs = Boolean(v1Lead && v1Net <= -1.5 && !v1Lead.hasTerminalRPrime);
     const v2DeepNeg = Boolean(v2Lead && ((v2Lead.qrsNetMm ?? 0) <= -0.8 || (v2Lead.qrsMinNegMm ?? 0) <= -2.5));
@@ -2984,26 +3001,35 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
       // LBBB Appropriate Discordance & Modified Sgarbossa Criteria Gate:
       // Standard STEMI, Pericarditis, Hyperkalemia, LVH Strain, and Q-wave MI rules are SUPPRESSED in LBBB!
       const sgarbossaReasons: string[] = [];
+      const sgarbossaLeads: string[] = [];
       for (const l of valid) {
         if (l.leadName === 'aVR' || l.leadName === 'Rhythm II' || l.clippedEdge) continue;
         const net = l.qrsNetMm ?? 0;
         const st = l.stDeviationMm;
         if (net > 1.0 && st >= 1.0) {
           sgarbossaReasons.push(`Concordant ST elevation in ${l.leadName} (+${st.toFixed(1)} mm)`);
+          sgarbossaLeads.push(l.leadName);
         }
         if ((l.leadName === 'V1' || l.leadName === 'V2' || l.leadName === 'V3') && net < -1.0 && st <= -1.0) {
           sgarbossaReasons.push(`Concordant ST depression in ${l.leadName} (${st.toFixed(1)} mm)`);
+          sgarbossaLeads.push(l.leadName);
         }
-        if ((l.leadName === 'V1' || l.leadName === 'V2' || l.leadName === 'V3') && net < -1.0 && st >= 1.0) {
+        // v3.4.8: Smith Modified Sgarbossa Rule 3 (ST/|S| > 0.25) applies to ALL valid leads, not only V1-V3
+        if (net < -1.0 && st >= 1.0) {
           const sDepth = Math.abs(l.qrsMinNegMm ?? net);
           if (sDepth >= 2.0 && st / sDepth > 0.25) {
             sgarbossaReasons.push(`Excessive discordant ST/|S| = ${(st / sDepth).toFixed(2)} (>0.25) in ${l.leadName}`);
+            sgarbossaLeads.push(l.leadName);
           }
         }
       }
       if (sgarbossaReasons.length > 0) {
         sgarbossaPositive = true;
-        territory = 'anterior';
+        territory = sgarbossaLeads.some((n) => n === 'II' || n === 'III' || n === 'aVF')
+          ? 'inferior'
+          : sgarbossaLeads.some((n) => n === 'I' || n === 'aVL' || n === 'V5' || n === 'V6')
+            ? 'lateral'
+            : 'anterior';
         bullets.push(`Modified Sgarbossa POSITIVE in LBBB (${sgarbossaReasons.slice(0, 2).join('; ')}) — evaluate urgently for acute MI.`);
       } else {
         bullets.push('Appropriate LBBB ST-T discordance (Modified Sgarbossa negative — standard STEMI, Pericarditis, Hyperkalemia, LVH Strain & Q-wave MI rules suppressed).');
@@ -3062,7 +3088,15 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   }
 
   // 4. Rhythm Classification (Emergencies / Major Arrhythmias)
-  const isVtach = !suppressMetrics && !lowResWarning && consensusQrs >= 120 && medianQrs >= 116 && consensusHr >= 135 && consensusRegular;
+  const clearSinusBbbTachy =
+    (bundleBranch === 'lbbb' || bundleBranch === 'rbbb') &&
+    consensusHr < 165 &&
+    consensusRegular &&
+    globalP >= 0.72 &&
+    consensusPr >= 110 &&
+    consensusPr <= 240 &&
+    consensusPrVar < 20;
+  const isVtach = !suppressMetrics && !lowResWarning && !clearSinusBbbTachy && consensusQrs >= 120 && medianQrs >= 116 && consensusHr >= 135 && consensusRegular;
   const v1ClearSinusRbbb = Boolean(
     bundleBranch === 'rbbb' &&
       v1Lead &&
@@ -3149,7 +3183,7 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
     bullets.push(`Right Axis Deviation with ${v1DominantR ? 'dominant R in V1' : ''}${v1DominantR && lateralDeepS ? ' and ' : ''}${lateralDeepS ? 'deep S in V5/V6' : ''} — favors Right Ventricular Hypertrophy (RVH).`);
   }
 
-  // 5B. Head B 12-Lead Multi-Label Neural Syndrome Detector (with RVH Strain STEMI-mimic & Wellens guards!)
+  // 5B. Deterministic 12-Lead Clinical Syndrome Detector (v3.4.8: decoupled from synthetic Head B weights!)
   const v1v3Depr = ['V1', 'V2', 'V3'].filter((n) => byName.has(n) && stOf(n) <= -0.9);
   const maxV1V3DeprMag = v1v3Depr.reduce((mx, n) => Math.max(mx, Math.abs(stOf(n))), 0);
   const rvhStrainMimic = hasRvhPattern && axisQuadrant === 'rad' && maxV1V3DeprMag <= 2.2 && !hasInfContig && !hasLatContig;
@@ -3170,42 +3204,16 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   const s1Deep = Boolean(leadI && ((leadI.qrsMinNegMm ?? 0) <= -2.0 || (leadI.qrsNetMm ?? 0) < 0));
   const leadIII = byName.get('III');
   const q3t3Inv = Boolean(leadIII && (leadIII.qrsMinNegMm ?? 0) <= -1.5 && (leadIII.tAmpMm ?? 0) <= -1.0);
-  const convexRatio = allElev.length > 0 ? convexCount / allElev.length : 0.0;
-  const mlProbs = predict12LeadMultiLabelProbabilities({
-    sokolowMm,
-    cornellMm,
-    axisLad: axisQuadrant === 'lad',
-    axisRad: axisQuadrant === 'rad',
-    v1DominantR,
-    v5v6DeepS: lateralDeepS,
-    maxInfPAmp,
-    antElevCount: antElev.length,
-    infElevCount: infElev.length,
-    latElevCount: latElev.length,
-    infDeprCount: infDepr.length,
-    latDeprCount: latStrainDepr.length,
-    v1v3DeprCount: v1v3Depr.length,
-    avrElevMm: Math.max(0, stOf('aVR')),
-    diffDeprCount: diffDepr.length,
-    convexRatio,
-    v2v3DeepNegT,
-    v1v2CovedNegT,
-    s1Deep,
-    q3t3Inv,
-    hrTachy: consensusHr > 100,
-    isLbbb: bundleBranch === 'lbbb',
-  });
-  const hasWellens = !suppressMetrics && !isVtach && bundleBranch === 'none' && v2v3DeepNegT && mlProbs.wellens >= 0.72;
-  const hasBrugadaType1 = !suppressMetrics && !isVtach && bundleBranch === 'none' && v1v2CovedNegT && mlProbs.brugada_type1 >= 0.75;
+  const hasWellens = !suppressMetrics && !isVtach && bundleBranch === 'none' && v2v3DeepNegT;
+  const hasBrugadaType1 = !suppressMetrics && !isVtach && bundleBranch === 'none' && v1v2CovedNegT;
   const hasPosteriorStemi =
     !suppressMetrics &&
     !isVtach &&
     bundleBranch === 'none' &&
     !rvhStrainMimic &&
-    v1v3Depr.length >= 2 &&
-    mlProbs.posterior_stemi >= 0.72;
-  const hasPeS1Q3T3 = !suppressMetrics && !isVtach && s1Deep && q3t3Inv && consensusHr > 100 && !hasPPulmonale && mlProbs.pe_s1q3t3 >= 0.72;
-  const hasLvhWithStrain = hasLvhPattern && bundleBranch !== 'lbbb' && latStrainDepr.length >= 2 && mlProbs.lvh_strain >= 0.72;
+    v1v3Depr.length >= 2;
+  const hasPeS1Q3T3 = !suppressMetrics && !isVtach && s1Deep && q3t3Inv && consensusHr > 100 && !hasPPulmonale;
+  const hasLvhWithStrain = hasLvhPattern && bundleBranch !== 'lbbb' && latStrainDepr.length >= 2;
 
   if (hasPosteriorStemi) {
     bullets.push(`Horizontal ST depression in ${v1v3Depr.join(', ')} — evaluate urgently for Posterior STEMI (obtain V7–V9 posterior leads).`);

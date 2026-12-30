@@ -3,8 +3,10 @@ package org.umed2.dictengine.engine
 import kotlin.math.*
 
 /**
- * UMEDT v2.9.5 Offline Dual-Head Neural ECG Engine & PTB-XL 100 Hz Signal Standardizer.
- * Head A: 26 -> 64 -> 48 -> 24 Softmax covering all 24 canonical EcgConditionId classes (98.96% val acc).
+ * UMEDT v3.4.8 Offline PTB-XL 100 Hz Signal Standardizer & Legacy Synthetic MLP Fallback.
+ * NOTE: Head A weights were trained on synthetic feature distributions (NOT real patient ECGs) and are
+ * isolated as a low-weight tie-breaker (+8 max) only when deterministic DSP has no confident primary match.
+ * Real-patient neural inference is handled exclusively by EcgResNetTfliteEngine (PTB-XL 1D-ResNet + InceptionTime-1D).
  */
 object EcgNeuralClassifier {
     val CLASSES = arrayOf("nsr", "sinus_tachy", "sinus_brady", "sinus_arrhythmia", "afib", "aflutter", "svt", "pac", "vtach", "vfib", "torsades", "pvc", "av_block_1", "av_block_2_mobitz1", "av_block_2_mobitz2", "av_block_3", "rbbb", "lbbb", "wpw", "stemi_anterior", "stemi_inferior", "pericarditis", "hyperkalemia", "hypokalemia")

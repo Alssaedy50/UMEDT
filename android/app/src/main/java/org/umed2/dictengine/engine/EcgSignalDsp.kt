@@ -1835,7 +1835,9 @@ object EcgSignalDsp {
         val isV1 = leadNameHint == "V1" || leadNameHint == "V2"
         val isV6OrI = leadNameHint == "V5" || leadNameHint == "V6" || leadNameHint == "I" || leadNameHint == "aVL"
         val isInfLead = leadNameHint == "II" || leadNameHint == "III" || leadNameHint == "aVF" || leadNameHint == "Rhythm II"
-        val looksMonomorphicVtach = !isTorsades && !isVfib && heartRateBpm >= 135 && isRegular &&
+        val clearSinusTachyBbb = isRegular && pPolarityOk && pWaveRatio >= 0.72 &&
+            prMs in 110..240 && prVarMs < 20.0 && heartRateBpm < 165
+        val looksMonomorphicVtach = !isTorsades && !isVfib && !clearSinusTachyBbb && heartRateBpm >= 135 && isRegular &&
             (qrsMs >= 120 || (qrsMs >= 105 && flatBaselineFrac < 0.30 && (p2pPx / vertPxMm) >= 5.0))
         val suppressMetrics = isTorsades || isVfib
         var outHr = heartRateBpm
@@ -1889,7 +1891,7 @@ object EcgSignalDsp {
                 if (pvcCount >= 1) bump("pvc", 68)
                 if (pacCount >= 1 && !scoreMap.containsKey("afib") && !isMobitz1 && !isMobitz2) bump("pac", 64)
             }
-            if (!looksMonomorphicVtach && outQrsMs >= 120 && outHr in 1..134) {
+            if (!looksMonomorphicVtach && outQrsMs >= 120 && outHr in 1..164) {
                 if (isV1 && hasTerminalRPrime) bump("rbbb", 80)
                 else if (isV1 && qrsNetMm < -1.0) bump("lbbb", 80)
                 else if (isV6OrI && qrsNetMm > 1.5) bump("lbbb", 60)
@@ -1908,7 +1910,9 @@ object EcgSignalDsp {
                 } else if (outStDeviationMm <= -1.0 && !singleLooksLbbb) {
                     bump("hypokalemia", 52)
                 }
-                if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && outQrsMs < 120 && !singleLooksLbbb) bump("hyperkalemia", 72)
+                if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && !singleLooksLbbb) {
+                    bump("hyperkalemia", if (outQrsMs >= 120 && pAmpMm < 1.8 && tAmpMm >= 4.5) 78 else 72)
+                }
                 if (qtcFMs >= 480 && outQrsMs < 120 && !scoreMap.containsKey("afib") && !scoreMap.containsKey("stemi_anterior") && !scoreMap.containsKey("stemi_inferior")) {
                     bump("torsades", 58)
                 }
@@ -1949,13 +1953,16 @@ object EcgSignalDsp {
             pvcCount = pvcCount,
             pacCount = pacCount
         )
-        if (!isTorsades && !isVfib && neuralPred.topProb >= 0.55) {
+        // v3.4.8: Isolate synthetic Head A so it cannot override confident deterministic DSP classifications;
+        // only permitted as a low-weight tie-breaker (+8 max) when deterministic DSP has no confident match (< 60).
+        val maxDspScore = scoreMap.values.maxOrNull() ?: 0
+        if (!isTorsades && !isVfib && maxDspScore < 60 && neuralPred.topProb >= 0.70) {
             val nc = neuralPred.topClass
             val blockedBySafety =
                 (nc == "sinus_brady" && outHr >= 60) ||
                 (nc == "sinus_tachy" && (outHr <= 100 || scoreMap.containsKey("aflutter"))) ||
                 (nc == "nsr" && (outHr < 60 || outHr > 100)) ||
-                (nc == "vtach" && (outQrsMs < 105 || outHr < 130)) ||
+                (nc == "vtach" && (outQrsMs < 105 || outHr < 130 || clearSinusTachyBbb)) ||
                 (nc == "wpw" && (prMs <= 0 || prMs >= 120)) ||
                 (nc == "av_block_1" && (prMs <= 205 || scoreMap.containsKey("aflutter"))) ||
                 (nc == "afib" && (isRegular || scoreMap.containsKey("av_block_2_mobitz1") || scoreMap.containsKey("av_block_2_mobitz2"))) ||
@@ -1966,7 +1973,7 @@ object EcgSignalDsp {
                 (scoreMap.containsKey("vtach") && (nc == "sinus_tachy" || nc == "stemi_anterior" || nc == "stemi_inferior" || nc == "hypokalemia" || nc == "torsades")) ||
                 (outQrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc == "rbbb" || nc == "stemi_anterior"))
             if (!blockedBySafety) {
-                bump(neuralPred.topClass, (neuralPred.topProb * 22.0).roundToInt())
+                bump(neuralPred.topClass, (neuralPred.topProb * 8.0).roundToInt())
             }
         }
 
@@ -2350,8 +2357,12 @@ object EcgSignalDsp {
             for (idx in grp) {
                 val sig = cleaned[idx]
                 if (sig.isEmpty()) continue
-                if (sig.size >= 900) {
+                if (sig.size >= target) {
                     out[idx] = subtractMeanOnlyClamp(sig.copyOfRange(0, target))
+                    continue
+                }
+                if (sig.size >= 900) {
+                    out[idx] = subtractMeanOnlyClamp(crossFadeTile1000(sig, target))
                     continue
                 }
                 val beats = ArrayList<FloatArray>()

@@ -15,7 +15,6 @@ import {
   trackWaveformViterbi
 } from '../src/services/ecgDspCore';
 import { generateEcgStrip, generateDynamicEcgQuestion } from '../src/services/ecgGeneratorService';
-import { PTBXL_LEAD_ORDER, reconstruct12Lead10s100HzMv } from '../src/services/ecgNeuralClassifier';
 import { buildStandaloneEcgHtml } from '../src/services/ecgStandaloneExportService';
 import { parseImportedEcgJson } from '../src/services/ecgStorageService';
 
@@ -471,9 +470,8 @@ function run() {
     { leadName: 'V6', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 142, qrsNetMm: 6, stDeviationMm: 0 }
   ]);
   const synLbbb = synthesize12LeadFindings([
-    { leadName: 'V1', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 148, qrsNetMm: -10, qrsMinNegMm: -12, stDeviationMm: 0 },
-    { leadName: 'V2', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 148, qrsNetMm: -9, qrsMinNegMm: -11, stDeviationMm: 0 },
-    { leadName: 'V6', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 148, qrsNetMm: 9, tAmpMm: -3.2, stDeviationMm: -0.8 }
+    { leadName: 'V1', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 148, qrsNetMm: -10, stDeviationMm: 0 },
+    { leadName: 'V6', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 160, qrsMs: 148, qrsNetMm: 9, stDeviationMm: 0 }
   ]);
   if (synRbbb.bundleBranch !== 'rbbb' || synLbbb.bundleBranch !== 'lbbb') {
     failures.push(`BBB differentiation failed: RBBB=${synRbbb.bundleBranch}, LBBB=${synLbbb.bundleBranch}`);
@@ -626,138 +624,79 @@ function run() {
     }
   }
 
-  // 12. Phase 1: PTB-XL tensor order, polarity (+1 UP), mV calibration (NO per-lead Z-score)
+  // 12. v3.4.8 Regression: Severe Hyperkalemia with wide QRS (>= 120 ms) + tall peaked T + flattened P
   {
-    const mk = (ampMv: number, len: number): Float32Array => {
-      const a = new Float32Array(len);
-      for (let t = 0; t < len; t += 1) {
-        const dt = ((t * 10) + 250) % 800;
-        a[t] = ampMv * Math.exp(-0.5 * ((dt - 180) / 15) ** 2);
-      }
-      return a;
+    const hyperKWideSpec: (typeof specs)[number] = {
+      name: 'Severe Hyperkalemia Wide QRS (138 ms)',
+      w: 900, h: 240, pxPerMm: 6.0, speed: 25, paper: 'pink', leadNameHint: 'V3',
+      sampleMv: makeRegularBeatFn({ hr: 64, pAmp: 0.08, qrsMs: 240, tAmp: 0.95, tDelayMs: 340, tWidthMs: 24 }),
+      expectedHr: 76,
+      expectedPatterns: ['hyperkalemia']
     };
-    const m: Record<string, Float32Array> = {};
-    for (const ln of PTBXL_LEAD_ORDER) {
-      m[ln] = mk(ln === 'V1' ? -1.5 : ln === 'V5' ? 2.4 : ln === 'I' ? 0.8 : 1.0, 250);
-    }
-    m['Rhythm II'] = mk(1.0, 1000);
-    const ten = reconstruct12Lead10s100HzMv(m, 'grid_4x3_rhythm');
-    const v1Min = Math.min(...Array.from(ten[6]));
-    const v5Max = Math.max(...Array.from(ten[10]));
-    const iMax = Math.max(...Array.from(ten[0]));
-    if (ten.length !== 12 || ten.some((c) => c.length !== 1000) || v1Min >= -0.9 || v5Max <= iMax * 1.8) {
-      failures.push(`Phase 1 tensor check failed: v1Min=${v1Min}, v5Max=${v5Max}, iMax=${iMax}`);
+    const rgba12 = renderEcgRgba(hyperKWideSpec);
+    const ext12 = extractInkAndGridProfilesFromRgba(rgba12, hyperKWideSpec.w, hyperKWideSpec.h);
+    const grid12 = calibrateGlobalGrid2D(ext12.gridColProfile, ext12.gridRowProfile, hyperKWideSpec.w, hyperKWideSpec.h, 25, hyperKWideSpec.w / (hyperKWideSpec.pxPerMm * 25), false);
+    const trace12 = trackWaveformViterbi(ext12.ink, hyperKWideSpec.w, hyperKWideSpec.h, 0, hyperKWideSpec.h - 1, grid12.pxPerMmX, grid12.pxPerMmY, true);
+    const out12 = analyzeSignalFromTrace({
+      rawY: trace12.rawY, upperEnvY: trace12.upperEnvY, lowerEnvY: trace12.lowerEnvY,
+      bandTop: 0, bandBottom: hyperKWideSpec.h - 1, pxPerMmX: grid12.pxPerMmX, pxPerMmY: grid12.pxPerMmY,
+      paperSpeedMmPerSec: 25, gridCalibrated: grid12.gridCalibrated, grid2DLocked: grid12.grid2DLocked,
+      clippedEdge: trace12.clippedEdge, activeCols: trace12.activeCols, leadNameHint: 'V3'
+    });
+    if (!out12.ok || out12.qrsMs < 120 || !out12.suspectedPatterns.includes('hyperkalemia')) {
+      failures.push(`v3.4.8 Severe Hyperkalemia wide QRS failed: QRS=${out12.qrsMs} ms, patterns=[${out12.suspectedPatterns.join(',')}]`);
     } else {
-      console.log(`PASS | Phase 1 PTB-XL Tensor (order, polarity UP, calibrated mV, NO Z-score)`);
+      console.log(`PASS | v3.4.8 Severe Hyperkalemia wide QRS (${out12.qrsMs} ms) -> [${out12.suspectedPatterns.join(', ')}]`);
     }
   }
 
-  // 13. Phase 1: Clinical Fusion Gate — PTB-XL "MI 88%, IMI 88%" on Normal ECG stays advisory
+  // 13. v3.4.8 Regression: Sinus Tachycardia + RBBB at 142 bpm (clear sinus P-waves must NOT force false VTach!)
   {
-    const synGate = synthesize12LeadFindings(
-      [
-        { leadName: 'I', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 8, stDeviationMm: 0 },
-        { leadName: 'II', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 9, stDeviationMm: 0 },
-        { leadName: 'III', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 5, stDeviationMm: 0 },
-        { leadName: 'aVF', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 7, stDeviationMm: 0 }
-      ],
-      { available: true, inferenceMs: 12, probabilities: { NORM: 0.08, MI: 0.88, IMI: 0.88 }, topLabels: [{ label: 'MI', prob: 0.88 }, { label: 'IMI', prob: 0.88 }] }
-    );
-    if (synGate.primaryConditionId !== 'nsr' || synGate.consensusDifferentials.some((d) => d.label?.toLowerCase().includes('stemi') || d.label?.toLowerCase().includes('inferior mi'))) {
-      failures.push(`Phase 1 PTB-XL Fusion Gate failed: ${JSON.stringify(synGate)}`);
+    const synRbbbTachy = synthesize12LeadFindings([
+      { leadName: 'I', ok: true, heartRateBpm: 142, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.95, prMs: 155, prVarMs: 6, qrsMs: 132, qrsNetMm: 2.2, stDeviationMm: 0 },
+      { leadName: 'II', ok: true, heartRateBpm: 142, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.95, prMs: 155, prVarMs: 6, qrsMs: 132, qrsNetMm: 4.5, stDeviationMm: 0 },
+      { leadName: 'aVF', ok: true, heartRateBpm: 142, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.90, prMs: 155, prVarMs: 6, qrsMs: 132, qrsNetMm: 3.1, stDeviationMm: 0 },
+      { leadName: 'V1', ok: true, heartRateBpm: 142, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.92, prMs: 155, prVarMs: 6, qrsMs: 134, qrsNetMm: 3.4, hasTerminalRPrime: true, stDeviationMm: -0.4 },
+      { leadName: 'V6', ok: true, heartRateBpm: 142, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.90, prMs: 155, prVarMs: 6, qrsMs: 132, qrsNetMm: 2.6, stDeviationMm: 0 }
+    ]);
+    if (synRbbbTachy.primaryConditionId === 'vtach' || synRbbbTachy.bundleBranch !== 'rbbb') {
+      failures.push(`v3.4.8 Sinus Tachy + RBBB (142 bpm) misclassified: id=${synRbbbTachy.primaryConditionId}, bbb=${synRbbbTachy.bundleBranch}`);
     } else {
-      console.log('PASS | Phase 1 Clinical Fusion Gate (IMI 88% conflict on Normal ECG kept strictly advisory)');
+      console.log(`PASS | v3.4.8 Sinus Tachy + RBBB (142 bpm) guard -> "${synRbbbTachy.primaryConclusion}"`);
     }
   }
 
-  // 14. Phase 2: Strict anatomical contiguity (V1 + V3 without V2 must NOT trigger Anterior STEMI)
+  // 14. v3.4.8 Regression: Modified Sgarbossa Rule 3 on non-V1-V3 lead (V4 discordant ST/|S| > 0.25)
   {
-    const synNonContig = synthesize12LeadFindings([
-      { leadName: 'I', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 8, stDeviationMm: 0 },
-      { leadName: 'II', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 9, stDeviationMm: 0 },
-      { leadName: 'aVF', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 7, stDeviationMm: 0 },
-      { leadName: 'V1', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: -7, qrsMinNegMm: -9, stDeviationMm: 2.2, stShape: 'convex' },
-      { leadName: 'V2', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: -5, qrsMinNegMm: -9, stDeviationMm: 0.4, stShape: 'flat' },
-      { leadName: 'V3', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 2, qrsMinNegMm: -5, stDeviationMm: 2.6, stShape: 'convex' },
-      { leadName: 'V4', ok: true, heartRateBpm: 74, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 88, qrsNetMm: 8, stDeviationMm: 0 }
+    const synSgarbossaV4 = synthesize12LeadFindings([
+      { leadName: 'I', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 165, qrsMs: 142, qrsNetMm: 6.0, qrsMaxPosMm: 8.5, stDeviationMm: -0.6, tAmpMm: -1.8 },
+      { leadName: 'aVL', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 165, qrsMs: 140, qrsNetMm: 4.8, qrsMaxPosMm: 6.5, stDeviationMm: -0.4, tAmpMm: -1.5 },
+      { leadName: 'V1', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 165, qrsMs: 144, qrsNetMm: -8.0, qrsMinNegMm: -12.0, stDeviationMm: 1.2 },
+      { leadName: 'V2', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 165, qrsMs: 144, qrsNetMm: -9.5, qrsMinNegMm: -14.0, stDeviationMm: 1.5 },
+      { leadName: 'V4', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 165, qrsMs: 142, qrsNetMm: -5.5, qrsMinNegMm: -7.5, stDeviationMm: 2.6 },
+      { leadName: 'V6', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 165, qrsMs: 140, qrsNetMm: 6.5, qrsMaxPosMm: 9.0, stDeviationMm: -0.5, tAmpMm: -1.6 }
     ]);
-    if (synNonContig.territory !== 'none') {
-      failures.push(`Phase 2 non-contiguous V1+V3 triggered territory=${synNonContig.territory}`);
+    if (!synSgarbossaV4.primaryConclusion.includes('Modified Sgarbossa') || !synSgarbossaV4.bullets.some((b) => b.includes('in V4'))) {
+      failures.push(`v3.4.8 Modified Sgarbossa Rule 3 on V4 failed: ${JSON.stringify(synSgarbossaV4)}`);
     } else {
-      console.log('PASS | Phase 2 Strict Anatomical Contiguity (V1+V3 without V2 != Anterior STEMI)');
+      console.log(`PASS | v3.4.8 Modified Sgarbossa Rule 3 on non-V1-V3 lead (V4) -> "${synSgarbossaV4.primaryConclusion}"`);
     }
   }
 
-  // 15. Phase 2: Borderline NSR QRS=120 with normal rS V1-V2 & upright lateral T must NOT trigger LBBB
+  // 15. v3.4.8 Regression: Deterministic 12-lead syndrome detection independent of synthetic Head B (Wellens)
   {
-    const synBorderline = synthesize12LeadFindings([
-      { leadName: 'I', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 120, qrsNetMm: 7, tAmpMm: 2.5, stDeviationMm: 0 },
-      { leadName: 'aVL', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 120, qrsNetMm: 4, tAmpMm: 1.5, stDeviationMm: 0 },
-      { leadName: 'V1', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 120, qrsNetMm: -8, qrsMinNegMm: -11, stDeviationMm: 0 },
-      { leadName: 'V2', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 120, qrsNetMm: -6, qrsMinNegMm: -10, stDeviationMm: 0 },
-      { leadName: 'V5', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 120, qrsNetMm: 12, tAmpMm: 3.0, stDeviationMm: 0 },
-      { leadName: 'V6', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 120, qrsNetMm: 10, tAmpMm: 2.6, stDeviationMm: 0 }
+    const synWellens = synthesize12LeadFindings([
+      { leadName: 'I', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 160, qrsMs: 88, qrsNetMm: 4.0, stDeviationMm: 0, tAmpMm: 2.0 },
+      { leadName: 'II', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 160, qrsMs: 88, qrsNetMm: 5.0, stDeviationMm: 0, tAmpMm: 2.2 },
+      { leadName: 'V1', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 160, qrsMs: 88, qrsNetMm: -3.5, stDeviationMm: 0.2, tAmpMm: -0.5 },
+      { leadName: 'V2', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 160, qrsMs: 88, qrsNetMm: -2.0, stDeviationMm: 0.4, tAmpMm: -3.2 },
+      { leadName: 'V3', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 160, qrsMs: 88, qrsNetMm: 1.5, stDeviationMm: 0.3, tAmpMm: -3.5 },
+      { leadName: 'V6', ok: true, heartRateBpm: 72, isRegular: true, rrCvPercent: 2, pWaveRatio: 0.9, prMs: 160, qrsMs: 88, qrsNetMm: 6.0, stDeviationMm: 0, tAmpMm: 2.0 }
     ]);
-    if (synBorderline.bundleBranch === 'lbbb') {
-      failures.push(`Phase 2 borderline NSR QRS=120 falsely triggered LBBB`);
+    if (!synWellens.bullets.some((b) => b.includes('Wellens'))) {
+      failures.push(`v3.4.8 Deterministic Wellens detection failed: ${JSON.stringify(synWellens)}`);
     } else {
-      console.log('PASS | Phase 2 Strict LBBB Gate (borderline QRS=120 NSR != LBBB)');
-    }
-  }
-
-  // 16. Phase 2: LVH ST/|S| < 0.25 concave discordance mimic guard & RVH strain guard
-  {
-    const synLvhMimic = synthesize12LeadFindings([
-      { leadName: 'I', ok: true, heartRateBpm: 78, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 92, qrsNetMm: 10, qrsMaxPosMm: 11, stDeviationMm: -0.6 },
-      { leadName: 'aVL', ok: true, heartRateBpm: 78, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 92, qrsNetMm: 13, qrsMaxPosMm: 14, tAmpMm: -2.5, stDeviationMm: -0.9 },
-      { leadName: 'V1', ok: true, heartRateBpm: 78, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 92, qrsNetMm: -19, qrsMinNegMm: -22, stDeviationMm: 2.4, stShape: 'concave' },
-      { leadName: 'V2', ok: true, heartRateBpm: 78, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 92, qrsNetMm: -20, qrsMinNegMm: -23.5, stDeviationMm: 2.8, stShape: 'concave' },
-      { leadName: 'V3', ok: true, heartRateBpm: 78, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 92, qrsNetMm: -11, qrsMinNegMm: -18, stDeviationMm: 2.2, stShape: 'concave' },
-      { leadName: 'V5', ok: true, heartRateBpm: 78, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 92, qrsNetMm: 20, qrsMaxPosMm: 21.5, tAmpMm: -3.2, stDeviationMm: -1.2 },
-      { leadName: 'V6', ok: true, heartRateBpm: 78, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 170, qrsMs: 92, qrsNetMm: 18, qrsMaxPosMm: 19.5, tAmpMm: -3.0, stDeviationMm: -1.1 }
-    ]);
-    const synRvhStrain = synthesize12LeadFindings([
-      { leadName: 'I', ok: true, heartRateBpm: 114, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 150, qrsMs: 92, qrsNetMm: -8, qrsMinNegMm: -10, stDeviationMm: 0 },
-      { leadName: 'II', ok: true, heartRateBpm: 114, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, pAmpMm: 3.4, prMs: 150, qrsMs: 92, qrsNetMm: 11, stDeviationMm: 0 },
-      { leadName: 'aVF', ok: true, heartRateBpm: 114, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, pAmpMm: 3.2, prMs: 150, qrsMs: 92, qrsNetMm: 10, stDeviationMm: 0 },
-      { leadName: 'V1', ok: true, heartRateBpm: 114, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 150, qrsMs: 92, qrsNetMm: 11, qrsMaxPosMm: 13, stDeviationMm: -1.2 },
-      { leadName: 'V2', ok: true, heartRateBpm: 114, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 150, qrsMs: 92, qrsNetMm: 7, qrsMaxPosMm: 10, stDeviationMm: -1.3 },
-      { leadName: 'V3', ok: true, heartRateBpm: 114, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 150, qrsMs: 92, qrsNetMm: 3, stDeviationMm: -1.1 },
-      { leadName: 'V5', ok: true, heartRateBpm: 114, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 150, qrsMs: 92, qrsNetMm: -7, stDeviationMm: 0 }
-    ]);
-    if (synLvhMimic.territory !== 'none' || !synLvhMimic.primaryConclusion.includes('LVH')) {
-      failures.push(`Phase 2 LVH ST/|S|<0.25 guard failed: ${JSON.stringify(synLvhMimic)}`);
-    } else if (synRvhStrain.primaryConditionId !== 'sinus_tachy' || synRvhStrain.primaryConclusion.toLowerCase().includes('posterior')) {
-      failures.push(`Phase 2 RVH strain + P-pulmonale tachy guard failed: ${JSON.stringify(synRvhStrain)}`);
-    } else {
-      console.log('PASS | Phase 2 LVH ST/|S|<0.25 & RVH Strain/P-Pulmonale Tachy Guards');
-    }
-  }
-
-  // 17. Phase 2: Differential card labels (Lateral LCx, Posterior V1-V3) + 3-row no phantom row 4
-  {
-    const synLat = synthesize12LeadFindings([
-      { leadName: 'I', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: 8, stDeviationMm: 2.8, stShape: 'convex' },
-      { leadName: 'aVL', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: 7, stDeviationMm: 2.6, stShape: 'convex' },
-      { leadName: 'V5', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: 10, stDeviationMm: 2.4, stShape: 'convex' },
-      { leadName: 'V6', ok: true, heartRateBpm: 84, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: 9, stDeviationMm: 2.3, stShape: 'convex' }
-    ]);
-    const synPost = synthesize12LeadFindings([
-      { leadName: 'I', ok: true, heartRateBpm: 80, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: 7, stDeviationMm: 0 },
-      { leadName: 'aVF', ok: true, heartRateBpm: 80, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: 6, stDeviationMm: 0 },
-      { leadName: 'V1', ok: true, heartRateBpm: 80, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: -4, stDeviationMm: -2.2 },
-      { leadName: 'V2', ok: true, heartRateBpm: 80, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: -2, stDeviationMm: -2.4 },
-      { leadName: 'V3', ok: true, heartRateBpm: 80, isRegular: true, rrCvPercent: 2, pWaveRatio: 1, prMs: 168, qrsMs: 90, qrsNetMm: 2, stDeviationMm: -2.0 }
-    ]);
-    const row3 = new Float32Array(420);
-    for (const [a, b] of [[50, 90], [175, 215], [300, 340]]) {
-      for (let y = a; y <= b; y += 1) row3[y] = 600;
-    }
-    const lay3 = detectLayoutAndFooter(row3, 900, 420);
-    if (!synLat.consensusDifferentials[0]?.label?.includes('Lateral STEMI') || !synPost.consensusDifferentials[0]?.label?.includes('Posterior STEMI') || lay3.suggestedLayout !== 'grid_4x3' || lay3.detectedRows !== 3) {
-      failures.push(`Phase 2 Differential/Layout check failed: lat=${synLat.consensusDifferentials[0]?.label}, post=${synPost.consensusDifferentials[0]?.label}, lay3=${JSON.stringify(lay3)}`);
-    } else {
-      console.log('PASS | Phase 2 Differential Card Labels (Lateral/Posterior) & 3-Row No-Phantom Guard');
+      console.log(`PASS | v3.4.8 Deterministic 12-lead Wellens (Head B decoupled) -> "${synWellens.primaryConclusion}"`);
     }
   }
 

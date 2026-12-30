@@ -27,6 +27,7 @@ object EcgResNetTfliteEngine {
     private const val MODEL_ASSET_PATH = "models/ecg_resnet_ptbxl.tflite"
     private const val INCEPTION_ASSET_PATH = "models/ecg_inception_ptbxl.tflite"
     private const val META_ASSET_PATH = "models/ecg_resnet_ptbxl_meta.json"
+    private const val INCEPTION_META_ASSET_PATH = "models/ecg_inception_ptbxl_meta.json"
     private const val RESNET_WEIGHT = 0.62
     private const val INCEPTION_WEIGHT = 0.38
     const val SAMPLE_RATE_HZ = 100
@@ -91,7 +92,13 @@ object EcgResNetTfliteEngine {
             } catch (_: Throwable) {
                 null
             }
-            calibratedThresholds = loadThresholds(context, META_ASSET_PATH)
+            val resnetThresholds = loadThresholds(context, META_ASSET_PATH)
+            val inceptionThresholds = if (inceptionInterpreter != null) {
+                loadThresholds(context, INCEPTION_META_ASSET_PATH)
+            } else {
+                emptyMap()
+            }
+            calibratedThresholds = blendThresholds(resnetThresholds, inceptionThresholds)
             true
         } catch (_: Throwable) {
             interpreter = null
@@ -173,6 +180,29 @@ object EcgResNetTfliteEngine {
         } catch (_: Throwable) {
             ResNetPrediction(false, emptyMap(), emptyList(), 0L)
         }
+    }
+
+    private fun blendThresholds(
+        resnetMap: Map<String, Double>,
+        inceptionMap: Map<String, Double>
+    ): Map<String, Double> {
+        if (inceptionMap.isEmpty()) return resnetMap
+        if (resnetMap.isEmpty()) return inceptionMap
+        val merged = LinkedHashMap<String, Double>()
+        val allKeys = LinkedHashSet<String>().apply {
+            addAll(resnetMap.keys)
+            addAll(inceptionMap.keys)
+        }
+        for (k in allKeys) {
+            val r = resnetMap[k]
+            val inc = inceptionMap[k]
+            merged[k] = when {
+                r != null && inc != null -> (r * RESNET_WEIGHT + inc * INCEPTION_WEIGHT).coerceIn(0.30, 0.85)
+                r != null -> r
+                else -> inc!!
+            }
+        }
+        return merged
     }
 
     private fun loadThresholds(context: Context, assetPath: String): Map<String, Double> {
