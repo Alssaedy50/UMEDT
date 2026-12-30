@@ -1,4 +1,4 @@
-import { extractSpectralFeatures100Hz, predictEcgNeuralProbabilities, resampleSignalTo100HzMv } from './ecgNeuralClassifier';
+import { extractSpectralFeatures100Hz, predict12LeadMultiLabelProbabilities, predictEcgNeuralProbabilities, resampleSignalTo100HzMv } from './ecgNeuralClassifier';
 /**
  * Pure TypeScript Classical Biomedical ECG DSP Core (Zero DOM / Node dependencies).
  * Shared identically by:
@@ -44,6 +44,7 @@ export interface EcgDspSignalOutput {
   qtcMs: number; // Bazett
   qtcFMs: number; // Fridericia (preferred at abnormal HR)
   tToRRatio: number;
+  tAmpMm?: number;
   stDeviationMm: number;
   stShape: EcgStShape;
   flutterScore: number;
@@ -135,6 +136,7 @@ export interface EcgLeadForSynthesis {
   stDeviationMm: number;
   stShape?: EcgStShape;
   tToRRatio?: number;
+  tAmpMm?: number;
   flutterScore?: number;
   pvcCount?: number;
   pacCount?: number;
@@ -1737,6 +1739,7 @@ export function analyzeSignalFromTrace(params: {
   const qtList: number[] = [];
   const tToRList: number[] = [];
   const tAmpList: number[] = [];
+  const tSignedList: number[] = [];
   let pDetected = 0;
   let pInspected = 0;
   let rPrimeVotes = 0;
@@ -1863,6 +1866,7 @@ export function analyzeSignalFromTrace(params: {
         }
       }
       tAmpList.push(bestTAmp);
+      tSignedList.push(bestTSigned);
       // Prevent T-end from bleeding into the next beat's tall P wave at HR >= 90 bpm
       const nextPeakCol = i + 1 < peakCols.length ? peakCols[i + 1] : activeEnd;
       const nextPSafeStop =
@@ -1999,6 +2003,7 @@ export function analyzeSignalFromTrace(params: {
   const qtcFMs = !clippedEdge && qtMs > 0 && rrSec > 0.23 ? clamp(Math.round(qtMs / Math.cbrt(rrSec)), 290, 660) : 0;
   const tToRRatio = tToRList.length > 0 ? round2(medianOf(tToRList)) : 0;
   const tAmpMm = tAmpList.length > 0 ? round1(medianOf(tAmpList)) : 0;
+  const tSignedMm = tSignedList.length > 0 ? round1(medianOf(tSignedList)) : 0;
 
   // Deterministic 24-Condition Differential Scoring Model (no fake diagnostic probability %!)
   const scoreMap = new Map<string, number>();
@@ -2070,10 +2075,11 @@ export function analyzeSignalFromTrace(params: {
     if (scoreMap.size === 0) bump('nsr', 25);
   }
 
-  // v2.9.0 Hybrid Offline Neural + 100 Hz Spectral Fusion Layer (PTB-XL Standard Vector)
+  // v2.9.5 Dual-Head Offline Neural + 100 Hz Spectral Fusion Layer (Head A: 24 Canonical Classes)
   const signal100HzMv = resampleSignalTo100HzMv(signalMm, activeStart, activeEnd, pxPerMmX, safeSpeed);
   const spectral = extractSpectralFeatures100Hz(signal100HzMv);
   const v1DeepNeg = isV1 && qrsNetMm < -1.5 ? Math.min(1.0, Math.abs(qrsNetMm) / 8.0) : 0.0;
+  const maxRrRatio = rawRrMm.length > 0 && prelimMedRr > 0 ? Math.max(...rawRrMm) / prelimMedRr : 1.0;
   const neuralPred = predictEcgNeuralProbabilities({
     heartRateBpm,
     rrCvPercent,
@@ -2083,7 +2089,9 @@ export function analyzeSignalFromTrace(params: {
     qtcFMs,
     stDeviationMm,
     stConvex: stShape === 'convex',
+    stConcave: stShape === 'concave',
     tToRRatio,
+    tAmpMm: tSignedMm,
     flutterScore,
     flatBaselineFrac,
     crestFactor: spectral.crestFactor,
@@ -2095,6 +2103,10 @@ export function analyzeSignalFromTrace(params: {
     v1DeepNeg,
     hasTerminalRPrime,
     isInferiorLead: isInfLead,
+    maxRrRatio,
+    prVarMs,
+    pvcCount,
+    pacCount,
   });
   if (!isTorsades && !isVfib && neuralPred.topProb >= 0.55) {
     const nc = neuralPred.topClass;
@@ -2103,6 +2115,11 @@ export function analyzeSignalFromTrace(params: {
       (nc === 'sinus_tachy' && heartRateBpm <= 100) ||
       (nc === 'nsr' && (heartRateBpm < 60 || heartRateBpm > 100)) ||
       (nc === 'vtach' && (qrsMs < 105 || heartRateBpm < 130)) ||
+      (nc === 'wpw' && (prMs <= 0 || prMs >= 120)) ||
+      (nc === 'av_block_1' && prMs <= 205) ||
+      (nc === 'pvc' && pvcCount < 1) ||
+      (nc === 'pac' && pacCount < 1) ||
+      (nc === 'hypokalemia' && stDeviationMm > -0.8) ||
       (scoreMap.has('vtach') && (nc === 'sinus_tachy' || nc === 'stemi_anterior' || nc === 'stemi_inferior')) ||
       (qrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc === 'rbbb' || nc === 'stemi_anterior'));
     if (!blockedBySafety) {
@@ -2218,6 +2235,7 @@ export function analyzeSignalFromTrace(params: {
     qtcMs,
     qtcFMs,
     tToRRatio,
+    tAmpMm: tSignedMm,
     stDeviationMm,
     stShape,
     flutterScore,
@@ -2533,6 +2551,71 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     bullets.push(`Right Axis Deviation with ${v1DominantR ? 'dominant R in V1' : ''}${v1DominantR && lateralDeepS ? ' and ' : ''}${lateralDeepS ? 'deep S in V5/V6' : ''} — favors Right Ventricular Hypertrophy (RVH).`);
   }
 
+  // 5B. v2.9.5 Head B 12-Lead Multi-Label Neural Syndrome Detector (Wellens, Brugada Type 1, Posterior STEMI, PE S1Q3T3, LVH+Strain)
+  const v1v3Depr = ['V1', 'V2', 'V3'].filter((n) => byName.has(n) && stOf(n) <= -0.9);
+  const latStrainDepr = ['I', 'aVL', 'V5', 'V6'].filter((n) => byName.has(n) && (stOf(n) <= -0.8 || (byName.get(n)?.tAmpMm ?? 0) <= -1.5));
+  const v3Lead = byName.get('V3');
+  const v2v3DeepNegT =
+    bundleBranch === 'none' &&
+    Boolean(v2Lead && v3Lead && (v2Lead.tAmpMm ?? 0) <= -2.0 && (v3Lead.tAmpMm ?? 0) <= -2.0 && stOf('V2') < 1.5 && stOf('V3') < 1.5);
+  const v1v2CovedNegT =
+    bundleBranch === 'none' &&
+    Boolean(
+      (v1Lead && stOf('V1') >= 1.8 && v1Lead.stShape === 'convex' && (v1Lead.tAmpMm ?? 0) <= -1.0) ||
+      (v2Lead && stOf('V2') >= 1.8 && v2Lead.stShape === 'convex' && (v2Lead.tAmpMm ?? 0) <= -1.0)
+    ) &&
+    infDepr.length === 0 &&
+    !antElev.includes('V4');
+  const s1Deep = Boolean(leadI && ((leadI.qrsMinNegMm ?? 0) <= -2.0 || (leadI.qrsNetMm ?? 0) < 0));
+  const leadIII = byName.get('III');
+  const q3t3Inv = Boolean(leadIII && (leadIII.qrsMinNegMm ?? 0) <= -1.5 && (leadIII.tAmpMm ?? 0) <= -1.0);
+  const convexRatio = allElev.length > 0 ? convexCount / allElev.length : 0.0;
+  const mlProbs = predict12LeadMultiLabelProbabilities({
+    sokolowMm,
+    cornellMm,
+    axisLad: axisQuadrant === 'lad',
+    axisRad: axisQuadrant === 'rad',
+    v1DominantR,
+    v5v6DeepS: lateralDeepS,
+    maxInfPAmp,
+    antElevCount: antElev.length,
+    infElevCount: infElev.length,
+    latElevCount: latElev.length,
+    infDeprCount: infDepr.length,
+    latDeprCount: latStrainDepr.length,
+    v1v3DeprCount: v1v3Depr.length,
+    avrElevMm: Math.max(0, stOf('aVR')),
+    diffDeprCount: diffDepr.length,
+    convexRatio,
+    v2v3DeepNegT,
+    v1v2CovedNegT,
+    s1Deep,
+    q3t3Inv,
+    hrTachy: consensusHr > 100,
+    isLbbb: bundleBranch === 'lbbb',
+  });
+  const hasWellens = !isTorsades && !isVfib && !isVtach && bundleBranch === 'none' && v2v3DeepNegT && mlProbs.wellens >= 0.72;
+  const hasBrugadaType1 = !isTorsades && !isVfib && !isVtach && bundleBranch === 'none' && v1v2CovedNegT && mlProbs.brugada_type1 >= 0.75;
+  const hasPosteriorStemi = !isTorsades && !isVfib && !isVtach && bundleBranch === 'none' && v1v3Depr.length >= 2 && mlProbs.posterior_stemi >= 0.72;
+  const hasPeS1Q3T3 = !isTorsades && !isVfib && !isVtach && s1Deep && q3t3Inv && consensusHr > 100 && mlProbs.pe_s1q3t3 >= 0.72;
+  const hasLvhWithStrain = hasLvhPattern && latStrainDepr.length >= 2 && mlProbs.lvh_strain >= 0.72;
+
+  if (hasPosteriorStemi) {
+    bullets.push(`Horizontal ST depression in ${v1v3Depr.join(', ')} — evaluate urgently for Posterior STEMI (obtain V7–V9 posterior leads).`);
+  }
+  if (hasWellens) {
+    bullets.push('Deep symmetric T-wave inversions in V2–V3 — classic Wellens Syndrome (critical proximal LAD stenosis; avoid stress testing).');
+  }
+  if (hasBrugadaType1) {
+    bullets.push('Coved ST elevation (>=2 mm) with negative T-wave in V1–V2 — Brugada Type 1 Pattern (high sudden arrhythmic risk).');
+  }
+  if (hasPeS1Q3T3) {
+    bullets.push(`Sinus tachycardia (~${consensusHr} bpm) with S1Q3T3 pattern (deep S in I, Q-wave + T-inversion in III) — consider Acute Pulmonary Embolism / RV strain.`);
+  }
+  if (hasLvhWithStrain) {
+    bullets.push(`LVH voltage with lateral ST-T strain pattern in ${latStrainDepr.join(', ')}.`);
+  }
+
   // 6. STRICT CLINICAL PRIORITY HIERARCHY & MUTUAL EXCLUSION LAYER
   // Priority: Life-Threatening/Major Arrhythmias > Acute STEMI (or Sgarbossa+ LBBB) > BBB > Hypertrophy/Axis > Conduction/Electrolytes/Sinus
   let primaryConclusion = 'Normal Sinus Rhythm';
@@ -2589,6 +2672,11 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     primaryConditionId = 'svt';
     addDiff('svt', 'Supraventricular Tachycardia (SVT)', 82, 'strong');
     addDiff('sinus_tachy', 'Sinus Tachycardia', 46, 'rule_out');
+  } else if (hasBrugadaType1) {
+    primaryConclusion = 'Brugada Type 1 Pattern (Coved ST Elevation V1–V2)';
+    primaryConditionId = 'stemi_anterior';
+    addDiff('stemi_anterior', 'Brugada Type 1 Pattern (Coved V1–V2)', 86, 'strong');
+    addDiff('rbbb', 'Rule Out Anterior STEMI / Incomplete RBBB', 48, 'consider');
   } else if (territory !== 'none') {
     // Acute STEMI / Pericarditis / Sgarbossa+ LBBB (mutually exclusive: reciprocal depression excludes Pericarditis!)
     if (bundleBranch === 'lbbb' && sgarbossaPositive) {
@@ -2639,10 +2727,27 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     primaryConclusion = `Wide QRS / IVCD (~${consensusQrs} ms)`;
     primaryConditionId = 'lbbb';
     addDiff('lbbb', 'Intraventricular Conduction Delay (IVCD)', 72, 'strong');
+  } else if (hasPosteriorStemi) {
+    primaryConclusion = 'Posterior STEMI Pattern (ST Depression V1–V3 — Check V7–V9)';
+    primaryConditionId = 'stemi_inferior';
+    addDiff('stemi_inferior', 'Posterior STEMI (V1–V3 Depression)', 86, 'strong');
+    addDiff('stemi_anterior', 'Rule Out Anterior Subendocardial Ischemia', 50, 'consider');
+  } else if (hasWellens) {
+    primaryConclusion = 'Wellens Syndrome (Deep T-Wave Inversion V2–V3 • Proximal LAD)';
+    primaryConditionId = 'stemi_anterior';
+    addDiff('stemi_anterior', 'Wellens Syndrome (Critical Proximal LAD)', 86, 'strong');
+    addDiff('nsr', 'Post-Ischemic / Reperfusion T-Inversion', 46, 'consider');
+  } else if (hasPeS1Q3T3) {
+    primaryConclusion = `S1Q3T3 + Sinus Tachycardia (~${consensusHr} bpm) — Rule Out Acute PE`;
+    primaryConditionId = 'sinus_tachy';
+    addDiff('sinus_tachy', 'Acute Pulmonary Embolism (S1Q3T3 + Tachy)', 84, 'strong');
+    addDiff('rbbb', 'Acute Right Ventricular Strain', 52, 'consider');
   } else if (hasLvhPattern) {
-    primaryConclusion = axisQuadrant === 'lad'
-      ? 'Left Ventricular Hypertrophy (LVH) + Left Axis Deviation'
-      : 'Left Ventricular Hypertrophy (LVH) Pattern';
+    primaryConclusion = hasLvhWithStrain
+      ? 'Left Ventricular Hypertrophy (LVH) with Strain Pattern'
+      : axisQuadrant === 'lad'
+        ? 'Left Ventricular Hypertrophy (LVH) + Left Axis Deviation'
+        : 'Left Ventricular Hypertrophy (LVH) Pattern';
     primaryConditionId = 'nsr';
     if (!lvhSecondaryStMimic) {
       bullets.push(`LVH voltage criteria met (Sokolow-Lyon ~${round1(sokolowMm)} mm, Cornell ~${round1(cornellMm)} mm).`);

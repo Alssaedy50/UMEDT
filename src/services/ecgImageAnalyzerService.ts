@@ -51,6 +51,7 @@ export interface EcgImageAnalysisResult {
   qtcMs?: number;
   qtcFMs?: number;
   tToRRatio?: number;
+  tAmpMm?: number;
   stDeviationMm: number;
   stShape?: EcgStShape;
   flutterScore?: number;
@@ -634,6 +635,7 @@ async function analyzeEcgImageCanvasOffline(
       qtcMs: out.qtcMs,
       qtcFMs: out.qtcFMs,
       tToRRatio: out.tToRRatio,
+      tAmpMm: out.tAmpMm,
       stDeviationMm: out.stDeviationMm,
       stShape: out.stShape,
       flutterScore: out.flutterScore,
@@ -893,6 +895,7 @@ export async function analyzeEcg12LeadGridOffline(
             qtcMs: out.qtcMs,
             qtcFMs: out.qtcFMs,
             tToRRatio: out.tToRRatio,
+            tAmpMm: out.tAmpMm,
             stDeviationMm: out.stDeviationMm,
             stShape: out.stShape,
             flutterScore: out.flutterScore,
@@ -1015,6 +1018,7 @@ function finalize12LeadResult(
           stDeviationMm: c.analysis.stDeviationMm,
           stShape: c.analysis.stShape,
           tToRRatio: c.analysis.tToRRatio,
+          tAmpMm: c.analysis.tAmpMm,
           flutterScore: c.analysis.flutterScore,
           pvcCount: c.analysis.pvcCount,
           pacCount: c.analysis.pacCount,

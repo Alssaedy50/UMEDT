@@ -78,6 +78,7 @@ object EcgSignalDsp {
         val qtcMs: Int,
         val qtcFMs: Int,
         val tToRRatio: Double,
+        val tAmpMm: Double = 0.0,
         val stDeviationMm: Double,
         val stShape: String,
         val flutterScore: Double,
@@ -1254,6 +1255,7 @@ object EcgSignalDsp {
         val pPolarityVotes = ArrayList<Int>()
         val qtList = ArrayList<Double>()
         val tToRList = ArrayList<Double>()
+        val tSignedList = ArrayList<Double>()
         var pDetected = 0; var pInspected = 0; var rPrimeVotes = 0; var pvcCount = 0; var pacCount = 0
         val residual = signalMm.copyOf()
         val residualMask = BooleanArray(w) { x -> x in activeStart until activeEnd }
@@ -1342,6 +1344,7 @@ object EcgSignalDsp {
 
             if (bestTX > tWinStart && bestTAmp >= 0.45 && tWinEnd - bestTX >= 3) {
                 tToRList.add(bestTAmp / absR)
+                tSignedList.add(bestTSigned)
                 val tSign = if (bestTSigned >= 0) 1.0 else -1.0
                 val slopeEnd = min(tWinEnd, bestTX + (0.18 * safeSpeed * pxPerMmX).roundToInt())
                 var maxDown = 0.0; var slopeX = bestTX + 1
@@ -1526,7 +1529,9 @@ object EcgSignalDsp {
             if (scoreMap.isEmpty()) bump("nsr", 25)
         }
 
-        // v2.9.0 Hybrid Offline Neural + 100 Hz Spectral Fusion Layer (PTB-XL Standard Vector)
+        // v2.9.5 Dual-Head Offline Neural + 100 Hz Spectral Fusion Layer (Head A: 24 Canonical Classes)
+        val tSignedMm = if (tSignedList.isNotEmpty()) round1(medianOf(tSignedList)) else 0.0
+        val maxRrRatio = if (rawRrMm.isNotEmpty() && prelimMedRr > 0.0) (rawRrMm.maxOrNull() ?: prelimMedRr) / prelimMedRr else 1.0
         val signal100HzMv = EcgNeuralClassifier.resampleTo100HzMv(signalMm, activeStart, activeEnd, pxPerMmX, safeSpeed)
         val spectral = EcgNeuralClassifier.extractSpectralFeatures(signal100HzMv)
         val v1DeepNeg = if (isV1 && qrsNetMm < -1.5) min(1.0, abs(qrsNetMm) / 8.0) else 0.0
@@ -1539,7 +1544,9 @@ object EcgSignalDsp {
             qtcFMs = qtcFMs,
             stDeviationMm = stDeviationMm,
             stConvex = stShape == "convex",
+            stConcave = stShape == "concave",
             tToRRatio = tToRRatio,
+            tAmpMm = tSignedMm,
             flutterScore = flutterScore,
             flatBaselineFrac = flatBaselineFrac,
             crestFactor = spectral.crestFactor,
@@ -1550,7 +1557,11 @@ object EcgSignalDsp {
             spectralEntropy = spectral.spectralEntropy,
             v1DeepNeg = v1DeepNeg,
             hasTerminalRPrime = hasTerminalRPrime,
-            isInferiorLead = isInfLead
+            isInferiorLead = isInfLead,
+            maxRrRatio = maxRrRatio,
+            prVarMs = prVarMs,
+            pvcCount = pvcCount,
+            pacCount = pacCount
         )
         if (!isTorsades && !isVfib && neuralPred.topProb >= 0.55) {
             val nc = neuralPred.topClass
@@ -1559,6 +1570,11 @@ object EcgSignalDsp {
                 (nc == "sinus_tachy" && heartRateBpm <= 100) ||
                 (nc == "nsr" && (heartRateBpm < 60 || heartRateBpm > 100)) ||
                 (nc == "vtach" && (qrsMs < 105 || heartRateBpm < 130)) ||
+                (nc == "wpw" && (prMs <= 0 || prMs >= 120)) ||
+                (nc == "av_block_1" && prMs <= 205) ||
+                (nc == "pvc" && pvcCount < 1) ||
+                (nc == "pac" && pacCount < 1) ||
+                (nc == "hypokalemia" && stDeviationMm > -0.8) ||
                 (scoreMap.containsKey("vtach") && (nc == "sinus_tachy" || nc == "stemi_anterior" || nc == "stemi_inferior")) ||
                 (qrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc == "rbbb" || nc == "stemi_anterior"))
             if (!blockedBySafety) {
@@ -1655,6 +1671,7 @@ object EcgSignalDsp {
             qtcMs = qtcMs,
             qtcFMs = qtcFMs,
             tToRRatio = tToRRatio,
+            tAmpMm = tSignedMm,
             stDeviationMm = stDeviationMm,
             stShape = stShape,
             flutterScore = flutterScore,
@@ -1732,6 +1749,7 @@ object EcgSignalDsp {
         obj.put("qtcMs", out.qtcMs)
         obj.put("qtcFMs", out.qtcFMs)
         obj.put("tToRRatio", out.tToRRatio)
+        obj.put("tAmpMm", out.tAmpMm)
         obj.put("stDeviationMm", out.stDeviationMm)
         obj.put("stShape", out.stShape)
         obj.put("flutterScore", out.flutterScore)
