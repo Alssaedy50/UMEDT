@@ -11,6 +11,7 @@ interface EcgInteractiveViewerProps {
   showVisualClue?: boolean;
   compact?: boolean;
   timerBadge?: React.ReactNode;
+  patientHeader?: string;
 }
 
 interface FocusedLeadBox {
@@ -30,10 +31,13 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   showCalipersDefault = false,
   hideAutoCalcInExam = false,
   showVisualClue = false,
-  timerBadge
+  timerBadge,
+  patientHeader
 }) => {
   const [calipersActive, setCalipersActive] = useState(showCalipersDefault);
   const [hideCalc, setHideCalc] = useState(hideAutoCalcInExam);
+  const [hideHr, setHideHr] = useState(hideAutoCalcInExam);
+  const resolvedPatientHeader = (patientHeader && patientHeader.trim()) || strip.patientDemographic?.label || '';
   const [fullscreenLandscape, setFullscreenLandscape] = useState(false);
   const [focusedLead, setFocusedLead] = useState<FocusedLeadBox | null>(null);
   const [paperTheme, setPaperTheme] = useState<'hospital' | 'monitor'>('hospital');
@@ -113,6 +117,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
   useEffect(() => {
     setHideCalc(hideAutoCalcInExam);
+    setHideHr(hideAutoCalcInExam);
   }, [hideAutoCalcInExam]);
 
   useEffect(() => {
@@ -408,7 +413,12 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       const ch = Math.round(totalH * pxPerMm);
       const speedVal = strip.paperSpeedMmPerSec || 25;
       const titleSafe = (strip.condition?.nameEn || '12-Lead ECG').replace(/[<>&"]/g, '');
-      const hrText = strip.heartRateBpm ? `HR: ${strip.heartRateBpm} bpm` : '';
+      const patientSafe = resolvedPatientHeader.replace(/[<>&"]/g, '').slice(0, 48);
+      const hrText = hideHr
+        ? 'HR: --- (Exam)'
+        : strip.heartRateBpm
+          ? `HR: ${strip.heartRateBpm} bpm`
+          : '';
 
       const ticksSvg = strip.layout === '12lead'
         ? [1, 2, 3].map((c) => {
@@ -449,7 +459,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   <line x1="0" y1="${headerMm}" x2="${totalW}" y2="${headerMm}" stroke="#d95b63" stroke-width="0.3"/>
   <line x1="0" y1="${headerMm + strip.heightMm}" x2="${totalW}" y2="${headerMm + strip.heightMm}" stroke="#d95b63" stroke-width="0.3"/>
   ${marginDots}
-  <text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG</text>
+  <text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG${patientSafe ? `   |   ${patientSafe}` : ''}</text>
   <text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#374151">${speedVal} mm/s   10 mm/mV   0.05–150 Hz   AC 50 Hz</text>
   <text x="${(totalW - 3).toFixed(1)}" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" fill="#111827">${hrText}</text>
   <text x="${(totalW - 3).toFixed(1)}" y="8.4" text-anchor="end" font-size="2.4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">Standard Calibration: 10 mm = 1 mV  |  5 mm = 0.20 s</text>
@@ -726,6 +736,22 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
       <div className="flex items-center gap-1 shrink-0">
         {timerBadge}
+        {strip.heartRateBpm > 0 && (
+          <button
+            type="button"
+            onClick={() => setHideHr((v) => !v)}
+            title={hideHr ? 'Show HR' : 'Hide HR'}
+            aria-label={hideHr ? 'Show Heart Rate' : 'Hide Heart Rate'}
+            className={`h-7 px-1.5 rounded-lg flex items-center gap-1 text-[10px] font-mono font-extrabold transition-colors ${
+              hideHr
+                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                : 'text-rose-700 dark:text-rose-300 hover:bg-rose-200/60 dark:hover:bg-rose-900/40'
+            }`}
+          >
+            {hideHr ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+            <span>HR</span>
+          </button>
+        )}
         {calipersActive && (
           <button
             type="button"
@@ -809,6 +835,22 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     </div>
   );
 
+  const clinicalHeaderBar = (resolvedPatientHeader || strip.heartRateBpm > 0) && (
+    <div
+      dir="ltr"
+      className={`flex items-center justify-between gap-2 px-2.5 py-1 border-b text-[10px] font-mono font-bold shrink-0 ${
+        isHospitalPaper
+          ? 'bg-[#fff1ee] border-rose-200/80 text-slate-800'
+          : 'bg-[#1a0f12] border-rose-950/70 text-rose-100'
+      }`}
+    >
+      <span className="truncate">{resolvedPatientHeader || 'Adult 12-Lead ECG'}</span>
+      <span className={`shrink-0 font-extrabold ${hideHr ? 'opacity-60' : isHospitalPaper ? 'text-rose-700' : 'text-emerald-300'}`}>
+        {hideHr ? 'HR: ---' : strip.heartRateBpm > 0 ? `HR: ${strip.heartRateBpm} bpm` : ''}
+      </span>
+    </div>
+  );
+
   const caliperBar = calipersActive && (
     <div
       dir="ltr"
@@ -855,6 +897,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
           }
         >
           {toolbar}
+          {clinicalHeaderBar}
           {caliperBar}
           {renderEcgSvg()}
         </div>
@@ -869,6 +912,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
         : 'border-rose-900/60 bg-[#120b0d]'
     }`}>
       {toolbar}
+      {clinicalHeaderBar}
       {caliperBar}
       {renderEcgSvg()}
       {isHospitalPaper && (

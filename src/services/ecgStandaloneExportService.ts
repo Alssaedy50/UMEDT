@@ -291,7 +291,7 @@ function prepareCasePayload(
 
   return {
     id: c.id,
-    patientInfo: guidedSession?.patientInfo || '',
+    patientInfo: guidedSession?.patientInfo || guidedSession?.strip?.patientDemographic?.label || '',
     titleEn: c.titleEn || '',
     titleAr: c.titleAr || '',
     source: c.source,
@@ -563,6 +563,7 @@ var caseIdx = 0;
 var mode = 'guided';
 var stepIdx = 0;
 var paperMode = 'hospital';
+var hideHr = false;
 var showArabic = false;
 var showHint = false;
 var pickerOpen = false;
@@ -601,6 +602,7 @@ function cycleZoom() {
 }
 
 function setMode(m) {
+  hideHr = (m === 'exam');
   mode = m;
   showHint = false;
   pickerOpen = false;
@@ -671,7 +673,8 @@ function downloadHdPng() {
     '<rect x="0" y="' + headerMm + '" width="' + totalW + '" height="' + c.heightMm + '" fill="url(#el)"/>' +
     '<line x1="0" y1="' + headerMm + '" x2="' + totalW + '" y2="' + headerMm + '" stroke="#d95b63" stroke-width="0.3"/>' +
     '<line x1="0" y1="' + (headerMm + c.heightMm) + '" x2="' + totalW + '" y2="' + (headerMm + c.heightMm) + '" stroke="#d95b63" stroke-width="0.3"/>' +
-    '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG</text>' +
+    '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG' + (c.patientInfo ? '  |  ' + esc(c.patientInfo.slice(0, 44)) : '') + '</text>' +
+    '<text x="' + (totalW - 3).toFixed(1) + '" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, monospace" font-weight="700" fill="#111827">' + (hideHr ? 'HR: --- (Exam)' : (c.hr ? 'HR: ' + c.hr + ' bpm' : '')) + '</text>' +
     '<text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, monospace" font-weight="600" fill="#374151">' + speed + ' mm/s   10 mm/mV   0.05-150 Hz   AC 50 Hz</text>' +
     '<g transform="translate(0,' + headerMm + ')">' + leadsSvg + '</g>' + ticks +
     '<text x="3" y="' + (totalH - 2).toFixed(1) + '" font-size="2.2" font-family="ui-monospace, monospace" font-weight="600" fill="#4b5563">UMEDT Medical ECG Paper • ' + speed + ' mm/s • 10 mm/mV • 300 DPI</text>' +
@@ -769,8 +772,11 @@ function renderEcgMedia(c) {
   return switcher +
     '<div class="ecg-shell">' +
       '<div class="cal-bar">' +
-        '<span>' + speed + ' mm/s • 10 mm/mV</span>' +
-        '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms | ' + (bpm ? bpm + ' bpm' : '--') + '</span>' +
+        '<span>' + (c.patientInfo ? esc(c.patientInfo) : (speed + ' mm/s • 10 mm/mV')) + '</span>' +
+        '<span style="display:inline-flex;align-items:center;gap:0.4rem;">' +
+          '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="hideHr=!hideHr;render()">' + (hideHr ? 'HR: ---' : (c.hr ? 'HR: ' + c.hr + ' bpm' : 'HR')) + '</button>' +
+          '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + ' bpm' : '--')) + '</span>' +
+        '</span>' +
       '</div>' +
       '<div class="ecg-viewport">' +
         '<div class="ecg-svg-wrap" style="width:' + svgWidthPct + '%;">' +
@@ -934,7 +940,7 @@ function render() {
     bodyHtml += '<div class="card">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">' +
         '<div style="font-size:0.84rem;font-weight:900;color:var(--sky);">Ordered 7-Step Clinical Walkthrough</div>' +
-        '<button type="button" class="btn btn-primary" onclick="setMode(\'guided\')">Practice Now</button>' +
+        '<button type="button" class="btn btn-primary" onclick="setMode(\\'guided\\')">Practice Now</button>' +
       '</div>' +
       learnSteps +
       renderReportBlock(c) +

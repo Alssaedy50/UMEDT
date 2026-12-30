@@ -101,6 +101,11 @@ export interface EcgGeneratedStrip {
   layout: EcgLeadLayout;
   leads: EcgLeadTrace[];
   clueRangeMm: [number, number];
+  patientDemographic?: {
+    age: number;
+    sex: 'M' | 'F';
+    label: string;
+  };
 }
 
 export interface EcgDynamicOption {
@@ -244,7 +249,7 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     prMsRange: [0, 0],
     qrsMsRange: [80, 100],
     stElevationMm: 0,
-    tWaveScale: 0.6,
+    tWaveScale: 0.95,
     axisLabelEn: 'Normal Axis',
     keyFindingsEn: [
       'Classic sawtooth flutter (F) waves at ~300/min best seen in inferior leads (II, III, aVF)',
@@ -666,6 +671,59 @@ function gaussian(t: number, center: number, width: number, amp: number): number
   return amp * Math.exp(-0.5 * z * z);
 }
 
+/**
+ * Physiological asymmetric Gaussian: normal T-waves have a slower, gentler upslope
+ * (widthLeft > widthRight) and a steeper, faster downslope. Symmetric peaked T-waves
+ * are reserved for pathology (e.g. Hyperkalemia).
+ */
+function asymmetricGaussian(
+  t: number,
+  center: number,
+  widthLeft: number,
+  widthRight: number,
+  amp: number
+): number {
+  const w = t < center ? widthLeft : widthRight;
+  const z = (t - center) / w;
+  return amp * Math.exp(-0.5 * z * z);
+}
+
+function buildDefaultPatientDemographic(
+  conditionId: EcgConditionId,
+  rand: () => number
+): { age: number; sex: 'M' | 'F'; label: string } {
+  const presets: Record<EcgConditionId, { minAge: number; maxAge: number; maleProb: number; note: string }> = {
+    nsr: { minAge: 22, maxAge: 46, maleProb: 0.5, note: 'Routine Check' },
+    sinus_tachy: { minAge: 20, maxAge: 48, maleProb: 0.45, note: 'Palpitations' },
+    sinus_brady: { minAge: 20, maxAge: 38, maleProb: 0.65, note: 'Athletic / Screening' },
+    sinus_arrhythmia: { minAge: 18, maxAge: 32, maleProb: 0.5, note: 'Young Adult' },
+    afib: { minAge: 58, maxAge: 80, maleProb: 0.55, note: 'Irregular Pulse' },
+    aflutter: { minAge: 54, maxAge: 76, maleProb: 0.6, note: 'Rapid Palpitations' },
+    svt: { minAge: 20, maxAge: 42, maleProb: 0.35, note: 'Sudden Palpitations' },
+    pac: { minAge: 35, maxAge: 62, maleProb: 0.5, note: 'Skipped Beats' },
+    vtach: { minAge: 56, maxAge: 78, maleProb: 0.7, note: 'Syncope / Chest Pain' },
+    vfib: { minAge: 54, maxAge: 78, maleProb: 0.7, note: 'Cardiac Arrest' },
+    torsades: { minAge: 42, maxAge: 72, maleProb: 0.4, note: 'Prolonged QT' },
+    pvc: { minAge: 40, maxAge: 68, maleProb: 0.55, note: 'Ectopic Beats' },
+    av_block_1: { minAge: 48, maxAge: 74, maleProb: 0.55, note: 'Follow-up' },
+    av_block_2_mobitz1: { minAge: 52, maxAge: 76, maleProb: 0.55, note: 'Lightheadedness' },
+    av_block_2_mobitz2: { minAge: 60, maxAge: 82, maleProb: 0.6, note: 'Presyncope' },
+    av_block_3: { minAge: 64, maxAge: 84, maleProb: 0.55, note: 'Severe Bradycardia' },
+    rbbb: { minAge: 52, maxAge: 76, maleProb: 0.6, note: 'Pre-op ECG' },
+    lbbb: { minAge: 58, maxAge: 80, maleProb: 0.55, note: 'Exertional Dyspnea' },
+    wpw: { minAge: 19, maxAge: 38, maleProb: 0.55, note: 'Episodic Racing Heart' },
+    stemi_anterior: { minAge: 50, maxAge: 74, maleProb: 0.7, note: 'Acute Chest Pain' },
+    stemi_inferior: { minAge: 52, maxAge: 76, maleProb: 0.68, note: 'Chest Pain & Diaphoresis' },
+    pericarditis: { minAge: 24, maxAge: 48, maleProb: 0.6, note: 'Pleuritic Chest Pain' },
+    hyperkalemia: { minAge: 48, maxAge: 76, maleProb: 0.55, note: 'Renal Impairment' },
+    hypokalemia: { minAge: 36, maxAge: 68, maleProb: 0.45, note: 'Weakness / Diuretics' }
+  };
+  const p = presets[conditionId] || presets.nsr;
+  const age = Math.round(p.minAge + rand() * (p.maxAge - p.minAge));
+  const sex: 'M' | 'F' = rand() < p.maleProb ? 'M' : 'F';
+  return { age, sex, label: `${age}y ${sex} • ${p.note}` };
+}
+
 interface LeadProfile {
   leadName: StandardLeadName;
   gridCol: number;
@@ -679,6 +737,8 @@ interface LeadProfile {
   prDepMv: number;
   rbbbShape?: 'rsr_prime' | 'slurred_s' | 'normal';
   lbbbShape?: 'deep_qs' | 'broad_notched_r' | 'normal';
+  /** Frontal-plane QRS main vector polarity for exact Einthoven limb projection */
+  qrsNetSign?: number;
 }
 
 function buildLeadProfile(
@@ -689,44 +749,45 @@ function buildLeadProfile(
   override?: EcgLeadMorphologyOverride,
   axisMode?: 'normal' | 'lad' | 'rad' | 'extreme'
 ): LeadProfile {
-  // Base physiological 12-lead amplitudes (mV) for normal sinus axis & V1-V6 R-wave progression
+  // Base physiological 12-lead amplitudes (mV):
+  // - Limb leads I and III are primary Einthoven generators (II = I + III, aVR+aVL+aVF = 0 at every ms)
+  // - Precordial leads V1-V6 follow textbook R-wave progression:
+  //   V1 (small r, deep S) -> V2 -> V3 (equiphasic transition R≈S) -> V4 -> V5 (peak R) -> V6 (slightly lower)
   const baseMap: Record<
     StandardLeadName,
     { pMult: number; qAmp: number; rAmp: number; sAmp: number; tMult: number }
   > = {
-    I: { pMult: 0.85, qAmp: -0.08, rAmp: 0.95, sAmp: -0.12, tMult: 0.8 },
-    II: { pMult: 1.0, qAmp: -0.12, rAmp: 1.25, sAmp: -0.22, tMult: 1.0 },
-    III: { pMult: 0.55, qAmp: -0.1, rAmp: 0.65, sAmp: -0.24, tMult: 0.55 },
-    aVR: { pMult: -0.95, qAmp: 0.05, rAmp: -1.05, sAmp: 0.14, tMult: -0.9 },
-    aVL: { pMult: 0.45, qAmp: -0.06, rAmp: 0.55, sAmp: -0.18, tMult: 0.45 },
-    aVF: { pMult: 0.85, qAmp: -0.1, rAmp: 0.95, sAmp: -0.2, tMult: 0.8 },
-    V1: { pMult: 0.35, qAmp: 0, rAmp: 0.28, sAmp: -1.15, tMult: -0.25 },
-    V2: { pMult: 0.45, qAmp: 0, rAmp: 0.55, sAmp: -1.05, tMult: 0.65 },
-    V3: { pMult: 0.55, qAmp: -0.05, rAmp: 0.92, sAmp: -0.68, tMult: 0.95 },
-    V4: { pMult: 0.65, qAmp: -0.08, rAmp: 1.35, sAmp: -0.35, tMult: 1.1 },
-    V5: { pMult: 0.7, qAmp: -0.12, rAmp: 1.45, sAmp: -0.16, tMult: 1.0 },
-    V6: { pMult: 0.75, qAmp: -0.12, rAmp: 1.25, sAmp: -0.1, tMult: 0.9 },
-    'Rhythm II': { pMult: 1.0, qAmp: -0.12, rAmp: 1.25, sAmp: -0.22, tMult: 1.0 }
+    I: { pMult: 0.72, qAmp: -0.06, rAmp: 0.88, sAmp: -0.08, tMult: 0.72 },
+    II: { pMult: 1.0, qAmp: -0.12, rAmp: 1.26, sAmp: -0.22, tMult: 1.0 },
+    III: { pMult: 0.28, qAmp: -0.06, rAmp: 0.38, sAmp: -0.14, tMult: 0.28 },
+    aVR: { pMult: -0.86, qAmp: 0.09, rAmp: -1.07, sAmp: 0.15, tMult: -0.86 },
+    aVL: { pMult: 0.22, qAmp: 0, rAmp: 0.25, sAmp: 0.03, tMult: 0.22 },
+    aVF: { pMult: 0.64, qAmp: -0.09, rAmp: 0.82, sAmp: -0.18, tMult: 0.64 },
+    V1: { pMult: 0.52, qAmp: 0, rAmp: 0.18, sAmp: -1.05, tMult: -0.22 },
+    V2: { pMult: 0.45, qAmp: 0, rAmp: 0.46, sAmp: -1.10, tMult: 0.62 },
+    V3: { pMult: 0.55, qAmp: -0.02, rAmp: 0.88, sAmp: -0.82, tMult: 0.92 },
+    V4: { pMult: 0.65, qAmp: -0.05, rAmp: 1.38, sAmp: -0.36, tMult: 1.08 },
+    V5: { pMult: 0.72, qAmp: -0.09, rAmp: 1.46, sAmp: -0.16, tMult: 1.0 },
+    V6: { pMult: 0.75, qAmp: -0.10, rAmp: 1.18, sAmp: -0.08, tMult: 0.88 },
+    'Rhythm II': { pMult: 1.0, qAmp: -0.12, rAmp: 1.26, sAmp: -0.22, tMult: 1.0 }
   };
 
   const b = { ...baseMap[leadName] };
-  // Apply electrical axis override for accurate Axis quiz generation
+
+  // Frontal-plane electrical axis projection on primary limb leads I & III
+  // (II = I + III, aVR = -(I+II)/2, aVL = (I-III)/2, aVF = (II+III)/2 hold identically!)
   if (axisMode === 'lad') {
-    if (leadName === 'I' || leadName === 'aVL') { b.rAmp = 1.25; b.sAmp = -0.12; }
-    else if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
-      b.rAmp = 0.25; b.sAmp = -1.05;
-    }
+    // Axis ~ -50 deg: I strongly (+), III strongly (-), so II = I + III is (-), aVF is (-), aVL is (+)
+    if (leadName === 'I') { b.qAmp = -0.05; b.rAmp = 0.92; b.sAmp = -0.06; }
+    else if (leadName === 'III') { b.qAmp = 0.04; b.rAmp = -1.32; b.sAmp = -0.18; }
   } else if (axisMode === 'rad') {
-    if (leadName === 'I' || leadName === 'aVL') { b.rAmp = 0.22; b.sAmp = -1.05; }
-    else if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
-      b.rAmp = 1.25; b.sAmp = -0.15;
-    }
+    // Axis ~ +120 deg: I strongly (-), III strongly (+), so II = I + III is (+), aVF is (+)
+    if (leadName === 'I') { b.qAmp = 0.04; b.rAmp = -0.78; b.sAmp = -0.16; }
+    else if (leadName === 'III') { b.qAmp = -0.06; b.rAmp = 1.42; b.sAmp = -0.08; }
   } else if (axisMode === 'extreme') {
-    if (leadName === 'I' || leadName === 'II' || leadName === 'III' || leadName === 'aVL' || leadName === 'aVF' || leadName === 'Rhythm II') {
-      b.rAmp = 0.2; b.sAmp = -1.0;
-    } else if (leadName === 'aVR') {
-      b.rAmp = 1.15; b.sAmp = -0.12;
-    }
+    // Axis ~ -135 deg ("Northwest"): I (-), III (-), so II (-), aVF (-), aVR (+)
+    if (leadName === 'I') { b.qAmp = 0.04; b.rAmp = -0.76; b.sAmp = -0.14; }
+    else if (leadName === 'III') { b.qAmp = 0.04; b.rAmp = -0.72; b.sAmp = -0.14; }
   }
 
   let stMm = 0;
@@ -734,43 +795,52 @@ function buildLeadProfile(
   let rbbbShape: LeadProfile['rbbbShape'] = 'normal';
   let lbbbShape: LeadProfile['lbbbShape'] = 'normal';
 
-  // Pathology-specific territorial & lead-vector modeling
+  // Pathology-specific territorial & lead-vector modeling (limb leads configured on I & III for exact Einthoven compliance)
   if (cond.id === 'stemi_anterior') {
-    if (leadName === 'V1' || leadName === 'V2' || leadName === 'V3' || leadName === 'V4') {
-      stMm = leadName === 'V2' || leadName === 'V3' ? 3.8 : 2.6;
-    } else if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
-      stMm = -1.2; // Reciprocal inferior ST depression
-    }
+    if (leadName === 'V1') stMm = 2.4;
+    else if (leadName === 'V2') stMm = 3.8;
+    else if (leadName === 'V3') stMm = 3.6;
+    else if (leadName === 'V4') stMm = 2.6;
+    else if (leadName === 'I') stMm = 0.6;
+    else if (leadName === 'III') stMm = -1.8; // -> II = -1.2, aVF = -1.5 (reciprocal inferior), aVL = +1.2
   } else if (cond.id === 'stemi_inferior') {
-    if (leadName === 'II' || leadName === 'III' || leadName === 'aVF' || leadName === 'Rhythm II') {
-      stMm = leadName === 'III' ? 3.6 : 2.9;
-    } else if (leadName === 'I' || leadName === 'aVL') {
-      stMm = leadName === 'aVL' ? -2.4 : -1.7; // Clear reciprocal high-lateral ST depression
-    }
+    if (leadName === 'I') stMm = -1.6; // Reciprocal high lateral
+    else if (leadName === 'III') stMm = 4.4; // Classic RCA: ST elevation III > II -> II = +2.8, aVF = +3.6, aVL = -3.0
   } else if (cond.id === 'pericarditis') {
-    if (leadName === 'aVR') {
-      stMm = -1.4;
-      prDepMv = 0.09; // PR elevation in aVR
-    } else if (leadName !== 'V1') {
+    if (leadName === 'I') {
+      stMm = 1.4;
+      prDepMv = -0.07;
+    } else if (leadName === 'III') {
+      stMm = 0.5;
+      prDepMv = -0.03;
+      // -> II: stMm = +1.9, prDep = -0.10; aVR: stMm = -1.65, prDep = +0.085 (automatic PR elevation & ST depression in aVR!)
+    } else if (leadName !== 'V1' && leadName !== 'aVR') {
       stMm = 1.7;
-      prDepMv = -0.08; // Diffuse PR depression
+      prDepMv = -0.08;
     }
   } else if (cond.id === 'hypokalemia') {
-    stMm = leadName === 'aVR' ? 0.5 : -0.8;
+    if (leadName === 'I') stMm = -0.55;
+    else if (leadName === 'III') stMm = -0.35; // -> II = -0.9, aVR = +0.725
+    else if (leadName !== 'aVR') stMm = -0.8;
   } else if (cond.id === 'rbbb') {
     if (leadName === 'V1' || leadName === 'V2') rbbbShape = 'rsr_prime';
-    else if (leadName === 'I' || leadName === 'aVL' || leadName === 'V5' || leadName === 'V6') {
+    else if (leadName === 'I' || leadName === 'V5' || leadName === 'V6') {
       rbbbShape = 'slurred_s';
     }
   } else if (cond.id === 'lbbb') {
     if (leadName === 'V1' || leadName === 'V2') lbbbShape = 'deep_qs';
-    else if (leadName === 'I' || leadName === 'aVL' || leadName === 'V5' || leadName === 'V6') {
+    else if (leadName === 'I' || leadName === 'V5' || leadName === 'V6') {
       lbbbShape = 'broad_notched_r';
     }
-    // Left axis deviation in LBBB (aVF negative)
-    if (leadName === 'aVF' || leadName === 'III') {
-      b.rAmp = 0.25;
-      b.sAmp = -0.95;
+    // Left axis deviation in LBBB via primary Lead III negative projection
+    if (leadName === 'III') {
+      b.rAmp = -1.15;
+      b.sAmp = -0.18;
+      b.tMult = 0.55; // appropriate discordance
+    } else if (leadName === 'I' || leadName === 'V5' || leadName === 'V6') {
+      b.tMult = -0.75; // appropriate discordant T inversion opposite broad R
+    } else if (leadName === 'V1' || leadName === 'V2') {
+      b.tMult = 0.72; // appropriate discordant upright T opposite deep QS
     }
   }
 
@@ -808,6 +878,23 @@ function buildLeadProfile(
   };
 }
 
+function samplePWaveMv(
+  dtMs: number,
+  cond: EcgConditionDefinition,
+  prof: LeadProfile,
+  isPacBeat: boolean
+): number {
+  const pBase = cond.id === 'hyperkalemia' ? 0.06 : isPacBeat ? -0.14 : 0.16;
+  // Physiological biphasic P-wave in V1 (initial positive right-atrial + terminal negative left-atrial)
+  if (prof.leadName === 'V1' && !isPacBeat && cond.id !== 'hyperkalemia' && prof.pMult > 0.05) {
+    return (
+      gaussian(dtMs, 36, 12, pBase * 0.56) +
+      gaussian(dtMs, 64, 13, -pBase * 0.38)
+    );
+  }
+  return gaussian(dtMs, 45, 18, pBase * prof.pMult);
+}
+
 function sampleBeatVoltageMv(
   dtMs: number,
   cond: EcgConditionDefinition,
@@ -816,7 +903,8 @@ function sampleBeatVoltageMv(
   prof: LeadProfile,
   isPvcBeat: boolean,
   isDroppedQrs: boolean,
-  isPacBeat: boolean
+  isPacBeat: boolean,
+  ampMod: number
 ): number {
   if (dtMs < 0) return 0;
   const polarity = prof.leadName === 'aVR' ? -1 : 1;
@@ -824,20 +912,38 @@ function sampleBeatVoltageMv(
   if (cond.id === 'vtach' || isPvcBeat) {
     const w = isPvcBeat ? 165 : qrsMs;
     const rPeak = w * 0.38;
+    // Lead-specific VTach/PVC axis so Einthoven limb leads remain physically consistent
+    const leadGain =
+      prof.leadName === 'I'
+        ? -0.65
+        : prof.leadName === 'III'
+          ? 1.15
+          : prof.leadName === 'V1'
+            ? 1.1
+            : prof.leadName === 'V2'
+              ? 1.25
+              : prof.leadName === 'V3'
+                ? 1.15
+                : prof.leadName === 'V4'
+                  ? 0.95
+                  : prof.leadName === 'V5'
+                    ? 0.78
+                    : prof.leadName === 'V6'
+                      ? 0.62
+                      : polarity;
     const v =
-      gaussian(dtMs, rPeak, w * 0.16, 1.35) +
-      gaussian(dtMs, rPeak + w * 0.28, w * 0.14, -0.75) +
-      gaussian(dtMs, w * 1.15, 58, -0.45);
-    return v * polarity;
+      gaussian(dtMs, rPeak, w * 0.16, 1.28) +
+      gaussian(dtMs, rPeak + w * 0.28, w * 0.14, -0.72) +
+      asymmetricGaussian(dtMs, w * 1.15, 62, 42, -0.44);
+    return v * leadGain * ampMod;
   }
 
   let v = 0;
 
   // P wave
   if (cond.pWavePresent && cond.id !== 'av_block_3') {
-    const pBase = cond.id === 'hyperkalemia' ? 0.06 : isPacBeat ? -0.14 : 0.16;
-    v += gaussian(dtMs, 45, 18, pBase * prof.pMult);
-    if (Math.abs(prof.prDepMv) > 0.01 && dtMs > 70 && dtMs < prMs - 5) {
+    v += samplePWaveMv(dtMs, cond, prof, isPacBeat);
+    if (Math.abs(prof.prDepMv) > 0.005 && dtMs > 70 && dtMs < prMs - 5) {
       v += prof.prDepMv;
     }
   }
@@ -851,29 +957,30 @@ function sampleBeatVoltageMv(
 
   if (prof.rbbbShape === 'rsr_prime') {
     // Classic M-shaped rSR' rabbit ears in V1-V2
-    v += gaussian(dtMs, qrsStart + 16, 8, 0.45);
-    v += gaussian(dtMs, qrsStart + 38, 10, -0.42);
-    v += gaussian(dtMs, qrsStart + 70, 14, 1.12);
-    v += gaussian(dtMs, qrsStart + 104, 15, -0.22);
+    v += gaussian(dtMs, qrsStart + 16, 8, 0.45 * ampMod);
+    v += gaussian(dtMs, qrsStart + 38, 10, -0.42 * ampMod);
+    v += gaussian(dtMs, qrsStart + 70, 14, 1.12 * ampMod);
+    v += gaussian(dtMs, qrsStart + 104, 15, -0.22 * ampMod);
   } else if (prof.rbbbShape === 'slurred_s') {
-    v += gaussian(dtMs, qrsStart + 26, 10, prof.rAmp);
-    v += gaussian(dtMs, qrsStart + 74, 24, -0.68);
+    v += gaussian(dtMs, qrsStart + 26, 10, prof.rAmp * ampMod);
+    v += gaussian(dtMs, qrsStart + 74, 24, -0.68 * ampMod);
   } else if (prof.lbbbShape === 'deep_qs') {
     // Wide deep W-shaped QS in V1-V2
-    v += gaussian(dtMs, qrsStart + 14, 8, 0.12);
-    v += gaussian(dtMs, qrsStart + 58, 24, -1.35);
+    v += gaussian(dtMs, qrsStart + 14, 8, 0.12 * ampMod);
+    v += gaussian(dtMs, qrsStart + 58, 24, -1.35 * ampMod);
   } else if (prof.lbbbShape === 'broad_notched_r') {
-    // Broad notched monophasic R (M shape) in I, aVL, V5-V6
-    v += gaussian(dtMs, qrsStart + 32, 18, 0.95);
-    v += gaussian(dtMs, qrsStart + 68, 20, 1.12);
+    // Broad notched monophasic R (M shape) in I, V5-V6
+    v += gaussian(dtMs, qrsStart + 32, 18, 0.95 * ampMod);
+    v += gaussian(dtMs, qrsStart + 68, 20, 1.12 * ampMod);
   } else if (cond.id === 'wpw') {
-    v += gaussian(dtMs, qrsStart - 8, 18, 0.38 * polarity);
-    v += gaussian(dtMs, qrsStart + 26, 12, prof.rAmp);
-    v += gaussian(dtMs, qrsStart + 48, 10, prof.sAmp);
+    const deltaSign = prof.rAmp < 0 ? -1 : polarity;
+    v += gaussian(dtMs, qrsStart - 8, 18, 0.36 * deltaSign * ampMod);
+    v += gaussian(dtMs, qrsStart + 26, 12, prof.rAmp * ampMod);
+    v += gaussian(dtMs, qrsStart + 48, 10, prof.sAmp * ampMod);
   } else {
-    v += gaussian(dtMs, qrsStart + 10 * qrsScale, 7 * qrsScale, prof.qAmp);
-    v += gaussian(dtMs, qrsStart + 28 * qrsScale, 10 * qrsScale, prof.rAmp);
-    v += gaussian(dtMs, qrsStart + 46 * qrsScale, 9 * qrsScale, prof.sAmp);
+    v += gaussian(dtMs, qrsStart + 10 * qrsScale, 7 * qrsScale, prof.qAmp * ampMod);
+    v += gaussian(dtMs, qrsStart + 28 * qrsScale, 10 * qrsScale, prof.rAmp * ampMod);
+    v += gaussian(dtMs, qrsStart + 46 * qrsScale, 9 * qrsScale, prof.sAmp * ampMod);
   }
 
   // ST segment deviation — anchored smoothly at J-point into T-wave onset
@@ -892,15 +999,20 @@ function sampleBeatVoltageMv(
     }
   }
 
-  // T wave
-  const tCenter = qrsStart + 195 * qrsScale;
-  const tWidth = cond.id === 'hyperkalemia' ? 23 : 38;
-  const tAmp = 0.32 * cond.tWaveScale * prof.tMult;
-  v += gaussian(dtMs, tCenter, tWidth, tAmp);
+  // Physiological Asymmetric T-wave (slower upslope 46ms, steeper downslope 28ms)
+  // vs. Symmetrically peaked ("tented") T-wave in Hyperkalemia (22ms / 22ms)
+  const tCenter = qrsStart + 202 * qrsScale;
+  const tAmp = 0.32 * cond.tWaveScale * prof.tMult * ampMod;
+  if (cond.id === 'hyperkalemia') {
+    v += gaussian(dtMs, tCenter, 22, tAmp);
+  } else {
+    v += asymmetricGaussian(dtMs, tCenter, 46, 28, tAmp);
+  }
 
   // Prominent U wave for Hypokalemia
   if (cond.id === 'hypokalemia' && prof.leadName !== 'aVR') {
-    v += gaussian(dtMs, tCenter + 115, 34, 0.22);
+    const uScale = prof.leadName === 'I' ? 0.55 : prof.leadName === 'III' ? 0.45 : 1.0;
+    v += asymmetricGaussian(dtMs, tCenter + 115, 36, 28, 0.22 * uScale);
   }
 
   return v;
@@ -931,6 +1043,7 @@ export function generateEcgStrip(
   const seed = options?.seed ?? Math.floor(Date.now() % 1000000) + Math.floor(Math.random() * 9999);
   const rand = createPrng(seed);
   const layout: EcgLeadLayout = options?.layout || '12lead';
+  const patientDemographic = buildDefaultPatientDemographic(condition.id, rand);
 
   // Standard 12-Lead Hospital Sheet: 10 seconds total (4 columns x 2.5s = 62.5mm each + 10mm cal = 260mm wide)
   // Rhythm II single strip: 6 seconds (150mm + 10mm cal = 160mm wide)
@@ -964,12 +1077,14 @@ export function generateEcgStrip(
 
   const totalMs = durationSec * 1000;
   const baseRrMs = 60000 / Math.max(30, heartRateBpm);
+  const respPhase0 = rand() * Math.PI * 2;
   const beats: Array<{
     onsetMs: number;
     isPvc: boolean;
     isPac: boolean;
     isDroppedQrs: boolean;
     beatPrMs: number;
+    ampMod: number;
   }> = [];
 
   let cursorMs = 140 + Math.round(rand() * 120);
@@ -990,7 +1105,11 @@ export function generateEcgStrip(
         if (beatIdx % 3 === 2) isDroppedQrs = true;
       }
 
-      beats.push({ onsetMs: cursorMs, isPvc, isPac, isDroppedQrs, beatPrMs });
+      // Subtle physiological respiratory amplitude modulation (~±4%)
+      const respWave = Math.sin((cursorMs / 4500) * Math.PI * 2 + respPhase0);
+      const ampMod = 1 + 0.038 * respWave + (rand() - 0.5) * 0.016;
+
+      beats.push({ onsetMs: cursorMs, isPvc, isPac, isDroppedQrs, beatPrMs, ampMod });
 
       if (condition.id === 'afib') {
         cursorMs += baseRrMs * (0.6 + rand() * 0.88);
@@ -1004,7 +1123,9 @@ export function generateEcgStrip(
       } else if (condition.id === 'pac' && (beatIdx === 2 || beatIdx === 7)) {
         cursorMs += baseRrMs * 1.12;
       } else {
-        cursorMs += baseRrMs * (0.99 + rand() * 0.02);
+        // Subtle physiological HRV (20–36 ms respiratory range + tiny jitter) while preserving Regular Rhythm
+        const hrvMs = 13 * respWave + (rand() - 0.5) * 8;
+        cursorMs += Math.max(240, baseRrMs + hrvMs);
       }
       beatIdx += 1;
     }
@@ -1019,48 +1140,94 @@ export function generateEcgStrip(
     }
   }
 
-  const sampleAt = (tMs: number, prof: LeadProfile): number => {
+  // Deterministic biological baseline wander (~0.015 mV) + micro EMG texture (~0.006 mV)
+  const sampleBiologicalNoise = (tSec: number, channelSeed: number): number => {
+    const wander =
+      0.013 * Math.sin(tSec * 1.45 + channelSeed * 1.7) +
+      0.006 * Math.cos(tSec * 0.82 + channelSeed * 2.3);
+    const microEmg =
+      0.0045 * Math.sin(tSec * 97.3 + channelSeed * 3.1) +
+      0.003 * Math.sin(tSec * 163.7 + channelSeed * 5.7) +
+      0.002 * Math.cos(tSec * 241.1 + channelSeed * 1.9);
+    return wander + microEmg;
+  };
+
+  // Lead-specific flutter wave (counter-clockwise typical atrial flutter):
+  // - Inferior (III, and via Einthoven: II & aVF): prominent NEGATIVE sawtooth
+  // - Lead I: very weak/flat
+  // - Lead V1: distinct POSITIVE peaked upright flutter waves; V2 mild; V3-V6 very faint
+  const sampleFlutterMv = (tMs: number, leadName: StandardLeadName): number => {
+    const phase = (tMs % 200) / 200; // 300/min atrial rate
+    // Negative sawtooth: gradual downward slope + steep upward return
+    const negSawtooth = phase < 0.76 ? -1.0 * (phase / 0.76) + 0.35 : -0.65 + 1.0 * ((phase - 0.76) / 0.24);
+    if (leadName === 'III') return negSawtooth * 0.24;
+    if (leadName === 'I') return negSawtooth * 0.025;
+    if (leadName === 'V1') {
+      // Discrete positive upright peaked F-waves in V1
+      return gaussian(phase * 200, 95, 22, 0.16) - 0.03;
+    }
+    if (leadName === 'V2') return gaussian(phase * 200, 95, 25, 0.065) - 0.015;
+    if (leadName === 'V3') return negSawtooth * 0.03;
+    if (leadName === 'V4') return negSawtooth * 0.022;
+    if (leadName === 'V5' || leadName === 'V6') return negSawtooth * 0.016;
+    return negSawtooth * 0.04;
+  };
+
+  // Lead-specific AFib fibrillatory f-waves (prominent in V1 & inferior, subtler laterally)
+  const sampleAfibMv = (tSec: number, leadName: StandardLeadName): number => {
+    const raw =
+      0.048 * Math.sin(tSec * 34 + seed) +
+      0.034 * Math.sin(tSec * 53 + seed * 0.3) +
+      0.022 * Math.cos(tSec * 77 + seed * 0.9);
+    if (leadName === 'V1') return raw * 1.35;
+    if (leadName === 'III') return raw * 0.95;
+    if (leadName === 'I') return raw * 0.35;
+    if (leadName === 'V2') return raw * 0.85;
+    if (leadName === 'V5' || leadName === 'V6') return raw * 0.35;
+    return raw * 0.55;
+  };
+
+  const sampleDirectLeadAt = (tMs: number, prof: LeadProfile, channelSeed: number): number => {
     const tSec = tMs / 1000;
     const pol = prof.leadName === 'aVR' ? -1 : 1;
 
     if (condition.id === 'vfib') {
+      const leadScale = prof.leadName === 'I' ? 0.65 : prof.leadName === 'III' ? 0.85 : 1.0;
       const rawVf =
-        (0.38 * Math.sin(tSec * 29 + seed) +
+        (0.38 * Math.sin(tSec * 29 + seed + channelSeed * 0.2) +
           0.26 * Math.sin(tSec * 47 + seed * 0.7) +
           0.18 * Math.cos(tSec * 19 + seed * 1.3)) *
-        pol;
+        pol *
+        leadScale;
       return Math.max(-0.78, Math.min(0.78, rawVf));
     }
     if (condition.id === 'torsades') {
+      const leadScale = prof.leadName === 'I' ? 0.62 : prof.leadName === 'III' ? 0.88 : 1.0;
       const envelope = 0.25 + 0.65 * Math.abs(Math.sin(tSec * 1.85 + seed * 0.1));
       const carrier = Math.sin(tSec * 22.5 + 0.5 * Math.sin(tSec * 3.1));
-      const rawTdp = envelope * carrier * 0.86 * pol;
+      const rawTdp = envelope * carrier * 0.86 * pol * leadScale;
       return Math.max(-0.82, Math.min(0.82, rawTdp));
     }
 
-    let mv = 0;
+    let mv = sampleBiologicalNoise(tSec, channelSeed);
     if (condition.id === 'afib') {
-      mv +=
-        0.045 * Math.sin(tSec * 34 + seed) +
-        0.032 * Math.sin(tSec * 53 + seed * 0.3) +
-        0.02 * Math.cos(tSec * 77);
+      mv += sampleAfibMv(tSec, prof.leadName);
     }
     if (condition.id === 'aflutter') {
-      const phase = (tMs % 200) / 200;
-      mv +=
-        (phase < 0.78 ? -0.18 * (phase / 0.78) : -0.18 + 0.24 * ((phase - 0.78) / 0.22)) * pol;
+      // True algebraic superposition: flutter waves persist continuously under QRS and T-waves
+      mv += sampleFlutterMv(tMs, prof.leadName);
     }
     if (condition.id === 'av_block_3') {
       for (const pOnset of independentPOnsets) {
         const dp = tMs - pOnset;
-        if (dp >= 0 && dp < 110) {
-          mv += gaussian(dp, 45, 18, 0.16 * prof.pMult);
+        if (dp >= 0 && dp < 115) {
+          mv += samplePWaveMv(dp, condition, prof, false);
         }
       }
     }
     for (const b of beats) {
       const dt = tMs - b.onsetMs;
-      if (dt >= 0 && dt < 620) {
+      if (dt >= 0 && dt < 640) {
         mv += sampleBeatVoltageMv(
           dt,
           condition,
@@ -1069,7 +1236,8 @@ export function generateEcgStrip(
           prof,
           b.isPvc,
           b.isDroppedQrs,
-          b.isPac
+          b.isPac,
+          b.ampMod
         );
       }
     }
@@ -1078,11 +1246,49 @@ export function generateEcgStrip(
 
   const ov = options?.perLeadOverrides;
   const ax = options?.overrideAxisMode;
+
+  // Primary Einthoven limb profiles (Lead I and Lead III)
+  // If user imported explicit per-lead overrides for II/aVR/aVL/aVF, respect them only when present;
+  // otherwise derive II, Rhythm II, aVR, aVL, aVF mathematically via Einthoven's Law & Goldberger equations!
+  const profI = buildLeadProfile('I', 0, 0, condition, ov?.I, ax);
+  const profIII = buildLeadProfile('III', 0, 2, condition, ov?.III, ax);
+  const hasExplicitLimbOverride = Boolean(ov?.II || ov?.aVR || ov?.aVL || ov?.aVF);
+
+  const sampleAt = (tMs: number, prof: LeadProfile): number => {
+    const ln = prof.leadName;
+    if (!hasExplicitLimbOverride) {
+      if (ln === 'I') return sampleDirectLeadAt(tMs, profI, 1);
+      if (ln === 'III') return sampleDirectLeadAt(tMs, profIII, 3);
+      if (ln === 'II' || ln === 'Rhythm II') {
+        return sampleDirectLeadAt(tMs, profI, 1) + sampleDirectLeadAt(tMs, profIII, 3);
+      }
+      if (ln === 'aVR') {
+        const vI = sampleDirectLeadAt(tMs, profI, 1);
+        const vII = vI + sampleDirectLeadAt(tMs, profIII, 3);
+        return -(vI + vII) / 2;
+      }
+      if (ln === 'aVL') {
+        const vI = sampleDirectLeadAt(tMs, profI, 1);
+        const vIII = sampleDirectLeadAt(tMs, profIII, 3);
+        return (vI - vIII) / 2;
+      }
+      if (ln === 'aVF') {
+        const vI = sampleDirectLeadAt(tMs, profI, 1);
+        const vIII = sampleDirectLeadAt(tMs, profIII, 3);
+        const vII = vI + vIII;
+        return (vII + vIII) / 2;
+      }
+    }
+    const chSeed =
+      ln === 'V1' ? 11 : ln === 'V2' ? 12 : ln === 'V3' ? 13 : ln === 'V4' ? 14 : ln === 'V5' ? 15 : ln === 'V6' ? 16 : 2;
+    return sampleDirectLeadAt(tMs, prof, chSeed);
+  };
+
   const leadProfiles: LeadProfile[] =
     layout === '12lead'
       ? [
           // Row 0: I | aVR | V1 | V4
-          buildLeadProfile('I', 0, 0, condition, ov?.I, ax),
+          profI,
           buildLeadProfile('aVR', 1, 0, condition, ov?.aVR, ax),
           buildLeadProfile('V1', 2, 0, condition, ov?.V1, ax),
           buildLeadProfile('V4', 3, 0, condition, ov?.V4, ax),
@@ -1092,7 +1298,7 @@ export function generateEcgStrip(
           buildLeadProfile('V2', 2, 1, condition, ov?.V2, ax),
           buildLeadProfile('V5', 3, 1, condition, ov?.V5, ax),
           // Row 2: III | aVF | V3 | V6
-          buildLeadProfile('III', 0, 2, condition, ov?.III, ax),
+          profIII,
           buildLeadProfile('aVF', 1, 2, condition, ov?.aVF, ax),
           buildLeadProfile('V3', 2, 2, condition, ov?.V3, ax),
           buildLeadProfile('V6', 3, 2, condition, ov?.V6, ax),
@@ -1107,7 +1313,7 @@ export function generateEcgStrip(
     const tStartMs = isFullStrip ? 0 : prof.gridCol * colSpanSec * 1000;
     const tEndMs = isFullStrip ? totalMs : (prof.gridCol + 1) * colSpanSec * 1000;
     const rowTopMm = prof.gridRow * rowHeightMm;
-    const baselineMm = rowTopMm + rowHeightMm * 0.62;
+    const baselineMm = rowTopMm + rowHeightMm * 0.55;
     const stepMs = layout === '12lead' ? 8 : 5;
 
     const segs: string[] = [];
@@ -1120,7 +1326,7 @@ export function generateEcgStrip(
       const mv = sampleAt(tMs, prof);
       const xMm = calOffsetMm + (tMs / 1000) * 25;
       const rawYMm = baselineMm - mv * 10;
-      const yMm = Math.max(rowTopMm + 4.8, Math.min(rowTopMm + rowHeightMm - 1.2, rawYMm));
+      const yMm = Math.max(rowTopMm + 1.0, Math.min(rowTopMm + rowHeightMm - 0.8, rawYMm));
       if (!started) {
         segs.push(`M ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
         started = true;
@@ -1182,7 +1388,8 @@ export function generateEcgStrip(
     heightMm,
     layout,
     leads,
-    clueRangeMm: [Number(clueStart.toFixed(1)), Number(clueEnd.toFixed(1))]
+    clueRangeMm: [Number(clueStart.toFixed(1)), Number(clueEnd.toFixed(1))],
+    patientDemographic
   };
 }
 

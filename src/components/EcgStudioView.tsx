@@ -1320,6 +1320,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 showCalipersDefault={coachMode === 'guided' && coachCalipersNeeded}
                 hideAutoCalcInExam={!coachCompleted}
                 showVisualClue={coachCompleted}
+                patientHeader={coachSession.patientInfo}
               />
               <EcgGuidedCoachPanel
                 hideModeSourceHeader={true}
@@ -1371,7 +1372,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             key={question.id}
             strip={question.strip}
             showCalipersDefault={drillMode === 'rate_calc'}
-            hideAutoCalcInExam={drillMode === 'rate_calc' && !isAnswered}
+            hideAutoCalcInExam={!isAnswered}
             showVisualClue={isAnswered}
             timerBadge={osceTimerBadge}
           />
@@ -2737,7 +2738,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   key={`bq-${currentBankQuizCase.id}-${bankQuizIdx}`}
                   strip={currentBankQuizStrip}
                   showCalipersDefault={false}
+                  hideAutoCalcInExam={bankQuizSelectedId === null}
                   showVisualClue={bankQuizSelectedId !== null}
+                  patientHeader={currentBankQuizCase.patientInfo}
                 />
               ) : resolvedQuizBankImg ? (
                 <img
@@ -2961,7 +2964,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 <EcgInteractiveViewer
                   strip={activeBankStrip}
                   showCalipersDefault={false}
+                  hideAutoCalcInExam={bankBlindMode}
                   showVisualClue={!bankBlindMode}
+                  patientHeader={activeBankCase.patientInfo}
                 />
               ) : resolvedActiveBankImg ? (
                 <img
