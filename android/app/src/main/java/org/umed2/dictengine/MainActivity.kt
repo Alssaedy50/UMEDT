@@ -188,6 +188,8 @@ class MainActivity : BridgeActivity() {
 
     override fun onStart() {
         super.onStart()
+        isActivityVisible = true
+        backgroundIdleHandler.removeCallbacks(backgroundIdleStopRunnable)
         attachNativeDownloadBridge()
         NativeApkUpdater.attachHost(
             isForeground = false,
@@ -207,12 +209,6 @@ class MainActivity : BridgeActivity() {
             }
             finish()
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        isActivityVisible = true
-        backgroundIdleHandler.removeCallbacks(backgroundIdleStopRunnable)
     }
 
     override fun onResume() {
