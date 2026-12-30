@@ -491,7 +491,7 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     prMsRange: [140, 180],
     qrsMsRange: [130, 155],
     stElevationMm: 0,
-    tWaveScale: -0.6,
+    tWaveScale: 1.0,
     axisLabelEn: 'Normal / Rightward Axis',
     keyFindingsEn: [
       'Wide QRS >= 120 ms with classic rSR\' ("M-shaped" / rabbit ears) in V1–V2',
@@ -823,8 +823,12 @@ function buildLeadProfile(
     else if (leadName === 'III') stMm = -0.35; // -> II = -0.9, aVR = +0.725
     else if (leadName !== 'aVR') stMm = -0.8;
   } else if (cond.id === 'rbbb') {
-    if (leadName === 'V1' || leadName === 'V2') rbbbShape = 'rsr_prime';
-    else if (leadName === 'I' || leadName === 'V5' || leadName === 'V6') {
+    if (leadName === 'V1' || leadName === 'V2') {
+      rbbbShape = 'rsr_prime';
+      b.tMult = -0.65;
+    } else if (leadName === 'V3') {
+      b.tMult = -0.35;
+    } else if (leadName === 'I' || leadName === 'V5' || leadName === 'V6') {
       rbbbShape = 'slurred_s';
     }
   } else if (cond.id === 'lbbb') {
@@ -1140,15 +1144,14 @@ export function generateEcgStrip(
     }
   }
 
-  // Deterministic biological baseline wander (~0.015 mV) + micro EMG texture (~0.006 mV)
+  // Subtle respiratory baseline wander (~0.008 mV) + whisper-quiet thermal paper micro-texture (<=0.0015 mV)
   const sampleBiologicalNoise = (tSec: number, channelSeed: number): number => {
     const wander =
-      0.013 * Math.sin(tSec * 1.45 + channelSeed * 1.7) +
-      0.006 * Math.cos(tSec * 0.82 + channelSeed * 2.3);
+      0.0065 * Math.sin(tSec * 1.25 + channelSeed * 1.7) +
+      0.0028 * Math.cos(tSec * 0.68 + channelSeed * 2.3);
     const microEmg =
-      0.0045 * Math.sin(tSec * 97.3 + channelSeed * 3.1) +
-      0.003 * Math.sin(tSec * 163.7 + channelSeed * 5.7) +
-      0.002 * Math.cos(tSec * 241.1 + channelSeed * 1.9);
+      0.0009 * Math.sin(tSec * 73.1 + channelSeed * 3.1) +
+      0.0005 * Math.cos(tSec * 131.7 + channelSeed * 1.9);
     return wander + microEmg;
   };
 

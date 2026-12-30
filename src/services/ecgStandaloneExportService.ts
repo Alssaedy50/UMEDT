@@ -426,11 +426,6 @@ function renderStandaloneEcgHtmlDocument(
     color: var(--sky); background: rgba(56,189,248,0.12); padding: 0.12rem 0.4rem; border-radius: 6px;
   }
   .learn-ans { font-size: 0.78rem; font-weight: 900; color: #6ee7b7; margin-top: 0.2rem; }
-  .patient-bar {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 11px; padding: 0.42rem 0.7rem; margin-bottom: 0.55rem;
-    font-size: 0.72rem; font-weight: 700; color: var(--text);
-  }
   .ecg-shell {
     border-radius: 14px; overflow: hidden; border: 1px solid #fda4af;
     margin-bottom: 0.6rem; background: #fff7f5;
@@ -438,16 +433,48 @@ function renderStandaloneEcgHtmlDocument(
   html[data-paper="monitor"] .ecg-shell { background: #120b0d; border-color: #4c0519; }
   .cal-bar {
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-    gap: 0.35rem; padding: 0.38rem 0.6rem;
+    gap: 0.35rem; padding: 0.42rem 0.65rem;
     background: #1e293b; color: #e2e8f0; font-family: ui-monospace, monospace;
     font-size: 0.68rem; font-weight: 700;
   }
   .cal-val { color: #38bdf8; font-weight: 900; }
   .ecg-footer {
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
     padding: 0.28rem 0.6rem; background: #fff1ee; border-top: 1px solid #fecdd3;
-    color: #475569; font-family: ui-monospace, monospace; font-size: 0.64rem; font-weight: 700;
+    color: #475569; font-family: ui-monospace, monospace; font-size: 0.6rem; font-weight: 700;
+    white-space: nowrap; overflow: hidden;
   }
+  .ecg-footer span { overflow: hidden; text-overflow: ellipsis; }
+  /* Fullscreen Landscape Viewer */
+  .fs-overlay {
+    position: fixed; inset: 0; z-index: 90; background: #020617;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .fs-stage {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    background: #fff7f5; overflow: hidden;
+  }
+  html[data-paper="monitor"] .fs-stage { background: #120b0d; }
+  @media (orientation: portrait) {
+    .fs-stage {
+      top: 50%; left: 50%; width: 100vh; height: 100vw;
+      width: 100dvh; height: 100dvw;
+      transform: translate(-50%, -50%) rotate(90deg);
+    }
+  }
+  .fs-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
+    padding: 0.35rem 0.6rem; background: rgba(15, 23, 42, 0.96);
+    border-bottom: 1px solid var(--border); color: #e2e8f0;
+    font-family: ui-monospace, monospace; font-size: 0.66rem; font-weight: 700; flex-shrink: 0;
+  }
+  .fs-body {
+    flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch;
+    display: flex; align-items: center; justify-content: flex-start;
+  }
+  .fs-svg-wrap { min-width: 100%; height: 100%; display: flex; align-items: center; }
+  .fs-svg-wrap svg { width: 100%; height: 100%; max-height: 100%; display: block; }
+  .fs-photo { width: 100%; height: 100%; object-fit: contain; display: block; background: #020617; }
   .ecg-viewport { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .ecg-svg-wrap { min-width: 100%; transform-origin: top left; }
   svg.ecg-svg { width: 100%; height: auto; display: block; cursor: crosshair; }
@@ -540,7 +567,8 @@ function renderStandaloneEcgHtmlDocument(
     </div>
     <div class="top-actions">
       ${isSingle ? '' : `<span class="pill-btn" id="caseCounter">1 / ${prepared.length}</span>`}
-      <button type="button" class="pill-btn" id="hdBtn" onclick="downloadHdPng()">⬇ HD PNG</button>
+      <button type="button" class="pill-btn" id="fsBtn" onclick="toggleFullscreen()">⛶</button>
+      <button type="button" class="pill-btn" id="hdBtn" onclick="downloadHdPng()">⬇ HD</button>
       <button type="button" class="pill-btn" id="langBtn" onclick="toggleLang()">EN</button>
       <button type="button" class="pill-btn" id="paperBtn" onclick="togglePaper()">Paper</button>
       <button type="button" class="pill-btn" id="zoomBtn" onclick="cycleZoom()">1x</button>
@@ -569,6 +597,9 @@ var showHint = false;
 var pickerOpen = false;
 var mediaView = 'auto';
 var zoomLevel = 1;
+var fullscreenMode = false;
+var focusedLeadIdx = -1;
+var calipersOn = false;
 var pinA = 30, pinB = 50;
 var stepAnswers = {};
 var examSubmitted = false;
@@ -601,6 +632,33 @@ function cycleZoom() {
   render();
 }
 
+function toggleFullscreen() {
+  fullscreenMode = !fullscreenMode;
+  try {
+    if (fullscreenMode) {
+      if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){});
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){});
+    } else {
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function(){});
+      if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+    }
+  } catch (e) {}
+  render();
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape' && fullscreenMode) {
+    fullscreenMode = false;
+    render();
+  }
+});
+
+function truncateWordSafe(txt, maxLen) {
+  var t = String(txt || '').trim();
+  if (t.length <= maxLen) return t;
+  return t.slice(0, maxLen - 1).replace(/\\s+\\S*$/, '') + '…';
+}
+
 function setMode(m) {
   hideHr = (m === 'exam');
   mode = m;
@@ -619,6 +677,8 @@ function setMode(m) {
 function resetCaseState() {
   stepIdx = 0;
   mediaView = 'auto';
+  focusedLeadIdx = -1;
+  calipersOn = false;
   showHint = false;
   pickerOpen = false;
   stepAnswers = {};
@@ -662,8 +722,8 @@ function downloadHdPng() {
   var leadsSvg = c.leads.map(function(l) {
     var lx = l.gridCol <= 0 ? 11.5 : 10 + l.gridCol * colW + 1.5;
     var ly = l.gridRow * rowH + 4.3;
-    return '<text x="' + lx.toFixed(2) + '" y="' + ly.toFixed(2) + '" font-size="3.3" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">' + esc(l.leadName) + '</text>' +
-      '<path d="' + esc(l.pathD) + '" fill="none" stroke="#0b0f14" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>';
+    return '<path d="' + esc(l.pathD) + '" fill="none" stroke="#0b0f14" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<text x="' + lx.toFixed(2) + '" y="' + ly.toFixed(2) + '" font-size="3.3" font-family="ui-monospace, monospace" font-weight="800" fill="#111827" paint-order="stroke" stroke="#fff7f5" stroke-width="1.3" stroke-linejoin="round">' + esc(l.leadName) + '</text>';
   }).join('');
 
   var svgStr = '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="' + cw + '" height="' + ch + '" viewBox="0 0 ' + totalW + ' ' + totalH + '">' +
@@ -673,7 +733,7 @@ function downloadHdPng() {
     '<rect x="0" y="' + headerMm + '" width="' + totalW + '" height="' + c.heightMm + '" fill="url(#el)"/>' +
     '<line x1="0" y1="' + headerMm + '" x2="' + totalW + '" y2="' + headerMm + '" stroke="#d95b63" stroke-width="0.3"/>' +
     '<line x1="0" y1="' + (headerMm + c.heightMm) + '" x2="' + totalW + '" y2="' + (headerMm + c.heightMm) + '" stroke="#d95b63" stroke-width="0.3"/>' +
-    '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG' + (c.patientInfo ? '  |  ' + esc(c.patientInfo.slice(0, 44)) : '') + '</text>' +
+    '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG' + (c.patientInfo ? '  |  ' + esc(truncateWordSafe(c.patientInfo, 78)) : '') + '</text>' +
     '<text x="' + (totalW - 3).toFixed(1) + '" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, monospace" font-weight="700" fill="#111827">' + (hideHr ? 'HR: --- (Exam)' : (c.hr ? 'HR: ' + c.hr + ' bpm' : '')) + '</text>' +
     '<text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, monospace" font-weight="600" fill="#374151">' + speed + ' mm/s   10 mm/mV   0.05-150 Hz   AC 50 Hz</text>' +
     '<g transform="translate(0,' + headerMm + ')">' + leadsSvg + '</g>' + ticks +
@@ -708,6 +768,77 @@ function copyReportText() {
   }
 }
 
+function getActiveViewBox(c) {
+  var maxRow = 0;
+  for (var i = 0; i < c.leads.length; i++) if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
+  var numRows = c.layout === '12lead' ? Math.max(1, maxRow + 1) : 1;
+  var rowH = c.heightMm / numRows;
+  var colW = (c.widthMm - 10) / 4;
+  if (focusedLeadIdx >= 0 && focusedLeadIdx < c.leads.length && c.layout === '12lead') {
+    var fl = c.leads[focusedLeadIdx];
+    var x = fl.gridCol <= 0 ? 0 : 10 + fl.gridCol * colW;
+    var w = fl.gridCol === -1 ? c.widthMm : (fl.gridCol === 0 ? 10 + colW : colW);
+    return { x: x, y: fl.gridRow * rowH, w: w, h: rowH, numRows: numRows, rowH: rowH, colW: colW };
+  }
+  return { x: 0, y: 0, w: c.widthMm, h: c.heightMm, numRows: numRows, rowH: rowH, colW: colW };
+}
+
+function buildEcgSvgMarkup(c, svgId, patPrefix) {
+  var isHosp = paperMode === 'hospital';
+  var bgFill = isHosp ? '#fff7f5' : '#120b0d';
+  var gridSmall = isHosp ? '#f3b8bc' : '#4c0519';
+  var gridLarge = isHosp ? '#de6b73' : '#881337';
+  var traceColor = isHosp ? '#0b0f14' : '#34d399';
+  var labelColor = isHosp ? '#111827' : '#fecdd3';
+  var haloColor = isHosp ? '#fff7f5' : '#120b0d';
+
+  var vb = getActiveViewBox(c);
+  var numRows = vb.numRows, rowH = vb.rowH, colW = vb.colW;
+  var isFocused = focusedLeadIdx >= 0 && focusedLeadIdx < c.leads.length && c.layout === '12lead';
+
+  var ticks = '';
+  if (c.layout === '12lead') {
+    [1, 2, 3].forEach(function(col) {
+      var x = 10 + col * colW;
+      for (var r = 0; r < Math.min(3, numRows); r++) {
+        var yMid = r * rowH + rowH * 0.56;
+        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + (yMid - 2.3).toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yMid + 2.3).toFixed(2) + '" stroke="' + (isHosp ? '#111827' : '#fda4af') + '" stroke-width="0.38"/>';
+      }
+    });
+    if (numRows >= 4) {
+      ticks += '<line x1="0" y1="' + (rowH * 3).toFixed(2) + '" x2="' + c.widthMm + '" y2="' + (rowH * 3).toFixed(2) + '" stroke="' + (isHosp ? '#d95b63' : '#9f1239') + '" stroke-width="0.28"/>';
+    }
+  }
+
+  var paths = c.leads.map(function(l, idx) {
+    var lx = l.gridCol <= 0 ? 11.5 : 10 + l.gridCol * colW + 1.5;
+    var ly = l.gridRow * rowH + 4.3;
+    var cellX = l.gridCol <= 0 ? 0 : 10 + l.gridCol * colW;
+    var cellW = l.gridCol === -1 ? c.widthMm : (l.gridCol === 0 ? 10 + colW : colW);
+    var tapRect = (!calipersOn && !isFocused && c.layout === '12lead')
+      ? '<rect x="' + cellX.toFixed(2) + '" y="' + (l.gridRow * rowH).toFixed(2) + '" width="' + cellW.toFixed(2) + '" height="' + rowH.toFixed(2) + '" fill="transparent" style="cursor:pointer;" onclick="event.stopPropagation();focusedLeadIdx=' + idx + ';render()"/>'
+      : '';
+    return tapRect +
+      '<path d="' + esc(l.pathD) + '" fill="none" stroke="' + traceColor + '" stroke-width="' + (isFocused ? '0.35' : '0.46') + '" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;"/>' +
+      '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" fill="' + labelColor + '" font-size="' + (isFocused ? '2.5' : '3.3') + '" font-family="ui-monospace, monospace" font-weight="800" paint-order="stroke" stroke="' + haloColor + '" stroke-width="1.2" stroke-linejoin="round" style="pointer-events:none;">' + esc(l.leadName) + '</text>';
+  }).join('');
+
+  var calLines = calipersOn
+    ? '<line x1="' + pinA + '" y1="0" x2="' + pinA + '" y2="' + c.heightMm + '" stroke="#0284c7" stroke-width="0.55" stroke-dasharray="1.4,0.8"/>' +
+      '<line x1="' + pinB + '" y1="0" x2="' + pinB + '" y2="' + c.heightMm + '" stroke="#0284c7" stroke-width="0.55" stroke-dasharray="1.4,0.8"/>'
+    : '';
+
+  return '<svg id="' + svgId + '" class="ecg-svg" viewBox="' + vb.x.toFixed(2) + ' ' + vb.y.toFixed(2) + ' ' + vb.w.toFixed(2) + ' ' + vb.h.toFixed(2) + '">' +
+    '<defs>' +
+      '<pattern id="' + patPrefix + 's" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="' + gridSmall + '" stroke-width="0.11"/></pattern>' +
+      '<pattern id="' + patPrefix + 'l" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#' + patPrefix + 's)"/><path d="M 5 0 L 0 0 0 5" fill="none" stroke="' + gridLarge + '" stroke-width="0.24"/></pattern>' +
+    '</defs>' +
+    '<rect x="0" y="0" width="' + c.widthMm + '" height="' + c.heightMm + '" fill="' + bgFill + '"/>' +
+    '<rect x="0" y="0" width="' + c.widthMm + '" height="' + c.heightMm + '" fill="url(#' + patPrefix + 'l)"/>' +
+    ticks + paths + calLines +
+  '</svg>';
+}
+
 function renderEcgMedia(c) {
   var hasSvg = c.leads && c.leads.length > 0;
   var hasImg = Boolean(c.imageDataUrl);
@@ -730,71 +861,77 @@ function renderEcgMedia(c) {
   }
 
   if (activeView === 'photo' && hasImg) {
-    return switcher + '<div class="ecg-shell"><img class="ecg-photo" src="' + esc(c.imageDataUrl) + '" alt="ECG Photo" /></div>';
+    return switcher +
+      '<div class="ecg-shell">' +
+        '<div class="cal-bar">' +
+          '<span>' + (c.patientInfo ? esc(c.patientInfo) : 'Original ECG Photo') + '</span>' +
+          '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="toggleFullscreen()">⛶ Full</button>' +
+        '</div>' +
+        '<img class="ecg-photo" style="cursor:zoom-in;" onclick="toggleFullscreen()" src="' + esc(c.imageDataUrl) + '" alt="ECG Photo" />' +
+      '</div>';
   }
   if (!hasSvg) return '';
 
   var isHosp = paperMode === 'hospital';
-  var bgFill = isHosp ? '#fff7f5' : '#120b0d';
-  var gridSmall = isHosp ? '#f3b8bc' : '#4c0519';
-  var gridLarge = isHosp ? '#de6b73' : '#881337';
-  var traceColor = isHosp ? '#0b0f14' : '#34d399';
-  var labelColor = isHosp ? '#111827' : '#fecdd3';
-
-  var maxRow = 0;
-  for (var i = 0; i < c.leads.length; i++) if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
-  var numRows = c.layout === '12lead' ? Math.max(1, maxRow + 1) : 1;
-  var rowH = c.heightMm / numRows;
-  var colW = (c.widthMm - 10) / 4;
-
-  var ticks = '';
-  if (c.layout === '12lead') {
-    [1, 2, 3].forEach(function(col) {
-      var x = 10 + col * colW;
-      for (var r = 0; r < Math.min(3, numRows); r++) {
-        var yMid = r * rowH + rowH * 0.56;
-        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + (yMid - 2.3).toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yMid + 2.3).toFixed(2) + '" stroke="' + (isHosp ? '#111827' : '#fda4af') + '" stroke-width="0.38"/>';
-      }
-    });
-    if (numRows >= 4) {
-      ticks += '<line x1="0" y1="' + (rowH * 3).toFixed(2) + '" x2="' + c.widthMm + '" y2="' + (rowH * 3).toFixed(2) + '" stroke="' + (isHosp ? '#d95b63' : '#9f1239') + '" stroke-width="0.28"/>';
-    }
-  }
-
-  var paths = c.leads.map(function(l) {
-    var lx = l.gridCol <= 0 ? 11.5 : 10 + l.gridCol * colW + 1.5;
-    var ly = l.gridRow * rowH + 4.3;
-    return '<path d="' + esc(l.pathD) + '" fill="none" stroke="' + traceColor + '" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" fill="' + labelColor + '" font-size="3.3" font-family="ui-monospace, monospace" font-weight="800">' + esc(l.leadName) + '</text>';
-  }).join('');
-
+  var isFocused = focusedLeadIdx >= 0 && focusedLeadIdx < c.leads.length && c.layout === '12lead';
   var svgWidthPct = Math.round(zoomLevel * 100);
   return switcher +
     '<div class="ecg-shell">' +
       '<div class="cal-bar">' +
         '<span>' + (c.patientInfo ? esc(c.patientInfo) : (speed + ' mm/s • 10 mm/mV')) + '</span>' +
-        '<span style="display:inline-flex;align-items:center;gap:0.4rem;">' +
+        '<span style="display:inline-flex;align-items:center;gap:0.3rem;flex-wrap:wrap;">' +
+          (isFocused ? '<button type="button" class="pill-btn emerald active" style="height:22px;font-size:0.62rem;" onclick="focusedLeadIdx=-1;render()">← 12-Lead</button>' : '') +
           '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="hideHr=!hideHr;render()">' + (hideHr ? 'HR: ---' : (c.hr ? 'HR: ' + c.hr + ' bpm' : 'HR')) + '</button>' +
-          '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + ' bpm' : '--')) + '</span>' +
+          '<button type="button" class="pill-btn' + (calipersOn ? ' active' : '') + '" style="height:22px;font-size:0.62rem;" onclick="calipersOn=!calipersOn;render()">Calipers</button>' +
+          '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="toggleFullscreen()">⛶ Full</button>' +
+          (calipersOn ? '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + ' bpm' : '--')) + '</span>' : '') +
         '</span>' +
       '</div>' +
       '<div class="ecg-viewport">' +
         '<div class="ecg-svg-wrap" style="width:' + svgWidthPct + '%;">' +
-          '<svg id="ecgSvg" class="ecg-svg" viewBox="0 0 ' + c.widthMm + ' ' + c.heightMm + '">' +
-            '<defs>' +
-              '<pattern id="gs" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="' + gridSmall + '" stroke-width="0.11"/></pattern>' +
-              '<pattern id="gl" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#gs)"/><path d="M 5 0 L 0 0 0 5" fill="none" stroke="' + gridLarge + '" stroke-width="0.24"/></pattern>' +
-            '</defs>' +
-            '<rect x="0" y="0" width="' + c.widthMm + '" height="' + c.heightMm + '" fill="' + bgFill + '"/>' +
-            '<rect x="0" y="0" width="' + c.widthMm + '" height="' + c.heightMm + '" fill="url(#gl)"/>' +
-            ticks + paths +
-            '<line x1="' + pinA + '" y1="0" x2="' + pinA + '" y2="' + c.heightMm + '" stroke="#0284c7" stroke-width="0.55" stroke-dasharray="1.4,0.8"/>' +
-            '<line x1="' + pinB + '" y1="0" x2="' + pinB + '" y2="' + c.heightMm + '" stroke="#0284c7" stroke-width="0.55" stroke-dasharray="1.4,0.8"/>' +
-          '</svg>' +
+          buildEcgSvgMarkup(c, 'ecgSvg', 'g') +
         '</div>' +
       '</div>' +
-      (isHosp ? '<div class="ecg-footer"><span>' + speed + ' mm/s • 10 mm/mV • 0.05-150 Hz</span><span>' + (c.layout === '12lead' ? '12-Lead • 4x3 + Rhythm II' : 'Lead II') + '</span></div>' : '') +
+      (isHosp ? '<div class="ecg-footer"><span>' + speed + ' mm/s • 10 mm/mV • 0.05–150 Hz</span><span>' + (isFocused ? esc(c.leads[focusedLeadIdx].leadName) : (c.layout === '12lead' ? '4x3 + II' : 'Lead II')) + '</span></div>' : '') +
     '</div>';
+}
+
+function renderFullscreenOverlay(c) {
+  if (!fullscreenMode || !c) return '';
+  var hasSvg = c.leads && c.leads.length > 0;
+  var hasImg = Boolean(c.imageDataUrl);
+  var activeView = mediaView === 'auto' ? (hasSvg ? 'svg' : 'photo') : mediaView;
+  if (activeView === 'svg' && !hasSvg && hasImg) activeView = 'photo';
+  if (activeView === 'photo' && !hasImg && hasSvg) activeView = 'svg';
+  var speed = Number(c.speed) || 25;
+  var distRaw = Math.abs(pinB - pinA);
+  var distMm = distRaw.toFixed(1);
+  var ms = Math.round(distRaw * (1000 / speed));
+  var bpm = distRaw > 1.5 ? Math.round((60 * speed) / distRaw) : 0;
+  var isFocused = focusedLeadIdx >= 0 && focusedLeadIdx < c.leads.length && c.layout === '12lead';
+  var svgWidthPct = Math.round(zoomLevel * 100);
+
+  var bodyContent = (activeView === 'photo' && hasImg)
+    ? '<img class="fs-photo" src="' + esc(c.imageDataUrl) + '" alt="ECG Fullscreen" />'
+    : '<div class="fs-svg-wrap" style="width:' + svgWidthPct + '%;">' + buildEcgSvgMarkup(c, 'ecgSvgFs', 'fs') + '</div>';
+
+  return '<div class="fs-overlay">' +
+    '<div class="fs-stage">' +
+      '<div class="fs-bar">' +
+        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(c.patientInfo || (c.titleEn || '12-Lead ECG')) + '</span>' +
+        '<span style="display:inline-flex;align-items:center;gap:0.3rem;flex-shrink:0;">' +
+          (isFocused ? '<button type="button" class="pill-btn emerald active" style="height:24px;font-size:0.64rem;" onclick="focusedLeadIdx=-1;render()">← 12-Lead</button>' : '') +
+          (activeView === 'svg' ? '<button type="button" class="pill-btn' + (calipersOn ? ' active' : '') + '" style="height:24px;font-size:0.64rem;" onclick="calipersOn=!calipersOn;render()">Calipers</button>' : '') +
+          (calipersOn && activeView === 'svg' ? '<span class="cal-val">' + distMm + 'mm | ' + ms + 'ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + 'bpm' : '--')) + '</span>' : '') +
+          '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="togglePaper()">' + (paperMode === 'hospital' ? 'Paper' : 'Monitor') + '</button>' +
+          '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="cycleZoom()">' + zoomLevel + 'x</button>' +
+          '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="downloadHdPng()">⬇ HD</button>' +
+          '<button type="button" class="pill-btn active" style="height:24px;font-size:0.64rem;" onclick="toggleFullscreen()">✕</button>' +
+        '</span>' +
+      '</div>' +
+      '<div class="fs-body">' + bodyContent + '</div>' +
+    '</div>' +
+  '</div>';
 }
 
 function renderReportBlock(c) {
@@ -920,7 +1057,7 @@ function render() {
   var hdr = document.getElementById('hdrTitle');
   if (hdr) hdr.textContent = (mode === 'exam' && !examSubmitted) ? 'ECG Exam' : (c.titleEn || '${escapeHtml(deckTitle)}');
 
-  var bodyHtml = (c.patientInfo ? '<div class="patient-bar">' + esc(c.patientInfo) + '</div>' : '') + renderEcgMedia(c);
+  var bodyHtml = renderEcgMedia(c);
   if (mode === 'learn') {
     var learnSteps = (c.steps || []).map(function(st) {
       return '<div class="learn-step">' +
@@ -958,17 +1095,23 @@ function render() {
   }
 
   document.getElementById('stage').innerHTML = bodyHtml;
-  document.getElementById('modalRoot').innerHTML = renderPickerModal(c);
+  document.getElementById('modalRoot').innerHTML = renderPickerModal(c) + renderFullscreenOverlay(c);
 
-  var svg = document.getElementById('ecgSvg');
-  if (svg) {
+  ['ecgSvg', 'ecgSvgFs'].forEach(function(svgId) {
+    var svg = document.getElementById(svgId);
+    if (!svg || !calipersOn) return;
     svg.onclick = function(ev) {
+      var vb = getActiveViewBox(c);
       var rect = svg.getBoundingClientRect();
-      var xMm = ((ev.clientX - rect.left) / rect.width) * c.widthMm;
+      var isPortraitFs = svgId === 'ecgSvgFs' && window.innerHeight > window.innerWidth;
+      var frac = isPortraitFs
+        ? (ev.clientY - rect.top) / rect.height
+        : (ev.clientX - rect.left) / rect.width;
+      var xMm = vb.x + Math.max(0, Math.min(1, frac)) * vb.w;
       if (Math.abs(xMm - pinA) < Math.abs(xMm - pinB)) pinA = xMm; else pinB = xMm;
       render();
     };
-  }
+  });
 }
 
 render();

@@ -413,7 +413,11 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       const ch = Math.round(totalH * pxPerMm);
       const speedVal = strip.paperSpeedMmPerSec || 25;
       const titleSafe = (strip.condition?.nameEn || '12-Lead ECG').replace(/[<>&"]/g, '');
-      const patientSafe = resolvedPatientHeader.replace(/[<>&"]/g, '').slice(0, 48);
+      const patientClean = resolvedPatientHeader.replace(/[<>&"]/g, '').trim();
+      const patientSafe =
+        patientClean.length <= 78
+          ? patientClean
+          : `${patientClean.slice(0, 77).replace(/\s+\S*$/, '')}…`;
       const hrText = hideHr
         ? 'HR: --- (Exam)'
         : strip.heartRateBpm
@@ -433,8 +437,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       const leadsSvg = strip.leads.map((lead) => {
         const lx = lead.gridCol <= 0 ? 11.5 : 10 + lead.gridCol * colWidthMm + 1.5;
         const ly = lead.gridRow * rowHeightMm + 4.3;
-        return `<text x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" font-size="${strip.layout === '12lead' ? '3.3' : '3.2'}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">${lead.leadName}</text>` +
-          `<path d="${lead.pathD}" fill="none" stroke="#0b0f14" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>`;
+        return `<path d="${lead.pathD}" fill="none" stroke="#0b0f14" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>` +
+          `<text x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" font-size="${strip.layout === '12lead' ? '3.3' : '3.2'}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827" paint-order="stroke" stroke="#fff7f5" stroke-width="1.3" stroke-linejoin="round">${lead.leadName}</text>`;
       }).join('');
 
       const marginDots = Array.from({ length: Math.floor(totalW / 5) + 1 }, (_, i) => {
@@ -641,16 +645,6 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                     }}
                   />
                 )}
-                <text
-                  x={labelX}
-                  y={labelY}
-                  fontSize={focusedLead ? '2.4' : strip.layout === '12lead' ? '3.3' : '3.2'}
-                  fontWeight="800"
-                  fill={isHospitalPaper ? '#111827' : '#fecdd3'}
-                  className="font-mono pointer-events-none"
-                >
-                  {lead.leadName}
-                </text>
                 <path
                   d={lead.pathD}
                   fill="none"
@@ -660,6 +654,20 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
+                <text
+                  x={labelX}
+                  y={labelY}
+                  fontSize={focusedLead ? '2.4' : strip.layout === '12lead' ? '3.3' : '3.2'}
+                  fontWeight="800"
+                  fill={isHospitalPaper ? '#111827' : '#fecdd3'}
+                  paintOrder="stroke"
+                  stroke={isHospitalPaper ? '#fff7f5' : '#120b0d'}
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                  className="font-mono pointer-events-none"
+                >
+                  {lead.leadName}
+                </text>
               </g>
             );
           })}

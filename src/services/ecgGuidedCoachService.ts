@@ -3,7 +3,9 @@ import {
   generateEcgStrip,
   type EcgConditionDefinition,
   type EcgConditionId,
-  type EcgGeneratedStrip
+  type EcgGeneratedStrip,
+  type EcgLeadMorphologyOverride,
+  type StandardLeadName
 } from './ecgGeneratorService';
 import type { SavedEcgCase } from './ecgStorageService';
 import type { Top100EcgCase } from '../data/ecgTop100Atlas';
@@ -429,7 +431,7 @@ function buildStep4PWaveAndPr(strip: EcgGeneratedStrip): EcgGuidedStep {
       ar: `توجد موجة P جيبية موجبة قبل كل QRS ومسافة PR ثابتة وطبيعية (${prMs || 160} مللي ثانية، والطبيعي 120–200 مللي ثانية أي 3 إلى 5 مربعات صغيرة).`
     },
     prolonged_pr: {
-      label: `Constant prolonged PR > 200 ms (${prMs} ms, > 5 small boxes) with 1:1 conduction`,
+      label: prMs > 200 ? `Constant prolonged PR > 200 ms (${prMs} ms, > 5 small boxes) with 1:1 conduction` : 'Constant prolonged PR > 200 ms (> 5 small boxes) with 1:1 conduction',
       detail: 'Every P wave is conducted, no dropped beats (1st-degree AV block)',
       en: `Each P wave is followed by a QRS, but the PR interval is constantly prolonged at ${prMs} ms (> 200 ms / > 5 small boxes) — classic First-Degree AV Block.`,
       ar: `كل موجة P متبوعة بـ QRS ولكن مسافة PR ممتدة بشكل ثابت (${prMs} مللي ثانية، أكثر من 5 مربعات صغيرة) — وهو إحصار أذيني بطيني من الدرجة الأولى.`
@@ -453,7 +455,7 @@ function buildStep4PWaveAndPr(strip: EcgGeneratedStrip): EcgGuidedStep {
       ar: 'انفصال أذيني بطيني كامل؛ موجات P تسير بمعدلها الخاص دون أي علاقة بمركبات QRS البطيئة والمنتظمة (إحصار من الدرجة الثالثة).'
     },
     short_pr_delta: {
-      label: `Short PR < 120 ms (${prMs} ms) with slurred QRS upstroke (Delta wave)`,
+      label: prMs > 0 && prMs < 120 ? `Short PR < 120 ms (${prMs} ms) with slurred QRS upstroke (Delta wave)` : 'Short PR < 120 ms (< 3 small boxes) with slurred QRS upstroke (Delta wave)',
       detail: 'Ventricular pre-excitation via accessory pathway (WPW)',
       en: `PR is abnormally short (${prMs} ms < 120 ms / < 3 small boxes) because impulses bypass the AV node via the Bundle of Kent, producing a slurred Delta wave.`,
       ar: `مسافة PR قصيرة جداً (${prMs} مللي ثانية، أقل من 3 مربعات صغيرة) مع صعود مائل في بداية QRS (موجة دلتا) بسبب التوصيل الإضافي في متلازمة WPW.`
@@ -556,37 +558,37 @@ function buildStep5QrsAndAxis(strip: EcgGeneratedStrip): EcgGuidedStep {
     { label: string; detail: string; en: string; ar: string }
   > = {
     narrow_normal: {
-      label: `Narrow QRS (${qrsMs} ms < 120 ms) • ${cond.axisLabelEn}`,
+      label: qrsMs > 0 && qrsMs < 120 ? `Narrow QRS (${qrsMs} ms < 120 ms) • ${cond.axisLabelEn}` : `Narrow QRS (< 120 ms) • ${cond.axisLabelEn}`,
       detail: 'Normal His–Purkinje conduction (< 3 small boxes); Lead I (+) & aVF (+)',
       en: `QRS duration is narrow at ${qrsMs} ms (< 120 ms / < 3 small boxes), confirming supraventricular conduction via the normal His–Purkinje system, with ${cond.axisLabelEn} (Lead I positive, aVF positive).`,
       ar: `مركب QRS ضيق (${qrsMs} مللي ثانية، أقل من 3 مربعات صغيرة) مما يؤكد التوصيل السريع الطبيعي عبر حزمة هيس، مع محور كهربائي: ${cond.axisLabelEn}.`
     },
     wide_rbbb: {
-      label: `Wide QRS (${qrsMs} ms ≥ 120 ms) • RSR' ("M-shaped") in V1 & wide slurred S in V6`,
+      label: qrsMs >= 120 ? `Wide QRS (${qrsMs} ms ≥ 120 ms) • RSR' ("M-shaped") in V1 & wide slurred S in V6` : `Wide QRS (≥ 120 ms) • RSR' ("M-shaped") in V1 & wide slurred S in V6`,
       detail: `Right Bundle Branch Block pattern • ${cond.axisLabelEn}`,
       en: `QRS is widened to ${qrsMs} ms (≥ 3 small boxes) with the hallmark RBBB morphology: triphasic RSR' ("rabbit ears") in V1 and a deep, wide slurred S wave in lateral leads I and V6.`,
       ar: `مركب QRS واسع (${qrsMs} مللي ثانية ≥ 3 مربعات صغيرة) مع الشكل المميز لإحصار الحزمة اليمنى: موجة RSR' في V1 وموجة S عريضة في I و V6.`
     },
     wide_lbbb: {
-      label: `Wide QRS (${qrsMs} ms ≥ 120 ms) • Broad notched R in I/V6, deep S in V1 & Left Axis`,
+      label: qrsMs >= 120 ? `Wide QRS (${qrsMs} ms ≥ 120 ms) • Broad notched R in I/V6, deep S in V1 & Left Axis` : 'Wide QRS (≥ 120 ms) • Broad notched R in I/V6, deep S in V1 & Left Axis',
       detail: 'Left Bundle Branch Block ("WiLLiaM") • Left Axis Deviation',
       en: `QRS is widened to ${qrsMs} ms with dominant deep QS/rS in V1, broad monophasic/notched R in I and V6 (no septal Q), and Left Axis Deviation (Lead I positive, aVF negative).`,
       ar: `مركب QRS واسع (${qrsMs} مللي ثانية) مع موجة S عميقة في V1 وموجة R عريضة مشطورة في I و V6 وانحراف المحور لليسار.`
     },
     wide_wpw: {
-      label: `Widened QRS (${qrsMs} ms ≥ 120 ms) due to slurred initial Delta wave`,
+      label: qrsMs >= 120 ? `Widened QRS (${qrsMs} ms ≥ 120 ms) due to slurred initial Delta wave` : 'Widened QRS (≥ 120 ms) due to slurred initial Delta wave',
       detail: `Pre-excitation widening • ${cond.axisLabelEn}`,
       en: `QRS is widened to ${qrsMs} ms specifically because of the slurred initial upstroke (Delta wave) caused by early ventricular activation over an accessory pathway.`,
       ar: `اتساع مركب QRS (${qrsMs} مللي ثانية) ناتج تحديداً عن الصعود البطيء في بدايته (موجة دلتا) بسبب التنبيه المبكر عبر المسار الإضافي.`
     },
     narrow_with_pvc: {
-      label: `Narrow sinus QRS (${qrsMs} ms) interrupted by premature wide bizarre QRS (> 120 ms)`,
+      label: qrsMs > 0 && qrsMs < 120 ? `Narrow sinus QRS (${qrsMs} ms) interrupted by premature wide bizarre QRS (> 120 ms)` : 'Narrow sinus QRS (< 120 ms) interrupted by premature wide bizarre QRS (> 120 ms)',
       detail: 'Normal baseline axis with discordant ST-T on premature ventricular beats',
       en: `Baseline sinus beats have a narrow QRS (${qrsMs} ms) and Normal Axis, interrupted intermittently by wide, premature, bizarre ventricular complexes (PVCs) without preceding P waves.`,
       ar: `النبضات الجيبية الأساسية ذات QRS ضيق (${qrsMs} مللي ثانية) وتتخللها نبضات بطينية هاجرة مبكرة واسعة وشاذة الشكل بلا موجة P.`
     },
     wide_vent_extreme: {
-      label: `Wide / Disorganized Ventricular QRS (${qrsMs > 0 ? `${qrsMs} ms ≥ 120 ms` : 'Chaotic'}) • ${cond.axisLabelEn}`,
+      label: qrsMs >= 120 ? `Wide / Disorganized Ventricular QRS (${qrsMs} ms ≥ 120 ms) • ${cond.axisLabelEn}` : `Wide / Disorganized Ventricular QRS (≥ 120 ms or Chaotic) • ${cond.axisLabelEn}`,
       detail: 'Ventricular origin bypassing rapid His–Purkinje conduction',
       en: `Depolarization originates in the ventricular myocardium rather than the His–Purkinje system, producing wide/abnormal complexes (${qrsMs > 0 ? `${qrsMs} ms` : 'chaotic'}) and ${cond.axisLabelEn}.`,
       ar: `إزالة الاستقطاب تنشأ مباشرة من عضلة البطين خارج نظام التوصيل السريع، مما ينتج مركبات واسعة أو شاذة مع ${cond.axisLabelEn}.`
@@ -821,6 +823,10 @@ export function buildEcgGuidedSession(
   conditionId?: EcgConditionId,
   options?: {
     overrideHr?: number;
+    overridePrMs?: number;
+    overrideQrsMs?: number;
+    overrideAxisLabel?: string;
+    perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
     sourceLabel?: string;
     seed?: number;
     patientInfo?: string;
@@ -838,6 +844,10 @@ export function buildEcgGuidedSession(
   const strip = generateEcgStrip(targetCond.id, {
     layout: '12lead',
     overrideHr: options?.overrideHr,
+    overridePrMs: options?.overridePrMs,
+    overrideQrsMs: options?.overrideQrsMs,
+    overrideAxisLabel: options?.overrideAxisLabel,
+    perLeadOverrides: options?.perLeadOverrides,
     seed: options?.seed
   });
   if (options?.paperSpeedMmPerSec) {
@@ -974,6 +984,10 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
   if (savedCase.conditionId) {
     const session = buildEcgGuidedSession(savedCase.conditionId, {
       overrideHr: savedCase.overrideHr || savedCase.heartRateBpm,
+      overridePrMs: typeof savedCase.prMs === 'number' && savedCase.prMs > 0 ? savedCase.prMs : undefined,
+      overrideQrsMs: typeof savedCase.qrsMs === 'number' && savedCase.qrsMs > 0 ? savedCase.qrsMs : undefined,
+      overrideAxisLabel: savedCase.axisLabel,
+      perLeadOverrides: savedCase.perLeadOverrides,
       patientInfo: savedCase.patientInfo,
       atlasTitleEn: savedCase.titleEn,
       paperSpeedMmPerSec: savedCase.paperSpeedMmPerSec === 50 ? 50 : 25,
