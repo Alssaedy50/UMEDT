@@ -84,6 +84,10 @@ object EcgSignalDsp {
         val flutterScore: Double,
         val pvcCount: Int,
         val pacCount: Int,
+        val pacerSpikeCount: Int = 0,
+        val hasPacerSpikes: Boolean = false,
+        val hasDeltaWave: Boolean = false,
+        val hasPathologicalQ: Boolean = false,
         val rPeaksCount: Int,
         val rPeaksCol: IntArray,
         val rPeaksMm: DoubleArray,
@@ -1257,6 +1261,7 @@ object EcgSignalDsp {
         val tToRList = ArrayList<Double>()
         val tSignedList = ArrayList<Double>()
         var pDetected = 0; var pInspected = 0; var rPrimeVotes = 0; var pvcCount = 0; var pacCount = 0
+        var pacerSpikeCount = 0; var deltaWaveVotes = 0; var pathQCount = 0
         val residual = signalMm.copyOf()
         val residualMask = BooleanArray(w) { x -> x in activeStart until activeEnd }
 
@@ -1288,6 +1293,67 @@ object EcgSignalDsp {
             val prRefVals = ArrayList<Double>()
             for (k in prRefS..min(prRefE, activeEnd - 1)) prRefVals.add(signalMm[k].toDouble())
             val prRefMm = if (prRefVals.isNotEmpty()) medianOf(prRefVals) else 0.0
+
+            // v2.9.6 Physical Detector 1: Pacemaker Spike
+            if (!looksChaotic) {
+                val spStart = max(activeStart + 2, d.left - (0.065 * safeSpeed * pxPerMmX).roundToInt())
+                val spEnd = min(activeEnd - 3, d.left + (0.006 * safeSpeed * pxPerMmX).roundToInt())
+                val halfSpan = max(2, (0.014 * safeSpeed * pxPerMmX).roundToInt())
+                val minDistToPk = max(3, (0.018 * safeSpeed * pxPerMmX).roundToInt())
+                var beatHasSpike = false
+                for (k in spStart..spEnd) {
+                    if (abs(k - pk) < minDistToPk) continue
+                    val amp = abs(signalMm[k].toDouble() - prRefMm)
+                    if (amp < 2.0) continue
+                    val aL = abs(signalMm[k - 1].toDouble() - prRefMm)
+                    val aR = abs(signalMm[k + 1].toDouble() - prRefMm)
+                    if (amp > aL && amp >= aR) {
+                        val leftDrop = abs(signalMm[max(activeStart, k - halfSpan)].toDouble() - prRefMm)
+                        val rightDrop = abs(signalMm[min(activeEnd - 1, k + halfSpan)].toDouble() - prRefMm)
+                        if (leftDrop <= amp * 0.35 && rightDrop <= amp * 0.35) {
+                            beatHasSpike = true
+                            break
+                        }
+                    }
+                }
+                if (beatHasSpike) pacerSpikeCount++
+            }
+
+            // v2.9.6 Physical Detector 2: WPW Delta Wave Slurred Upstroke
+            if (!looksChaotic && qrsVal >= 102.0 && signalMm[pk].toDouble() - prRefMm >= 2.5) {
+                val initSpan = max(2, (0.035 * safeSpeed * pxPerMmX).roundToInt())
+                if (pk - d.left >= initSpan + 2) {
+                    val initRise = (signalMm[d.left + initSpan] - signalMm[d.left]).toDouble()
+                    val initSlope = initRise / initSpan.toDouble()
+                    var maxUpSlope = 0.0
+                    for (k in (d.left + initSpan) until pk) {
+                        val sl = (signalMm[k + 1] - signalMm[k]).toDouble()
+                        if (sl > maxUpSlope) maxUpSlope = sl
+                    }
+                    if (initRise >= 0.8 && maxUpSlope > 0.35 && initSlope > 0.04 && initSlope / maxUpSlope <= 0.45) {
+                        deltaWaveVotes++
+                    }
+                }
+            }
+
+            // v2.9.6 Physical Detector 3: Pathological Q-Wave
+            if (!looksChaotic && (d.netMm > 0.0 || absR >= 2.0) && pk > d.left + 2) {
+                var qDepth = 0.0; var qCols = 0
+                for (k in d.left until pk) {
+                    val diff = signalMm[k].toDouble() - prRefMm
+                    if (diff <= -0.35) {
+                        qCols++
+                        if (-diff > qDepth) qDepth = -diff
+                    } else if (qCols > 0) {
+                        break
+                    }
+                }
+                val qWidthMs = qCols * msPerPx
+                val rRef = max(2.0, signalMm[pk].toDouble() - prRefMm)
+                if (qWidthMs >= 36.0 && qDepth >= 1.5 && qDepth >= rRef * 0.25) {
+                    pathQCount++
+                }
+            }
 
             val jSearchEnd = min(activeEnd - 1, d.right + (0.015 * safeSpeed * pxPerMmX).roundToInt())
             var jPoint = d.right
@@ -1515,7 +1581,9 @@ object EcgSignalDsp {
             if (!isRegular && prVarMs < 18.0 && pWaveRatio >= 0.5 && rawRrMm.any { it >= prelimMedRr * 1.75 }) bump("av_block_2_mobitz2", 66)
             if (pvcCount >= 1) bump("pvc", 68)
             if (pacCount >= 1) bump("pac", 64)
-            if (prMs in 1..117 && qrsMs >= 108 && isRegular && pWaveRatio >= 0.6) bump("wpw", 70)
+            val hasDeltaWaveIn = prMs in 1..122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= max(1, ceil(qrsList.size * 0.4).toInt())
+            if (hasDeltaWaveIn) bump("wpw", 84)
+            else if (prMs in 1..117 && qrsMs >= 108 && isRegular && pWaveRatio >= 0.6) bump("wpw", 70)
             if (!looksMonomorphicVtach) {
                 if (stDeviationMm >= 1.5) {
                     if (isInfLead) bump("stemi_inferior", 78) else bump("stemi_anterior", 74)
@@ -1528,6 +1596,10 @@ object EcgSignalDsp {
             if (qtcFMs >= 470 || qtcMs >= 490) bump("torsades", 58)
             if (scoreMap.isEmpty()) bump("nsr", 25)
         }
+
+        val hasPacerSpikesOut = peakCols.size >= 2 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.size * 0.45
+        val hasDeltaWaveOut = prMs in 1..122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= max(1, ceil(qrsList.size * 0.4).toInt())
+        val hasPathologicalQOut = qrsList.isNotEmpty() && pathQCount >= max(1, ceil(qrsList.size * 0.5).toInt())
 
         // v2.9.5 Dual-Head Offline Neural + 100 Hz Spectral Fusion Layer (Head A: 24 Canonical Classes)
         val tSignedMm = if (tSignedList.isNotEmpty()) round1(medianOf(tSignedList)) else 0.0
@@ -1630,6 +1702,9 @@ object EcgSignalDsp {
         }
         if (!looksChaotic) {
             findingsEn.add("ST (J+20ms): ${if (stDeviationMm >= 0) "+" else ""}$stDeviationMm mm${if (stDeviationMm >= 1.0) " ($stShape)" else ""}.")
+            if (hasPacerSpikesOut) findingsEn.add("Pacemaker spikes detected ($pacerSpikeCount/${peakCols.size} beats) — evaluate Paced Rhythm.")
+            if (hasDeltaWaveOut) findingsEn.add("Slurred QRS initial upstroke (Delta wave) with short PR — classic WPW pre-excitation.")
+            if (hasPathologicalQOut) findingsEn.add("Pathological Q-wave morphology (>=40 ms, >=25% R depth) — correlate for prior/old MI.")
         }
 
         val outPoints = min(w, 900)
@@ -1677,6 +1752,10 @@ object EcgSignalDsp {
             flutterScore = flutterScore,
             pvcCount = pvcCount,
             pacCount = pacCount,
+            pacerSpikeCount = pacerSpikeCount,
+            hasPacerSpikes = hasPacerSpikesOut,
+            hasDeltaWave = hasDeltaWaveOut,
+            hasPathologicalQ = hasPathologicalQOut,
             rPeaksCount = peakCols.size,
             rPeaksCol = peakCols,
             rPeaksMm = rPeaksMm,
@@ -1755,6 +1834,10 @@ object EcgSignalDsp {
         obj.put("flutterScore", out.flutterScore)
         obj.put("pvcCount", out.pvcCount)
         obj.put("pacCount", out.pacCount)
+        obj.put("pacerSpikeCount", out.pacerSpikeCount)
+        obj.put("hasPacerSpikes", out.hasPacerSpikes)
+        obj.put("hasDeltaWave", out.hasDeltaWave)
+        obj.put("hasPathologicalQ", out.hasPathologicalQ)
         obj.put("rPeaksCount", out.rPeaksCount)
         obj.put("rPeaksMm", JSONArray().apply { for (v in out.rPeaksMm) put(v) })
         obj.put("samplesMmY", JSONArray().apply { for (v in out.samplesMmY) put(v) })

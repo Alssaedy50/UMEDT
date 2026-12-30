@@ -50,6 +50,10 @@ export interface EcgDspSignalOutput {
   flutterScore: number;
   pvcCount: number;
   pacCount: number;
+  pacerSpikeCount?: number;
+  hasPacerSpikes?: boolean;
+  hasDeltaWave?: boolean;
+  hasPathologicalQ?: boolean;
   rPeaksCount: number;
   rPeaksCol: number[];
   rPeaksMm: number[];
@@ -140,6 +144,10 @@ export interface EcgLeadForSynthesis {
   flutterScore?: number;
   pvcCount?: number;
   pacCount?: number;
+  pacerSpikeCount?: number;
+  hasPacerSpikes?: boolean;
+  hasDeltaWave?: boolean;
+  hasPathologicalQ?: boolean;
   rPeaksCount?: number;
   pxPerMm?: number;
   gridCalibrated?: boolean;
@@ -1745,6 +1753,9 @@ export function analyzeSignalFromTrace(params: {
   let rPrimeVotes = 0;
   let pvcCount = 0;
   let pacCount = 0;
+  let pacerSpikeCount = 0;
+  let deltaWaveVotes = 0;
+  let pathQCount = 0;
 
   const residual = Float32Array.from(signalMm);
   const residualMask = new Uint8Array(w);
@@ -1786,6 +1797,67 @@ export function analyzeSignalFromTrace(params: {
     const prRefVals: number[] = [];
     for (let k = prRefS; k <= prRefE && k < activeEnd; k += 1) prRefVals.push(signalMm[k]);
     const prRefMm = prRefVals.length > 0 ? medianOf(prRefVals) : 0;
+
+    // v2.9.6 Physical Detector 1: Pacemaker Spike (ultra-narrow <=28ms razor-sharp vertical impulse before QRS)
+    if (!looksChaotic) {
+      const spStart = Math.max(activeStart + 2, d.left - Math.round(0.065 * safeSpeed * pxPerMmX));
+      const spEnd = Math.min(activeEnd - 3, d.left + Math.round(0.006 * safeSpeed * pxPerMmX));
+      const halfSpan = Math.max(2, Math.round(0.014 * safeSpeed * pxPerMmX));
+      const minDistToPk = Math.max(3, Math.round(0.018 * safeSpeed * pxPerMmX));
+      let beatHasSpike = false;
+      for (let k = spStart; k <= spEnd; k += 1) {
+        if (Math.abs(k - pk) < minDistToPk) continue;
+        const amp = Math.abs(signalMm[k] - prRefMm);
+        if (amp < 2.0) continue;
+        const aL = Math.abs(signalMm[k - 1] - prRefMm);
+        const aR = Math.abs(signalMm[k + 1] - prRefMm);
+        if (amp > aL && amp >= aR) {
+          const leftDrop = Math.abs(signalMm[Math.max(activeStart, k - halfSpan)] - prRefMm);
+          const rightDrop = Math.abs(signalMm[Math.min(activeEnd - 1, k + halfSpan)] - prRefMm);
+          if (leftDrop <= amp * 0.35 && rightDrop <= amp * 0.35) {
+            beatHasSpike = true;
+            break;
+          }
+        }
+      }
+      if (beatHasSpike) pacerSpikeCount += 1;
+    }
+
+    // v2.9.6 Physical Detector 2: WPW Delta Wave Slurred Upstroke (slow initial 35ms ramp before steep R upstroke)
+    if (!looksChaotic && qrsMsVal >= 102 && signalMm[pk] - prRefMm >= 2.5) {
+      const initSpan = Math.max(2, Math.round(0.035 * safeSpeed * pxPerMmX));
+      if (pk - d.left >= initSpan + 2) {
+        const initRise = signalMm[d.left + initSpan] - signalMm[d.left];
+        const initSlope = initRise / initSpan;
+        let maxUpSlope = 0;
+        for (let k = d.left + initSpan; k < pk; k += 1) {
+          const sl = signalMm[k + 1] - signalMm[k];
+          if (sl > maxUpSlope) maxUpSlope = sl;
+        }
+        if (initRise >= 0.8 && maxUpSlope > 0.35 && initSlope > 0.04 && initSlope / maxUpSlope <= 0.45) {
+          deltaWaveVotes += 1;
+        }
+      }
+    }
+
+    // v2.9.6 Physical Detector 3: Pathological Q-Wave (ACC/AHA: width >= 40ms, depth >= 1.5mm & >= 25% of R)
+    if (!looksChaotic && d.maxPos >= 2.0 && pk > d.left + 2) {
+      let qDepth = 0;
+      let qCols = 0;
+      for (let k = d.left; k < pk; k += 1) {
+        const diff = signalMm[k] - prRefMm;
+        if (diff <= -0.35) {
+          qCols += 1;
+          if (-diff > qDepth) qDepth = -diff;
+        } else if (qCols > 0) {
+          break;
+        }
+      }
+      const qWidthMs = qCols * msPerPx;
+      if (qWidthMs >= 36.0 && qDepth >= 1.5 && qDepth >= d.maxPos * 0.25) {
+        pathQCount += 1;
+      }
+    }
 
     // Tight J-point elbow right at QRS offset (never walks forward onto T-wave!)
     const jSearchEnd = Math.min(activeEnd - 1, d.right + Math.round(0.015 * safeSpeed * pxPerMmX));
@@ -2004,6 +2076,9 @@ export function analyzeSignalFromTrace(params: {
   const tToRRatio = tToRList.length > 0 ? round2(medianOf(tToRList)) : 0;
   const tAmpMm = tAmpList.length > 0 ? round1(medianOf(tAmpList)) : 0;
   const tSignedMm = tSignedList.length > 0 ? round1(medianOf(tSignedList)) : 0;
+  const hasPacerSpikesOut = peakCols.length >= 2 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.length * 0.45;
+  const hasDeltaWaveOut = prMs > 0 && prMs <= 122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= Math.max(1, Math.ceil(qrsList.length * 0.4));
+  const hasPathologicalQOut = qrsList.length >= 1 && pathQCount >= Math.max(1, Math.ceil(qrsList.length * 0.5));
 
   // Deterministic 24-Condition Differential Scoring Model (no fake diagnostic probability %!)
   const scoreMap = new Map<string, number>();
@@ -2057,7 +2132,9 @@ export function analyzeSignalFromTrace(params: {
     }
     if (pvcCount >= 1) bump('pvc', 68);
     if (pacCount >= 1) bump('pac', 64);
-    if (prMs > 0 && prMs < 118 && qrsMs >= 108 && isRegular && pWaveRatio >= 0.6) bump('wpw', 70);
+    const hasDeltaWaveIn = prMs > 0 && prMs <= 122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= Math.max(1, Math.ceil(qrsList.length * 0.4));
+    if (hasDeltaWaveIn) bump('wpw', 84);
+    else if (prMs > 0 && prMs < 118 && qrsMs >= 108 && isRegular && pWaveRatio >= 0.6) bump('wpw', 70);
     const singleLooksLbbb = qrsMs >= 120 && isV1 && qrsNetMm < -1.0 && !hasTerminalRPrime;
     const singleSgarbossaRatio = singleLooksLbbb && qrsMinNegMm < -1.0 ? stDeviationMm / Math.abs(qrsMinNegMm) : 0;
     const stElevThresh = isV1 ? 2.0 : 1.0;
@@ -2188,6 +2265,15 @@ export function analyzeSignalFromTrace(params: {
     findingsEn.push(
       `ST (J+20ms): ${stSign}${stDeviationMm.toFixed(1)} mm${stDeviationMm >= 1.0 ? ` (${stShape})` : ''}.`
     );
+    if (hasPacerSpikesOut) {
+      findingsEn.push(`Pacemaker spikes detected (${pacerSpikeCount}/${peakCols.length} beats) — evaluate Paced Rhythm (standard STEMI/LBBB rules suppressed unless Sgarbossa+).`);
+    }
+    if (hasDeltaWaveOut) {
+      findingsEn.push('Slurred QRS initial upstroke (Delta wave) with short PR — classic WPW pre-excitation.');
+    }
+    if (hasPathologicalQOut) {
+      findingsEn.push('Pathological Q-wave morphology (>=40 ms, >=25% R depth) — correlate for prior/old myocardial infarction.');
+    }
   }
 
   // Peak-preserving output samples (up to 900 pts)
@@ -2241,6 +2327,10 @@ export function analyzeSignalFromTrace(params: {
     flutterScore,
     pvcCount,
     pacCount,
+    pacerSpikeCount,
+    hasPacerSpikes: hasPacerSpikesOut,
+    hasDeltaWave: hasDeltaWaveOut,
+    hasPathologicalQ: hasPathologicalQOut,
     rPeaksCount: peakCols.length,
     rPeaksCol: peakCols,
     rPeaksMm,
@@ -2616,6 +2706,34 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     bullets.push(`LVH voltage with lateral ST-T strain pattern in ${latStrainDepr.join(', ')}.`);
   }
 
+  // 5C. v2.9.6 Physical 12-Lead Detectors: Pacemaker Rhythm, WPW Delta Wave, & Contiguous Pathological Q-Waves (Old MI)
+  const pacedLeads = valid.filter((l) => l.hasPacerSpikes);
+  const hasPacedRhythm = pacedLeads.length >= 2 || valid.some((l) => (l.pacerSpikeCount ?? 0) >= 3);
+  const deltaLeads = valid.filter((l) => l.hasDeltaWave);
+  const hasWpwPattern = !hasPacedRhythm && (deltaLeads.length >= 2 || (consensusPr > 0 && consensusPr <= 120 && consensusQrs >= 110 && deltaLeads.length >= 1));
+  const antQ = ['V1', 'V2', 'V3', 'V4'].filter((n) => byName.get(n)?.hasPathologicalQ);
+  const infQ = ['II', 'III', 'aVF'].filter((n) => byName.get(n)?.hasPathologicalQ);
+  const latQ = ['I', 'aVL', 'V5', 'V6'].filter((n) => byName.get(n)?.hasPathologicalQ);
+  const suppressPseudoQ = bundleBranch === 'lbbb' || hasWpwPattern || hasPacedRhythm;
+  const oldMiTerritory = suppressPseudoQ
+    ? ''
+    : antQ.length >= 2
+      ? `Anterior (${antQ.join(', ')})`
+      : infQ.length >= 2
+        ? `Inferior (${infQ.join(', ')})`
+        : latQ.length >= 2
+          ? `Lateral (${latQ.join(', ')})`
+          : '';
+  if (hasPacedRhythm) {
+    bullets.push(`Pacemaker spikes detected across ${pacedLeads.length} leads — Ventricular / Dual-Chamber Paced Rhythm (use Modified Sgarbossa for ischemia).`);
+  }
+  if (hasWpwPattern) {
+    bullets.push(`Short PR (~${consensusPr || '<120'} ms) with slurred QRS upstroke (Delta wave) in ${deltaLeads.map((l) => l.leadName).join(', ')} — WPW Pre-Excitation.`);
+  }
+  if (oldMiTerritory) {
+    bullets.push(`Contiguous pathological Q-waves in ${oldMiTerritory} — favors Old / Prior Myocardial Infarction.`);
+  }
+
   // 6. STRICT CLINICAL PRIORITY HIERARCHY & MUTUAL EXCLUSION LAYER
   // Priority: Life-Threatening/Major Arrhythmias > Acute STEMI (or Sgarbossa+ LBBB) > BBB > Hypertrophy/Axis > Conduction/Electrolytes/Sinus
   let primaryConclusion = 'Normal Sinus Rhythm';
@@ -2672,6 +2790,16 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     primaryConditionId = 'svt';
     addDiff('svt', 'Supraventricular Tachycardia (SVT)', 82, 'strong');
     addDiff('sinus_tachy', 'Sinus Tachycardia', 46, 'rule_out');
+  } else if (hasPacedRhythm && !sgarbossaPositive) {
+    primaryConclusion = `Pacemaker Rhythm (~${consensusHr || '--'} bpm • Paced Beats)`;
+    primaryConditionId = 'lbbb';
+    addDiff('lbbb', 'Ventricular / Dual-Chamber Paced Rhythm', 88, 'strong');
+    if (consensusHr < 60) addDiff('sinus_brady', 'Evaluate Pacemaker Capture / Sensing', 48, 'consider');
+  } else if (hasWpwPattern) {
+    primaryConclusion = 'Wolff-Parkinson-White (WPW) Pre-Excitation (Delta Wave)';
+    primaryConditionId = 'wpw';
+    addDiff('wpw', 'WPW Pre-Excitation (Short PR + Delta Wave)', 88, 'strong');
+    addDiff('lbbb', 'Rule Out Ventricular Pre-Excitation Mimic', 44, 'rule_out');
   } else if (hasBrugadaType1) {
     primaryConclusion = 'Brugada Type 1 Pattern (Coved ST Elevation V1–V2)';
     primaryConditionId = 'stemi_anterior';
@@ -2742,6 +2870,11 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[]): EcgMulti
     primaryConditionId = 'sinus_tachy';
     addDiff('sinus_tachy', 'Acute Pulmonary Embolism (S1Q3T3 + Tachy)', 84, 'strong');
     addDiff('rbbb', 'Acute Right Ventricular Strain', 52, 'consider');
+  } else if (oldMiTerritory && territory === 'none') {
+    primaryConclusion = `Old / Prior Myocardial Infarction — ${oldMiTerritory}`;
+    primaryConditionId = oldMiTerritory.startsWith('Inferior') ? 'stemi_inferior' : 'stemi_anterior';
+    addDiff(primaryConditionId, `Prior / Old MI (Pathological Q-Waves: ${oldMiTerritory})`, 82, 'strong');
+    addDiff('nsr', 'Chronic Q-Wave Scar Pattern', 52, 'consider');
   } else if (hasLvhPattern) {
     primaryConclusion = hasLvhWithStrain
       ? 'Left Ventricular Hypertrophy (LVH) with Strain Pattern'

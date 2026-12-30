@@ -36,3 +36,7 @@
 -keep class com.google.android.gms.tasks.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
+
+# Preserve TensorFlow Lite (LiteRT) offline 1D-ResNet JNI bindings
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**

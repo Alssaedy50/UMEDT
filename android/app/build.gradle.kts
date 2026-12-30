@@ -34,14 +34,15 @@ android {
         applicationId = "org.umed2.dictengine"
         minSdk = minSdkProp
         targetSdk = targetSdkProp
-        versionCode = 20905
-        versionName = "2.9.5"
+        versionCode = 20906
+        versionName = "2.9.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
         androidResources {
             ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+            noCompress += "tflite"
         }
     }
 
@@ -110,6 +111,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:$coreSplashScreenVersionProp")
     implementation("org.opencv:opencv:4.10.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
     implementation(project(":capacitor-android"))
     implementation(project(":capacitor-cordova-android-plugins"))
     testImplementation("junit:junit:$junitVersionProp")

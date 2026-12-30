@@ -57,6 +57,10 @@ export interface EcgImageAnalysisResult {
   flutterScore?: number;
   pvcCount?: number;
   pacCount?: number;
+  pacerSpikeCount?: number;
+  hasPacerSpikes?: boolean;
+  hasDeltaWave?: boolean;
+  hasPathologicalQ?: boolean;
   rPeaksCount: number;
   rPeaksMm: number[];
   samplesMmY: number[];
@@ -641,6 +645,10 @@ async function analyzeEcgImageCanvasOffline(
       flutterScore: out.flutterScore,
       pvcCount: out.pvcCount,
       pacCount: out.pacCount,
+      pacerSpikeCount: out.pacerSpikeCount,
+      hasPacerSpikes: out.hasPacerSpikes,
+      hasDeltaWave: out.hasDeltaWave,
+      hasPathologicalQ: out.hasPathologicalQ,
       rPeaksCount: out.rPeaksCount,
       rPeaksMm: out.rPeaksMm,
       samplesMmY: out.samplesMmY,
@@ -901,6 +909,10 @@ export async function analyzeEcg12LeadGridOffline(
             flutterScore: out.flutterScore,
             pvcCount: out.pvcCount,
             pacCount: out.pacCount,
+            pacerSpikeCount: out.pacerSpikeCount,
+            hasPacerSpikes: out.hasPacerSpikes,
+            hasDeltaWave: out.hasDeltaWave,
+            hasPathologicalQ: out.hasPathologicalQ,
             rPeaksCount: out.rPeaksCount,
             rPeaksMm: out.rPeaksMm,
             samplesMmY: out.samplesMmY,
@@ -1022,6 +1034,10 @@ function finalize12LeadResult(
           flutterScore: c.analysis.flutterScore,
           pvcCount: c.analysis.pvcCount,
           pacCount: c.analysis.pacCount,
+          pacerSpikeCount: c.analysis.pacerSpikeCount,
+          hasPacerSpikes: c.analysis.hasPacerSpikes,
+          hasDeltaWave: c.analysis.hasDeltaWave,
+          hasPathologicalQ: c.analysis.hasPathologicalQ,
           suspectedPatterns: c.analysis.suspectedPatterns,
           clippedEdge: c.analysis.clippedEdge
         }))
