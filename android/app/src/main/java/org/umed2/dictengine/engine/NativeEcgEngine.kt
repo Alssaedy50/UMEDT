@@ -805,10 +805,10 @@ object NativeEcgEngine {
      * global 2D comb-filter grid pitch ONCE — then slices & tracks all 12 (or 13) leads
      * sharing the exact same millimeter scale! ~10x faster and immune to per-cell scaling distortion.
      */
-    private fun resampleMmTo100HzMv(samplesMmY: List<Double>, durationSec: Double, gainMmPerMv: Double): FloatArray {
+    private fun resampleMmTo100HzMv(samplesMmY: DoubleArray, durationSec: Double, gainMmPerMv: Int): FloatArray {
         val n = samplesMmY.size
         if (n < 4 || durationSec <= 0.2) return FloatArray(0)
-        val safeGain = gainMmPerMv.coerceIn(2.5, 25.0)
+        val safeGain = gainMmPerMv.toDouble().coerceIn(2.5, 25.0)
         val targetN = (durationSec * 100.0).roundToInt().coerceIn(50, 1000)
         val out = FloatArray(targetN)
         val scale = (n - 1).toDouble() / (targetN - 1).coerceAtLeast(1).toDouble()
