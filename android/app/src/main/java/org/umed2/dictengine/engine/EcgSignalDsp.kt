@@ -903,6 +903,7 @@ object EcgSignalDsp {
         }
         val signalMmRaw = FloatArray(w) { x -> (signalPx[x] / vertPxMm).toFloat().coerceIn(-28f, 35f) }
         // Boundary & Label Guard: suppress printed lead-label text spikes on left 5.5% and vertical dividers on right 5.0%
+        val isMultiLeadCell = !leadNameHint.isNullOrEmpty() && leadNameHint != "Rhythm II"
         if (isMultiLeadCell) {
             val lGuard = max(1, (w * 0.055).toInt())
             val rGuard = min(w - 1, (w * 0.95).toInt())
@@ -1474,7 +1475,6 @@ object EcgSignalDsp {
         var pacerSpikeCount = 0; var deltaWaveVotes = 0; var pathQCount = 0
         val residual = signalMm.copyOf()
         val residualMask = BooleanArray(w) { x -> x in activeStart until activeEnd }
-        val isMultiLeadCell = !leadNameHint.isNullOrEmpty() && leadNameHint != "Rhythm II"
 
         for (i in peakCols.indices) {
             val pk = peakCols[i]
