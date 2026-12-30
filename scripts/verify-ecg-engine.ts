@@ -700,6 +700,53 @@ function run() {
     }
   }
 
+  // 16. v3.4.9 Regression: 200 Hz 12-lead sampling, increased rowHeightMm (38 mm), & Wenckebach Mobitz I
+  {
+    const mobitzStrip = generateEcgStrip('av_block_2_mobitz1', { layout: '12lead', seed: 4242, paperSpeedMmPerSec: 25 });
+    const leadV1 = mobitzStrip.leads.find((l) => l.leadName === 'V1');
+    const rhythmLead = mobitzStrip.leads.find((l) => l.leadName === 'Rhythm II');
+    const v1Pts = leadV1 ? leadV1.pathD.split('L ').length : 0;
+    const expectedHeightMm = 38 * 4;
+    if (mobitzStrip.heightMm !== expectedHeightMm) {
+      failures.push(`v3.4.9 12-lead rowHeightMm regression: expected heightMm=${expectedHeightMm}, got ${mobitzStrip.heightMm}`);
+    } else if (v1Pts < 480) {
+      failures.push(`v3.4.9 200 Hz 12-lead sampling regression: expected >=480 points in 2.5s V1, got ${v1Pts}`);
+    } else if (!rhythmLead || rhythmLead.rPeaksMm.length < 4) {
+      failures.push(`v3.4.9 Wenckebach Mobitz I rhythm strip missing beats: rPeaks=${rhythmLead?.rPeaksMm.length ?? 0}`);
+    } else {
+      console.log(`PASS | v3.4.9 12-lead 200 Hz (${v1Pts} pts/2.5s) + 38 mm rows + Wenckebach Mobitz I (${rhythmLead.rPeaksMm.length} R-peaks)`);
+    }
+  }
+
+  // 17. v3.4.9 Regression: JSON Export/Import round-trip preserves qtcFMs & paperSpeedMmPerSec
+  {
+    const jsonSample = JSON.stringify({
+      packName: 'Phase 3 Check',
+      cases: [
+        {
+          id: 'p3-case-1',
+          titleEn: 'Long QT 50 mm/s Check',
+          titleAr: 'فحص QT الطويل',
+          conditionId: 'nsr',
+          heartRateBpm: 68,
+          prMs: 160,
+          qrsMs: 88,
+          qtcMs: 505,
+          qtcFMs: 492,
+          paperSpeedMmPerSec: 50,
+          isRegular: true
+        }
+      ]
+    });
+    const parsed = parseImportedEcgJson(jsonSample);
+    const c = parsed.cases[0];
+    if (!c || c.qtcFMs !== 492 || c.paperSpeedMmPerSec !== 50) {
+      failures.push(`v3.4.9 JSON qtcFMs/paperSpeed round-trip failed: ${JSON.stringify(c)}`);
+    } else {
+      console.log(`PASS | v3.4.9 JSON import/export preserves qtcFMs (${c.qtcFMs} ms) & paperSpeed (${c.paperSpeedMmPerSec} mm/s)`);
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);

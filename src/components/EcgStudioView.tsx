@@ -1742,7 +1742,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       ) : scanLayoutMode !== 'single' ? (
                         <div
                           className={`w-full h-full grid grid-cols-4 ${
-                            scanLayoutMode === 'grid_4x3_rhythm' ? 'grid-rows-4' : 'grid-rows-3'
+                            scanLayoutMode === 'grid_4x3_3rhythm'
+                              ? 'grid-rows-6'
+                              : scanLayoutMode === 'grid_4x3_rhythm'
+                                ? 'grid-rows-4'
+                                : 'grid-rows-3'
                           }`}
                         >
                           {['I', 'aVR', 'V1', 'V4', 'II', 'aVL', 'V2', 'V5', 'III', 'aVF', 'V3', 'V6'].map(
@@ -1764,6 +1768,17 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                               </span>
                             </div>
                           )}
+                          {scanLayoutMode === 'grid_4x3_3rhythm' &&
+                            ['Rhythm V1', 'Rhythm II', 'Rhythm V5'].map((rl) => (
+                              <div
+                                key={rl}
+                                className="col-span-4 border border-amber-300/70 flex items-start justify-start p-0.5"
+                              >
+                                <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
+                                  {rl}
+                                </span>
+                              </div>
+                            ))}
                         </div>
                       ) : null}
                     </div>

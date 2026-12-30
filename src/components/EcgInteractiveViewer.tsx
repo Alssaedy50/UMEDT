@@ -97,9 +97,18 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     };
   }, [focusedLead, strip.layout, strip.widthMm, strip.heightMm]);
 
+  const [caliperMode, setCaliperMode] = useState<'time' | 'voltage'>('time');
   const [pinA, setPinA] = useState<number>(() => Math.min(strip.widthMm - 25, 35));
   const [pinB, setPinB] = useState<number>(() => Math.min(strip.widthMm - 10, 55));
-  const draggingPinRef = useRef<{ pin: 'A' | 'B'; pointerId: number } | null>(null);
+  const [vPinA, setVPinA] = useState<number>(() => Math.max(4, strip.heightMm * 0.35));
+  const [vPinB, setVPinB] = useState<number>(() => Math.min(strip.heightMm - 4, strip.heightMm * 0.35 + 10));
+  const draggingPinRef = useRef<{
+    pin: 'A' | 'B' | 'BAND' | 'VA' | 'VB' | 'VBAND';
+    pointerId: number;
+    startMm?: number;
+    startA?: number;
+    startB?: number;
+  } | null>(null);
 
   useEffect(() => {
     setFocusedLead(null);
@@ -116,7 +125,11 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     );
     setPinA(clampedA);
     setPinB(clampedB);
-  }, [activeViewBox.x, activeViewBox.w, strip.seed]);
+    const vStart = activeViewBox.y + Math.min(12, activeViewBox.h * 0.30);
+    const vSpan = Math.min(10, activeViewBox.h * 0.28);
+    setVPinA(Number(Math.max(activeViewBox.y + 2, vStart).toFixed(1)));
+    setVPinB(Number(Math.min(activeViewBox.y + activeViewBox.h - 2, vStart + vSpan).toFixed(1)));
+  }, [activeViewBox.x, activeViewBox.y, activeViewBox.w, activeViewBox.h, strip.seed]);
 
   useEffect(() => {
     setHideCalc(hideAutoCalcInExam);
@@ -219,6 +232,22 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     return Math.max(activeViewBox.x + 1, Math.min(activeViewBox.x + activeViewBox.w - 1, mm));
   };
 
+  const clientPointToYMm = (clientX: number, clientY: number): number => {
+    const svg = svgRef.current;
+    if (!svg) return activeViewBox.y + 10;
+    const rect = svg.getBoundingClientRect();
+    let rel = 0.5;
+    if (isCssRotated) {
+      if (rect.width <= 0) return activeViewBox.y + 10;
+      rel = (rect.right - clientX) / rect.width;
+    } else {
+      if (rect.height <= 0) return activeViewBox.y + 10;
+      rel = (clientY - rect.top) / rect.height;
+    }
+    const mm = activeViewBox.y + rel * activeViewBox.h;
+    return Math.max(activeViewBox.y + 1, Math.min(activeViewBox.y + activeViewBox.h - 1, mm));
+  };
+
   const focusSingleLead = (lead: EcgLeadTrace) => {
     if (strip.layout !== '12lead') return;
     if (lead.gridCol === -1) {
@@ -269,16 +298,42 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 
     if (activePointersRef.current.size > 2) return;
 
-    // 1 finger: check Digital Caliper pins first
+    // 1 finger: check Digital Caliper pins & march-out band first
     if (calipersActive) {
-      const xMm = clientPointToMm(e.clientX, e.clientY);
-      const hitRadius = Math.max(4, activeViewBox.w * 0.06);
-      const dA = Math.abs(xMm - pinA);
-      const dB = Math.abs(xMm - pinB);
-      if (Math.min(dA, dB) < hitRadius) {
-        draggingPinRef.current = { pin: dA <= dB ? 'A' : 'B', pointerId: e.pointerId };
-        setIsInteracting(true);
-        return;
+      if (caliperMode === 'voltage') {
+        const yMm = clientPointToYMm(e.clientX, e.clientY);
+        const vHit = Math.max(2.5, activeViewBox.h * 0.06);
+        const dVA = Math.abs(yMm - vPinA);
+        const dVB = Math.abs(yMm - vPinB);
+        if (Math.min(dVA, dVB) < vHit) {
+          draggingPinRef.current = { pin: dVA <= dVB ? 'VA' : 'VB', pointerId: e.pointerId };
+          setIsInteracting(true);
+          return;
+        }
+        const vMin = Math.min(vPinA, vPinB);
+        const vMax = Math.max(vPinA, vPinB);
+        if (yMm > vMin && yMm < vMax) {
+          draggingPinRef.current = { pin: 'VBAND', pointerId: e.pointerId, startMm: yMm, startA: vPinA, startB: vPinB };
+          setIsInteracting(true);
+          return;
+        }
+      } else {
+        const xMm = clientPointToMm(e.clientX, e.clientY);
+        const hitRadius = Math.max(4, activeViewBox.w * 0.06);
+        const dA = Math.abs(xMm - pinA);
+        const dB = Math.abs(xMm - pinB);
+        if (Math.min(dA, dB) < hitRadius) {
+          draggingPinRef.current = { pin: dA <= dB ? 'A' : 'B', pointerId: e.pointerId };
+          setIsInteracting(true);
+          return;
+        }
+        const xMin = Math.min(pinA, pinB);
+        const xMax = Math.max(pinA, pinB);
+        if (xMm > xMin && xMm < xMax) {
+          draggingPinRef.current = { pin: 'BAND', pointerId: e.pointerId, startMm: xMm, startA: pinA, startB: pinB };
+          setIsInteracting(true);
+          return;
+        }
       }
     }
 
@@ -341,11 +396,40 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       return;
     }
 
-    // Caliper drag
+    // Caliper drag (time pins, time march-out band, voltage pins, voltage band)
     if (draggingPinRef.current && draggingPinRef.current.pointerId === e.pointerId) {
+      const drag = draggingPinRef.current;
+      if (drag.pin === 'VA' || drag.pin === 'VB' || drag.pin === 'VBAND') {
+        const yMm = clientPointToYMm(e.clientX, e.clientY);
+        if (drag.pin === 'VA') setVPinA(Number(yMm.toFixed(1)));
+        else if (drag.pin === 'VB') setVPinB(Number(yMm.toFixed(1)));
+        else if (typeof drag.startMm === 'number' && typeof drag.startA === 'number' && typeof drag.startB === 'number') {
+          let delta = yMm - drag.startMm;
+          const minY = activeViewBox.y + 1;
+          const maxY = activeViewBox.y + activeViewBox.h - 1;
+          const lo = Math.min(drag.startA, drag.startB);
+          const hi = Math.max(drag.startA, drag.startB);
+          if (lo + delta < minY) delta = minY - lo;
+          if (hi + delta > maxY) delta = maxY - hi;
+          setVPinA(Number((drag.startA + delta).toFixed(1)));
+          setVPinB(Number((drag.startB + delta).toFixed(1)));
+        }
+        return;
+      }
       const xMm = clientPointToMm(e.clientX, e.clientY);
-      if (draggingPinRef.current.pin === 'A') setPinA(Number(xMm.toFixed(1)));
-      else setPinB(Number(xMm.toFixed(1)));
+      if (drag.pin === 'A') setPinA(Number(xMm.toFixed(1)));
+      else if (drag.pin === 'B') setPinB(Number(xMm.toFixed(1)));
+      else if (drag.pin === 'BAND' && typeof drag.startMm === 'number' && typeof drag.startA === 'number' && typeof drag.startB === 'number') {
+        let delta = xMm - drag.startMm;
+        const minX = activeViewBox.x + 1;
+        const maxX = activeViewBox.x + activeViewBox.w - 1;
+        const lo = Math.min(drag.startA, drag.startB);
+        const hi = Math.max(drag.startA, drag.startB);
+        if (lo + delta < minX) delta = minX - lo;
+        if (hi + delta > maxX) delta = maxX - hi;
+        setPinA(Number((drag.startA + delta).toFixed(1)));
+        setPinB(Number((drag.startB + delta).toFixed(1)));
+      }
       return;
     }
 
@@ -389,13 +473,17 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     const largeBoxes = distMm / 5;
     const ms = Math.round(distMm * (1000 / paperSpeed));
     const bpm = distMm > 1.5 ? Math.round((60 * paperSpeed) / distMm) : 0;
+    const vDistMm = Math.abs(vPinB - vPinA);
+    const vMv = Number((vDistMm / 10).toFixed(2));
     return {
       distMm: Number(distMm.toFixed(1)),
       largeBoxes: Number(largeBoxes.toFixed(2)),
       ms,
-      bpm
+      bpm,
+      vDistMm: Number(vDistMm.toFixed(1)),
+      vMv
     };
-  }, [pinA, pinB, paperSpeed]);
+  }, [pinA, pinB, vPinA, vPinB, paperSpeed]);
 
   const gridIdSmall = `ecg-gs-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
   const gridIdLarge = `ecg-gl-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
@@ -675,8 +763,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
             );
           })}
 
-          {/* Interactive Digital Calipers Overlay */}
-          {calipersActive && (
+          {/* Interactive Digital Calipers Overlay (Time + March-out Guides OR Vertical Voltage) */}
+          {calipersActive && caliperMode === 'time' && (
             <g>
               <rect
                 x={Math.min(pinA, pinB)}
@@ -685,6 +773,23 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                 height={activeViewBox.h}
                 className="fill-sky-500/15"
               />
+              {/* Subtle +1x / +2x march-out guide ticks for rhythm regularity checks */}
+              {Math.abs(pinB - pinA) >= 3 && [1, 2].map((mult) => {
+                const ghostX = Math.max(pinA, pinB) + Math.abs(pinB - pinA) * mult;
+                if (ghostX >= activeViewBox.x + activeViewBox.w - 1) return null;
+                return (
+                  <line
+                    key={`march-${mult}`}
+                    x1={ghostX}
+                    y1={activeViewBox.y}
+                    x2={ghostX}
+                    y2={activeViewBox.y + activeViewBox.h}
+                    className="stroke-sky-500/45 dark:stroke-sky-400/40"
+                    strokeWidth={0.45 * pinScaleFactor}
+                    strokeDasharray={`${1.4 * pinScaleFactor} ${1.4 * pinScaleFactor}`}
+                  />
+                );
+              })}
               {[
                 { id: 'A', x: pinA },
                 { id: 'B', x: pinB }
@@ -703,6 +808,38 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                     cy={activeViewBox.y + activeViewBox.h - 3.2 * pinScaleFactor}
                     r={2.8 * pinScaleFactor}
                     className="fill-sky-600 dark:fill-sky-400"
+                  />
+                </g>
+              ))}
+            </g>
+          )}
+          {calipersActive && caliperMode === 'voltage' && (
+            <g>
+              <rect
+                x={activeViewBox.x}
+                y={Math.min(vPinA, vPinB)}
+                width={activeViewBox.w}
+                height={Math.abs(vPinB - vPinA)}
+                className="fill-amber-500/15"
+              />
+              {[
+                { id: 'VA', y: vPinA },
+                { id: 'VB', y: vPinB }
+              ].map((pin) => (
+                <g key={pin.id}>
+                  <line
+                    x1={activeViewBox.x}
+                    y1={pin.y}
+                    x2={activeViewBox.x + activeViewBox.w}
+                    y2={pin.y}
+                    className="stroke-amber-600 dark:stroke-amber-400"
+                    strokeWidth={0.65 * pinScaleFactor}
+                  />
+                  <circle
+                    cx={activeViewBox.x + 4.2 * pinScaleFactor}
+                    cy={pin.y}
+                    r={2.8 * pinScaleFactor}
+                    className="fill-amber-600 dark:fill-amber-400"
                   />
                 </g>
               ))}
@@ -865,20 +1002,51 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const caliperBar = calipersActive && (
     <div
       dir="ltr"
-      className="flex items-center justify-center gap-3 px-2.5 py-1 bg-slate-900/95 text-emerald-300 text-[11px] font-mono border-b border-slate-800 shrink-0"
+      className="flex items-center justify-between gap-2 px-2.5 py-1 bg-slate-900/95 text-emerald-300 text-[11px] font-mono border-b border-slate-800 shrink-0"
     >
-      <span>{caliperStats.distMm} mm</span>
-      <span className="opacity-40">|</span>
-      <span>{caliperStats.largeBoxes} Box</span>
-      {!hideCalc && (
-        <>
+      <div className="inline-flex rounded-md bg-slate-800 p-0.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setCaliperMode('time')}
+          className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition ${
+            caliperMode === 'time' ? 'bg-sky-500 text-slate-950' : 'text-slate-300'
+          }`}
+        >
+          Time
+        </button>
+        <button
+          type="button"
+          onClick={() => setCaliperMode('voltage')}
+          className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition ${
+            caliperMode === 'voltage' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
+          }`}
+        >
+          mV
+        </button>
+      </div>
+      {caliperMode === 'voltage' ? (
+        <div className="flex items-center justify-center gap-2.5 flex-1">
+          <span className="text-amber-300 font-extrabold">ΔY {caliperStats.vDistMm} mm</span>
           <span className="opacity-40">|</span>
-          <span>{caliperStats.ms} ms</span>
+          <span className="text-emerald-300 font-extrabold">{caliperStats.vMv.toFixed(2)} mV</span>
+          <span className="hidden sm:inline text-[9px] text-slate-400">(10 mm/mV)</span>
+        </div>
+      ) : (
+        <div className="flex items-center justify-center gap-2.5 flex-1">
+          <span>{caliperStats.distMm} mm</span>
           <span className="opacity-40">|</span>
-          <span className="text-amber-300 font-extrabold">
-            {caliperStats.bpm > 0 ? `${caliperStats.bpm} bpm` : '--'}
-          </span>
-        </>
+          <span>{caliperStats.largeBoxes} Box</span>
+          {!hideCalc && (
+            <>
+              <span className="opacity-40">|</span>
+              <span>{caliperStats.ms} ms</span>
+              <span className="opacity-40">|</span>
+              <span className="text-amber-300 font-extrabold">
+                {caliperStats.bpm > 0 ? `${caliperStats.bpm} bpm` : '--'}
+              </span>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

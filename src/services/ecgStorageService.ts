@@ -458,7 +458,9 @@ export function buildEcgCaseJsonExport(cases: SavedEcgCase[], packName?: string)
       heartRateBpm: c.heartRateBpm || c.overrideHr,
       prMs: c.prMs,
       qrsMs: c.qrsMs,
-      qtcMs: c.qtcFMs || c.qtcMs,
+      qtcMs: c.qtcMs,
+      qtcFMs: c.qtcFMs,
+      paperSpeedMmPerSec: c.paperSpeedMmPerSec || 25,
       isRegular: c.isRegular,
       axisLabel: c.axisLabel,
       stDeviationMm: c.stDeviationMm,
@@ -535,6 +537,8 @@ Exact JSON Schema:
       "prMs": 160,
       "qrsMs": 88,
       "qtcMs": 410,
+      "qtcFMs": 410,
+      "paperSpeedMmPerSec": 25,
       "isRegular": true,
       "axisLabel": "Normal Axis (-30 to +90 deg)",
       "stDeviationMm": 0,
@@ -575,6 +579,7 @@ Exact JSON Schema:
 
 Strict Medical Rules:
 - Normal adult HR is 60-100 bpm (Bradycardia < 60, Tachycardia > 100); heartRateBpm must match the diagnosis.
+- Provide qtcFMs (Fridericia QTc = QT / RR^(1/3)) and paperSpeedMmPerSec (25 or 50 mm/s).
 - stMm: + elevation, - depression, 0 isoelectric; tScale: 1.0 normal, -1.0 inverted, 1.8 tall peaked; qDepthMm: >0 for pathologic Q.
 - Always include all 7 items in sevenStepNotes so Learn, Train, and Exam modes display complete step-by-step explanations.`;
 }

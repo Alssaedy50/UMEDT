@@ -1076,7 +1076,7 @@ export function generateEcgStrip(
   const durationSec = options?.durationSec ?? (layout === '12lead' ? (250 / paperSpeed) : (150 / paperSpeed));
   const calOffsetMm = 10;
   const widthMm = calOffsetMm + durationSec * paperSpeed;
-  const rowHeightMm = layout === '12lead' ? 28 : 36;
+  const rowHeightMm = layout === '12lead' ? 38 : 42;
   const heightMm = layout === '12lead' ? rowHeightMm * 4 : rowHeightMm;
 
   const [hrMin, hrMax] = condition.hrRange;
@@ -1126,7 +1126,12 @@ export function generateEcgStrip(
       if (condition.id === 'av_block_2_mobitz1') {
         const cyclePos = beatIdx % 4;
         if (cyclePos === 3) isDroppedQrs = true;
-        else beatPrMs = 160 + cyclePos * 68;
+        else {
+          // v3.4.9: Classic Wenckebach periodicity — progressive PR prolongation with decreasing increments
+          // (160 -> 240 [+80 ms] -> 285 [+45 ms] -> dropped QRS), producing hallmark R-R shortening before pause
+          const wenckebachPrSteps = [160, 240, 285];
+          beatPrMs = wenckebachPrSteps[cyclePos] ?? 160;
+        }
       } else if (condition.id === 'av_block_2_mobitz2') {
         if (beatIdx % 3 === 2) isDroppedQrs = true;
       }
@@ -1252,7 +1257,7 @@ export function generateEcgStrip(
     }
     for (const b of beats) {
       const dt = tMs - b.onsetMs;
-      if (dt >= 0 && dt < 640) {
+      if (dt >= 0 && dt < 760) {
         mv += sampleBeatVoltageMv(
           dt,
           condition,
@@ -1339,7 +1344,7 @@ export function generateEcgStrip(
     const tEndMs = isFullStrip ? totalMs : (prof.gridCol + 1) * colSpanSec * 1000;
     const rowTopMm = prof.gridRow * rowHeightMm;
     const baselineMm = rowTopMm + rowHeightMm * 0.55;
-    const stepMs = layout === '12lead' ? 8 : 5;
+    const stepMs = 5; // v3.4.9: unified 200 Hz sampling on both 12-lead and single-lead strips
 
     const segs: string[] = [];
     if (isFullStrip || prof.gridCol === 0) {
@@ -1351,7 +1356,9 @@ export function generateEcgStrip(
       const mv = sampleAt(tMs, prof);
       const xMm = calOffsetMm + (tMs / 1000) * paperSpeed;
       const rawYMm = baselineMm - mv * 10;
-      const yMm = Math.max(rowTopMm + 1.0, Math.min(rowTopMm + rowHeightMm - 0.8, rawYMm));
+      const softTop = Math.max(1.2, baselineMm - rowHeightMm * 0.85);
+      const softBot = Math.min(heightMm - 1.2, baselineMm + rowHeightMm * 0.85);
+      const yMm = Math.max(softTop, Math.min(softBot, rawYMm));
       if (!started) {
         segs.push(`M ${xMm.toFixed(2)} ${yMm.toFixed(2)}`);
         started = true;
