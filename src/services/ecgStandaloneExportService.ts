@@ -7,6 +7,7 @@ import {
   resolveEcgCaseImageDataUrlAsync,
   type SavedEcgCase
 } from './ecgStorageService';
+import { getPublicExportAttributionFooter, injectPublicExportNoticeIntoHtml } from './exportNoticeService';
 
 function escapeHtml(str: string): string {
   return String(str || '')
@@ -333,7 +334,7 @@ function renderStandaloneEcgHtmlDocument(
 
   const isSingle = prepared.length === 1;
 
-  return `<!DOCTYPE html>
+  const rawHtml = `<!DOCTYPE html>
 <html lang="en" dir="ltr" data-paper="hospital">
 <head>
 <meta charset="UTF-8" />
@@ -659,9 +660,28 @@ function truncateWordSafe(txt, maxLen) {
   return t.slice(0, maxLen - 1).replace(/\\s+\\S*$/, '') + '…';
 }
 
+function maskSpoilerInfo(txt, titleEn) {
+  var raw = String(txt || '').trim();
+  if (!raw) return 'Blinded Exam Case';
+  if (/\b(stemi|nstemi|afib|aflutter|atrial\s+fib|atrial\s+flutter|lbbb|rbbb|wpw|wolff|vtach|vfib|ventricular\s+(?:tach|fib)|torsades|hyperkalemia|hypokalemia|pericarditis|mobitz|wenckebach|av\s+block|heart\s+block|brugada|wellens|pacemaker|asystole|svt|pvc|pac|lvh|rvh|long\s+qt|sinus\s+brady|sinus\s+tachy|nsr)\b/i.test(raw)) {
+    return 'Blinded Exam Case — Interpret from 12-Lead Tracing';
+  }
+  var tc = String(titleEn || '').trim().toLowerCase();
+  if (tc.length >= 4 && raw.toLowerCase().indexOf(tc) >= 0) return 'Blinded Exam Case — Interpret from 12-Lead Tracing';
+  return raw;
+}
+
+function getDisplayPatientInfo(c) {
+  if (!c) return '';
+  if (mode === 'exam' && !examSubmitted) return maskSpoilerInfo(c.patientInfo, c.titleEn);
+  return c.patientInfo || '';
+}
+
 function setMode(m) {
   hideHr = (m === 'exam');
   mode = m;
+  stepIdx = 0;
+  stepAnswers = {};
   showHint = false;
   pickerOpen = false;
   examSubmitted = false;
@@ -733,11 +753,11 @@ function downloadHdPng() {
     '<rect x="0" y="' + headerMm + '" width="' + totalW + '" height="' + c.heightMm + '" fill="url(#el)"/>' +
     '<line x1="0" y1="' + headerMm + '" x2="' + totalW + '" y2="' + headerMm + '" stroke="#d95b63" stroke-width="0.3"/>' +
     '<line x1="0" y1="' + (headerMm + c.heightMm) + '" x2="' + totalW + '" y2="' + (headerMm + c.heightMm) + '" stroke="#d95b63" stroke-width="0.3"/>' +
-    '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG' + (c.patientInfo ? '  |  ' + esc(truncateWordSafe(c.patientInfo, 78)) : '') + '</text>' +
+    '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG' + (getDisplayPatientInfo(c) ? '  |  ' + esc(truncateWordSafe(getDisplayPatientInfo(c), 78)) : '') + '</text>' +
     '<text x="' + (totalW - 3).toFixed(1) + '" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, monospace" font-weight="700" fill="#111827">' + (hideHr ? 'HR: --- (Exam)' : (c.hr ? 'HR: ' + c.hr + ' bpm' : '')) + '</text>' +
     '<text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, monospace" font-weight="600" fill="#374151">' + speed + ' mm/s   10 mm/mV   0.05-150 Hz   AC 50 Hz</text>' +
     '<g transform="translate(0,' + headerMm + ')">' + leadsSvg + '</g>' + ticks +
-    '<text x="3" y="' + (totalH - 2).toFixed(1) + '" font-size="2.2" font-family="ui-monospace, monospace" font-weight="600" fill="#4b5563">UMEDT Medical ECG Paper • ' + speed + ' mm/s • 10 mm/mV • 300 DPI</text>' +
+    '<text x="3" y="' + (totalH - 2).toFixed(1) + '" font-size="2.2" font-family="ui-monospace, monospace" font-weight="600" fill="#4b5563">${escapeHtml(getPublicExportAttributionFooter()).replace(/'/g, '\\\'')} • ' + speed + ' mm/s • 10 mm/mV (5 mm = ' + (speed === 50 ? '0.10' : '0.20') + ' s) • 300 DPI</text>' +
     '</svg>';
 
   var blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
@@ -864,7 +884,7 @@ function renderEcgMedia(c) {
     return switcher +
       '<div class="ecg-shell">' +
         '<div class="cal-bar">' +
-          '<span>' + (c.patientInfo ? esc(c.patientInfo) : 'Original ECG Photo') + '</span>' +
+          '<span>' + (getDisplayPatientInfo(c) ? esc(getDisplayPatientInfo(c)) : 'Original ECG Photo') + '</span>' +
           '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="toggleFullscreen()">⛶ Full</button>' +
         '</div>' +
         '<img class="ecg-photo" style="cursor:zoom-in;" onclick="toggleFullscreen()" src="' + esc(c.imageDataUrl) + '" alt="ECG Photo" />' +
@@ -878,7 +898,7 @@ function renderEcgMedia(c) {
   return switcher +
     '<div class="ecg-shell">' +
       '<div class="cal-bar">' +
-        '<span>' + (c.patientInfo ? esc(c.patientInfo) : (speed + ' mm/s • 10 mm/mV')) + '</span>' +
+        '<span>' + (getDisplayPatientInfo(c) ? esc(getDisplayPatientInfo(c)) : (speed + ' mm/s • 10 mm/mV')) + '</span>' +
         '<span style="display:inline-flex;align-items:center;gap:0.3rem;flex-wrap:wrap;">' +
           (isFocused ? '<button type="button" class="pill-btn emerald active" style="height:22px;font-size:0.62rem;" onclick="focusedLeadIdx=-1;render()">← 12-Lead</button>' : '') +
           '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="hideHr=!hideHr;render()">' + (hideHr ? 'HR: ---' : (c.hr ? 'HR: ' + c.hr + ' bpm' : 'HR')) + '</button>' +
@@ -918,7 +938,7 @@ function renderFullscreenOverlay(c) {
   return '<div class="fs-overlay">' +
     '<div class="fs-stage">' +
       '<div class="fs-bar">' +
-        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(c.patientInfo || (c.titleEn || '12-Lead ECG')) + '</span>' +
+        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(getDisplayPatientInfo(c) || (mode === 'exam' && !examSubmitted ? 'ECG Exam' : (c.titleEn || '12-Lead ECG'))) + '</span>' +
         '<span style="display:inline-flex;align-items:center;gap:0.3rem;flex-shrink:0;">' +
           (isFocused ? '<button type="button" class="pill-btn emerald active" style="height:24px;font-size:0.64rem;" onclick="focusedLeadIdx=-1;render()">← 12-Lead</button>' : '') +
           (activeView === 'svg' ? '<button type="button" class="pill-btn' + (calipersOn ? ' active' : '') + '" style="height:24px;font-size:0.64rem;" onclick="calipersOn=!calipersOn;render()">Calipers</button>' : '') +
@@ -1118,6 +1138,7 @@ render();
 </script>
 </body>
 </html>`;
+  return injectPublicExportNoticeIntoHtml(rawHtml, 'ecg');
 }
 
 /**

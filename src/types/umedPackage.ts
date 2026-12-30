@@ -80,6 +80,15 @@ export interface UmedPackageManifest {
   signature?: string;
   signature_algorithm?: SignatureAlgorithm;
   key_fingerprint?: string;
+  public_notice?: {
+    enabled: boolean;
+    brandName: string;
+    titleAr: string;
+    titleEn: string;
+    disclaimerAr: string;
+    disclaimerEn: string;
+    attributionLine: string;
+  };
 }
 
 export interface UmedPackageMediaItem {

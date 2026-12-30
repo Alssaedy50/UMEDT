@@ -2,6 +2,7 @@ import { MindMapDocument, MindMapLayoutResult, MindMapStyle } from '../types/min
 import { computeMindMapLayout } from './mindMapLayoutEngine';
 import { buildStandaloneMindMapSvg } from './mindMapStorageService';
 import { isLatinLeadText } from '../utils/bidiHelper';
+import { injectPublicExportNoticeIntoHtml } from './exportNoticeService';
 
 function escapeHtml(value: string): string {
   return String(value || '')
@@ -89,7 +90,7 @@ export function buildStandaloneMindMapHtmlV2(
   const background = '#0b111e';
   const foreground = '#e5edf7';
 
-  return `<!doctype html>
+  const rawHtml = `<!doctype html>
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
@@ -926,4 +927,5 @@ requestAnimationFrame(fit);
 </script>
 </body>
 </html>`;
+  return injectPublicExportNoticeIntoHtml(rawHtml, 'mindmap');
 }

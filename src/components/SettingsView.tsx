@@ -1,5 +1,11 @@
 import { StorageAndReleaseCard } from './StorageAndReleaseCard';
 import { usePracticalArabicEnabled } from '../services/ecgLanguagePref';
+import {
+  PublicExportNoticeConfig,
+  loadPublicExportNoticeConfig,
+  savePublicExportNoticeConfig,
+  resetPublicExportNoticeConfig
+} from '../services/exportNoticeService';
 import React, { useEffect, useRef, useState } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
@@ -30,7 +36,8 @@ import {
   EyeOff,
   ChevronDown,
   Search,
-  Volume2
+  Volume2,
+  FileText
 } from 'lucide-react';
 import {
   DataBackupRecord,
@@ -168,6 +175,7 @@ type SettingsModalType =
   | 'backup'
   | 'telegram'
   | 'ai_explanation'
+  | 'export_notice'
   | 'imports'
   | 'reset';
 
@@ -286,6 +294,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const chatIdInputRef = useRef<HTMLInputElement | null>(null);
   const [practicalArabic, setPracticalArabic] = usePracticalArabicEnabled();
   const [activeModal, setActiveModal] = useState<SettingsModalType>(null);
+  const [exportNotice, setExportNotice] = useState<PublicExportNoticeConfig>(() => loadPublicExportNoticeConfig());
+  const [draftNotice, setDraftNotice] = useState<PublicExportNoticeConfig>(() => loadPublicExportNoticeConfig());
+  const [noticeSavedFlash, setNoticeSavedFlash] = useState<boolean>(false);
   const [aiConfig, setAiConfig] = useState<AiExplanationConfig>(() => loadAiExplanationConfig());
   const [draftAiProfile, setDraftAiProfile] = useState<AiProviderProfileId>(() => loadAiExplanationConfig().activeProfile);
   const [draftAiProfiles, setDraftAiProfiles] = useState<Record<AiProviderProfileId, ProviderProfileConfig>>(() => loadAiExplanationConfig().profiles);
@@ -939,6 +950,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </button>
 
+        {/* 3b. Public Export Notice & Attribution */}
+        <button
+          type="button"
+          onClick={() => {
+            const latest = loadPublicExportNoticeConfig();
+            setExportNotice(latest);
+            setDraftNotice(latest);
+            setNoticeSavedFlash(false);
+            setActiveModal('export_notice');
+          }}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-bold text-slate-900 dark:text-white">
+            <FileText className="w-4 h-4 text-sky-500 shrink-0" />
+            <span>Public Export Notice &amp; Attribution</span>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <span className={exportNotice.enabled ? 'text-emerald-600 dark:text-emerald-400' : ''}>
+              {exportNotice.enabled ? 'Active' : 'Off'}
+            </span>
+            <ChevronRight className="w-4 h-4" />
+          </div>
+        </button>
+
         {/* 4. Backup & Restore */}
         <button
           type="button"
@@ -1062,6 +1098,166 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 : 'w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl max-h-[86dvh] overflow-y-auto'
             }
           >
+            {/* Modal 0: Public Export Welcome, Disclaimer & Attribution */}
+            {activeModal === 'export_notice' && (
+              <>
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-sky-500" />
+                    <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                      Public Export Notice &amp; Attribution
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal(null)}
+                    aria-label="Close"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    Applies automatically to all exported standalone HTML files (Study, Exam, Mind Maps, ECG), HD PNG footers, and public XML/UMED packages — without cluttering internal app screens.
+                  </p>
+
+                  <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <div>
+                      <div className="font-bold text-slate-900 dark:text-white">Show Welcome &amp; Disclaimer Card</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Shown once per browser session on opened HTML exports</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={draftNotice.enabled}
+                      onChange={(e) => setDraftNotice((prev) => ({ ...prev, enabled: e.target.checked }))}
+                      className="w-4 h-4 accent-emerald-500"
+                    />
+                  </label>
+
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">Brand / Badge Name</label>
+                    <input
+                      type="text"
+                      value={draftNotice.brandName}
+                      onChange={(e) => setDraftNotice((prev) => ({ ...prev, brandName: e.target.value }))}
+                      maxLength={90}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-700 dark:text-slate-300">Title (Arabic)</label>
+                      <input
+                        type="text"
+                        dir="rtl"
+                        value={draftNotice.titleAr}
+                        onChange={(e) => setDraftNotice((prev) => ({ ...prev, titleAr: e.target.value }))}
+                        maxLength={120}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-bold text-slate-700 dark:text-slate-300">Title (English)</label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={draftNotice.titleEn}
+                        onChange={(e) => setDraftNotice((prev) => ({ ...prev, titleEn: e.target.value }))}
+                        maxLength={120}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">Educational Notice / Disclaimer (Arabic)</label>
+                    <textarea
+                      dir="rtl"
+                      rows={3}
+                      value={draftNotice.disclaimerAr}
+                      onChange={(e) => setDraftNotice((prev) => ({ ...prev, disclaimerAr: e.target.value }))}
+                      maxLength={700}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white resize-y"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">Educational Notice / Disclaimer (English)</label>
+                    <textarea
+                      dir="ltr"
+                      rows={3}
+                      value={draftNotice.disclaimerEn}
+                      onChange={(e) => setDraftNotice((prev) => ({ ...prev, disclaimerEn: e.target.value }))}
+                      maxLength={700}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white resize-y"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700 dark:text-slate-300">Build &amp; Design Attribution Footer</label>
+                    <input
+                      type="text"
+                      value={draftNotice.attributionLine}
+                      onChange={(e) => setDraftNotice((prev) => ({ ...prev, attributionLine: e.target.value }))}
+                      maxLength={180}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  </div>
+
+                  {/* Live Compact Preview */}
+                  <div className="rounded-2xl p-3 bg-slate-950 border border-slate-700 space-y-1.5 text-slate-100">
+                    <div className="inline-block text-[10px] font-extrabold text-sky-400 bg-sky-500/15 border border-sky-400/30 rounded-full px-2 py-0.5">
+                      {draftNotice.brandName || 'UMEDT'}
+                    </div>
+                    {draftNotice.titleAr && <div dir="rtl" className="text-xs font-extrabold">{draftNotice.titleAr}</div>}
+                    {draftNotice.titleEn && <div dir="ltr" className="text-[11px] font-bold text-slate-400">{draftNotice.titleEn}</div>}
+                    {draftNotice.disclaimerAr && <p dir="rtl" className="text-[11px] text-slate-200 leading-relaxed">{draftNotice.disclaimerAr}</p>}
+                    {draftNotice.attributionLine && (
+                      <div className="text-[10px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-400/25 rounded-lg px-2 py-1 text-center">
+                        {draftNotice.attributionLine}
+                      </div>
+                    )}
+                  </div>
+
+                  {noticeSavedFlash && (
+                    <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 text-center">
+                      Saved — all future public exports will use this notice.
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const def = resetPublicExportNoticeConfig();
+                        setExportNotice(def);
+                        setDraftNotice(def);
+                        setNoticeSavedFlash(true);
+                      }}
+                      className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      Reset Default
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const saved = savePublicExportNoticeConfig(draftNotice);
+                        setExportNotice(saved);
+                        setDraftNotice(saved);
+                        setNoticeSavedFlash(true);
+                      }}
+                      className="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold"
+                    >
+                      Save Notice
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+
             {/* Modal A: Typography (Font Size up to 125%, Font Family & Font Color) */}
             {activeModal === 'typography' && (
               <>

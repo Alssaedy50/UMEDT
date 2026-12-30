@@ -22,6 +22,7 @@ import type {
   EcgGuidedSession,
   EcgStepOption
 } from '../services/ecgGuidedCoachService';
+import { maskSpoilerPatientInfo } from '../services/ecgGuidedCoachService';
 import { usePracticalArabicEnabled } from '../services/ecgLanguagePref';
 
 interface EcgGuidedCoachPanelProps {
@@ -104,11 +105,16 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
     setPickerOpen(false);
   };
 
+  const CRITICAL_EMERGENCY_IDS = new Set(['vfib', 'torsades', 'vtach', 'stemi_anterior', 'stemi_inferior', 'av_block_3']);
+  const isCriticalEmergency = CRITICAL_EMERGENCY_IDS.has(session.strip.condition.id);
+  const missedCriticalDiagnosis = isCriticalEmergency && !answers[totalSteps - 1]?.isCorrect;
+
   const handleFinishSession = () => {
     if (sessionSubmitted) return;
     setPickerOpen(false);
     setSessionSubmitted(true);
-    onCompleteSession?.(score, totalSteps, session.atlasCaseId);
+    const effectiveScore = missedCriticalDiagnosis ? Math.min(score, 4) : score;
+    onCompleteSession?.(effectiveScore, totalSteps, session.atlasCaseId);
   };
 
   const handleGoPrevStep = () => {
@@ -144,7 +150,7 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
           <div className="flex items-center gap-1.5 min-w-0">
             <UserRound className="w-3.5 h-3.5 text-rose-500 shrink-0" />
             <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
-              {session.patientInfo}
+              {coachMode === 'exam' && !sessionSubmitted ? maskSpoilerPatientInfo(session.patientInfo, session.atlasTitleEn || session.strip.condition.nameEn) : session.patientInfo}
             </span>
           </div>
           {session.atlasCaseId && (
@@ -373,6 +379,7 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
                     type="button"
                     disabled={!unlocked}
                     onClick={() => {
+                      if (sessionSubmitted && coachMode === 'exam') return;
                       if (sessionSubmitted) setSessionSubmitted(false);
                       setStepIdx(idx);
                     }}
@@ -597,7 +604,7 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
                 <div className="flex items-center gap-2">
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                      score >= 5 ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'
+                      (score >= 5 && !missedCriticalDiagnosis) ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'
                     }`}
                   >
                     <Award className="w-5 h-5" />
@@ -609,6 +616,11 @@ export const EcgGuidedCoachPanel: React.FC<EcgGuidedCoachPanelProps> = ({
                     <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                       {session.atlasTitleEn || session.strip.condition.nameEn}
                     </p>
+                    {missedCriticalDiagnosis && (
+                      <p className="text-[10.5px] font-extrabold text-rose-500 mt-0.5">
+                        Critical Emergency Rhythm Missed — Step 7 must be correct to pass
+                      </p>
+                    )}
                   </div>
                 </div>
 

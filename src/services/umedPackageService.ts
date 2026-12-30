@@ -20,6 +20,7 @@ import {
   verifyPackageSignature,
   assertNotSqlitePayload
 } from './dataPlatformService';
+import { loadPublicExportNoticeConfig } from './exportNoticeService';
 
 export const UMED_PACK_EXTENSION = '.umedpack';
 export const INSTALLED_PACKAGES_STORAGE_KEY = 'umed2_installed_packages_v1';
@@ -174,7 +175,8 @@ export async function buildUmedPackageZipBytes(payload: {
       'data/clinical_cases.json',
       'integrity/checksums.json'
     ],
-    checksums: {}
+    checksums: {},
+    public_notice: loadPublicExportNoticeConfig()
   };
 
   // Prepare data files

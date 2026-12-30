@@ -6,6 +6,7 @@ import {
 } from './ecgGeneratorService';
 import { buildEcgGuidedSessionFromBankCase } from './ecgGuidedCoachService';
 import type { SavedEcgCase } from './ecgStorageService';
+import { loadPublicExportNoticeConfig } from './exportNoticeService';
 
 const VALID_COND_IDS = new Set<string>(ECG_CONDITIONS.map((c) => c.id));
 
@@ -61,8 +62,13 @@ export function synthesizeSevenStepsForSavedCase(savedCase: SavedEcgCase): EcgXm
   }
 
   const speed = savedCase.paperSpeedMmPerSec ?? 25;
+  const is50 = speed === 50;
+  const smallBoxRule = is50 ? '3000/mm or 600/large box' : '1500/mm or 300/large box';
+  const smallBoxNum = is50 ? '3000' : '1500';
   const hr = savedCase.heartRateBpm ?? 0;
-  const regular = savedCase.isRegular ?? true;
+  const isChaoticTitle = /vfib|ventricular\s+fibrillation|torsades|polymorphic\s+vt/i.test(`${savedCase.titleEn || ''} ${savedCase.conditionId || ''}`);
+  const isIrregTitle = isChaoticTitle || /afib|atrial\s+fibrillation|irregular|multifocal|wenckebach/i.test(`${savedCase.titleEn || ''} ${savedCase.conditionId || ''}`);
+  const regular = savedCase.isRegular != null ? savedCase.isRegular : !isIrregTitle;
   const pr = savedCase.prMs ?? 0;
   const qrs = savedCase.qrsMs ?? 0;
   const qtc = savedCase.qtcFMs ?? savedCase.qtcMs ?? 0;
@@ -82,13 +88,13 @@ export function synthesizeSevenStepsForSavedCase(savedCase: SavedEcgCase): EcgXm
       stepNumber: 2,
       titleEn: 'Heart Rate & Formula',
       titleAr: 'حساب معدل القلب والمعادلة',
-      summary: hr > 0 ? `~${hr} bpm (${regular ? '1500/mm or 300/large box' : '6-second rule'})` : 'Measure R-R on Rhythm II',
+      summary: isChaoticTitle ? 'Unmeasurable / Chaotic (defibrillate immediately)' : (hr > 0 ? `~${hr} bpm (${regular ? smallBoxRule : '6-second rule'})` : 'Measure R-R on Rhythm II'),
       rationaleEn: hr > 0
         ? `Ventricular rate is ~${hr} bpm (${hr < 60 ? 'Bradycardia' : hr > 100 ? 'Tachycardia' : 'Normal 60–100 bpm'}).`
-        : 'Use 1500 ÷ small boxes for regular rhythms or beats in 6 seconds × 10 for irregular rhythms.',
+        : `Use ${smallBoxNum} ÷ small boxes for regular rhythms (${speed} mm/s) or beats in 6 seconds × 10 for irregular rhythms.`,
       rationaleAr: hr > 0
         ? `معدل النبض البطيني ≈ ${hr} نبضة/دقيقة.`
-        : 'احسب المعدل بقاعدة 1500 ÷ المربعات الصغيرة للمنتظم، أو قاعدة 6 ثوانٍ × 10 لغير المنتظم.'
+        : `احسب المعدل بقاعدة ${smallBoxNum} ÷ المربعات الصغيرة للمنتظم (${speed} ملم/ثانية)، أو قاعدة 6 ثوانٍ × 10 لغير المنتظم.`
     },
     {
       stepNumber: 3,
@@ -151,6 +157,7 @@ export function buildEcgCaseXml(
 ): string {
   const imageData = resolvedImageDataUrl || savedCase.imageDataUrl || '';
   const steps = synthesizeSevenStepsForSavedCase(savedCase);
+  const pubNotice = loadPublicExportNoticeConfig();
 
   const lines: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -163,6 +170,9 @@ export function buildEcgCaseXml(
     savedCase.conditionId ? `    <conditionId>${escapeXml(savedCase.conditionId)}</conditionId>` : '',
     savedCase.overrideHr != null ? `    <overrideHr>${savedCase.overrideHr}</overrideHr>` : '',
     `    <createdAt>${escapeXml(savedCase.createdAt || new Date().toISOString())}</createdAt>`,
+    `    <educationalNotice>${wrapCdata(pubNotice.disclaimerEn)}</educationalNotice>`,
+    `    <educationalNoticeAr>${wrapCdata(pubNotice.disclaimerAr)}</educationalNoticeAr>`,
+    `    <attribution>${wrapCdata(pubNotice.attributionLine)}</attribution>`,
     '  </metadata>',
     '  <measurements>',
     savedCase.paperSpeedMmPerSec != null ? `    <paperSpeedMmPerSec>${savedCase.paperSpeedMmPerSec}</paperSpeedMmPerSec>` : '    <paperSpeedMmPerSec>25</paperSpeedMmPerSec>',

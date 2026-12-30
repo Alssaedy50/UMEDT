@@ -71,11 +71,27 @@ function deterministicShuffle<T>(items: T[], seed: number): T[] {
   return arr;
 }
 
+
+const EXAM_SPOILER_REGEX = /\b(stemi|nstemi|afib|aflutter|atrial\s+fib|atrial\s+flutter|lbbb|rbbb|wpw|wolff|vtach|vfib|ventricular\s+(?:tach|fib)|torsades|hyperkalemia|hypokalemia|pericarditis|mobitz|wenckebach|av\s+block|heart\s+block|brugada|wellens|pacemaker|asystole|svt|pvc|pac|lvh|rvh|long\s+qt|sinus\s+brady|sinus\s+tachy|nsr)\b/i;
+
+export function maskSpoilerPatientInfo(patientInfo?: string, titleEn?: string): string {
+  const raw = (patientInfo || '').trim();
+  if (!raw) return 'Blinded Exam Case — Interpret from 12-Lead Tracing';
+  if (EXAM_SPOILER_REGEX.test(raw)) {
+    return 'Blinded Exam Case — Interpret from 12-Lead Tracing';
+  }
+  const titleCore = (titleEn || '').trim().toLowerCase();
+  if (titleCore.length >= 4 && raw.toLowerCase().includes(titleCore)) {
+    return 'Blinded Exam Case — Interpret from 12-Lead Tracing';
+  }
+  return raw;
+}
+
 function classifyHrCategory(hr: number, condId: EcgConditionId): {
   label: string;
   rangeNote: string;
 } {
-  if (condId === 'vfib') {
+  if (condId === 'vfib' || condId === 'torsades') {
     return {
       label: 'Unmeasurable / Chaotic (> 250 bpm)',
       rangeNote: 'No discernible QRS complexes to count'
@@ -141,10 +157,12 @@ function buildStep1Calibration(strip: EcgGeneratedStrip): EcgGuidedStep {
       'تحقق دائماً من سرعة الورقة (25 ملم/ثانية) والمعايرة (10 ملم/مللي فولت = مربعين كبيرين) وسلبية aVR قبل قراءة أي موجة.',
     options,
     correctSummary: correctLabel,
-    rationaleEn:
-      'This 12-lead ECG is recorded at standard hospital calibration (25 mm/s, 10 mm/mV) with proper lead placement (aVR predominantly negative). Every 1 mm horizontally = 40 ms (0.04 s) and 5 mm (1 large box) = 200 ms (0.20 s).',
-    rationaleAr:
-      'التخطيط مضبوط على المعايرة القياسية (25 ملم/ثانية و10 ملم/مللي فولت) مع توصيل صحيح للأقطاب. كل مربع صغير أفقياً = 40 مللي ثانية، والمربع الكبير = 200 مللي ثانية.'
+    rationaleEn: isStandard
+      ? 'This 12-lead ECG is recorded at standard hospital calibration (25 mm/s, 10 mm/mV) with proper lead placement (aVR predominantly negative). Every 1 mm horizontally = 40 ms (0.04 s) and 5 mm (1 large box) = 200 ms (0.20 s).'
+      : `This 12-lead ECG is recorded at double paper speed (${speed} mm/s, 10 mm/mV). Every 1 mm horizontally = 20 ms (0.02 s) and 5 mm (1 large box) = 100 ms (0.10 s) — use 3000 ÷ mm (or 600 ÷ large boxes) for regular HR.`,
+    rationaleAr: isStandard
+      ? 'التخطيط مضبوط على المعايرة القياسية (25 ملم/ثانية و10 ملم/مللي فولت) مع توصيل صحيح للأقطاب. كل مربع صغير أفقياً = 40 مللي ثانية، والمربع الكبير = 200 مللي ثانية.'
+      : `التخطيط مسجّل بسرعة مضاعفة (${speed} ملم/ثانية و10 ملم/مللي فولت). كل مربع صغير أفقياً = 20 مللي ثانية والمربع الكبير = 100 مللي ثانية — استخدم قاعدة 3000 ÷ المربعات الصغيرة.`
   };
 }
 
@@ -155,7 +173,13 @@ function buildStep2Rate(strip: EcgGeneratedStrip): EcgGuidedStep {
   const largeBoxes = Number((strip.rrMmAvg / 5).toFixed(1));
   const isIrregular = !cond.regular;
 
-  if (cond.id === 'vfib') {
+  const speed = strip.paperSpeedMmPerSec ?? 25;
+  const is50 = speed === 50;
+  const smallNum = is50 ? 3000 : 1500;
+  const largeNum = is50 ? 600 : 300;
+  const sixSecBoxes = is50 ? 60 : 30;
+
+  if (cond.id === 'vfib' || cond.id === 'torsades') {
     const options: EcgStepOption[] = deterministicShuffle(
       [
         {
@@ -199,7 +223,7 @@ function buildStep2Rate(strip: EcgGeneratedStrip): EcgGuidedStep {
       doctorRuleAr:
         'للنظم المنتظم: 1500 ÷ المربعات الصغيرة (أو 300 ÷ الكبيرة). لغير المنتظم: عدد النبضات في 6 ثوانٍ × 10. وفي الرجفان البطيني لا يمكن القياس لغياب QRS.',
       options,
-      correctSummary: 'Unmeasurable — Chaotic fibrillatory waves (VFib)',
+      correctSummary: cond.id === 'torsades' ? 'Unmeasurable — Polymorphic twisting ventricular rhythm (Torsades)' : 'Unmeasurable — Chaotic fibrillatory waves (VFib)',
       rationaleEn:
         'Ventricular fibrillation produces completely chaotic, disorganized electrical oscillations with zero identifiable QRS complexes, making a ventricular rate unmeasurable — immediate defibrillation is required.',
       rationaleAr:
@@ -209,12 +233,12 @@ function buildStep2Rate(strip: EcgGeneratedStrip): EcgGuidedStep {
 
   const validMethodLabel = isIrregular
     ? `~${hr} bpm — ${cat.label} (6-sec rule: beats × 10)`
-    : `~${hr} bpm — ${cat.label} (1500 ÷ ${strip.rrMmAvg} mm or 300 ÷ ${largeBoxes} large boxes)`;
+    : `~${hr} bpm — ${cat.label} (${smallNum} ÷ ${strip.rrMmAvg} mm or ${largeNum} ÷ ${largeBoxes} large boxes)`;
 
   // Build 3 medically distinct, non-overlapping distractors (testing BOTH math AND formula rule!)
   const wrongFormulaSameHr = isIrregular
-    ? `~${hr} bpm — using single R-R (300 ÷ large boxes) [Wrong method for irregular]`
-    : `~${hr} bpm — using 6-second irregular estimate only [Suboptimal for regular]`;
+    ? `~${hr} bpm — single R-R formula (${largeNum} ÷ large boxes)`
+    : `~${hr} bpm — 6-second irregular strip estimate (beats × 10)`;
 
   const altHr1 = hr < 60 ? hr + 35 : hr > 110 ? Math.max(55, hr - 45) : hr + 42;
   const altCat1 = classifyHrCategory(altHr1, cond.id);
@@ -264,17 +288,17 @@ function buildStep2Rate(strip: EcgGeneratedStrip): EcgGuidedStep {
     needsCalipers: true,
     questionEn: '2. What is the heart rate?',
     doctorRuleEn:
-      'Regular rhythm: 1500 ÷ small boxes (mm) or 300 ÷ large boxes between R-R. Irregular rhythm: Count QRS complexes in 6 seconds (30 large boxes) × 10. Normal adult HR = 60–100 bpm.',
+      `Regular rhythm (${speed} mm/s): ${smallNum} ÷ small boxes (mm) or ${largeNum} ÷ large boxes between R-R. Irregular rhythm: Count QRS complexes in 6 seconds (${sixSecBoxes} large boxes) × 10. Normal adult HR = 60–100 bpm.`,
     doctorRuleAr:
       'للنظم المنتظم: اقسم 1500 على المربعات الصغيرة (أو 300 على الكبيرة) بين قمتي R. لغير المنتظم: احسب عدد مركبات QRS في 6 ثوانٍ (30 مربعاً كبيراً) × 10. الطبيعي 60–100.',
     options,
     correctSummary: validMethodLabel,
     rationaleEn: isIrregular
       ? `Because R-R intervals vary across the strip, a single R-R formula is unreliable. Counting complexes over 6 seconds (30 large boxes) × 10 yields an average ventricular rate of ~${hr} bpm (${cat.label}).`
-      : `The R-R interval is constant at ~${strip.rrMmAvg} mm (${largeBoxes} large boxes). Applying 1500 ÷ ${strip.rrMmAvg} (or 300 ÷ ${largeBoxes}) gives ~${hr} bpm (${cat.label}).`,
+      : `The R-R interval is constant at ~${strip.rrMmAvg} mm (${largeBoxes} large boxes) at ${speed} mm/s. Applying ${smallNum} ÷ ${strip.rrMmAvg} (or ${largeNum} ÷ ${largeBoxes}) gives ~${hr} bpm (${cat.label}).`,
     rationaleAr: isIrregular
       ? `بما أن المسافات بين R-R غير ثابتة، فإن قاعدة 300 تعطي رقماً مضللاً؛ لذا نستخدم قاعدة 6 ثوانٍ (عدد النبضات في 30 مربعاً كبيراً × 10) ليعطي متوسطاً ≈ ${hr} نبضة/دقيقة.`
-      : `المسافة R-R ثابتة وتساوي ≈ ${strip.rrMmAvg} ملم (${largeBoxes} مربع كبير)، وبقسمة 1500 ÷ ${strip.rrMmAvg} ينتج ≈ ${hr} نبضة/دقيقة.`
+      : `المسافة R-R ثابتة وتساوي ≈ ${strip.rrMmAvg} ملم (${largeBoxes} مربع كبير) عند سرعة ${speed} ملم/ثانية، وبقسمة ${smallNum} ÷ ${strip.rrMmAvg} ينتج ≈ ${hr} نبضة/دقيقة.`
   };
 }
 
@@ -537,7 +561,9 @@ function buildStep5QrsAndAxis(strip: EcgGeneratedStrip): EcgGuidedStep {
     | 'wide_lbbb'
     | 'wide_vent_extreme'
     | 'wide_wpw'
-    | 'narrow_with_pvc';
+    | 'narrow_with_pvc'
+    | 'wide_hyperk'
+    | 'wide_infranodal';
 
   if (cond.id === 'rbbb') {
     correctKey = 'wide_rbbb';
@@ -547,6 +573,10 @@ function buildStep5QrsAndAxis(strip: EcgGeneratedStrip): EcgGuidedStep {
     correctKey = 'wide_wpw';
   } else if (cond.id === 'pvc') {
     correctKey = 'narrow_with_pvc';
+  } else if (cond.id === 'hyperkalemia' && qrsMs >= 120) {
+    correctKey = 'wide_hyperk';
+  } else if (cond.id === 'av_block_2_mobitz2' && qrsMs >= 120) {
+    correctKey = 'wide_infranodal';
   } else if (isWide) {
     correctKey = 'wide_vent_extreme';
   } else {
@@ -592,6 +622,18 @@ function buildStep5QrsAndAxis(strip: EcgGeneratedStrip): EcgGuidedStep {
       detail: 'Ventricular origin bypassing rapid His–Purkinje conduction',
       en: `Depolarization originates in the ventricular myocardium rather than the His–Purkinje system, producing wide/abnormal complexes (${qrsMs > 0 ? `${qrsMs} ms` : 'chaotic'}) and ${cond.axisLabelEn}.`,
       ar: `إزالة الاستقطاب تنشأ مباشرة من عضلة البطين خارج نظام التوصيل السريع، مما ينتج مركبات واسعة أو شاذة مع ${cond.axisLabelEn}.`
+    },
+    wide_hyperk: {
+      label: `Widened QRS (${qrsMs} ms ≥ 120 ms) • Diffuse metabolic intraventricular conduction delay (Hyperkalemia)`,
+      detail: 'Progressive QRS widening warns of impending sine-wave arrest',
+      en: `Hyperkalemia slows global myocardial sodium-channel conduction, widening the QRS to ${qrsMs} ms across all leads without a classic focal bundle branch morphology.`,
+      ar: `فرط البوتاسيوم يبطئ التوصيل الكهربائي العام في عضلة القلب فيوسّع مركب QRS (${qrsMs} مللي ثانية) كعلامة إنذار مبكرة.`
+    },
+    wide_infranodal: {
+      label: `Wide QRS (${qrsMs} ms ≥ 120 ms) • Infranodal His–Purkinje conduction delay (Mobitz II)`,
+      detail: 'Distal conduction system disease carrying high risk of progression to complete heart block',
+      en: `Conducted beats show a wide QRS (${qrsMs} ms) reflecting infranodal His–Purkinje block typical of Mobitz Type II second-degree AV block.`,
+      ar: `النبضات الموصّلة تظهر QRS واسعاً (${qrsMs} مللي ثانية) مما يعكس إحصاراً تحت عقدي (His-Purkinje) مميزاً لإحصار موبتس النوع الثاني.`
     }
   };
 
@@ -647,9 +689,12 @@ function buildStep6StTAndQt(strip: EcgGeneratedStrip): EcgGuidedStep {
     | 'peaked_t_hyperk'
     | 'flat_t_u_hypok'
     | 'discordant_bbb_vt'
+    | 'prolonged_qtc_torsades'
     | 'baseline_normal';
 
-  if (id === 'stemi_anterior') {
+  if (id === 'torsades') {
+    correctKey = 'prolonged_qtc_torsades';
+  } else if (id === 'stemi_anterior') {
     correctKey = 'st_anterior';
   } else if (id === 'stemi_inferior') {
     correctKey = 'st_inferior';
@@ -704,6 +749,12 @@ function buildStep6StTAndQt(strip: EcgGeneratedStrip): EcgGuidedStep {
       detail: 'Expected repolarization shift in Bundle Branch Block or Ventricular Tachycardia',
       en: 'When ventricular depolarization is abnormal (RBBB, LBBB, or VT), repolarization reverses accordingly, producing "appropriate discordance" where ST-T points opposite to the main/terminal QRS deflection.',
       ar: 'تغيرات ثانوية متعاكسة في ST-T (باتجاه معاكس لمركب QRS)، وهي متوقعة في إحصار الحزم والتسرع البطيني.'
+    },
+    prolonged_qtc_torsades: {
+      label: 'Markedly prolonged QTc (> 500 ms) triggering polymorphic twisting QRS (Torsades)',
+      detail: 'QTc prolongation is the primary substrate for Torsades de Pointes — treat with IV MgSO4',
+      en: 'Torsades de Pointes arises from delayed ventricular repolarization (prolonged QTc > 500 ms) with R-on-T premature beats twisting around the isoelectric baseline.',
+      ar: 'تورساد دي بوانت ينتج عن استطالة شديدة في فترة QTc (> 500 مللي ثانية) مع التفاف محوري لمركبات QRS حول خط الأساس.'
     },
     baseline_normal: {
       label: 'Isoelectric ST segment at J-point • Upright normal T waves • Normal QTc',
@@ -843,6 +894,7 @@ export function buildEcgGuidedSession(
 
   const strip = generateEcgStrip(targetCond.id, {
     layout: '12lead',
+    paperSpeedMmPerSec: options?.paperSpeedMmPerSec,
     overrideHr: options?.overrideHr,
     overridePrMs: options?.overridePrMs,
     overrideQrsMs: options?.overrideQrsMs,
@@ -850,9 +902,6 @@ export function buildEcgGuidedSession(
     perLeadOverrides: options?.perLeadOverrides,
     seed: options?.seed
   });
-  if (options?.paperSpeedMmPerSec) {
-    strip.paperSpeedMmPerSec = options.paperSpeedMmPerSec;
-  }
 
   const steps: EcgGuidedStep[] = [
     buildStep1Calibration(strip),
@@ -918,7 +967,7 @@ export function buildEcgGuidedSession(
     `2. Calibration: Good Calibration (10 mm/mV = 2 large boxes; aVR negative)`,
     `3. Speed: ${speed} mm/s (1 small box = ${speed === 50 ? '0.02' : '0.04'} s)`,
     `4. Rhythm: ${targetCond.regular ? 'Regular R-R intervals' : 'Irregular R-R intervals'} (${steps[2].correctSummary})`,
-    `5. Heart Rate: ${targetCond.id === 'vfib' ? 'Unmeasurable (Chaotic)' : `~${strip.heartRateBpm} bpm`} (${targetCond.regular ? '300 / Large Squares' : '6-second strip × 10'})`,
+    `5. Heart Rate: ${targetCond.id === 'vfib' || targetCond.id === 'torsades' ? 'Unmeasurable (Chaotic)' : `~${strip.heartRateBpm} bpm`} (${targetCond.regular ? (speed === 50 ? '600 / Large Squares' : '300 / Large Squares') : '6-second strip × 10'})`,
     `6. Axis: ${axisSummary}`,
     `7. P Wave: ${pWaveSummary}`,
     `8. P-R Interval: ${prSummary}`,
@@ -1018,10 +1067,11 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
 
   // Universal 7-Step Session Builder for ANY scanned photo or imported ECG case without a built-in conditionId
   const speed = savedCase.paperSpeedMmPerSec === 50 ? 50 : 25;
-  const hr = savedCase.overrideHr || savedCase.heartRateBpm || 75;
-  const pr = savedCase.prMs || 160;
-  const qrs = savedCase.qrsMs || 88;
-  const qtc = savedCase.qtcFMs || savedCase.qtcMs || 410;
+  const hr = savedCase.overrideHr != null ? savedCase.overrideHr : (savedCase.heartRateBpm != null ? savedCase.heartRateBpm : 75);
+  const pr = typeof savedCase.prMs === 'number' ? savedCase.prMs : 160;
+  const qrs = typeof savedCase.qrsMs === 'number' ? savedCase.qrsMs : 88;
+  const qtc = typeof savedCase.qtcFMs === 'number' ? savedCase.qtcFMs : (typeof savedCase.qtcMs === 'number' ? savedCase.qtcMs : 410);
+  const bankSeed = Array.from(savedCase.id || 'bank').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 999983, 1337);
   const st = typeof savedCase.stDeviationMm === 'number' ? savedCase.stDeviationMm : 0;
   const isReg = savedCase.isRegular !== false;
   const axisTxt = savedCase.axisLabel || 'Normal Axis (-30° to +90°)';
@@ -1029,9 +1079,10 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
 
   const baseStrip = generateEcgStrip('nsr', {
     layout: '12lead',
-    overrideHr: hr,
-    overridePrMs: pr,
-    overrideQrsMs: qrs,
+    paperSpeedMmPerSec: speed,
+    overrideHr: hr > 0 ? hr : 75,
+    overridePrMs: pr > 0 ? pr : 160,
+    overrideQrsMs: qrs > 0 ? qrs : 88,
     overrideAxisLabel: axisTxt,
     perLeadOverrides: savedCase.perLeadOverrides
   });
@@ -1057,9 +1108,10 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
         }
       : { ...baseStrip, heartRateBpm: hr, prMs: pr, qrsMs: qrs, paperSpeedMmPerSec: speed };
 
-  const hrBand = hr < 60 ? 'Bradycardia (< 60 bpm)' : hr > 100 ? 'Tachycardia (> 100 bpm)' : 'Normal (60–100 bpm)';
-  const prBand = pr > 200 ? `Prolonged PR (~${pr} ms)` : pr < 120 ? `Short PR (~${pr} ms)` : `Normal PR (~${pr} ms)`;
-  const qrsBand = qrs >= 120 ? `Wide QRS (~${qrs} ms)` : `Narrow QRS (~${qrs} ms)`;
+  const hrBand = hr <= 0 ? 'Unmeasurable / Chaotic' : hr < 60 ? 'Bradycardia (< 60 bpm)' : hr > 100 ? 'Tachycardia (> 100 bpm)' : 'Normal (60–100 bpm)';
+  const prBand = pr <= 0 ? 'Not measurable (Absent/Dissociated P waves)' : pr > 200 ? `Prolonged PR (~${pr} ms)` : pr < 120 ? `Short PR (~${pr} ms)` : `Normal PR (~${pr} ms)`;
+  const qrsBand = qrs <= 0 ? 'Unmeasurable / Chaotic QRS' : qrs >= 120 ? `Wide QRS (~${qrs} ms)` : `Narrow QRS (~${qrs} ms)`;
+  const qtcLabel = qtc <= 0 ? 'QTcF unmeasurable' : `QTcF ~${qtc} ms`;
   const stBand =
     st >= 1.0
       ? `ST Elevation (+${st.toFixed(1)} mm)`
@@ -1186,13 +1238,13 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
       doctorRuleEn: 'Compare J-point against TP baseline; check contiguous territories and QTcF (< 450/460 ms).',
       doctorRuleAr: 'قارن نقطة J بخط TP الأساسي وافحص الأقطاب المتجاورة وطول QTcF.',
       options: [
-        { id: 'st_ok', label: `${stBand} • QTcF ~${qtc} ms`, isCorrect: true },
+        { id: 'st_ok', label: `${stBand} • ${qtcLabel}`, isCorrect: true },
         { id: 'st_d1', label: st >= 1.0 ? 'Isoelectric ST segment • Normal QTc' : 'Contiguous ST Elevation (+3.0 mm)', isCorrect: false },
         { id: 'st_d2', label: 'Diffuse concave ST elevation with PR depression', isCorrect: false },
         { id: 'st_d3', label: 'Prominent U wave with flattened T wave', isCorrect: false }
       ],
-      correctSummary: `${stBand} • QTcF ~${qtc} ms`,
-      rationaleEn: `ST segment shows ${stBand} with QTcF ~${qtc} ms.`,
+      correctSummary: `${stBand} • ${qtcLabel}`,
+      rationaleEn: `ST segment shows ${stBand} with ${qtcLabel}.`,
       rationaleAr: `قطعة ST: ${stBand} وفترة QTcF حوالي ${qtc} ms.`
     },
     {
@@ -1215,7 +1267,8 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
     }
   ];
 
-  const patchedSteps = applyCustomSevenStepNotes(steps, savedCase.sevenStepNotes);
+  const shuffledSteps = steps.map((st, idx) => ({ ...st, options: deterministicShuffle(st.options, bankSeed + (idx + 1) * 37) }));
+  const patchedSteps = applyCustomSevenStepNotes(shuffledSteps, savedCase.sevenStepNotes);
   const structuredReportLines = [
     `1. Patient Info: ${savedCase.patientInfo || savedCase.titleEn || 'Not provided'}`,
     `2. Calibration: Good (10 mm/mV)`,

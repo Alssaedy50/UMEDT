@@ -331,11 +331,11 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     nameEn: 'Ventricular Fibrillation (VFib)',
     subtitleEn: 'Chaotic arrest rhythm • No identifiable QRS',
     category: 'ventricular',
-    hrRange: [250, 320],
+    hrRange: [0, 0],
     regular: false,
     pWavePresent: false,
     prMsRange: [0, 0],
-    qrsMsRange: [160, 220],
+    qrsMsRange: [0, 0],
     stElevationMm: 0,
     tWaveScale: 0,
     axisLabelEn: 'Indeterminate (Chaotic)',
@@ -353,11 +353,11 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     nameEn: 'Torsades de Pointes (Polymorphic VT)',
     subtitleEn: 'Twisting spindle QRS • Prolonged QT',
     category: 'ventricular',
-    hrRange: [185, 240],
+    hrRange: [0, 0],
     regular: false,
     pWavePresent: false,
     prMsRange: [0, 0],
-    qrsMsRange: [155, 195],
+    qrsMsRange: [0, 0],
     stElevationMm: 0,
     tWaveScale: 0,
     axisLabelEn: 'Twisting / Oscillating Axis',
@@ -513,7 +513,7 @@ export const ECG_CONDITIONS: ReadonlyArray<EcgConditionDefinition> = [
     prMsRange: [145, 185],
     qrsMsRange: [135, 165],
     stElevationMm: 0,
-    tWaveScale: -0.8,
+    tWaveScale: 1.0,
     axisLabelEn: 'Left Axis Deviation',
     keyFindingsEn: [
       'Wide QRS >= 120 ms with deep broad QS/rS in V1–V2 and broad notched R wave in I, aVL, V5–V6',
@@ -832,19 +832,28 @@ function buildLeadProfile(
       rbbbShape = 'slurred_s';
     }
   } else if (cond.id === 'lbbb') {
-    if (leadName === 'V1' || leadName === 'V2') lbbbShape = 'deep_qs';
-    else if (leadName === 'I' || leadName === 'V5' || leadName === 'V6') {
+    if (leadName === 'V1' || leadName === 'V2' || leadName === 'V3') lbbbShape = 'deep_qs';
+    else if (leadName === 'I' || leadName === 'V4' || leadName === 'V5' || leadName === 'V6') {
       lbbbShape = 'broad_notched_r';
     }
-    // Left axis deviation in LBBB via primary Lead III negative projection
+    // Left axis deviation & authentic appropriate discordance (ST & T opposite main QRS polarity)
     if (leadName === 'III') {
       b.rAmp = -1.15;
       b.sAmp = -0.18;
-      b.tMult = 0.55; // appropriate discordance
+      b.tMult = 0.58;
+      stMm = 0.6;
     } else if (leadName === 'I' || leadName === 'V5' || leadName === 'V6') {
-      b.tMult = -0.75; // appropriate discordant T inversion opposite broad R
+      b.tMult = -0.78;
+      stMm = -0.9;
+    } else if (leadName === 'V4') {
+      b.tMult = -0.55;
+      stMm = -0.65;
     } else if (leadName === 'V1' || leadName === 'V2') {
-      b.tMult = 0.72; // appropriate discordant upright T opposite deep QS
+      b.tMult = 0.78;
+      stMm = 1.4;
+    } else if (leadName === 'V3') {
+      b.tMult = 0.50;
+      stMm = 0.85;
     }
   }
 
@@ -947,8 +956,11 @@ function sampleBeatVoltageMv(
   // P wave
   if (cond.pWavePresent && cond.id !== 'av_block_3') {
     v += samplePWaveMv(dtMs, cond, prof, isPacBeat);
-    if (Math.abs(prof.prDepMv) > 0.005 && dtMs > 70 && dtMs < prMs - 5) {
-      v += prof.prDepMv;
+    if (Math.abs(prof.prDepMv) > 0.005 && dtMs > 68 && dtMs < prMs - 4) {
+      const prSpan = Math.max(20, prMs - 72);
+      const u = (dtMs - 68) / prSpan;
+      const smoothWin = Math.sin(Math.PI * Math.max(0, Math.min(1, u)));
+      v += prof.prDepMv * Math.pow(smoothWin, 0.55);
     }
   }
 
@@ -992,11 +1004,19 @@ function sampleBeatVoltageMv(
     const stMv = prof.stMm / 10;
     const jPoint = qrsStart + 52 * qrsScale;
     if (cond.id === 'pericarditis') {
-      // Concave-upward ("saddle-shaped") ST elevation rising smoothly toward T wave
-      v += stMv * Math.max(0, 1 - Math.pow((dtMs - (jPoint + 56 * qrsScale)) / (54 * qrsScale), 2)) * 0.92;
+      // Authentic concave-upward ("saddle-shaped") ST elevation: elevated at J-point, gently sagging mid-ST, rising into upright T
+      const stLen = 115 * qrsScale;
+      if (dtMs >= jPoint - 8 && dtMs <= jPoint + stLen) {
+        const u = Math.max(0, Math.min(1, (dtMs - jPoint) / stLen));
+        const edgeFade = dtMs < jPoint ? Math.max(0, 1 - (jPoint - dtMs) / 8) : (u > 0.85 ? (1 - u) / 0.15 : 1);
+        const saddle = 0.86 - 0.34 * Math.sin(Math.PI * u) + 0.16 * u * u;
+        v += stMv * saddle * edgeFade;
+      }
     } else if (stMv > 0) {
-      // Convex ("tombstone") STEMI elevation calibrated accurately to stMv mm
-      v += gaussian(dtMs, jPoint + 48 * qrsScale, 42 * qrsScale, stMv * 0.95);
+      // Authentic convex ("tombstone") STEMI elevation anchored directly at J-point (~90% stMv at J-point)
+      const stW = 46 * qrsScale;
+      v += gaussian(dtMs, jPoint + 10 * qrsScale, 22 * qrsScale, stMv * 0.58) +
+           gaussian(dtMs, jPoint + 48 * qrsScale, stW, stMv * 0.78);
     } else {
       // Horizontal / downsloping reciprocal ST depression calibrated accurately to stMv mm
       v += gaussian(dtMs, jPoint + 50 * qrsScale, 42 * qrsScale, stMv * 0.95);
@@ -1037,6 +1057,7 @@ export function generateEcgStrip(
     overrideQrsMs?: number;
     overrideAxisLabel?: string;
     overrideAxisMode?: 'normal' | 'lad' | 'rad' | 'extreme';
+    paperSpeedMmPerSec?: 25 | 50;
     perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
   }
 ): EcgGeneratedStrip {
@@ -1051,9 +1072,10 @@ export function generateEcgStrip(
 
   // Standard 12-Lead Hospital Sheet: 10 seconds total (4 columns x 2.5s = 62.5mm each + 10mm cal = 260mm wide)
   // Rhythm II single strip: 6 seconds (150mm + 10mm cal = 160mm wide)
-  const durationSec = options?.durationSec ?? (layout === '12lead' ? 10.0 : 6.0);
+  const paperSpeed: 25 | 50 = options?.paperSpeedMmPerSec === 50 ? 50 : 25;
+  const durationSec = options?.durationSec ?? (layout === '12lead' ? (250 / paperSpeed) : (150 / paperSpeed));
   const calOffsetMm = 10;
-  const widthMm = calOffsetMm + durationSec * 25;
+  const widthMm = calOffsetMm + durationSec * paperSpeed;
   const rowHeightMm = layout === '12lead' ? 28 : 36;
   const heightMm = layout === '12lead' ? rowHeightMm * 4 : rowHeightMm;
 
@@ -1327,7 +1349,7 @@ export function generateEcgStrip(
     let started = isFullStrip || prof.gridCol === 0;
     for (let tMs = tStartMs; tMs <= tEndMs; tMs += stepMs) {
       const mv = sampleAt(tMs, prof);
-      const xMm = calOffsetMm + (tMs / 1000) * 25;
+      const xMm = calOffsetMm + (tMs / 1000) * paperSpeed;
       const rawYMm = baselineMm - mv * 10;
       const yMm = Math.max(rowTopMm + 1.0, Math.min(rowTopMm + rowHeightMm - 0.8, rawYMm));
       if (!started) {
@@ -1349,7 +1371,7 @@ export function generateEcgStrip(
               ? 62
               : qrsMs * 0.38
             : qrsStart + 28 * (qrsMs / 90);
-        const pkX = calOffsetMm + ((b.onsetMs + rOff) / 1000) * 25;
+        const pkX = calOffsetMm + ((b.onsetMs + rOff) / 1000) * paperSpeed;
         if (pkX > calOffsetMm && pkX < widthMm - 2) rPeaksMm.push(Number(pkX.toFixed(2)));
       }
     }
@@ -1365,7 +1387,7 @@ export function generateEcgStrip(
 
   const rhythmTrace = leads.find((l) => l.gridCol === -1) || leads[0];
   const primaryPeaks = rhythmTrace?.rPeaksMm || [];
-  let rrMmAvg = (60000 / Math.max(30, heartRateBpm) / 1000) * 25;
+  let rrMmAvg = (60000 / Math.max(30, heartRateBpm) / 1000) * paperSpeed;
   if (primaryPeaks.length >= 2) {
     let sum = 0;
     for (let i = 1; i < primaryPeaks.length; i += 1) sum += primaryPeaks[i] - primaryPeaks[i - 1];
@@ -1387,6 +1409,7 @@ export function generateEcgStrip(
     qrsMs,
     rrMmAvg: Number(rrMmAvg.toFixed(2)),
     durationSec,
+    paperSpeedMmPerSec: paperSpeed,
     widthMm,
     heightMm,
     layout,
@@ -1657,11 +1680,11 @@ export function generateDynamicEcgQuestion(
           : target.tWaveScale <= 0.4
             ? 'Flattened T / U'
             : 'Baseline';
-  const guidedStepsText = `1. Rate: ~${strip.heartRateBpm} bpm  •  2. Rhythm: ${target.regular ? 'Regular' : 'Irregular'}  •  3. P wave: ${target.pWavePresent ? 'Present' : 'Absent/Hidden'}\n4. PR: ${strip.prMs > 0 ? `${strip.prMs} ms` : 'Variable/None'}  •  5. QRS: ${strip.qrsMs} ms  •  6. Axis: ${target.axisLabelEn}  •  7. ST-T: ${stSummary}`;
+  const guidedStepsText = `Follow the 7-Step Order: 1. Calibration (${strip.paperSpeedMmPerSec || 25} mm/s) • 2. Rate • 3. Rhythm • 4. P/PR • 5. QRS/Axis • 6. ST-T/QTc • 7. Final Diagnosis`;
 
   const promptEn =
     mode === 'guided_steps'
-      ? `7-Step Systematic 12-Lead Readout — determine the exact diagnosis:\n${guidedStepsText}`
+      ? `7-Step Systematic 12-Lead Readout — inspect the strip with calipers and determine the exact diagnosis:\n${guidedStepsText}`
       : mode === 'rapid_osce'
         ? 'Rapid OSCE Differential — identify the exact 12-Lead diagnosis before time expires:'
         : 'Identify the primary diagnosis on this standard 12-Lead ECG:';

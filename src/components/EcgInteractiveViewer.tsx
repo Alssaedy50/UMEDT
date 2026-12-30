@@ -3,6 +3,8 @@ import { Ruler, Eye, EyeOff, RotateCcw, Maximize2, X, ArrowLeft, Download, Check
 import type { EcgGeneratedStrip, EcgLeadTrace } from '../services/ecgGeneratorService';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import { prepareAndDownloadFile } from '../utils/downloadHelper';
+import { getPublicExportAttributionFooter } from '../services/exportNoticeService';
+import { maskSpoilerPatientInfo } from '../services/ecgGuidedCoachService';
 
 interface EcgInteractiveViewerProps {
   strip: EcgGeneratedStrip;
@@ -37,7 +39,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const [calipersActive, setCalipersActive] = useState(showCalipersDefault);
   const [hideCalc, setHideCalc] = useState(hideAutoCalcInExam);
   const [hideHr, setHideHr] = useState(hideAutoCalcInExam);
-  const resolvedPatientHeader = (patientHeader && patientHeader.trim()) || strip.patientDemographic?.label || '';
+  const rawPatientHeader = (patientHeader && patientHeader.trim()) || strip.patientDemographic?.label || '';
+  const resolvedPatientHeader = hideHr ? maskSpoilerPatientInfo(rawPatientHeader, strip.condition?.nameEn) : rawPatientHeader;
   const [fullscreenLandscape, setFullscreenLandscape] = useState(false);
   const [focusedLead, setFocusedLead] = useState<FocusedLeadBox | null>(null);
   const [paperTheme, setPaperTheme] = useState<'hospital' | 'monitor'>('hospital');
@@ -466,12 +469,12 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   <text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG${patientSafe ? `   |   ${patientSafe}` : ''}</text>
   <text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#374151">${speedVal} mm/s   10 mm/mV   0.05–150 Hz   AC 50 Hz</text>
   <text x="${(totalW - 3).toFixed(1)}" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" fill="#111827">${hrText}</text>
-  <text x="${(totalW - 3).toFixed(1)}" y="8.4" text-anchor="end" font-size="2.4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">Standard Calibration: 10 mm = 1 mV  |  5 mm = 0.20 s</text>
+  <text x="${(totalW - 3).toFixed(1)}" y="8.4" text-anchor="end" font-size="2.4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">Standard Calibration: 10 mm = 1 mV  |  5 mm = ${speedVal === 50 ? '0.10' : '0.20'} s</text>
   <g transform="translate(0, ${headerMm})">
     ${leadsSvg}
   </g>
   ${ticksSvg}
-  <text x="3" y="${(totalH - 2.0).toFixed(1)}" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">UMEDT Medical ECG Paper • ${speedVal} mm/s • 10 mm/mV • 300 DPI Vector Render</text>
+  <text x="3" y="${(totalH - 2.0).toFixed(1)}" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">${getPublicExportAttributionFooter().replace(/[<>&"]/g, '')} • ${speedVal} mm/s • 10 mm/mV • 300 DPI</text>
   <text x="${(totalW - 3).toFixed(1)}" y="${(totalH - 2.0).toFixed(1)}" text-anchor="end" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">${strip.layout === '12lead' ? '4x3 + Rhythm II' : 'Lead II Rhythm Strip'}</text>
 </svg>`;
 

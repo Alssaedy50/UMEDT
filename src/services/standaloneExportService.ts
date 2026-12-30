@@ -23,6 +23,7 @@ import {
 import { computeDeterministicFastHashHex } from './cloudLibrarySyncService';
 import { resolveTermsForTopics } from './exportDownloadService';
 import { base64ToUint8Array } from '../utils/downloadHelper';
+import { injectPublicExportNoticeIntoHtml } from './exportNoticeService';
 import type { MindMapDocument } from '../types/mindMap';
 import { loadMindMaps } from './mindMapStorageService';
 import { resolveSlideQuestionMeta } from '../utils/slideOcclusionUtils';
@@ -1868,7 +1869,7 @@ export async function generateStandaloneHtmlDocument(
 </body>
 </html>`;
 
-  const htmlString = redactBotTokenFromText(rawHtml);
+  const htmlString = injectPublicExportNoticeIntoHtml(redactBotTokenFromText(rawHtml), 'study');
   const recordsCount =
     targetTopics.length + linkedTerms.length + linkedQuestions.length;
 
@@ -4000,7 +4001,7 @@ export function generateStandaloneExamHtmlDocument(
 </body>
 </html>`;
 
-  const htmlString = redactBotTokenFromText(rawHtml);
+  const htmlString = injectPublicExportNoticeIntoHtml(redactBotTokenFromText(rawHtml), 'exam');
   return {
     htmlString,
     htmlText: htmlString,
