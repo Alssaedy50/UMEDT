@@ -191,25 +191,65 @@ interface BankQuizOption {
 }
 
 function buildBankQuizOptions(target: SavedEcgCase, allCases: SavedEcgCase[]): BankQuizOption[] {
-  const used = new Set<string>([target.titleEn.trim().toLowerCase()]);
+  const norm = (s: string) => s.trim().toLowerCase();
+  const targetNorm = norm(target.titleEn);
+  const used = new Set<string>([targetNorm]);
   const distractors: string[] = [];
 
-  for (const c of allCases) {
-    const t = c.titleEn.trim();
-    if (!used.has(t.toLowerCase())) {
-      used.add(t.toLowerCase());
-      distractors.push(t);
+  const tryPush = (candidate: string) => {
+    const trimmed = candidate.trim();
+    if (!trimmed) return;
+    const n = norm(trimmed);
+    if (used.has(n) || n.includes(targetNorm) || targetNorm.includes(n)) return;
+    used.add(n);
+    distractors.push(trimmed);
+  };
+
+  const shuffleArr = <T,>(arr: readonly T[]): T[] => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
     }
-    if (distractors.length >= 3) break;
+    return copy;
+  };
+
+  // 1. Prioritize explicit clinical differentials on the case itself
+  if (Array.isArray(target.differentialsEn)) {
+    for (const diff of shuffleArr(target.differentialsEn)) {
+      if (distractors.length >= 3) break;
+      tryPush(diff);
+    }
   }
 
-  for (const cond of ECG_CONDITIONS) {
-    if (distractors.length >= 3) break;
-    const t = cond.nameEn.trim();
-    if (!used.has(t.toLowerCase())) {
-      used.add(t.toLowerCase());
-      distractors.push(t);
+  // 2. Prioritize same-condition differential pairs from the clinical ontology
+  const matchedCond = target.conditionId
+    ? ECG_CONDITIONS.find((c) => c.id === target.conditionId)
+    : undefined;
+  if (matchedCond && distractors.length < 3) {
+    for (const pairId of shuffleArr(matchedCond.differentialPairIds || [])) {
+      if (distractors.length >= 3) break;
+      const pairCond = ECG_CONDITIONS.find((c) => c.id === pairId);
+      if (pairCond) tryPush(pairCond.nameEn);
     }
+  }
+
+  // 3. Same-track shuffled bank cases, then remaining shuffled bank cases
+  const sameTrack = shuffleArr(allCases.filter((c) => c.id !== target.id && target.bankTrackId && c.bankTrackId === target.bankTrackId));
+  const otherBank = shuffleArr(allCases.filter((c) => c.id !== target.id && (!target.bankTrackId || c.bankTrackId !== target.bankTrackId)));
+  for (const c of [...sameTrack, ...otherBank]) {
+    if (distractors.length >= 3) break;
+    tryPush(c.titleEn);
+  }
+
+  // 4. Shuffled fallback from same-category then all ECG_CONDITIONS
+  const sameCatConds = matchedCond
+    ? shuffleArr(ECG_CONDITIONS.filter((c) => c.category === matchedCond.category))
+    : [];
+  const otherConds = shuffleArr(ECG_CONDITIONS);
+  for (const cond of [...sameCatConds, ...otherConds]) {
+    if (distractors.length >= 3) break;
+    tryPush(cond.nameEn);
   }
 
   const raw: BankQuizOption[] = [
@@ -2795,6 +2835,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         onClick={() => {
                           setBankQuizSelectedId(opt.id);
                           if (opt.isCorrect) setBankQuizScore((s) => s + 1);
+                          setTop100Progress(recordTop100Outcome(currentBankQuizCase.id, opt.isCorrect));
                         }}
                         className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${cls}`}
                       >

@@ -17,6 +17,7 @@ import {
 import { generateEcgStrip, generateDynamicEcgQuestion } from '../src/services/ecgGeneratorService';
 import { buildStandaloneEcgHtml } from '../src/services/ecgStandaloneExportService';
 import { parseImportedEcgJson } from '../src/services/ecgStorageService';
+import { ATLAS_PROXY_MORPHOLOGY, TOP_100_ECG_CASES, computeNextSpacedStats, getDueAtlasCases } from '../src/data/ecgTop100Atlas';
 
 function gaussian(t: number, c: number, w: number, a: number): number {
   const z = (t - c) / w;
@@ -744,6 +745,39 @@ function run() {
       failures.push(`v3.4.9 JSON qtcFMs/paperSpeed round-trip failed: ${JSON.stringify(c)}`);
     } else {
       console.log(`PASS | v3.4.9 JSON import/export preserves qtcFMs (${c.qtcFMs} ms) & paperSpeed (${c.paperSpeedMmPerSec} mm/s)`);
+    }
+  }
+
+  // 18. v3.5.0 Regression: Top 100 Atlas physiological proxy templates (>= 33 distinct templates wired)
+  {
+    const proxyCount = Object.keys(ATLAS_PROXY_MORPHOLOGY).length;
+    const wiredCases = TOP_100_ECG_CASES.filter(
+      (c) => Boolean(c.perLeadOverrides || c.overridePrMs || c.overrideQrsMs || c.overrideAxisLabel)
+    );
+    const wellens = TOP_100_ECG_CASES.find((c) => c.titleEn.includes('Wellens'));
+    const brugada = TOP_100_ECG_CASES.find((c) => c.titleEn.includes('Brugada'));
+    const lvh = TOP_100_ECG_CASES.find((c) => c.titleEn.includes('LVH with Secondary Lateral Strain'));
+    if (proxyCount < 33 || wiredCases.length < 33 || !wellens?.perLeadOverrides?.V2 || !brugada?.perLeadOverrides?.V1 || !lvh?.perLeadOverrides?.V5) {
+      failures.push(`v3.5.0 Atlas proxy templates incomplete: proxyCount=${proxyCount}, wired=${wiredCases.length}`);
+    } else {
+      console.log(`PASS | v3.5.0 Top 100 Atlas physiological proxy templates (${proxyCount} templates, ${wiredCases.length} wired cases)`);
+    }
+  }
+
+  // 19. v3.5.0 Regression: SM-2 Spaced Repetition interval progression & Due queue
+  {
+    const t0 = Date.parse('2026-12-30T00:00:00.000Z');
+    const s1 = computeNextSpacedStats(undefined, true, t0);
+    const s2 = computeNextSpacedStats(s1, true, t0 + 86_400_000);
+    const sMiss = computeNextSpacedStats(s2, false, t0 + 2 * 86_400_000);
+    const dueNow = getDueAtlasCases(
+      { masteredIds: [], missedIds: [], caseStats: { 'ECG-001': sMiss, 'ECG-002': s2 } },
+      t0 + 3 * 86_400_000
+    );
+    if (s1.intervalDays !== 1 || s2.intervalDays !== 3 || sMiss.streak !== 0 || sMiss.intervalDays !== 0 || !dueNow.some((c) => c.id === 'ECG-001') || dueNow.some((c) => c.id === 'ECG-002')) {
+      failures.push(`v3.5.0 SM-2 spaced repetition check failed: s1=${s1.intervalDays}, s2=${s2.intervalDays}, sMiss=${JSON.stringify(sMiss)}, due=${dueNow.map((c) => c.id).join(',')}`);
+    } else {
+      console.log(`PASS | v3.5.0 SM-2 Spaced Repetition (1d -> 3d -> reset 0d on miss; due queue verified)`);
     }
   }
 

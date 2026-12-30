@@ -17,6 +17,8 @@ import {
 import {
   TOP_100_ECG_CASES,
   TOP_100_TRACKS,
+  getDueAtlasCases,
+  getStudentAccuracyStats,
   type AtlasDifficulty,
   type Top100EcgCase,
   type Top100ProgressState
@@ -98,6 +100,8 @@ export const EcgTop100AtlasView: React.FC<EcgTop100AtlasViewProps> = ({
   }, [promotedCases, openFolderId, onlyMissed, query]);
 
   const masteredPct = Math.round((masteredSet.size / TOP_100_ECG_CASES.length) * 100);
+  const dueCases = useMemo(() => getDueAtlasCases(progress), [progress]);
+  const studentStats = useMemo(() => getStudentAccuracyStats(progress), [progress]);
 
   const handleRandomExam = () => {
     const pool = filteredBuiltIn.length >= 5 ? filteredBuiltIn : TOP_100_ECG_CASES;
@@ -172,7 +176,7 @@ export const EcgTop100AtlasView: React.FC<EcgTop100AtlasViewProps> = ({
           </button>
         </div>
 
-        {/* Minimal Single Mastery Bar */}
+        {/* Mastery Bar + Persistent Accuracy & Spaced-Repetition Due Launcher */}
         <div className="flex items-center gap-2 px-0.5">
           <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
             <div
@@ -182,7 +186,17 @@ export const EcgTop100AtlasView: React.FC<EcgTop100AtlasViewProps> = ({
           </div>
           <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
             {masteredSet.size}/{TOP_100_ECG_CASES.length}
+            {studentStats.accuracyPct !== null ? ` • ${studentStats.accuracyPct}%` : ''}
           </span>
+          {dueCases.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onStartRandomExam(dueCases.slice(0, 10))}
+              className="px-2 py-0.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold shrink-0 transition-colors"
+            >
+              Due ({dueCases.length})
+            </button>
+          )}
         </div>
       </div>
 

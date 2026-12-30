@@ -1,4 +1,4 @@
-import type { EcgConditionId } from '../services/ecgGeneratorService';
+import type { EcgConditionId, EcgLeadMorphologyOverride, StandardLeadName } from '../services/ecgGeneratorService';
 
 export type AtlasTrackId =
   | 'sinus_basics'
@@ -44,6 +44,10 @@ export interface Top100EcgCase {
   /** Optional calibration/speed note for technical edge cases */
   paperSpeedMmPerSec?: 25 | 50;
   overrideHr?: number;
+  overridePrMs?: number;
+  overrideQrsMs?: number;
+  overrideAxisLabel?: string;
+  perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
 }
 
 export const TOP_100_TRACKS: Top100AtlasTrack[] = [
@@ -195,41 +199,457 @@ const RAW_100_CASES: RawCaseTuple[] = [
   ['mixed_clinical', 'nsr', 'Basic', 'OSCE Final Check: Truly Normal 12-Lead ECG', 'اختبار الثقة: تخطيط طبيعي 100%', '30M • Healthy checkup, all 12 steps normal', 'One of the hardest skills in OSCE exams is confidently calling a completely normal ECG normal!', 'من أهم مهارات الامتحان العملي الثقة في تأكيد أن التخطيط سليم تماماً عند سلامة جميع الخطوات.', 'Routine / Reassure']
 ];
 
-export const TOP_100_ECG_CASES: Top100EcgCase[] = RAW_100_CASES.map((row, idx) => ({
-  id: `ECG-${String(idx + 1).padStart(3, '0')}`,
-  caseNumber: idx + 1,
-  trackId: row[0],
-  conditionId: row[1],
-  seed: 10000 + (idx + 1) * 7919,
-  difficulty: row[2],
-  titleEn: row[3],
-  titleAr: row[4],
-  patientInfo: row[5],
-  clinicalPearlEn: row[6],
-  clinicalPearlAr: row[7],
-  actionTag: row[8],
-  paperSpeedMmPerSec: row[9] ?? 25,
-  ...(typeof row[10] === 'number' ? { overrideHr: row[10] } : {})
-}));
+
+interface AtlasPhysiologicalOverride {
+  overrideHr?: number;
+  overridePrMs?: number;
+  overrideQrsMs?: number;
+  overrideAxisLabel?: string;
+  perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
+}
+
+// v3.5.0: True 12-lead physiological templates for all proxy cases in Top 100 Atlas
+export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> = {
+  'Sinus Tachycardia — Suspect Pulmonary Embolism': {
+    overrideHr: 118,
+    perLeadOverrides: {
+      I: { sScale: 2.3, abnormal: true, findingEn: 'Deep S wave (S1)', findingAr: 'موجة S عميقة في I' },
+      III: { qDepthMm: 2.8, tScale: -1.5, abnormal: true, findingEn: 'Q3 + T3 inversion', findingAr: 'موجة Q وانقلاب T في III' },
+      V1: { tScale: -1.3, abnormal: true, findingEn: 'RV strain T-inversion', findingAr: 'انقلاب T لإجهاد أيمن' },
+      V2: { tScale: -1.2, abnormal: true, findingEn: 'RV strain T-inversion', findingAr: 'انقلاب T لإجهاد أيمن' }
+    }
+  },
+  'Marked First-Degree AV Block (PR 300 ms)': { overridePrMs: 300 },
+  'Complete Heart Block — Inferior STEMI Complication': {
+    overrideHr: 38,
+    perLeadOverrides: {
+      II: { stMm: 2.6, abnormal: true, findingEn: 'Inferior ST elevation', findingAr: 'ارتفاع ST سفلي' },
+      III: { stMm: 3.2, abnormal: true, findingEn: 'Inferior ST elevation (III > II)', findingAr: 'ارتفاع ST سفلي واضح' },
+      aVF: { stMm: 2.8, abnormal: true, findingEn: 'Inferior ST elevation', findingAr: 'ارتفاع ST سفلي' },
+      I: { stMm: -1.2, abnormal: true, findingEn: 'Reciprocal ST depression', findingAr: 'هبوط انعكاسي' },
+      aVL: { stMm: -1.8, abnormal: true, findingEn: 'Reciprocal ST depression', findingAr: 'هبوط انعكاسي في aVL' }
+    }
+  },
+  'Complete Heart Block with Ventricular Escape': { overrideHr: 32, overrideQrsMs: 148 },
+  'LBBB with Left Axis Deviation': { overrideAxisLabel: 'Left Axis Deviation (-30° to -90°)', overrideQrsMs: 158 },
+  'LBBB + Chest Pain (Check Modified Sgarbossa!)': {
+    overrideQrsMs: 146,
+    perLeadOverrides: {
+      I: { stMm: 2.0, abnormal: true, findingEn: 'Concordant ST elevation (+2.0 mm)', findingAr: 'ارتفاع ST متوافق (+2.0 ملم)' },
+      V5: { stMm: 2.2, abnormal: true, findingEn: 'Concordant ST elevation (+2.2 mm)', findingAr: 'ارتفاع ST متوافق' },
+      V6: { stMm: 2.0, abnormal: true, findingEn: 'Concordant ST elevation (+2.0 mm)', findingAr: 'ارتفاع ST متوافق' },
+      V2: { stMm: 4.4, abnormal: true, findingEn: 'Excessive discordant ST/|S| > 0.25', findingAr: 'ارتفاع ST غير متناسب > 0.25' },
+      V3: { stMm: 4.2, abnormal: true, findingEn: 'Excessive discordant ST/|S| > 0.25', findingAr: 'ارتفاع ST غير متناسب > 0.25' }
+    }
+  },
+  'RBBB + Left Axis (Bifascicular Pattern)': { overrideAxisLabel: 'Left Axis Deviation (-30° to -90°)' },
+  'RBBB with Right Ventricular Strain': {
+    overrideAxisLabel: 'Right Axis Deviation (+90° to +180°)',
+    perLeadOverrides: {
+      V1: { rScale: 2.2, tScale: -1.7, abnormal: true, findingEn: 'Prominent R prime + deep T inversion', findingAr: 'موجة R بارزة مع انقلاب T عميق' },
+      V2: { tScale: -1.6, abnormal: true, findingEn: 'RV strain T-inversion', findingAr: 'انقلاب T إجهاد أيمن' },
+      V3: { tScale: -1.3, abnormal: true, findingEn: 'RV strain T-inversion', findingAr: 'انقلاب T إجهاد أيمن' }
+    }
+  },
+  'Hyperacute Anterior STEMI (Early LAD)': {
+    perLeadOverrides: {
+      V2: { stMm: 1.8, tScale: 2.6, abnormal: true, findingEn: 'Towering hyperacute T wave', findingAr: 'موجة T فائقة الحدة' },
+      V3: { stMm: 2.0, tScale: 2.8, abnormal: true, findingEn: 'Towering hyperacute T wave', findingAr: 'موجة T فائقة الحدة' },
+      V4: { stMm: 1.6, tScale: 2.4, abnormal: true, findingEn: 'Hyperacute T wave', findingAr: 'موجة T فائقة الحدة' }
+    }
+  },
+  'Extensive Anterolateral STEMI (Proximal LAD)': {
+    perLeadOverrides: {
+      I: { stMm: 2.2, abnormal: true, findingEn: 'High lateral ST elevation', findingAr: 'ارتفاع ST جانبي علوي' },
+      aVL: { stMm: 2.6, abnormal: true, findingEn: 'High lateral ST elevation', findingAr: 'ارتفاع ST جانبي علوي' },
+      V1: { stMm: 2.4, abnormal: true, findingEn: 'Septal ST elevation', findingAr: 'ارتفاع ST حاجزي' },
+      V2: { stMm: 3.8, abnormal: true, findingEn: 'Anterior ST elevation', findingAr: 'ارتفاع ST أمامي' },
+      V3: { stMm: 4.0, abnormal: true, findingEn: 'Anterior ST elevation', findingAr: 'ارتفاع ST أمامي' },
+      V4: { stMm: 3.6, abnormal: true, findingEn: 'Anterior ST elevation', findingAr: 'ارتفاع ST أمامي' },
+      V5: { stMm: 2.8, abnormal: true, findingEn: 'Lateral ST elevation', findingAr: 'ارتفاع ST جانبي' },
+      V6: { stMm: 2.4, abnormal: true, findingEn: 'Lateral ST elevation', findingAr: 'ارتفاع ST جانبي' },
+      II: { stMm: -1.4, abnormal: true, findingEn: 'Reciprocal inferior depression', findingAr: 'هبوط انعكاسي سفلي' },
+      III: { stMm: -2.2, abnormal: true, findingEn: 'Reciprocal inferior depression', findingAr: 'هبوط انعكاسي سفلي' },
+      aVF: { stMm: -1.8, abnormal: true, findingEn: 'Reciprocal inferior depression', findingAr: 'هبوط انعكاسي سفلي' }
+    }
+  },
+  'Inferior STEMI with Reciprocal aVL Depression': {
+    perLeadOverrides: {
+      II: { stMm: 2.2, abnormal: true, findingEn: 'Inferior ST elevation', findingAr: 'ارتفاع ST سفلي' },
+      III: { stMm: 3.4, abnormal: true, findingEn: 'Inferior ST elevation (III > II)', findingAr: 'ارتفاع ST سفلي (III > II)' },
+      aVF: { stMm: 2.8, abnormal: true, findingEn: 'Inferior ST elevation', findingAr: 'ارتفاع ST سفلي' },
+      I: { stMm: -1.4, abnormal: true, findingEn: 'Reciprocal depression', findingAr: 'هبوط انعكاسي' },
+      aVL: { stMm: -2.4, abnormal: true, findingEn: 'Deep reciprocal aVL depression', findingAr: 'هبوط انعكاسي عميق في aVL' }
+    }
+  },
+  'High Lateral STEMI (LCx / Diagonal)': {
+    perLeadOverrides: {
+      I: { stMm: 2.6, abnormal: true, findingEn: 'High lateral ST elevation', findingAr: 'ارتفاع ST جانبي علوي' },
+      aVL: { stMm: 3.0, abnormal: true, findingEn: 'High lateral ST elevation', findingAr: 'ارتفاع ST جانبي علوي' },
+      V1: { stMm: 0, abnormal: false },
+      V2: { stMm: 0, abnormal: false },
+      V3: { stMm: 0, abnormal: false },
+      V4: { stMm: 0, abnormal: false },
+      III: { stMm: -2.4, abnormal: true, findingEn: 'Reciprocal III depression', findingAr: 'هبوط انعكاسي في III' },
+      aVF: { stMm: -1.8, abnormal: true, findingEn: 'Reciprocal aVF depression', findingAr: 'هبوط انعكاسي في aVF' }
+    }
+  },
+  'Inferoposterior STEMI (RCA / LCx)': {
+    perLeadOverrides: {
+      II: { stMm: 2.6, abnormal: true, findingEn: 'Inferior ST elevation', findingAr: 'ارتفاع ST سفلي' },
+      III: { stMm: 3.2, abnormal: true, findingEn: 'Inferior ST elevation', findingAr: 'ارتفاع ST سفلي' },
+      aVF: { stMm: 2.8, abnormal: true, findingEn: 'Inferior ST elevation', findingAr: 'ارتفاع ST سفلي' },
+      V1: { stMm: -1.8, rScale: 1.9, abnormal: true, findingEn: 'Posterior mirror depression + tall R', findingAr: 'هبوط مرآوي خلفي مع R عالية' },
+      V2: { stMm: -2.4, rScale: 2.0, abnormal: true, findingEn: 'Posterior mirror depression + tall R', findingAr: 'هبوط مرآوي خلفي مع R عالية' },
+      V3: { stMm: -2.0, rScale: 1.6, abnormal: true, findingEn: 'Posterior mirror depression', findingAr: 'هبوط مرآوي خلفي' }
+    }
+  },
+  'Wellens Syndrome Pattern (Critical LAD)': {
+    perLeadOverrides: {
+      V1: { stMm: 0, tScale: -0.6, abnormal: false },
+      V2: { stMm: 0.2, tScale: -2.4, abnormal: true, findingEn: 'Deep symmetric Wellens T inversion', findingAr: 'انقلاب T عميق متماثل (ويلنز)' },
+      V3: { stMm: 0.2, tScale: -2.6, abnormal: true, findingEn: 'Deep symmetric Wellens T inversion', findingAr: 'انقلاب T عميق متماثل (ويلنز)' },
+      V4: { stMm: 0, tScale: -1.5, abnormal: true, findingEn: 'Symmetric T inversion', findingAr: 'انقلاب T متماثل' },
+      II: { stMm: 0, abnormal: false },
+      III: { stMm: 0, abnormal: false },
+      aVF: { stMm: 0, abnormal: false }
+    }
+  },
+  'De Winter T-Wave Equivalent (Proximal LAD)': {
+    perLeadOverrides: {
+      aVR: { stMm: 1.2, abnormal: true, findingEn: 'Reciprocal aVR ST elevation', findingAr: 'ارتفاع ST في aVR' },
+      V1: { stMm: -1.6, tScale: 2.2, abnormal: true, findingEn: 'Upsloping ST depr + peaked T', findingAr: 'هبوط ST صاعد مع T عالية' },
+      V2: { stMm: -2.4, tScale: 2.8, abnormal: true, findingEn: 'De Winter upsloping ST depr + tall T', findingAr: 'مكافئ دي وينتر في V2' },
+      V3: { stMm: -2.4, tScale: 2.8, abnormal: true, findingEn: 'De Winter upsloping ST depr + tall T', findingAr: 'مكافئ دي وينتر في V3' },
+      V4: { stMm: -1.8, tScale: 2.3, abnormal: true, findingEn: 'Upsloping ST depr + tall T', findingAr: 'هبوط ST صاعد مع T عالية' },
+      II: { stMm: 0, abnormal: false },
+      III: { stMm: 0, abnormal: false },
+      aVF: { stMm: 0, abnormal: false }
+    }
+  },
+  'Isolated Posterior STEMI (Obtain V7-V9)': {
+    perLeadOverrides: {
+      V1: { stMm: -2.0, rScale: 2.2, sScale: 0.35, tScale: 1.4, abnormal: true, findingEn: 'Tall R + horizontal ST depression', findingAr: 'R عالية + هبوط ST أفقي' },
+      V2: { stMm: -2.6, rScale: 2.3, sScale: 0.35, tScale: 1.5, abnormal: true, findingEn: 'Tall R + horizontal ST depression', findingAr: 'R عالية + هبوط ST أفقي' },
+      V3: { stMm: -2.2, rScale: 1.8, tScale: 1.3, abnormal: true, findingEn: 'Horizontal ST depression', findingAr: 'هبوط ST أفقي' },
+      V4: { stMm: 0, abnormal: false },
+      II: { stMm: 0, abnormal: false },
+      III: { stMm: 0, abnormal: false },
+      aVF: { stMm: 0, abnormal: false }
+    }
+  },
+  'Left Main / 3-Vessel Pattern (aVR Elevation)': {
+    perLeadOverrides: {
+      aVR: { stMm: 2.2, abnormal: true, findingEn: 'Marked aVR ST elevation (+2.2 mm)', findingAr: 'ارتفاع ST بارز في aVR' },
+      V1: { stMm: 1.0, abnormal: true, findingEn: 'Mild V1 ST elevation (< aVR)', findingAr: 'ارتفاع خفيف في V1 أقل من aVR' },
+      I: { stMm: -1.6, abnormal: true, findingEn: 'Diffuse subendocardial depression', findingAr: 'هبوط إقفاري منتشر' },
+      II: { stMm: -1.8, abnormal: true, findingEn: 'Diffuse subendocardial depression', findingAr: 'هبوط إقفاري منتشر' },
+      aVF: { stMm: -1.6, abnormal: true, findingEn: 'Diffuse subendocardial depression', findingAr: 'هبوط إقفاري منتشر' },
+      V2: { stMm: -1.4, abnormal: true },
+      V3: { stMm: -2.0, abnormal: true },
+      V4: { stMm: -2.2, abnormal: true },
+      V5: { stMm: -2.2, abnormal: true },
+      V6: { stMm: -1.8, abnormal: true }
+    }
+  },
+  'Acute Inferior STEMI + 1st-Degree AV Block': { overridePrMs: 245 },
+  'Subacute Anterior STEMI (Developing Q-Waves)': {
+    perLeadOverrides: {
+      V1: { stMm: 1.5, qDepthMm: 3.5, tScale: -1.3, abnormal: true, findingEn: 'Pathological Q + persistent ST + inverted T', findingAr: 'Q مرضية + ST مرتفع + انقلاب T' },
+      V2: { stMm: 2.0, qDepthMm: 4.5, tScale: -1.5, abnormal: true, findingEn: 'Pathological Q + inverted T', findingAr: 'Q مرضية + انقلاب T' },
+      V3: { stMm: 1.8, qDepthMm: 4.0, tScale: -1.4, abnormal: true, findingEn: 'Pathological Q + inverted T', findingAr: 'Q مرضية + انقلاب T' },
+      V4: { stMm: 1.2, qDepthMm: 3.0, tScale: -1.2, abnormal: true, findingEn: 'Developing Q wave', findingAr: 'موجة Q مرضية' }
+    }
+  },
+  'Benign Early Repolarization (BER)': {
+    overrideHr: 62,
+    perLeadOverrides: {
+      V3: { stMm: 1.4, tScale: 1.7, abnormal: true, findingEn: 'Concave J-point elevation + tall T', findingAr: 'ارتفاع نقطة J مقعر مع T عالية' },
+      V4: { stMm: 1.5, tScale: 1.8, abnormal: true, findingEn: 'J-point elevation (BER)', findingAr: 'إعادة استقطاب مبكرة حميدة' },
+      V5: { stMm: 1.0, tScale: 1.6, abnormal: true, findingEn: 'ST/T < 0.25 (benign)', findingAr: 'نسبة ST/T أقل من 0.25' },
+      V6: { stMm: 0.5, tScale: 1.5, abnormal: false }
+    }
+  },
+  'Left Ventricular Hypertrophy (LVH) Voltage': {
+    overrideQrsMs: 96,
+    overrideAxisLabel: 'Left Axis Deviation (-30° to -90°)',
+    perLeadOverrides: {
+      V1: { sScale: 2.3, rScale: 0.5, stMm: 0.4, tScale: 0.8, abnormal: true, findingEn: 'Deep S wave (LVH voltage)', findingAr: 'موجة S عميقة (فولتية LVH)' },
+      V2: { sScale: 2.4, rScale: 0.6, stMm: 0.6, tScale: 0.9, abnormal: true, findingEn: 'Deep S wave', findingAr: 'موجة S عميقة' },
+      aVL: { rScale: 2.1, abnormal: true, findingEn: 'Tall R in aVL (>=11 mm)', findingAr: 'موجة R عالية في aVL' },
+      V5: { rScale: 2.3, stMm: 0, tScale: 0.8, abnormal: true, findingEn: 'Tall R wave (Sokolow-Lyon >=35 mm)', findingAr: 'موجة R طويلة (سوكولو-ليون >=35)' },
+      V6: { rScale: 2.1, stMm: 0, tScale: 0.8, abnormal: true, findingEn: 'Tall R wave', findingAr: 'موجة R طويلة' }
+    }
+  },
+  'LVH with Secondary Lateral Strain Pattern': {
+    overrideQrsMs: 100,
+    overrideAxisLabel: 'Left Axis Deviation (-30° to -90°)',
+    perLeadOverrides: {
+      V1: { sScale: 2.3, rScale: 0.5, stMm: 0.6, tScale: 0.9, abnormal: true },
+      V2: { sScale: 2.4, rScale: 0.6, stMm: 0.8, tScale: 1.0, abnormal: true },
+      I: { rScale: 1.8, stMm: -1.4, tScale: -1.5, abnormal: true, findingEn: 'Lateral strain ST depr + T inv', findingAr: 'إجهاد جانبي في I' },
+      aVL: { rScale: 2.1, stMm: -1.6, tScale: -1.6, abnormal: true, findingEn: 'Lateral strain ST depr + T inv', findingAr: 'إجهاد جانبي في aVL' },
+      V5: { rScale: 2.3, stMm: -1.6, tScale: -1.7, abnormal: true, findingEn: 'Tall R + asymmetric strain T inv', findingAr: 'R طويلة مع إجهاد جانبي' },
+      V6: { rScale: 2.1, stMm: -1.5, tScale: -1.6, abnormal: true, findingEn: 'Tall R + asymmetric strain T inv', findingAr: 'R طويلة مع إجهاد جانبي' }
+    }
+  },
+  'Right Ventricular Hypertrophy (RVH) + RAD': {
+    overrideQrsMs: 94,
+    overrideAxisLabel: 'Right Axis Deviation (+90° to +180°)',
+    perLeadOverrides: {
+      V1: { rScale: 2.6, sScale: 0.2, tScale: -1.5, stMm: -0.9, abnormal: true, findingEn: 'Dominant R in V1 + RV strain', findingAr: 'موجة R سائدة في V1 مع إجهاد أيمن' },
+      V2: { rScale: 1.6, tScale: -1.3, stMm: -0.8, abnormal: true },
+      V5: { sScale: 2.2, rScale: 0.7, abnormal: true, findingEn: 'Deep lateral S wave', findingAr: 'موجة S جانبية عميقة' },
+      V6: { sScale: 2.3, rScale: 0.6, abnormal: true, findingEn: 'Deep lateral S wave', findingAr: 'موجة S جانبية عميقة' }
+    }
+  },
+  'Right Atrial Enlargement (P Pulmonale)': {
+    overrideAxisLabel: 'Right Axis Deviation (+90° to +180°)',
+    perLeadOverrides: {
+      II: { abnormal: true, findingEn: 'Tall peaked P wave (> 2.5 mm)', findingAr: 'موجة P عالية ومؤتفة (> 2.5 ملم)' },
+      III: { abnormal: true, findingEn: 'Tall peaked P wave', findingAr: 'موجة P عالية ومؤتفة' },
+      aVF: { abnormal: true, findingEn: 'Tall peaked P wave', findingAr: 'موجة P عالية ومؤتفة' }
+    }
+  },
+  'Left Atrial Enlargement (P Mitrale)': {
+    overridePrMs: 185,
+    perLeadOverrides: {
+      II: { abnormal: true, findingEn: 'Broad notched P wave (> 120 ms)', findingAr: 'موجة P عريضة مشقوقة (> 120 ms)' },
+      V1: { abnormal: true, findingEn: 'Deep negative terminal P in V1', findingAr: 'جزء نهائي سالب عميق في V1' }
+    }
+  },
+  'Severe Hyperkalemia (Flat P + Wide QRS)': {
+    overrideQrsMs: 146,
+    overridePrMs: 230,
+    perLeadOverrides: {
+      V2: { tScale: 2.4, abnormal: true, findingEn: 'Wide QRS + towering peaked T', findingAr: 'QRS عريض + T مؤتفة ضخمة' },
+      V3: { tScale: 2.5, abnormal: true, findingEn: 'Wide QRS + towering peaked T', findingAr: 'QRS عريض + T مؤتفة ضخمة' },
+      V4: { tScale: 2.2, abnormal: true }
+    }
+  },
+  'Life-Threatening Hyperkalemia (Sine-Wave Risk)': {
+    overrideQrsMs: 182,
+    perLeadOverrides: {
+      V2: { tScale: 2.8, pPresent: false, abnormal: true, findingEn: 'Absent P + sine-wave widening', findingAr: 'غياب P واتساع شديد نحو الموجة الجيبية' },
+      V3: { tScale: 2.8, pPresent: false, abnormal: true },
+      II: { pPresent: false, abnormal: true }
+    }
+  },
+  'Hypocalcemia — Prolonged QTc (Long ST)': {
+    perLeadOverrides: {
+      V2: { stMm: 0, tScale: 0.9, abnormal: true, findingEn: 'Prolonged flat ST segment (long QTc)', findingAr: 'تطاول قطعة ST المسطحة' },
+      V3: { stMm: 0, tScale: 0.9, abnormal: true },
+      V4: { stMm: 0, tScale: 0.9, abnormal: true }
+    }
+  },
+  'Hypercalcemia — Shortened QTc': {
+    overrideHr: 78,
+    perLeadOverrides: {
+      V2: { stMm: 0.2, tScale: 1.1, abnormal: true, findingEn: 'Shortened QTc (< 350 ms)', findingAr: 'قصر واضح في QTc' }
+    }
+  },
+  'Digoxin Effect ("Salvador Dali" ST Scoop)': {
+    perLeadOverrides: {
+      II: { stMm: -1.4, tScale: 0.3, abnormal: true, findingEn: 'Scooped ST depression', findingAr: 'تقعر ST الملعقي' },
+      V4: { stMm: -1.8, tScale: 0.3, abnormal: true, findingEn: 'Downsloping ST scoop', findingAr: 'هبوط ST ملعقي (ديجوكسين)' },
+      V5: { stMm: -2.0, tScale: 0.25, abnormal: true, findingEn: 'Downsloping ST scoop', findingAr: 'هبوط ST ملعقي (ديجوكسين)' },
+      V6: { stMm: -1.8, tScale: 0.25, abnormal: true, findingEn: 'Downsloping ST scoop', findingAr: 'هبوط ST ملعقي (ديجوكسين)' }
+    }
+  },
+  'TCA Overdose (Wide QRS + Terminal R in aVR)': {
+    overrideHr: 132,
+    overrideQrsMs: 144,
+    perLeadOverrides: {
+      aVR: { rScale: 2.4, sScale: 0.2, abnormal: true, findingEn: 'Prominent terminal R > 3 mm in aVR', findingAr: 'موجة R نهائية بارزة > 3 ملم في aVR' }
+    }
+  },
+  'Brugada Type 1 Pattern (Coved V1-V2)': {
+    perLeadOverrides: {
+      V1: { stMm: 2.8, tScale: -1.7, abnormal: true, findingEn: 'Coved ST >= 2 mm + inverted T', findingAr: 'ارتفاع ST مقوّس >= 2 ملم مع T مقلوبة' },
+      V2: { stMm: 2.6, tScale: -1.6, abnormal: true, findingEn: 'Coved ST >= 2 mm + inverted T', findingAr: 'ارتفاع ST مقوّس >= 2 ملم مع T مقلوبة' },
+      V3: { stMm: 0, tScale: 1.0, abnormal: false },
+      V4: { stMm: 0, tScale: 1.0, abnormal: false },
+      II: { stMm: 0, abnormal: false },
+      III: { stMm: 0, abnormal: false },
+      aVF: { stMm: 0, abnormal: false }
+    }
+  },
+  'LA-RA Limb Lead Reversal (Check aVR!)': {
+    perLeadOverrides: {
+      I: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Inverted QRS & T in Lead I', findingAr: 'انقلاب كامل في الليد I' },
+      aVR: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Positive QRS & T in aVR (Lead Reversal!)', findingAr: 'إيجابية غير طبيعية في aVR (تبديل أقطاب)' }
+    }
+  },
+  'Dextrocardia (Inverted I + Reverse V1-V6)': {
+    perLeadOverrides: {
+      I: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Inverted Lead I', findingAr: 'انقلاب الليد I' },
+      aVR: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Positive aVR', findingAr: 'إيجابية aVR' },
+      V1: { rScale: 1.6, sScale: 0.4, abnormal: true, findingEn: 'Reverse R progression (tallest in V1)', findingAr: 'تدرج R معكوس' },
+      V4: { rScale: 0.5, abnormal: true },
+      V5: { rScale: 0.3, abnormal: true },
+      V6: { rScale: 0.2, abnormal: true, findingEn: 'Tiny QRS in V6 (Dextrocardia)', findingAr: 'ضآلة QRS في V6 (قلب يميني)' }
+    }
+  },
+  'Acute Pulmonary Embolism (S1Q3T3 + Tachy)': {
+    overrideHr: 118,
+    perLeadOverrides: {
+      I: { sScale: 2.5, abnormal: true, findingEn: 'Deep S in Lead I (S1)', findingAr: 'S عميقة في I' },
+      III: { qDepthMm: 3.2, tScale: -1.7, abnormal: true, findingEn: 'Q3 + inverted T3', findingAr: 'Q3 مع انقلاب T3' },
+      V1: { tScale: -1.4, abnormal: true, findingEn: 'RV strain T-inversion', findingAr: 'إجهاد بطين أيمن' },
+      V2: { tScale: -1.3, abnormal: true },
+      V3: { tScale: -1.2, abnormal: true }
+    }
+  },
+  'Ventricular Paced Rhythm (VVI Pacemaker)': {
+    overrideHr: 70,
+    overrideQrsMs: 160,
+    perLeadOverrides: {
+      V1: { sScale: 1.6, pPresent: false, abnormal: true, findingEn: 'Paced wide LBBB-like QS', findingAr: 'مركب محفّز عريض يشبه LBBB' },
+      V6: { rScale: 1.4, pPresent: false, abnormal: true }
+    }
+  },
+  'Hypothermia — Osborn (J) Waves & Bradycardia': {
+    overrideHr: 42,
+    perLeadOverrides: {
+      V3: { stMm: 2.0, tScale: 1.2, abnormal: true, findingEn: 'Osborn (J) wave elevation', findingAr: 'موجة أوزبورن (J)' },
+      V4: { stMm: 2.2, tScale: 1.2, abnormal: true, findingEn: 'Osborn (J) wave elevation', findingAr: 'موجة أوزبورن (J)' },
+      V5: { stMm: 1.8, tScale: 1.1, abnormal: true, findingEn: 'Osborn (J) wave', findingAr: 'موجة أوزبورن (J)' },
+      II: { stMm: 1.4, abnormal: true }
+    }
+  },
+  'Old Anterior MI (Pathological Q Waves)': {
+    perLeadOverrides: {
+      V1: { stMm: 0, qDepthMm: 4.0, rScale: 0.25, tScale: -0.6, abnormal: true, findingEn: 'Pathological Q + isoelectric ST', findingAr: 'موجة Q مرضية مع ST مستقر' },
+      V2: { stMm: 0, qDepthMm: 4.8, rScale: 0.25, tScale: -0.8, abnormal: true, findingEn: 'Pathological Q + isoelectric ST', findingAr: 'موجة Q مرضية مع ST مستقر' },
+      V3: { stMm: 0, qDepthMm: 4.5, rScale: 0.3, tScale: -0.8, abnormal: true, findingEn: 'Pathological Q + isoelectric ST', findingAr: 'موجة Q مرضية مع ST مستقر' },
+      V4: { stMm: 0, qDepthMm: 3.4, rScale: 0.4, abnormal: true, findingEn: 'Pathological Q wave', findingAr: 'موجة Q مرضية' },
+      II: { stMm: 0, abnormal: false },
+      III: { stMm: 0, abnormal: false },
+      aVF: { stMm: 0, abnormal: false }
+    }
+  },
+  'OSCE Final Trap: Pseudonormalization / Sine Wave': {
+    overrideHr: 110,
+    overrideQrsMs: 175,
+    perLeadOverrides: {
+      V2: { tScale: 2.6, pPresent: false, abnormal: true, findingEn: 'Extreme QRS widening (hyperkalemia mimic)', findingAr: 'اتساع شديد لـ QRS يحاكي VTach' },
+      V3: { tScale: 2.6, pPresent: false, abnormal: true }
+    }
+  }
+};
+
+export const TOP_100_ECG_CASES: Top100EcgCase[] = RAW_100_CASES.map((row, idx) => {
+  const phys = ATLAS_PROXY_MORPHOLOGY[row[3]];
+  const resolvedHr = typeof row[10] === 'number' ? row[10] : phys?.overrideHr;
+  return {
+    id: `ECG-${String(idx + 1).padStart(3, '0')}`,
+    caseNumber: idx + 1,
+    trackId: row[0],
+    conditionId: row[1],
+    seed: 10000 + (idx + 1) * 7919,
+    difficulty: row[2],
+    titleEn: row[3],
+    titleAr: row[4],
+    patientInfo: row[5],
+    clinicalPearlEn: row[6],
+    clinicalPearlAr: row[7],
+    actionTag: row[8],
+    paperSpeedMmPerSec: row[9] ?? 25,
+    ...(typeof resolvedHr === 'number' ? { overrideHr: resolvedHr } : {}),
+    ...(typeof phys?.overridePrMs === 'number' ? { overridePrMs: phys.overridePrMs } : {}),
+    ...(typeof phys?.overrideQrsMs === 'number' ? { overrideQrsMs: phys.overrideQrsMs } : {}),
+    ...(phys?.overrideAxisLabel ? { overrideAxisLabel: phys.overrideAxisLabel } : {}),
+    ...(phys?.perLeadOverrides ? { perLeadOverrides: phys.perLeadOverrides } : {})
+  };
+});
 
 const ATLAS_PROGRESS_KEY = 'umedt_top100_progress_v1';
+
+export interface EcgCaseSpacedStats {
+  attempts: number;
+  correct: number;
+  streak: number;
+  intervalDays: number;
+  lastReviewedAt: string;
+  nextReviewAt: string;
+}
 
 export interface Top100ProgressState {
   masteredIds: string[];
   missedIds: string[];
+  caseStats?: Record<string, EcgCaseSpacedStats>;
+}
+
+const SM2_INTERVALS_DAYS = [1, 3, 7, 14, 30];
+
+export function computeNextSpacedStats(
+  prev: EcgCaseSpacedStats | undefined,
+  passed: boolean,
+  nowMs: number = Date.now()
+): EcgCaseSpacedStats {
+  const attempts = (prev?.attempts ?? 0) + 1;
+  const correct = (prev?.correct ?? 0) + (passed ? 1 : 0);
+  const streak = passed ? (prev?.streak ?? 0) + 1 : 0;
+  const intervalDays = passed
+    ? SM2_INTERVALS_DAYS[Math.min(streak - 1, SM2_INTERVALS_DAYS.length - 1)]
+    : 0;
+  const nowIso = new Date(nowMs).toISOString();
+  const nextMs = passed ? nowMs + intervalDays * 86_400_000 : nowMs;
+  return {
+    attempts,
+    correct,
+    streak,
+    intervalDays,
+    lastReviewedAt: nowIso,
+    nextReviewAt: new Date(nextMs).toISOString()
+  };
+}
+
+export function getDueAtlasCases(
+  progress: Top100ProgressState,
+  nowMs: number = Date.now()
+): Top100EcgCase[] {
+  const missedSet = new Set(progress.missedIds);
+  const stats = progress.caseStats || {};
+  return TOP_100_ECG_CASES.filter((c) => {
+    if (missedSet.has(c.id)) return true;
+    const st = stats[c.id];
+    if (!st) return false;
+    const dueMs = Date.parse(st.nextReviewAt);
+    return Number.isFinite(dueMs) && dueMs <= nowMs;
+  });
+}
+
+export function getStudentAccuracyStats(progress: Top100ProgressState): {
+  totalAttempts: number;
+  totalCorrect: number;
+  accuracyPct: number | null;
+  dueCount: number;
+} {
+  const stats = Object.values(progress.caseStats || {});
+  const totalAttempts = stats.reduce((s, x) => s + (x.attempts || 0), 0);
+  const totalCorrect = stats.reduce((s, x) => s + (x.correct || 0), 0);
+  const accuracyPct = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : null;
+  return {
+    totalAttempts,
+    totalCorrect,
+    accuracyPct,
+    dueCount: getDueAtlasCases(progress).length
+  };
 }
 
 export function loadTop100Progress(): Top100ProgressState {
   try {
     const raw = window.localStorage.getItem(ATLAS_PROGRESS_KEY);
-    if (!raw) return { masteredIds: [], missedIds: [] };
+    if (!raw) return { masteredIds: [], missedIds: [], caseStats: {} };
     const parsed = JSON.parse(raw) as Partial<Top100ProgressState>;
     return {
       masteredIds: Array.isArray(parsed.masteredIds) ? parsed.masteredIds : [],
-      missedIds: Array.isArray(parsed.missedIds) ? parsed.missedIds : []
+      missedIds: Array.isArray(parsed.missedIds) ? parsed.missedIds : [],
+      caseStats: parsed.caseStats && typeof parsed.caseStats === 'object' ? parsed.caseStats : {}
     };
   } catch {
-    return { masteredIds: [], missedIds: [] };
+    return { masteredIds: [], missedIds: [], caseStats: {} };
   }
 }
 
@@ -243,9 +663,14 @@ export function recordTop100Outcome(caseId: string, passed: boolean): Top100Prog
   } else {
     missed.add(caseId);
   }
+  const nextStats: Record<string, EcgCaseSpacedStats> = {
+    ...(cur.caseStats || {}),
+    [caseId]: computeNextSpacedStats(cur.caseStats?.[caseId], passed)
+  };
   const next: Top100ProgressState = {
     masteredIds: Array.from(mastered),
-    missedIds: Array.from(missed)
+    missedIds: Array.from(missed),
+    caseStats: nextStats
   };
   try {
     window.localStorage.setItem(ATLAS_PROGRESS_KEY, JSON.stringify(next));

@@ -1002,7 +1002,11 @@ export function buildEcgGuidedSessionFromAtlasCase(atlasCase: Top100EcgCase): Ec
     atlasTitleEn: atlasCase.titleEn,
     actionTag: atlasCase.actionTag,
     paperSpeedMmPerSec: atlasCase.paperSpeedMmPerSec,
-    overrideHr: atlasCase.overrideHr
+    overrideHr: atlasCase.overrideHr,
+    overridePrMs: atlasCase.overridePrMs,
+    overrideQrsMs: atlasCase.overrideQrsMs,
+    overrideAxisLabel: atlasCase.overrideAxisLabel,
+    perLeadOverrides: atlasCase.perLeadOverrides
   });
   return {
     ...session,
