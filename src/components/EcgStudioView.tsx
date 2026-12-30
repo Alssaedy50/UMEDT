@@ -46,7 +46,8 @@ import {
 ,
   GraduationCap
 ,
-  ClipboardCheck
+  ClipboardCheck,
+  Folder
 } from 'lucide-react';
 import {
   ECG_CONDITIONS,
@@ -70,6 +71,7 @@ import {
 } from '../services/ecgImageAnalyzerService';
 import {
   buildEcgAiPrompt,
+  buildEcgCaseJsonExport,
   deleteEcgCaseWithMediaAsync,
   loadCustomEcgTracks,
   addCustomEcgTrack,
@@ -332,15 +334,16 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [bankDetailViewMode, setBankDetailViewMode] = useState<'digital' | 'photo'>('digital');
   const [bankPerLeadExpanded, setBankPerLeadExpanded] = useState(false);
 
-  // Prompt Generator & JSON Importer modals
-  const [showPromptModal, setShowPromptModal] = useState(false);
-  const [promptMode, setPromptMode] = useState<'photo_twin' | 'topic_pack'>('photo_twin');
-  const [promptTopic, setPromptTopic] = useState('');
-  const [promptCount, setPromptCount] = useState<number>(1);
-  const [promptDifficulty, setPromptDifficulty] = useState<'foundational' | 'clinical' | 'osce_hard'>('clinical');
-  const [promptDetailLevel, setPromptDetailLevel] = useState<'standard' | 'consultant'>('consultant');
+  // Unified Prompt & JSON Importer modal
   const [showImportModal, setShowImportModal] = useState(false);
+  const [importModalTab, setImportModalTab] = useState<'prompt' | 'import'>('prompt');
+  const [promptSource, setPromptSource] = useState<'auto' | 'photos' | 'syllabus'>('auto');
+  const [promptCount, setPromptCount] = useState<'all' | number>('all');
+  const [promptDetailLevel, setPromptDetailLevel] = useState<'standard' | 'consultant'>('standard');
+  const [promptNotes, setPromptNotes] = useState('');
   const [importText, setImportText] = useState('');
+  const [importFolderName, setImportFolderName] = useState('');
+  const [openImportedFolderId, setOpenImportedFolderId] = useState<string | null>(null);
 
   // Dynamic Drill state + Rapid OSCE timer
   const [question, setQuestion] = useState(() => generateDynamicEcgQuestion('rhythm_id'));
@@ -496,6 +499,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
   const promotedBankCases = useMemo(
     () => savedCases.filter((c) => Boolean(c.inTrainingBank)),
+    [savedCases]
+  );
+  const quarantinedImportedCases = useMemo(
+    () => savedCases.filter((c) => !c.inTrainingBank),
     [savedCases]
   );
   const bankConditionCases = promotedBankCases;
@@ -880,42 +887,83 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
-      const { cases, errors } = parseEcgCaseXml(text);
+      const baseFolderName = file.name.replace(/\.(json|xml)$/i, '').replace(/[_-]+/g, ' ').trim();
+      const trimmed = text.trim();
+      const isXml = trimmed.startsWith('<');
+      const { cases, errors } = isXml
+        ? parseEcgCaseXml(trimmed)
+        : parseImportedEcgJson(trimmed, importFolderName.trim() || baseFolderName);
       if (cases.length === 0) {
-        showToast(errors[0] || 'No valid ECG cases found in XML file', 'info');
+        showToast(errors[0] || 'No valid ECG cases found', 'info');
         return;
       }
+      const groupName = importFolderName.trim() || cases[0]?.importGroupName || (cases.length >= 2 ? baseFolderName : undefined);
+      const groupId = groupName ? `pack-${Date.now()}` : undefined;
       let next = loadSavedEcgCases();
       for (const c of cases) {
-        next = await saveEcgCaseWithMediaAsync(c);
+        const withFolder = groupName
+          ? { ...c, importGroupId: c.importGroupId || groupId, importGroupName: c.importGroupName || groupName }
+          : c;
+        next = await saveEcgCaseWithMediaAsync(withFolder);
       }
       setSavedCases(next);
+      setImportText('');
+      setImportFolderName('');
+      setShowImportModal(false);
       setStudioTab('bank');
-      showToast(`Imported ${cases.length} complete ECG XML case(s) into Bank`, 'success');
+      setBankSubTab('saved');
+      showToast(`Imported ${cases.length}`, 'success');
     } catch {
-      showToast('Unable to read XML file', 'info');
+      showToast('Unable to read file', 'info');
+    }
+  };
+
+  const handleExportCaseJson = async (targetCase: SavedEcgCase) => {
+    try {
+      const jsonStr = buildEcgCaseJsonExport([targetCase], targetCase.titleEn);
+      const safeName = (targetCase.titleEn || targetCase.id)
+        .replace(/[^a-z0-9_-]+/gi, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 48) || 'ecg_case';
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeName}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('Exported JSON', 'success');
+    } catch {
+      showToast('Export failed', 'info');
     }
   };
 
   const handleImportJsonSubmit = async () => {
     const trimmed = importText.trim();
     const isXml = trimmed.startsWith('<');
+    const folderOverride = importFolderName.trim() || undefined;
     const { cases, errors } = isXml
       ? parseEcgCaseXml(trimmed)
-      : parseImportedEcgJson(trimmed);
+      : parseImportedEcgJson(trimmed, folderOverride);
     if (cases.length === 0) {
-      showToast(errors[0] || `No valid ECG cases found in ${isXml ? 'XML' : 'JSON'}`, 'info');
+      showToast(errors[0] || 'No valid ECG cases found', 'info');
       return;
     }
     let next = loadSavedEcgCases();
+    const sharedGroupId = folderOverride ? `pack-${Date.now()}` : undefined;
     for (const c of cases) {
-      next = await saveEcgCaseWithMediaAsync(c);
+      const withFolder = folderOverride
+        ? { ...c, importGroupId: c.importGroupId || sharedGroupId, importGroupName: folderOverride }
+        : c;
+      next = await saveEcgCaseWithMediaAsync(withFolder);
     }
     setSavedCases(next);
     setImportText('');
+    setImportFolderName('');
     setShowImportModal(false);
     setStudioTab('bank');
-    showToast(`Imported ${cases.length} ECG case(s) into Bank`, 'success');
+    setBankSubTab('saved');
+    showToast(`Imported ${cases.length}`, 'success');
   };
 
   const isAnswered = selectedOptionId !== null;
@@ -1026,23 +1074,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
-                    setShowPromptModal(true);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
-                >
-                  <Wand2 className="w-4 h-4 text-violet-500 shrink-0" />
-                  <span>AI Prompt Builder</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
+                    setImportModalTab('prompt');
                     setShowImportModal(true);
                   }}
                   className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
                 >
                   <Upload className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Import ECG Pack (JSON)</span>
+                  <span>Import</span>
                 </button>
                 <button
                   type="button"
@@ -2623,7 +2661,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Imported ({savedCases.length})
+                Imported ({quarantinedImportedCases.length})
               </button>
             </div>
           )}
@@ -3182,7 +3220,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <input
                 ref={xmlFileInputRef}
                 type="file"
-                accept=".xml,application/xml,text/xml"
+                accept=".json,application/json,.xml,application/xml,text/xml"
                 onChange={handleImportXmlFile}
                 className="hidden"
               />
@@ -3191,7 +3229,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               <div className="flex items-center justify-end gap-1.5">
                 <button
                   type="button"
-                  onClick={() => xmlFileInputRef.current?.click()}
+                  onClick={() => {
+                    setImportModalTab('prompt');
+                    setShowImportModal(true);
+                  }}
                   className="h-9 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Upload className="w-3.5 h-3.5 shrink-0" />
@@ -3207,56 +3248,129 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-1.5">
-                {savedCases.map((c, idx) => (
+              {(() => {
+                // Separate multi-case/named imported packs into distinct Folders, keeping loose single cases below
+                const folderMap = new Map<string, { id: string; name: string; items: SavedEcgCase[] }>();
+                const looseCases: SavedEcgCase[] = [];
+                quarantinedImportedCases.forEach((c) => {
+                  if (c.importGroupId && c.importGroupName) {
+                    const existing = folderMap.get(c.importGroupId);
+                    if (existing) existing.items.push(c);
+                    else folderMap.set(c.importGroupId, { id: c.importGroupId, name: c.importGroupName, items: [c] });
+                  } else {
+                    looseCases.push(c);
+                  }
+                });
+                const folders = Array.from(folderMap.values());
+                const activeFolder = openImportedFolderId
+                  ? folders.find((f) => f.id === openImportedFolderId) || null
+                  : null;
+
+                const renderImportedRow = (c: SavedEcgCase) => (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => setImportedActionCase(c)}
                     className="w-full text-left rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
-                        {c.titleEn}
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                        {c.verifiedByUser ? (
-                          <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-extrabold">
-                            <ShieldCheck className="w-3 h-3" />
-                            <span>{practicalArabic ? 'معتمدة' : 'Verified'}</span>
-                          </span>
-                        ) : (
-                          <span className="text-amber-600 dark:text-amber-400 font-bold">
-                            {practicalArabic ? 'مراجعة' : 'Pending'}
-                          </span>
-                        )}
-                        {c.inTrainingBank && (
-                          <>
-                            <span>•</span>
-                            <span className="text-sky-600 dark:text-sky-400 font-extrabold truncate">
-                              {c.bankTrackName || 'Bank'}
-                            </span>
-                          </>
-                        )}
-                        <span>•</span>
-                        <span>
-                          {c.source === 'physiology_lab'
-                            ? `Lab #${idx + 1}`
-                            : c.source === 'digitized_photo'
-                              ? 'Scanned'
-                              : c.source === 'imported_xml'
-                                ? 'XML'
-                                : 'Imported'}
-                        </span>
-                        {c.heartRateBpm ? <span className="font-mono">• {c.heartRateBpm} bpm</span> : null}
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      {c.verifiedByUser ? (
+                        <CheckCircle2
+                          className="w-4 h-4 text-emerald-500 shrink-0"
+                          aria-label="Verified"
+                        />
+                      ) : (
+                        <Clock
+                          className="w-4 h-4 text-amber-500 shrink-0"
+                          aria-label="Pending"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                          {c.titleEn}
+                        </div>
+                        {c.heartRateBpm ? (
+                          <div className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                            {c.heartRateBpm} bpm
+                          </div>
+                        ) : null}
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
-                ))}
-              </div>
+                );
 
-              {/* Pop-up Action Sheet for Imported Cases */}
+                if (quarantinedImportedCases.length === 0) {
+                  return (
+                    <div className="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 text-center text-xs font-bold text-slate-500">
+                      Empty.
+                    </div>
+                  );
+                }
+
+                if (activeFolder) {
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setOpenImportedFolderId(null)}
+                          className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          <span>Folders</span>
+                        </button>
+                        <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                          {activeFolder.name} ({activeFolder.items.length})
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {activeFolder.items.map(renderImportedRow)}
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-1.5">
+                    {folders.map((folder) => {
+                      const verifiedCount = folder.items.filter((x) => x.verifiedByUser).length;
+                      return (
+                        <button
+                          key={folder.id}
+                          type="button"
+                          onClick={() => setOpenImportedFolderId(folder.id)}
+                          className="w-full text-left rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-300/70 dark:border-sky-800/60 px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                              <Folder className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[13px] font-extrabold text-slate-900 dark:text-white truncate">
+                                {folder.name}
+                              </div>
+                              <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                                <span>{folder.items.length}</span>
+                                {verifiedCount > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    {verifiedCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                        </button>
+                      );
+                    })}
+                    {looseCases.map(renderImportedRow)}
+                  </div>
+                );
+              })()}
+
+              {/* Pop-up Action Sheet for Imported Cases (JSON + HTML only, Icon-only Status) */}
               {importedActionCase && (
                 <div
                   className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
@@ -3267,15 +3381,14 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {importedActionCase.verifiedByUser ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        ) : (
+                          <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                        )}
                         <div className="text-xs font-black text-slate-900 dark:text-white leading-snug">
                           {importedActionCase.titleEn}
-                        </div>
-                        <div className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-                          {importedActionCase.verifiedByUser ? 'Verified' : 'Pending'}
-                          {importedActionCase.inTrainingBank && importedActionCase.bankTrackName
-                            ? ` • ${importedActionCase.bankTrackName}`
-                            : ''}
                         </div>
                       </div>
                       <button
@@ -3365,15 +3478,19 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                             });
                             setSavedCases(next);
                             setImportedActionCase(null);
-                            showToast(
-                              !target.verifiedByUser ? 'Verified' : 'Unverified',
-                              'success'
-                            );
                           }}
-                          className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                          aria-label={importedActionCase.verifiedByUser ? 'Unverify' : 'Verify'}
+                          className={`h-9 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 ${
+                            importedActionCase.verifiedByUser
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          }`}
                         >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>{importedActionCase.verifiedByUser ? 'Unverify' : 'Verify'}</span>
+                          {importedActionCase.verifiedByUser ? (
+                            <CheckCircle2 className="w-4 h-4" />
+                          ) : (
+                            <Clock className="w-4 h-4" />
+                          )}
                         </button>
                         <button
                           type="button"
@@ -3387,7 +3504,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                           className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sky-600 dark:text-sky-400 text-xs font-extrabold flex items-center justify-center gap-1.5"
                         >
                           <FolderPlus className="w-3.5 h-3.5" />
-                          <span>{importedActionCase.inTrainingBank ? 'Move' : 'To Bank'}</span>
+                          <span>To Bank</span>
                         </button>
                         <button
                           type="button"
@@ -3398,7 +3515,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                           }}
                           className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <FileCode2 className="w-3.5 h-3.5" />
                           <span>HTML</span>
                         </button>
                         <button
@@ -3406,12 +3523,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                           onClick={() => {
                             const target = importedActionCase;
                             setImportedActionCase(null);
-                            void handleExportCaseXml(target);
+                            void handleExportCaseJson(target);
                           }}
                           className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5"
                         >
-                          <Share2 className="w-3.5 h-3.5" />
-                          <span>XML</span>
+                          <Download className="w-3.5 h-3.5" />
+                          <span>JSON</span>
                         </button>
                         {importedActionCase.source !== 'physiology_lab' && (
                           <button
@@ -3565,95 +3682,111 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       )}
 
       {/* MODAL 1: AI PROMPT GENERATOR */}
-      {showPromptModal && (
+      {/* UNIFIED MODAL: AI PROMPT & JSON IMPORT */}
+      {showImportModal && (
         <div
-          onClick={() => setShowPromptModal(false)}
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowImportModal(false)}
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 space-y-3"
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Wand2 className="w-4 h-4 text-violet-500" />
-                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  ECG AI Prompt Builder
-                </h2>
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setImportModalTab('prompt')}
+                  className={`h-8 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                    importModalTab === 'prompt'
+                      ? 'bg-violet-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Prompt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportModalTab('import')}
+                  className={`h-8 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                    importModalTab === 'import'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  Import
+                </button>
               </div>
               <button
                 type="button"
-                onClick={() => setShowPromptModal(false)}
-                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+                onClick={() => setShowImportModal(false)}
+                aria-label="Close"
+                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setPromptMode('photo_twin');
-                  setPromptCount(1);
-                }}
-                className={`py-1.5 rounded-lg text-[11px] font-extrabold transition-all ${
-                  promptMode === 'photo_twin'
-                    ? 'bg-violet-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                From Photo(s) → 12-Lead
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPromptMode('topic_pack');
-                  setPromptCount(8);
-                }}
-                className={`py-1.5 rounded-lg text-[11px] font-extrabold transition-all ${
-                  promptMode === 'topic_pack'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                Topic Pack (Bank)
-              </button>
-            </div>
-
-            {promptMode === 'photo_twin' ? (
-              <>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Attach your ECG photo(s) to ChatGPT or Gemini with this prompt to get a full 12-Lead interactive JSON twin (per-lead morphology, per-lead problems, differentials & final diagnosis).
-                </p>
-
-                <input
-                  type="text"
-                  value={promptTopic}
-                  onChange={(e) => setPromptTopic(e.target.value)}
-                  placeholder="Optional clinical context (e.g. 58yo male chest pain)..."
-                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
-                />
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10px] font-bold text-slate-500 mr-1">Photos:</span>
-                    {[1, 2, 4, 8].map((n) => (
+            {importModalTab === 'prompt' ? (
+              <div className="p-4 space-y-3">
+                {/* Source Row */}
+                <div className="space-y-1">
+                  <div className="text-[10.5px] font-extrabold text-slate-500 dark:text-slate-400 uppercase">
+                    Source
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'auto', label: 'Auto' },
+                        { id: 'photos', label: 'Photos' },
+                        { id: 'syllabus', label: 'Syllabus' }
+                      ] as const
+                    ).map((s) => (
                       <button
-                        key={n}
+                        key={s.id}
                         type="button"
-                        onClick={() => setPromptCount(n)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold ${
-                          promptCount === n
+                        onClick={() => setPromptSource(s.id)}
+                        className={`h-9 rounded-xl text-xs font-extrabold transition-colors ${
+                          promptSource === s.id
                             ? 'bg-violet-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
                         }`}
                       >
-                        {n}
+                        {s.label}
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center gap-1">
+                </div>
+
+                {/* Count Row */}
+                <div className="space-y-1">
+                  <div className="text-[10.5px] font-extrabold text-slate-500 dark:text-slate-400 uppercase">
+                    Count
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {(['all', 1, 5, 10, 20] as const).map((n) => (
+                      <button
+                        key={String(n)}
+                        type="button"
+                        onClick={() => setPromptCount(n)}
+                        className={`h-9 rounded-xl text-xs font-mono font-extrabold transition-colors ${
+                          promptCount === n
+                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {n === 'all' ? 'All' : n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Depth Row */}
+                <div className="space-y-1">
+                  <div className="text-[10.5px] font-extrabold text-slate-500 dark:text-slate-400 uppercase">
+                    Depth
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
                         { id: 'standard', label: 'Standard' },
@@ -3664,10 +3797,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         key={d.id}
                         type="button"
                         onClick={() => setPromptDetailLevel(d.id)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-bold ${
+                        className={`h-9 rounded-xl text-xs font-extrabold transition-colors ${
                           promptDetailLevel === d.id
                             ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
                         }`}
                       >
                         {d.label}
@@ -3675,138 +3808,87 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     ))}
                   </div>
                 </div>
-              </>
-            ) : (
-              <>
+
+                {/* Free Notes */}
                 <input
                   type="text"
-                  value={promptTopic}
-                  onChange={(e) => setPromptTopic(e.target.value)}
-                  placeholder="Lecture or topic focus (e.g. AV Blocks & STEMI)..."
-                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                  value={promptNotes}
+                  onChange={(e) => setPromptNotes(e.target.value)}
+                  placeholder="Notes (optional)..."
+                  className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
                 />
 
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
-                    {[5, 8, 12, 20].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setPromptCount(n)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold ${
-                          promptCount === n
-                            ? 'bg-violet-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {(
-                      [
-                        { id: 'foundational', label: 'Basic' },
-                        { id: 'clinical', label: 'Clinical' },
-                        { id: 'osce_hard', label: 'OSCE' }
-                      ] as const
-                    ).map((d) => (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => setPromptDifficulty(d.id)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-bold ${
-                          promptDifficulty === d.id
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {d.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const text = buildEcgAiPrompt({
+                        source: promptSource,
+                        count: promptCount,
+                        detailLevel: promptDetailLevel,
+                        notes: promptNotes
+                      });
+                      try {
+                        await navigator.clipboard.writeText(text);
+                        showToast('Prompt copied', 'success');
+                        setImportModalTab('import');
+                      } catch {
+                        showToast('Clipboard unavailable', 'info');
+                      }
+                    }}
+                    className="h-10 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                  >
+                    <Copy className="w-4 h-4" />
+                    <span>Copy</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportModalTab('import')}
+                    className="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Paste</span>
+                  </button>
                 </div>
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={async () => {
-                const text = buildEcgAiPrompt({
-                  mode: promptMode,
-                  topic: promptTopic,
-                  count: promptCount,
-                  difficulty: promptDifficulty,
-                  detailLevel: promptDetailLevel
-                });
-                try {
-                  await navigator.clipboard.writeText(text);
-                  showToast(
-                    promptMode === 'photo_twin'
-                      ? 'Copied Photo-to-12-Lead JSON prompt'
-                      : 'Copied ECG Topic Pack prompt',
-                    'success'
-                  );
-                } catch {
-                  showToast('Could not access clipboard', 'info');
-                }
-                setShowPromptModal(false);
-              }}
-              className="w-full h-10 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold flex items-center justify-center gap-2"
-            >
-              <Copy className="w-4 h-4" />
-              <span>
-                {promptMode === 'photo_twin'
-                  ? 'Copy Photo-to-12-Lead Prompt'
-                  : 'Copy Topic Pack Prompt'}
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: JSON IMPORTER */}
-      {showImportModal && (
-        <div
-          onClick={() => setShowImportModal(false)}
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Upload className="w-4 h-4 text-emerald-500" />
-                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Import ECG Pack (JSON)
-                </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowImportModal(false)}
-                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            ) : (
+              <div className="p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={importFolderName}
+                    onChange={(e) => setImportFolderName(e.target.value)}
+                    placeholder="Folder name (optional)..."
+                    className="flex-1 h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => xmlFileInputRef.current?.click()}
+                    className="h-9 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5 shrink-0"
+                  >
+                    <Folder className="w-3.5 h-3.5" />
+                    <span>JSON</span>
+                  </button>
+                </div>
 
-            <textarea
-              rows={7}
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              placeholder='{"cases": [{"titleEn": "Atrial Flutter", "conditionId": "aflutter", ...}]}'
-              className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"
-            />
+                <textarea
+                  rows={7}
+                  value={importText}
+                  onChange={(e) => setImportText(e.target.value)}
+                  placeholder='{"packName": "CVS Practical", "cases": [...]}'
+                  className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-slate-100"
+                />
 
-            <button
-              type="button"
-              onClick={handleImportJsonSubmit}
-              className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-2"
-            >
-              <Upload className="w-4 h-4" />
-              <span>Import into ECG Bank</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleImportJsonSubmit}
+                  className="w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-2"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Import</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

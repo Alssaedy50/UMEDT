@@ -952,17 +952,51 @@ export function buildEcgGuidedSessionFromAtlasCase(atlasCase: Top100EcgCase): Ec
   };
 }
 
+function applyCustomSevenStepNotes(
+  steps: EcgGuidedStep[],
+  notes?: SavedEcgCase['sevenStepNotes']
+): EcgGuidedStep[] {
+  if (!Array.isArray(notes) || notes.length === 0) return steps;
+  const byStep = new Map(notes.map((n) => [n.stepNumber, n]));
+  return steps.map((st) => {
+    const custom = byStep.get(st.stepNumber);
+    if (!custom) return st;
+    return {
+      ...st,
+      correctSummary: custom.summary || st.correctSummary,
+      rationaleEn: custom.rationaleEn || st.rationaleEn,
+      rationaleAr: custom.rationaleAr || st.rationaleAr
+    };
+  });
+}
+
 export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgGuidedSession {
   if (savedCase.conditionId) {
     const session = buildEcgGuidedSession(savedCase.conditionId, {
       overrideHr: savedCase.overrideHr || savedCase.heartRateBpm,
+      patientInfo: savedCase.patientInfo,
+      atlasTitleEn: savedCase.titleEn,
+      paperSpeedMmPerSec: savedCase.paperSpeedMmPerSec === 50 ? 50 : 25,
       sourceLabel: savedCase.inTrainingBank
-        ? `Training Bank • ${savedCase.titleEn}`
+        ? `Bank • ${savedCase.titleEn}`
         : `Imported • ${savedCase.titleEn}`
+    });
+    const patchedSteps = applyCustomSevenStepNotes(session.steps, savedCase.sevenStepNotes);
+    const patchedReport = session.structuredReportLines.map((line) => {
+      if (savedCase.patientInfo && line.startsWith('1. Patient Info:')) {
+        return `1. Patient Info: ${savedCase.patientInfo}`;
+      }
+      if (savedCase.uWaveNote && line.startsWith('12. U Wave:')) {
+        return `12. U Wave: ${savedCase.uWaveNote}`;
+      }
+      return line;
     });
     return {
       ...session,
       atlasTitleEn: savedCase.titleEn || session.atlasTitleEn,
+      patientInfo: savedCase.patientInfo || session.patientInfo,
+      steps: patchedSteps,
+      structuredReportLines: patchedReport,
       highYieldPearlEn: savedCase.highYieldEn || session.highYieldPearlEn,
       highYieldPearlAr: savedCase.highYieldAr || session.highYieldPearlAr
     };
@@ -1167,8 +1201,9 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
     }
   ];
 
+  const patchedSteps = applyCustomSevenStepNotes(steps, savedCase.sevenStepNotes);
   const structuredReportLines = [
-    `1. Patient Info: ${savedCase.titleEn || 'Imported Case'}`,
+    `1. Patient Info: ${savedCase.patientInfo || savedCase.titleEn || 'Not provided'}`,
     `2. Calibration: Good (10 mm/mV)`,
     `3. Speed: ${speed} mm/s`,
     `4. Rhythm: ${isReg ? 'Regular' : 'Irregular'}`,
@@ -1179,7 +1214,7 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
     `9. QRS Complex: ${qrs} ms (${qrs >= 120 ? 'Wide' : 'Narrow'})`,
     `10. ST Segment: ${stBand}`,
     `11. T Wave: QTcF ~${qtc} ms`,
-    `12. U Wave: Absent (Normal)`,
+    `12. U Wave: ${savedCase.uWaveNote || 'Absent (Normal)'}`,
     `# Diagnosis: ${diagLabel}`
   ];
 
@@ -1187,15 +1222,11 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
     id: `imported-coach-${savedCase.id}-${Date.now()}`,
     strip,
     sourceLabel: savedCase.inTrainingBank
-      ? `Training Bank • ${diagLabel}`
+      ? `Bank • ${diagLabel}`
       : `Imported • ${diagLabel}`,
     atlasTitleEn: diagLabel,
-    patientInfo: savedCase.inTrainingBank
-      ? `Verified Bank Case • ${savedCase.bankTrackName || 'Custom'}`
-      : savedCase.verifiedByUser
-        ? 'Imported Case • Reviewed & Verified'
-        : 'Imported Case • Pending Review',
-    steps,
+    patientInfo: savedCase.patientInfo || diagLabel,
+    steps: patchedSteps,
     structuredReportLines,
     highYieldPearlEn: savedCase.highYieldEn || savedCase.explanationEn || diagLabel,
     highYieldPearlAr: savedCase.highYieldAr || savedCase.explanationAr || savedCase.titleAr || diagLabel
