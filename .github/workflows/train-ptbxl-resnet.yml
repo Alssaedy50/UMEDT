@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       epochs:
-        description: "Number of training epochs (default 18)"
+        description: "Number of training epochs (default 22)"
         required: false
-        default: "18"
+        default: "22"
 
 permissions:
   contents: write
@@ -14,7 +14,7 @@ permissions:
 jobs:
   train-ptbxl-resnet:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
@@ -30,9 +30,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install tensorflow-cpu wfdb pandas scikit-learn numpy
 
-      - name: Train Real-Patient PTB-XL 1D-ResNet & Export TFLite
+      - name: Train Real-Patient PTB-XL InceptionTime + SE-ResNet1D & Export TFLite
         env:
-          PTBXL_EPOCHS: ${{ github.event.inputs.epochs || '18' }}
+          PTBXL_EPOCHS: ${{ github.event.inputs.epochs || '22' }}
           PTBXL_BATCH: "64"
         run: |
           python3 scripts/train_ptbxl_resnet_ci.py
@@ -45,6 +45,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No model changes to commit"
           else
-            git commit -m "v3.0.0: Bundle trained real-patient PTB-XL 1D-ResNet TFLite model (21,837 ECGs)"
+            git commit -m "v3.1.0: Bundle upgraded PTB-XL InceptionTime + SE-ResNet1D TFLite (4x3 Paper Augmented)"
+            git pull --rebase origin main
             git push origin main
           fi

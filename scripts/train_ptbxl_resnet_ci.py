@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """
-UMEDT v3.0.0 — Automated CI Trainer for Real-Patient PTB-XL 1D-ResNet (TFLite).
+UMEDT v3.1.0 — Upgraded Real-Patient PTB-XL Multi-Scale InceptionTime + SE-ResNet1D (TFLite FP16).
 
-Downloads the official PhysioNet PTB-XL v1.0.3 dataset (21,837 clinical 12-lead ECGs @ 100 Hz),
-trains a fast, mobile-optimized Depthwise-Separable 1D-ResNet matching EcgResNetTfliteEngine.kt:
+Upgrades over v3.0.0 (478 KB baseline):
+  1. Multi-Scale InceptionTime + Squeeze-and-Excitation (SE-ResNet1D) architecture:
+     - Parallel multi-scale temporal kernels (k=5, 11, 21, 39) capture both rapid P/Delta/QRS
+       notches and broad ST-T/QT morphology simultaneously.
+     - Squeeze-and-Excitation (SE) channel attention dynamically weights diagnostic leads/features.
+     - Pure TFLite builtin ops (zero Flex/Select-TF ops) -> ~1.5–3.0 MB FP16 model.
+  2. Digitization-Aware Paper-ECG Augmentation (matches photographed 4x3 ECG sheets 1:1!):
+     - 4x3 Paper-Layout 2.5s Tiling (cols 0..3 -> 250-sample segments tiled to 1000, Lead II full 10s)
+     - Baseline wander simulation, amplitude/gain jitter, light pixel quantization noise,
+       and random 1–2 lead dropout.
+  3. Dual Evaluation on Unseen Test Fold 10:
+     - Standard Clean 10s PhysioNet Benchmark AUROC
+     - Simulated 4x3 Photographed Paper Sheet (2.5s tiled) AUROC
+
+Contract (1:1 with EcgResNetTfliteEngine.kt):
   - Input:  [1, 1000, 12] float32 in mV @ 100 Hz (leads I, II, III, aVR, aVL, aVF, V1..V6)
   - Output: [1, 28] float32 multi-label sigmoid probabilities (PTBXL_LABELS)
-
-Exports FP16-quantized `android/app/src/main/assets/models/ecg_resnet_ptbxl.tflite` (~0.7–1.5 MB)
-plus `android/app/src/main/assets/models/ecg_resnet_ptbxl_meta.json`.
 """
 import ast
 import json
@@ -65,6 +75,15 @@ SUBCLASS_MAP = {
     "ISC_": "ISC_",
 }
 
+# Standard 4x3 ECG paper column time-slices (2.5s = 250 samples each)
+# Lead order: 0:I, 1:II, 2:III, 3:aVR, 4:aVL, 5:aVF, 6:V1, 7:V2, 8:V3, 9:V4, 10:V5, 11:V6
+PAPER_COL_SLICES = [
+    (0, 250), (0, 250), (0, 250),         # Col 0: I, II, III (Lead II often full 10s rhythm strip)
+    (250, 500), (250, 500), (250, 500),   # Col 1: aVR, aVL, aVF
+    (500, 750), (500, 750), (500, 750),   # Col 2: V1, V2, V3
+    (750, 1000), (750, 1000), (750, 1000) # Col 3: V4, V5, V6
+]
+
 
 def download_and_extract_ptbxl() -> Path:
     WORK_DIR.mkdir(parents=True, exist_ok=True)
@@ -73,7 +92,7 @@ def download_and_extract_ptbxl() -> Path:
 
     if not zip_path.exists():
         print(f"[1/5] Downloading PTB-XL v1.0.3 from PhysioNet -> {zip_path} ...")
-        req = urllib.request.Request(PTBXL_URL, headers={"User-Agent": "UMEDT-CI-Trainer/3.0"})
+        req = urllib.request.Request(PTBXL_URL, headers={"User-Agent": "UMEDT-CI-Trainer/3.1"})
         with urllib.request.urlopen(req, timeout=300) as resp, open(zip_path, "wb") as f:
             while True:
                 chunk = resp.read(1024 * 1024)
@@ -82,7 +101,6 @@ def download_and_extract_ptbxl() -> Path:
                 f.write(chunk)
         print(f"Downloaded {zip_path.stat().st_size / 1e6:.1f} MB")
 
-    # Extract ONLY metadata CSVs + records100/ (skips 2.5 GB records500/ to stay ultra-fast!)
     base_dir = None
     with zipfile.ZipFile(zip_path, "r") as zf:
         members = [
@@ -146,19 +164,121 @@ def load_dataset(base_dir: Path):
     return X, Y, folds
 
 
-def res_block(x, filters: int, kernel_size: int = 7, stride: int = 1):
+def simulate_4x3_paper_ecg(x_single: np.ndarray, keep_lead2_full: bool = True) -> np.ndarray:
+    """Simulates exact 4x3 ECG paper digitization (2.5s per lead tiled to 10s, Lead II full 10s)."""
+    out = np.empty_like(x_single)
+    for c in range(12):
+        if keep_lead2_full and c == 1:
+            out[:, c] = x_single[:, c]
+        else:
+            s0, s1 = PAPER_COL_SLICES[c]
+            seg = x_single[s0:s1, c]
+            out[:, c] = np.tile(seg, 4)
+    return out
+
+
+class PaperEcgSequence(tf.keras.utils.Sequence):
+    """Fast Digitization-Aware Paper-ECG Data Generator."""
+
+    def __init__(self, X: np.ndarray, Y: np.ndarray, batch_size: int = 64, augment: bool = True, seed: int = 42):
+        self.X = X
+        self.Y = Y
+        self.batch_size = batch_size
+        self.augment = augment
+        self.rng = np.random.default_rng(seed)
+        self.indices = np.arange(len(X))
+        self.t_axis = np.linspace(0.0, 10.0, 1000, dtype=np.float32)[:, None]
+        if self.augment:
+            self.rng.shuffle(self.indices)
+
+    def __len__(self):
+        return int(np.ceil(len(self.X) / self.batch_size))
+
+    def on_epoch_end(self):
+        if self.augment:
+            self.rng.shuffle(self.indices)
+
+    def __getitem__(self, idx):
+        batch_idx = self.indices[idx * self.batch_size : (idx + 1) * self.batch_size]
+        bx = self.X[batch_idx].copy()
+        by = self.Y[batch_idx]
+        if not self.augment:
+            return bx, by
+
+        B = len(bx)
+        for i in range(B):
+            # 1. 4x3 Paper-Layout 2.5s Tiling (35% prob) — matches mobile 4x3 paper scan!
+            if self.rng.random() < 0.35:
+                bx[i] = simulate_4x3_paper_ecg(bx[i], keep_lead2_full=(self.rng.random() < 0.80))
+
+            # 2. Random circular time shift (40% prob)
+            if self.rng.random() < 0.40:
+                shift = int(self.rng.integers(-120, 121))
+                bx[i] = np.roll(bx[i], shift, axis=0)
+
+            # 3. Calibration / Gain Jitter (50% prob)
+            if self.rng.random() < 0.50:
+                gain = float(self.rng.uniform(0.84, 1.16))
+                bx[i] *= gain
+
+            # 4. Baseline Wander (35% prob)
+            if self.rng.random() < 0.35:
+                freq = float(self.rng.uniform(0.15, 0.45))
+                amp = float(self.rng.uniform(0.02, 0.10))
+                phase = float(self.rng.uniform(0.0, 2.0 * np.pi))
+                bx[i] += amp * np.sin(2.0 * np.pi * freq * self.t_axis + phase)
+
+            # 5. Light pixel quantization / digitization noise (40% prob)
+            if self.rng.random() < 0.40:
+                sigma = float(self.rng.uniform(0.008, 0.025))
+                bx[i] += self.rng.normal(0.0, sigma, size=bx[i].shape).astype(np.float32)
+
+            # 6. Random 1-lead occlusion / crop dropout (15% prob)
+            if self.rng.random() < 0.15:
+                drop_c = int(self.rng.integers(0, 12))
+                bx[i, :, drop_c] = 0.0
+
+        bx -= np.mean(bx, axis=1, keepdims=True)
+        return np.clip(bx, -5.0, 5.0), by
+
+
+def se_block(x, ratio: int = 8):
+    """Squeeze-and-Excitation channel attention (100% pure TFLite builtin ops)."""
+    ch = int(x.shape[-1])
+    se = tf.keras.layers.GlobalAveragePooling1D()(x)
+    se = tf.keras.layers.Dense(max(16, ch // ratio), activation="relu")(se)
+    se = tf.keras.layers.Dense(ch, activation="sigmoid")(se)
+    se = tf.keras.layers.Reshape((1, ch))(se)
+    return tf.keras.layers.Multiply()([x, se])
+
+
+def inception_se_block(x, branch_filters: int, stride: int = 1, dropout: float = 0.15):
+    """Multi-scale InceptionTime + Squeeze-and-Excitation Residual Block."""
+    out_ch = branch_filters * 4
     shortcut = x
-    if stride != 1 or x.shape[-1] != filters:
-        shortcut = tf.keras.layers.Conv1D(filters, 1, strides=stride, padding="same", use_bias=False)(shortcut)
+    if stride != 1 or int(x.shape[-1]) != out_ch:
+        shortcut = tf.keras.layers.Conv1D(out_ch, 1, strides=stride, padding="same", use_bias=False)(shortcut)
         shortcut = tf.keras.layers.BatchNormalization()(shortcut)
 
-    y = tf.keras.layers.SeparableConv1D(filters, kernel_size, strides=stride, padding="same", use_bias=False)(x)
+    # Bottleneck keeps CPU training & mobile inference blazing fast while increasing depth
+    bn_in = tf.keras.layers.Conv1D(branch_filters, 1, strides=1, padding="same", use_bias=False)(x)
+    bn_in = tf.keras.layers.BatchNormalization()(bn_in)
+    bn_in = tf.keras.layers.ReLU()(bn_in)
+
+    b1 = tf.keras.layers.SeparableConv1D(branch_filters, 5, strides=stride, padding="same", use_bias=False)(bn_in)
+    b2 = tf.keras.layers.SeparableConv1D(branch_filters, 11, strides=stride, padding="same", use_bias=False)(bn_in)
+    b3 = tf.keras.layers.SeparableConv1D(branch_filters, 21, strides=stride, padding="same", use_bias=False)(bn_in)
+    b4 = tf.keras.layers.SeparableConv1D(branch_filters, 39, strides=stride, padding="same", use_bias=False)(bn_in)
+
+    y = tf.keras.layers.Concatenate()([b1, b2, b3, b4])
     y = tf.keras.layers.BatchNormalization()(y)
     y = tf.keras.layers.ReLU()(y)
-    y = tf.keras.layers.Dropout(0.15)(y)
+    y = tf.keras.layers.Dropout(dropout)(y)
 
-    y = tf.keras.layers.SeparableConv1D(filters, kernel_size, strides=1, padding="same", use_bias=False)(y)
+    # Second refinement conv + SE attention
+    y = tf.keras.layers.SeparableConv1D(out_ch, 5, strides=1, padding="same", use_bias=False)(y)
     y = tf.keras.layers.BatchNormalization()(y)
+    y = se_block(y, ratio=8)
 
     out = tf.keras.layers.Add()([shortcut, y])
     return tf.keras.layers.ReLU()(out)
@@ -166,25 +286,45 @@ def res_block(x, filters: int, kernel_size: int = 7, stride: int = 1):
 
 def build_model() -> tf.keras.Model:
     inp = tf.keras.Input(shape=(1000, 12), name="ecg_100hz_mv")
-    x = tf.keras.layers.Conv1D(32, 9, strides=2, padding="same", use_bias=False)(inp)
+
+    # Multi-scale stem (fast QRS edges + P-wave context)
+    s1 = tf.keras.layers.Conv1D(32, 7, strides=2, padding="same", use_bias=False)(inp)
+    s2 = tf.keras.layers.Conv1D(32, 15, strides=2, padding="same", use_bias=False)(inp)
+    x = tf.keras.layers.Concatenate()([s1, s2])
     x = tf.keras.layers.BatchNormalization()(x)
     x = tf.keras.layers.ReLU()(x)
 
-    x = res_block(x, 48, kernel_size=7, stride=2)
-    x = res_block(x, 48, kernel_size=5, stride=1)
-    x = res_block(x, 96, kernel_size=7, stride=2)
-    x = res_block(x, 96, kernel_size=5, stride=1)
-    x = res_block(x, 128, kernel_size=5, stride=2)
-    x = res_block(x, 160, kernel_size=3, stride=2)
+    # 5 Multi-Scale InceptionTime + SE-ResNet1D Stages (1000 -> 500 -> 250 -> 125 -> 63 -> 32)
+    x = inception_se_block(x, branch_filters=32, stride=2, dropout=0.12)  # 128 ch
+    x = inception_se_block(x, branch_filters=32, stride=1, dropout=0.12)  # 128 ch
+    x = inception_se_block(x, branch_filters=48, stride=2, dropout=0.15)  # 192 ch
+    x = inception_se_block(x, branch_filters=48, stride=1, dropout=0.15)  # 192 ch
+    x = inception_se_block(x, branch_filters=64, stride=2, dropout=0.20)  # 256 ch
+    x = inception_se_block(x, branch_filters=64, stride=2, dropout=0.20)  # 256 ch
 
     gap = tf.keras.layers.GlobalAveragePooling1D()(x)
     gmp = tf.keras.layers.GlobalMaxPooling1D()(x)
     h = tf.keras.layers.Concatenate()([gap, gmp])
-    h = tf.keras.layers.Dropout(0.30)(h)
-    h = tf.keras.layers.Dense(128, activation="relu")(h)
-    h = tf.keras.layers.Dropout(0.20)(h)
+    h = tf.keras.layers.Dropout(0.35)(h)
+    h = tf.keras.layers.Dense(192, activation="relu")(h)
+    h = tf.keras.layers.BatchNormalization()(h)
+    h = tf.keras.layers.Dropout(0.25)(h)
     out = tf.keras.layers.Dense(len(PTBXL_LABELS), activation="sigmoid", name="ptbxl_probs")(h)
-    return tf.keras.Model(inp, out, name="umedt_ptbxl_1d_resnet")
+    return tf.keras.Model(inp, out, name="umedt_ptbxl_inception_seresnet1d")
+
+
+def compute_metrics(Y_true: np.ndarray, Y_pred: np.ndarray):
+    per_class = {}
+    valid = []
+    for i, lbl in enumerate(PTBXL_LABELS):
+        if len(np.unique(Y_true[:, i])) == 2:
+            val = float(roc_auc_score(Y_true[:, i], Y_pred[:, i]))
+            per_class[lbl] = round(val, 4)
+            valid.append(val)
+    macro_28 = float(np.mean(valid)) if valid else 0.0
+    sup_vals = [per_class[k] for k in ("NORM", "MI", "STTC", "CD", "HYP") if k in per_class]
+    macro_5 = float(np.mean(sup_vals)) if sup_vals else 0.0
+    return macro_28, macro_5, per_class
 
 
 def main():
@@ -201,44 +341,42 @@ def main():
     X_te, Y_te = X[te_mask], Y[te_mask]
     print(f"Split: train={len(X_tr)}, val={len(X_va)}, test={len(X_te)}")
 
+    epochs = int(os.environ.get("PTBXL_EPOCHS", "22"))
+    batch_size = int(os.environ.get("PTBXL_BATCH", "64"))
+
+    train_seq = PaperEcgSequence(X_tr, Y_tr, batch_size=batch_size, augment=True, seed=2026)
+
     model = build_model()
     model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=1.5e-3),
+        optimizer=tf.keras.optimizers.Adam(learning_rate=1.8e-3),
         loss="binary_crossentropy",
         metrics=[tf.keras.metrics.AUC(name="auc", multi_label=True)],
     )
     model.summary()
 
-    epochs = int(os.environ.get("PTBXL_EPOCHS", "18"))
-    batch_size = int(os.environ.get("PTBXL_BATCH", "64"))
-
     callbacks = [
-        tf.keras.callbacks.ReduceLROnPlateau(monitor="val_auc", mode="max", factor=0.5, patience=3, verbose=1),
-        tf.keras.callbacks.EarlyStopping(monitor="val_auc", mode="max", patience=5, restore_best_weights=True, verbose=1),
+        tf.keras.callbacks.ReduceLROnPlateau(monitor="val_auc", mode="max", factor=0.5, patience=3, min_lr=1e-5, verbose=1),
+        tf.keras.callbacks.EarlyStopping(monitor="val_auc", mode="max", patience=6, restore_best_weights=True, verbose=1),
     ]
 
-    print(f"[4/5] Training 1D-ResNet for up to {epochs} epochs ...")
+    print(f"[4/5] Training InceptionTime + SE-ResNet1D (Paper-ECG Augmented) for up to {epochs} epochs ...")
     model.fit(
-        X_tr, Y_tr,
+        train_seq,
         validation_data=(X_va, Y_va),
         epochs=epochs,
-        batch_size=batch_size,
         callbacks=callbacks,
         verbose=2,
     )
 
-    preds_te = model.predict(X_te, batch_size=128, verbose=0)
-    per_class_auc = {}
-    valid_aucs = []
-    for i, lbl in enumerate(PTBXL_LABELS):
-        if len(np.unique(Y_te[:, i])) == 2:
-            auc_val = float(roc_auc_score(Y_te[:, i], preds_te[:, i]))
-            per_class_auc[lbl] = round(auc_val, 4)
-            valid_aucs.append(auc_val)
-    macro_auc = float(np.mean(valid_aucs)) if valid_aucs else 0.0
-    super_aucs = [per_class_auc[k] for k in ("NORM", "MI", "STTC", "CD", "HYP") if k in per_class_auc]
-    super_macro_auc = float(np.mean(super_aucs)) if super_aucs else 0.0
-    print(f"Test Fold-10 Macro AUROC (28 classes): {macro_auc:.4f} | 5-Superclass AUROC: {super_macro_auc:.4f}")
+    # Evaluate on BOTH clean 10s Test Fold 10 AND simulated 4x3 paper 2.5s Test Fold 10!
+    preds_clean = model.predict(X_te, batch_size=128, verbose=0)
+    clean_28, clean_5, per_class_clean = compute_metrics(Y_te, preds_clean)
+    print(f"Clean 10s Test Fold-10 | 28-Class AUROC: {clean_28:.4f} | 5-Superclass AUROC: {clean_5:.4f}")
+
+    X_te_paper = np.stack([simulate_4x3_paper_ecg(x, keep_lead2_full=True) for x in X_te], axis=0)
+    preds_paper = model.predict(X_te_paper, batch_size=128, verbose=0)
+    paper_28, paper_5, _ = compute_metrics(Y_te, preds_paper)
+    print(f"4x3 Paper 2.5s Test Fold-10 | 28-Class AUROC: {paper_28:.4f} | 5-Superclass AUROC: {paper_5:.4f}")
 
     print(f"[5/5] Converting to FP16 TFLite -> {OUT_MODEL} ...")
     OUT_MODEL.parent.mkdir(parents=True, exist_ok=True)
@@ -257,14 +395,17 @@ def main():
     assert list(out_det["shape"]) == [1, len(PTBXL_LABELS)], f"Unexpected output shape: {out_det['shape']}"
 
     meta = {
-        "model": "umedt_ptbxl_1d_resnet_fp16",
-        "dataset": "PhysioNet PTB-XL v1.0.3 (21,837 12-lead ECGs @ 100 Hz)",
+        "model": "umedt_ptbxl_inception_seresnet1d_fp16",
+        "version": "3.1.0",
+        "dataset": "PhysioNet PTB-XL v1.0.3 (21,837 12-lead ECGs @ 100 Hz) + 4x3 Paper-ECG Augmentation",
         "input_shape": [1, 1000, 12],
         "output_shape": [1, len(PTBXL_LABELS)],
         "labels": PTBXL_LABELS,
-        "test_fold_10_macro_auroc_28": round(macro_auc, 4),
-        "test_fold_10_superclass_auroc_5": round(super_macro_auc, 4),
-        "per_class_auroc": per_class_auc,
+        "test_fold_10_macro_auroc_28": round(clean_28, 4),
+        "test_fold_10_superclass_auroc_5": round(clean_5, 4),
+        "paper_4x3_2p5s_macro_auroc_28": round(paper_28, 4),
+        "paper_4x3_2p5s_superclass_auroc_5": round(paper_5, 4),
+        "per_class_auroc": per_class_clean,
         "size_bytes": len(tflite_bytes),
         "train_seconds": round(time.time() - t0, 1),
     }
