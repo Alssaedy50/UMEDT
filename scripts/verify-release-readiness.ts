@@ -1217,7 +1217,7 @@ async function main() {
       } else {
         const ext = path.extname(entry.name).toLowerCase();
         const isApprovedMicroEcgTflite =
-          entry.name === 'ecg_resnet_ptbxl.tflite' && fs.statSync(fullPath).size <= 5 * 1024 * 1024;
+          (entry.name === 'ecg_resnet_ptbxl.tflite' || entry.name === 'ecg_inception_ptbxl.tflite') && fs.statSync(fullPath).size <= 5 * 1024 * 1024;
         assertCondition(
           !forbiddenWeightExtensions.includes(ext) || isApprovedMicroEcgTflite,
           `CRITICAL ARCHITECTURAL VIOLATION: Local AI model weight file found: ${entry.name}. Target phone has limited memory and local LLMs are strictly forbidden.`

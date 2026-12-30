@@ -105,6 +105,7 @@ export interface EcgInkExtraction {
 
 export interface EcgResNet1DPrediction {
   available: boolean;
+  ensembleActive?: boolean;
   inferenceMs?: number;
   probabilities?: Record<string, number>;
   topLabels?: Array<{ label: string; prob: number }>;
@@ -125,6 +126,8 @@ export interface EcgMultiLeadSynthesis {
   territory: 'anterior' | 'inferior' | 'lateral' | 'anterolateral' | 'pericarditis' | 'lm_3vd' | 'none';
   sgarbossaPositive?: boolean;
   lowResWarning?: boolean;
+  abstentionRecommended?: boolean;
+  ensembleActive?: boolean;
   primaryConclusion: string;
   primaryConditionId: string;
   differentials: string[];
@@ -166,6 +169,7 @@ export interface EcgLeadForSynthesis {
   gridCalibrated?: boolean;
   suspectedPatterns?: string[];
   clippedEdge?: boolean;
+  signalQualityPercent?: number;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -2716,6 +2720,10 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   const minOrMedPx = pxVals.length > 0 ? medianOf(pxVals) : 4.0;
   const anyCalibrated = valid.some((l) => l.gridCalibrated !== false);
   const lowResWarning = (pxVals.length > 0 && minOrMedPx < 2.0) || !anyCalibrated;
+  const qualityVals = valid.map((l) => l.signalQualityPercent).filter((q): q is number => typeof q === 'number' && q > 0);
+  const avgQuality = qualityVals.length > 0 ? qualityVals.reduce((a, b) => a + b, 0) / qualityVals.length : 100;
+  const clippedRatio = valid.length > 0 ? valid.filter((l) => l.clippedEdge).length / valid.length : 0;
+  const abstentionRecommended = lowResWarning || (valid.length >= 4 && clippedRatio >= 0.5) || (qualityVals.length >= 3 && avgQuality < 55);
 
   const isTorsades = valid.some((l) => l.suspectedPatterns?.[0] === 'torsades' && l.heartRateBpm === 0);
   const isVfib = !isTorsades && valid.some((l) => l.suspectedPatterns?.[0] === 'vfib' && l.heartRateBpm === 0);
@@ -3470,7 +3478,7 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
       if (conflicted.length > 0 && corroborated.length === 0) {
         bullets.push(`PTB-XL 1D-ResNet advisory (${resnet1D.inferenceMs ?? 0} ms): ${summary} — NOT confirmed by physical measurements; kept strictly advisory.`);
       } else {
-        bullets.push(`PTB-XL 1D-ResNet (100 Hz • ${resnet1D.inferenceMs ?? 0} ms): ${summary}.`);
+        bullets.push(`PTB-XL ${resnet1D.ensembleActive ? "Dual-Model Ensemble" : "1D-ResNet"} (100 Hz • ${resnet1D.inferenceMs ?? 0} ms): ${summary}.`);
       }
       // Only add corroborated neural predictions to differentials (never elevate conflicted MI/CLBBB/CRBBB to strong match!)
       for (const [code, prob] of corroborated.slice(0, 2)) {
@@ -3504,7 +3512,7 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
         primaryConditionId = PTBXL_HUMAN[topCode].id;
       }
     } else if ((probs.NORM ?? 0) >= 0.75) {
-      bullets.push(`PTB-XL 1D-ResNet (100 Hz • ${resnet1D.inferenceMs ?? 0} ms): NORM ${Math.round((probs.NORM ?? 0) * 100)}%.`);
+      bullets.push(`PTB-XL ${resnet1D.ensembleActive ? "Dual-Model Ensemble" : "1D-ResNet"} (100 Hz • ${resnet1D.inferenceMs ?? 0} ms): NORM ${Math.round((probs.NORM ?? 0) * 100)}%.`);
     }
   }
 
@@ -3514,6 +3522,10 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
         ? `Synthesized ${valid.length} digitized leads: urgent chaotic/polymorphic rhythm — interval KPIs suppressed.`
         : `Synthesized ${valid.length} digitized leads: HR ~${consensusHr || '--'} bpm, QRS ~${consensusQrs || '--'} ms.`
     );
+  }
+
+  if (abstentionRecommended && !lowResWarning && !isVfib && !isTorsades && !isVtach && !isChb) {
+    bullets.push(`Low signal/image quality detected (avg ${Math.round(avgQuality)}%) — recapture a clearer, well-lit photo before relying on this reading.`);
   }
 
   return {
@@ -3530,6 +3542,8 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
     territory,
     sgarbossaPositive,
     lowResWarning,
+    abstentionRecommended,
+    ensembleActive: Boolean(resnet1D?.ensembleActive),
     suppressMetrics,
     primaryConclusion,
     primaryConditionId,

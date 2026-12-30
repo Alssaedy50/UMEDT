@@ -1077,7 +1077,8 @@ function finalize12LeadResult(
           hasDeltaWave: c.analysis.hasDeltaWave,
           hasPathologicalQ: c.analysis.hasPathologicalQ,
           suspectedPatterns: c.analysis.suspectedPatterns,
-          clippedEdge: c.analysis.clippedEdge
+          clippedEdge: c.analysis.clippedEdge,
+          signalQualityPercent: c.analysis.signalQualityPercent
         })),
         meta.resnet1D ?? null
       )

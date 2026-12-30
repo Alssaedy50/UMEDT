@@ -1051,6 +1051,7 @@ object NativeEcgEngine {
             val resnetJson = if (resnetPred != null && resnetPred.available) {
                 JSONObject().apply {
                     put("available", true)
+                    put("ensembleActive", resnetPred.ensembleActive)
                     put("inferenceMs", resnetPred.inferenceMs)
                     val probsObj = JSONObject()
                     for ((k, v) in resnetPred.probabilities) probsObj.put(k, v)

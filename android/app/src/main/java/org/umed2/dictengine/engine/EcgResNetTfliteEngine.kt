@@ -25,7 +25,10 @@ import kotlin.math.min
 object EcgResNetTfliteEngine {
 
     private const val MODEL_ASSET_PATH = "models/ecg_resnet_ptbxl.tflite"
+    private const val INCEPTION_ASSET_PATH = "models/ecg_inception_ptbxl.tflite"
     private const val META_ASSET_PATH = "models/ecg_resnet_ptbxl_meta.json"
+    private const val RESNET_WEIGHT = 0.62
+    private const val INCEPTION_WEIGHT = 0.38
     const val SAMPLE_RATE_HZ = 100
     const val WINDOW_SAMPLES = 1000
     const val NUM_LEADS = 12
@@ -53,11 +56,15 @@ object EcgResNetTfliteEngine {
         val probabilities: Map<String, Double>,
         val topLabels: List<Pair<String, Double>>,
         val inferenceMs: Long,
-        val thresholds: Map<String, Double> = emptyMap()
+        val thresholds: Map<String, Double> = emptyMap(),
+        val ensembleActive: Boolean = false
     )
 
     @Volatile
     private var interpreter: Interpreter? = null
+
+    @Volatile
+    private var inceptionInterpreter: Interpreter? = null
 
     @Volatile
     private var checkedAssets: Boolean = false
@@ -76,6 +83,14 @@ object EcgResNetTfliteEngine {
                 setNumThreads(2)
             }
             interpreter = Interpreter(mapped, opts)
+            // Optional Phase 2 companion InceptionTime-1D model for Dual-Model Offline Ensemble
+            inceptionInterpreter = try {
+                loadModelFile(context, INCEPTION_ASSET_PATH)?.let { incMapped ->
+                    Interpreter(incMapped, Interpreter.Options().apply { setNumThreads(2) })
+                }
+            } catch (_: Throwable) {
+                null
+            }
             calibratedThresholds = loadThresholds(context, META_ASSET_PATH)
             true
         } catch (_: Throwable) {
@@ -117,10 +132,34 @@ object EcgResNetTfliteEngine {
             val output = Array(1) { FloatArray(numOut) }
             interp.run(inputBuf, output)
 
+            var ensembleRan = false
+            val incInterp = inceptionInterpreter
+            val incOutput: Array<FloatArray>? = if (incInterp != null) {
+                try {
+                    inputBuf.rewind()
+                    val incShape = incInterp.getOutputTensor(0).shape()
+                    val incOut = if (incShape.isNotEmpty()) incShape.last() else numOut
+                    if (incOut == numOut) {
+                        val buf = Array(1) { FloatArray(incOut) }
+                        incInterp.run(inputBuf, buf)
+                        ensembleRan = true
+                        buf
+                    } else null
+                } catch (_: Throwable) {
+                    null
+                }
+            } else null
+
             val probs = LinkedHashMap<String, Double>(numOut)
             val limit = min(numOut, PTBXL_LABELS.size)
             for (i in 0 until limit) {
-                val p = output[0][i].toDouble().coerceIn(0.0, 1.0)
+                val pPrimary = output[0][i].toDouble().coerceIn(0.0, 1.0)
+                val p = if (ensembleRan && incOutput != null) {
+                    val pInc = incOutput[0][i].toDouble().coerceIn(0.0, 1.0)
+                    (pPrimary * RESNET_WEIGHT + pInc * INCEPTION_WEIGHT).coerceIn(0.0, 1.0)
+                } else {
+                    pPrimary
+                }
                 probs[PTBXL_LABELS[i]] = (p * 1000.0).toInt() / 1000.0
             }
             val top = probs.entries
@@ -130,7 +169,7 @@ object EcgResNetTfliteEngine {
                 .map { it.key to it.value }
 
             val elapsedMs = max(1L, (System.nanoTime() - t0) / 1_000_000L)
-            ResNetPrediction(true, probs, top, elapsedMs, calibratedThresholds)
+            ResNetPrediction(true, probs, top, elapsedMs, calibratedThresholds, ensembleRan)
         } catch (_: Throwable) {
             ResNetPrediction(false, emptyMap(), emptyList(), 0L)
         }

@@ -903,7 +903,6 @@ object EcgSignalDsp {
         }
         val signalMmRaw = FloatArray(w) { x -> (signalPx[x] / vertPxMm).toFloat().coerceIn(-28f, 35f) }
         // Boundary & Label Guard: suppress printed lead-label text spikes on left 5.5% and vertical dividers on right 5.0%
-        val isMultiLeadCell = leadNameHint != null && leadNameHint != "Rhythm II"
         if (isMultiLeadCell) {
             val lGuard = max(1, (w * 0.055).toInt())
             val rGuard = min(w - 1, (w * 0.95).toInt())
