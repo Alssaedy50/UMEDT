@@ -25,6 +25,7 @@ import kotlin.math.min
 object EcgResNetTfliteEngine {
 
     private const val MODEL_ASSET_PATH = "models/ecg_resnet_ptbxl.tflite"
+    private const val META_ASSET_PATH = "models/ecg_resnet_ptbxl_meta.json"
     const val SAMPLE_RATE_HZ = 100
     const val WINDOW_SAMPLES = 1000
     const val NUM_LEADS = 12
@@ -51,7 +52,8 @@ object EcgResNetTfliteEngine {
         val available: Boolean,
         val probabilities: Map<String, Double>,
         val topLabels: List<Pair<String, Double>>,
-        val inferenceMs: Long
+        val inferenceMs: Long,
+        val thresholds: Map<String, Double> = emptyMap()
     )
 
     @Volatile
@@ -59,6 +61,9 @@ object EcgResNetTfliteEngine {
 
     @Volatile
     private var checkedAssets: Boolean = false
+
+    @Volatile
+    private var calibratedThresholds: Map<String, Double> = emptyMap()
 
     @Synchronized
     fun ensureLoaded(context: Context): Boolean {
@@ -71,6 +76,7 @@ object EcgResNetTfliteEngine {
                 setNumThreads(2)
             }
             interpreter = Interpreter(mapped, opts)
+            calibratedThresholds = loadThresholds(context, META_ASSET_PATH)
             true
         } catch (_: Throwable) {
             interpreter = null
@@ -81,10 +87,14 @@ object EcgResNetTfliteEngine {
     fun isModelAvailable(): Boolean = interpreter != null
 
     /**
-     * Runs 12-lead 100 Hz inference on [1, 1000, 12] mV waveforms.
-     * Any missing leads are zero-padded; shorter strips are centered/tiled to 1000 samples.
+     * Runs 12-lead 100 Hz inference on [1, 1000, 12] calibrated mV waveforms (mean-centered ONLY, NO Z-score).
+     * Reconstructs 2.5s paper leads via column-synchronous median-beat alignment onto Rhythm II R-peaks.
      */
-    fun predict12Lead(context: Context, leads100HzMv: Map<String, FloatArray>): ResNetPrediction {
+    fun predict12Lead(
+        context: Context,
+        leads100HzMv: Map<String, FloatArray>,
+        layoutMode: String = "grid_4x3_rhythm"
+    ): ResNetPrediction {
         val t0 = System.nanoTime()
         if (!ensureLoaded(context)) {
             return ResNetPrediction(false, emptyMap(), emptyList(), 0L)
@@ -94,10 +104,7 @@ object EcgResNetTfliteEngine {
             val inputBuf = ByteBuffer.allocateDirect(4 * WINDOW_SAMPLES * NUM_LEADS)
                 .order(ByteOrder.nativeOrder())
 
-            val leadArrays = Array(NUM_LEADS) { idx ->
-                val raw = leads100HzMv[LEAD_ORDER[idx]]
-                if (raw == null || raw.isEmpty()) FloatArray(WINDOW_SAMPLES) else padOrTrim1000(raw)
-            }
+            val leadArrays = EcgSignalDsp.reconstruct12Lead10s100HzMv(leads100HzMv, layoutMode)
             for (t in 0 until WINDOW_SAMPLES) {
                 for (c in 0 until NUM_LEADS) {
                     inputBuf.putFloat(leadArrays[c][t].coerceIn(-5.0f, 5.0f))
@@ -117,30 +124,33 @@ object EcgResNetTfliteEngine {
                 probs[PTBXL_LABELS[i]] = (p * 1000.0).toInt() / 1000.0
             }
             val top = probs.entries
-                .filter { it.value >= 0.40 }
+                .filter { (lbl, valP) -> valP >= (calibratedThresholds[lbl] ?: 0.50).coerceAtLeast(0.40) }
                 .sortedByDescending { it.value }
                 .take(5)
                 .map { it.key to it.value }
 
             val elapsedMs = max(1L, (System.nanoTime() - t0) / 1_000_000L)
-            ResNetPrediction(true, probs, top, elapsedMs)
+            ResNetPrediction(true, probs, top, elapsedMs, calibratedThresholds)
         } catch (_: Throwable) {
             ResNetPrediction(false, emptyMap(), emptyList(), 0L)
         }
     }
 
-    private fun padOrTrim1000(src: FloatArray): FloatArray {
-        if (src.size == WINDOW_SAMPLES) return src
-        val out = FloatArray(WINDOW_SAMPLES)
-        if (src.size > WINDOW_SAMPLES) {
-            System.arraycopy(src, 0, out, 0, WINDOW_SAMPLES)
-        } else {
-            // Tile shorter 2.5s / 5s digitized segments smoothly across the 10s window
-            for (i in 0 until WINDOW_SAMPLES) {
-                out[i] = src[i % src.size]
+    private fun loadThresholds(context: Context, assetPath: String): Map<String, Double> {
+        return try {
+            val raw = context.assets.open(assetPath).bufferedReader().use { it.readText() }
+            val json = org.json.JSONObject(raw)
+            val obj = json.optJSONObject("per_class_thresholds") ?: return emptyMap()
+            val map = LinkedHashMap<String, Double>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                map[k] = obj.optDouble(k, 0.55).coerceIn(0.30, 0.85)
             }
+            map
+        } catch (_: Throwable) {
+            emptyMap()
         }
-        return out
     }
 
     private fun loadModelFile(context: Context, assetPath: String): MappedByteBuffer? {

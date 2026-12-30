@@ -929,15 +929,12 @@ object NativeEcgEngine {
                 )
                 if (out.ok) {
                     okCount++
-                    if (out.samplesMmY.size >= 8 && out.durationSec > 0.3) {
-                        val wf = resampleMmTo100HzMv(out.samplesMmY, out.durationSec, out.detectedGainMmPerMv)
-                        if (wf.isNotEmpty()) {
-                            val targetLead = if (leadName == "Rhythm II") "II" else leadName
-                            val existing = leads100HzMv[targetLead]
-                            if (existing == null || wf.size > existing.size) {
-                                leads100HzMv[targetLead] = wf
-                            }
-                        }
+                    if (out.signal100HzMv.size >= 16) {
+                        leads100HzMv[leadName] = out.signal100HzMv
+                    } else if (out.samplesMmY.size >= 8 && out.durationSec > 0.3) {
+                        // Fallback only when signal100HzMv unavailable: samplesMmY is ALREADY normalized to 10 mm/mV!
+                        val wf = resampleMmTo100HzMv(out.samplesMmY, out.durationSec, 10)
+                        if (wf.isNotEmpty()) leads100HzMv[leadName] = wf
                     }
                 }
                 val (ov, pk) = if (out.ok) buildOverlayArrays(out.smoothTraceY, out.rPeaksCol, x0, y0, cw, frame)
@@ -967,6 +964,27 @@ object NativeEcgEngine {
                 })
             }
 
+            fun rowBandEnergy(cTop: Double, cBot: Double): Double {
+                val y0 = (fullH * cTop).roundToInt().coerceIn(0, fullH - 2)
+                val y1 = (fullH * cBot).roundToInt().coerceIn(y0 + 1, fullH)
+                val x0 = (fullW * left).roundToInt().coerceIn(0, fullW - 2)
+                val x1 = (fullW * right).roundToInt().coerceIn(x0 + 1, fullW)
+                var sum = 0.0
+                var cnt = 0
+                var yy = y0
+                while (yy < y1) {
+                    val off = yy * fullW
+                    var xx = x0
+                    while (xx < x1) {
+                        sum += prep.ink[off + xx]
+                        cnt++
+                        xx += 2
+                    }
+                    yy += 2
+                }
+                return if (cnt > 0) sum / cnt else 0.0
+            }
+
             if (normMode == "stacked_4_rows") {
                 val stackedNames = listOf("V1", "V2", "V3", "Rhythm II")
                 for (rIdx in 0 until 4) {
@@ -993,31 +1011,41 @@ object NativeEcgEngine {
                     )
                 }
                 if (normMode == "grid_4x3_rhythm") {
-                    scanCell(
-                        leadName = "Rhythm II",
-                        col = -1,
-                        row = 3,
-                        cTop = top + 3 * rowH,
-                        cBot = bottom,
-                        cLeft = left,
-                        cRight = right
-                    )
+                    val topEnergies = listOf(0, 1, 2).map { r -> rowBandEnergy(top + r * rowH, top + (r + 1) * rowH) }.sorted()
+                    val medTopEnergy = topEnergies[1]
+                    val r3Energy = rowBandEnergy(top + 3 * rowH, bottom)
+                    if (medTopEnergy <= 1e-4 || r3Energy >= medTopEnergy * 0.14) {
+                        scanCell(
+                            leadName = "Rhythm II",
+                            col = -1,
+                            row = 3,
+                            cTop = top + 3 * rowH,
+                            cBot = bottom,
+                            cLeft = left,
+                            cRight = right
+                        )
+                    }
                 } else if (normMode == "grid_4x3_3rhythm") {
-                    // 6-row ECG (3 rows of 12 leads + 3 rhythm strips V1, II, V5) -> middle rhythm strip (row 4) is Lead II
-                    scanCell(
-                        leadName = "Rhythm II",
-                        col = -1,
-                        row = 3,
-                        cTop = top + 4 * rowH,
-                        cBot = top + 5 * rowH,
-                        cLeft = left,
-                        cRight = right
-                    )
+                    val topEnergies = listOf(0, 1, 2).map { r -> rowBandEnergy(top + r * rowH, top + (r + 1) * rowH) }.sorted()
+                    val medTopEnergy = topEnergies[1]
+                    val r4Energy = rowBandEnergy(top + 4 * rowH, top + 5 * rowH)
+                    if (medTopEnergy <= 1e-4 || r4Energy >= medTopEnergy * 0.14) {
+                        // 6-row ECG (3 rows of 12 leads + 3 rhythm strips V1, II, V5) -> middle rhythm strip (row 4) is Lead II
+                        scanCell(
+                            leadName = "Rhythm II",
+                            col = -1,
+                            row = 3,
+                            cTop = top + 4 * rowH,
+                            cBot = top + 5 * rowH,
+                            cLeft = left,
+                            cRight = right
+                        )
+                    }
                 }
             }
 
             val resnetPred = if (context != null && leads100HzMv.isNotEmpty()) {
-                EcgResNetTfliteEngine.predict12Lead(context, leads100HzMv)
+                EcgResNetTfliteEngine.predict12Lead(context, leads100HzMv, normMode)
             } else null
 
             val resnetJson = if (resnetPred != null && resnetPred.available) {

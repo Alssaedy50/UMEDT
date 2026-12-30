@@ -48,7 +48,9 @@ object EcgSignalDsp {
     data class DifferentialItem(
         val id: String,
         val score: Int,
-        val tier: String
+        val tier: String,
+        val label: String? = null,
+        val subtitle: String? = null
     )
 
     data class SignalOutput(
@@ -72,6 +74,7 @@ object EcgSignalDsp {
         val prVarMs: Double,
         val qrsMs: Int,
         val qrsNetMm: Double,
+        val qrsMaxPosMm: Double = 0.0,
         val qrsMinNegMm: Double = 0.0,
         val hasTerminalRPrime: Boolean,
         val qtMs: Int,
@@ -88,6 +91,8 @@ object EcgSignalDsp {
         val hasPacerSpikes: Boolean = false,
         val hasDeltaWave: Boolean = false,
         val hasPathologicalQ: Boolean = false,
+        val suppressMetrics: Boolean = false,
+        val signal100HzMv: FloatArray = FloatArray(0),
         val rPeaksCount: Int,
         val rPeaksCol: IntArray,
         val rPeaksMm: DoubleArray,
@@ -431,30 +436,99 @@ object EcgSignalDsp {
 
         val usableH = footerStart
         val thresh = maxE * 0.18f
-        val bands = mutableListOf<Pair<Int, Int>>()
+        val bands = mutableListOf<Triple<Int, Int, Double>>()
         var inBand = false
         var bStart = 0
+        var bEnergy = 0.0
+        var totalBandEnergy = 0.0
         for (y in (h * 0.02).toInt() until usableH) {
             if (smooth[y] >= thresh) {
                 if (!inBand) {
                     inBand = true
                     bStart = y
+                    bEnergy = 0.0
                 }
+                bEnergy += smooth[y].toDouble()
             } else if (inBand) {
-                if (y - bStart >= max(6, (h * 0.04).toInt())) bands.add(Pair(bStart, y))
+                if (y - bStart >= max(6, (h * 0.04).toInt())) {
+                    bands.add(Triple(bStart, y, bEnergy))
+                    totalBandEnergy += bEnergy
+                }
                 inBand = false
             }
         }
-        if (inBand && usableH - bStart >= max(6, (h * 0.04).toInt())) bands.add(Pair(bStart, usableH))
+        if (inBand && usableH - bStart >= max(6, (h * 0.04).toInt())) {
+            bands.add(Triple(bStart, usableH, bEnergy))
+            totalBandEnergy += bEnergy
+        }
+        val realBands = if (totalBandEnergy > 0.0) bands.filter { it.third >= totalBandEnergy * 0.025 } else bands
+
+        // Secondary baseline-peak detector for closely-spaced 4-row / 6-row sheets
+        val minPeakDist = max(12, (usableH * 0.105).roundToInt())
+        val winR = max(4, (usableH * 0.032).roundToInt())
+        val peakFloor = maxE * 0.34f
+        val rawPeaks = mutableListOf<Pair<Int, Float>>()
+        val yStart = (h * 0.02).toInt()
+        for (y in yStart until usableH) {
+            val v = smooth[y]
+            if (v < peakFloor) continue
+            var isMax = true
+            val kLo = max(yStart, y - winR)
+            val kHi = min(usableH - 1, y + winR)
+            for (k in kLo..kHi) {
+                if (smooth[k] > v) { isMax = false; break }
+            }
+            if (!isMax) continue
+            if (rawPeaks.isEmpty() || y - rawPeaks.last().first >= minPeakDist) {
+                if (rawPeaks.isNotEmpty()) {
+                    var minBetween = v
+                    for (k in (rawPeaks.last().first + 1) until y) {
+                        if (smooth[k] < minBetween) minBetween = smooth[k]
+                    }
+                    if (minBetween >= min(rawPeaks.last().second, v) * 0.78f) {
+                        if (v > rawPeaks.last().second) rawPeaks[rawPeaks.lastIndex] = Pair(y, v)
+                        continue
+                    }
+                }
+                rawPeaks.add(Pair(y, v))
+            } else if (v > rawPeaks.last().second) {
+                rawPeaks[rawPeaks.lastIndex] = Pair(y, v)
+            }
+        }
+
+        val realRows = if (realBands.size >= 3) realBands.size else max(realBands.size, rawPeaks.size)
+        val rowCenters = when {
+            realBands.size >= 3 -> realBands.map { ((it.first + it.second) * 0.5).roundToInt() }
+            rawPeaks.size >= 2 -> rawPeaks.map { it.first }
+            else -> realBands.map { ((it.first + it.second) * 0.5).roundToInt() }
+        }
+        var estRowH = if (realRows >= 2) (usableH - (h * 0.04).roundToInt()) / realRows else usableH
+        if (rowCenters.size >= 2) {
+            val diffs = (1 until rowCenters.size).map { rowCenters[it] - rowCenters[it - 1] }.sorted()
+            val medDiff = diffs[diffs.size / 2]
+            if (medDiff in (h * 0.10).toInt()..(h * 0.36).toInt()) estRowH = medDiff
+        }
+        val effectiveTop = when {
+            rowCenters.size >= 2 -> max(0, rowCenters.first() - (estRowH * 0.56).roundToInt())
+            realBands.isNotEmpty() -> max(0, realBands.first().first - (h * 0.06).roundToInt())
+            else -> (h * 0.04).roundToInt()
+        }
+        val effectiveBot = when {
+            rowCenters.size >= 2 -> min(usableH, rowCenters.last() + (estRowH * 0.44).roundToInt())
+            realBands.isNotEmpty() -> min(usableH, realBands.last().second + (h * 0.05).roundToInt())
+            else -> usableH
+        }
 
         val aspect = w.toDouble() / max(1, h).toDouble()
-        val topR = if (bands.isNotEmpty()) ((bands[0].first - h * 0.035) / h).coerceIn(0.02, 0.18) else 0.04
-        val botR = ((footerStart - if (hasFooter) h * 0.01 else 0.0) / h).coerceIn(0.72, 0.96)
+        val topR = (effectiveTop.toDouble() / h.toDouble()).coerceIn(0.01, 0.14)
+        val botR = ((if (hasFooter) footerStart - h * 0.01 else effectiveBot.toDouble()) / h.toDouble()).coerceIn(0.72, 0.98)
 
         return when {
-            aspect >= 2.7 && bands.size <= 1 -> LayoutDetection("single", 1, topR, botR, hasFooter)
-            bands.size >= 4 || aspect in 1.1..1.75 -> LayoutDetection("grid_4x3_rhythm", max(4, bands.size), topR, botR, hasFooter)
-            else -> LayoutDetection("grid_4x3", max(3, bands.size), topR, botR, hasFooter)
+            aspect >= 2.7 && realRows <= 1 -> LayoutDetection("single", 1, topR, botR, hasFooter)
+            realRows >= 6 -> LayoutDetection("grid_4x3_3rhythm", 6, topR, botR, hasFooter)
+            realRows >= 4 -> LayoutDetection("grid_4x3_rhythm", realRows, topR, botR, hasFooter)
+            realRows == 3 -> LayoutDetection("grid_4x3", 3, topR, botR, hasFooter)
+            else -> LayoutDetection(if (realRows <= 1) "single" else "grid_4x3", max(1, realRows), topR, botR, hasFooter)
         }
     }
 
@@ -501,7 +575,7 @@ object EcgSignalDsp {
             }
             deg += 0.5
         }
-        return if (bestVar > zeroVar * 1.12 && abs(bestDeg) >= 0.5) bestDeg else 0.0
+        return if (bestVar > zeroVar * 1.06 && abs(bestDeg) >= 0.5) bestDeg else 0.0
     }
 
     fun suppressDisconnectedLabelsPure(
@@ -827,17 +901,32 @@ object EcgSignalDsp {
             rawP2pMm in 4.0f..22f -> pxPerMmY
             else -> p2pPx.toDouble() / 13.5
         }
-        val signalMmRaw = FloatArray(w) { x -> (signalPx[x] / vertPxMm).toFloat().coerceIn(-16f, 22f) }
+        val signalMmRaw = FloatArray(w) { x -> (signalPx[x] / vertPxMm).toFloat().coerceIn(-28f, 35f) }
+        // Boundary & Label Guard: suppress printed lead-label text spikes on left 5.5% and vertical dividers on right 5.0%
+        val isMultiLeadCell = leadNameHint != null && leadNameHint != "Rhythm II"
+        if (isMultiLeadCell) {
+            val lGuard = max(1, (w * 0.055).toInt())
+            val rGuard = min(w - 1, (w * 0.95).toInt())
+            val refL = signalMmRaw[lGuard]
+            val refR = signalMmRaw[rGuard]
+            for (x in 0 until lGuard) {
+                if (abs(signalMmRaw[x]) > 4.5f && abs(signalMmRaw[x] - refL) > 3.5f) signalMmRaw[x] = 0f
+            }
+            for (x in (rGuard + 1) until w) {
+                if (abs(signalMmRaw[x]) > 4.5f && abs(signalMmRaw[x] - refR) > 3.5f) signalMmRaw[x] = 0f
+            }
+        }
 
-        // True rectangular Calibration Pulse detector (flat plateau ~110-320ms, steep edges, near 5/10/20 mm)
+        // True rectangular Calibration Pulse detector (flat plateau ~65-420ms, sharp vertical edges, near 5/10/20 mm)
         data class CalPulse(val found: Boolean, val xMin: Int, val xMax: Int, val heightMm: Double)
         fun detectCalPulse(startX: Int, endX: Int, isRightEdge: Boolean = false): CalPulse {
-            val minW = max(3, (0.09 * safeSpeed * pxPerMmX).roundToInt())
-            val maxW = max(minW + 4, (0.34 * safeSpeed * pxPerMmX).roundToInt())
+            val minW = max(3, (0.065 * safeSpeed * pxPerMmX).roundToInt())
+            val maxW = max(minW + 4, (0.42 * safeSpeed * pxPerMmX).roundToInt())
+            val stepSpan = max(1, min(3, (0.035 * safeSpeed * pxPerMmX).roundToInt()))
             val xHi = min(w - 1, endX)
             var runStart = -1
             for (x in max(1, startX)..xHi) {
-                val isHigh = signalMmRaw[x] >= 3.0f
+                val isHigh = signalMmRaw[x] >= 2.8f
                 val isLast = x == xHi
                 if (isHigh) {
                     if (runStart < 0) runStart = x
@@ -846,18 +935,24 @@ object EcgSignalDsp {
                     val runEnd = if (isHigh && isLast) x + 1 else x
                     val len = runEnd - runStart
                     if (len in minW..maxW) {
-                        val iS = runStart + max(1, (len * 0.15).toInt())
-                        val iE = runEnd - max(1, ceil(len * 0.15).toInt())
+                        val iS = runStart + max(1, (len * 0.18).toInt())
+                        val iE = runEnd - max(1, ceil(len * 0.18).toInt())
                         val plat = ArrayList<Double>(len)
                         for (k in iS until iE) plat.add(signalMmRaw[k].toDouble())
-                        if (plat.size >= 2) {
+                        if (plat.size >= 3) {
                             val pMed = medianOf(plat)
-                            var maxDev = 0.0
-                            for (pv in plat) maxDev = max(maxDev, abs(pv - pMed))
+                            val devs = plat.map { abs(it - pMed) }.sorted()
+                            val mad = devs[devs.size / 2]
+                            val p85Dev = devs[((devs.size - 1) * 0.85).roundToInt().coerceIn(0, devs.lastIndex)]
                             val leftLow = if (runStart >= 2) min(signalMmRaw[runStart - 1], signalMmRaw[max(0, runStart - 2)]).toDouble() else 0.0
-                            val rightLow = if (runEnd < w - 1) min(signalMmRaw[runEnd], signalMmRaw[min(w - 1, runEnd + 1)]).toDouble() else 0.0
-                            val edgeOk = if (isRightEdge && isLast) (pMed - leftLow >= 2.4) else (pMed - leftLow >= 2.6 && pMed - rightLow >= 2.6)
-                            if (maxDev <= max(0.95, pMed * 0.15) && edgeOk) {
+                            val atRightBoundary = isRightEdge && runEnd >= w - 2
+                            val rightLow = if (atRightBoundary) 0.0 else if (runEnd < w - 1) min(signalMmRaw[runEnd], signalMmRaw[min(w - 1, runEnd + 1)]).toDouble() else 0.0
+                            val riseIn = max(signalMmRaw[min(runEnd - 1, runStart + stepSpan - 1)], signalMmRaw[min(runEnd - 1, runStart + stepSpan)]).toDouble()
+                            val fallIn = max(signalMmRaw[max(runStart, runEnd - stepSpan)], signalMmRaw[max(runStart, runEnd - stepSpan - 1)]).toDouble()
+                            val sharpLeft = runStart < 2 || (riseIn - leftLow) >= max(2.6, pMed * 0.58)
+                            val sharpRight = atRightBoundary || (fallIn - rightLow) >= max(2.6, pMed * 0.58)
+                            val flatOk = mad <= max(0.45, pMed * 0.08) && p85Dev <= max(0.85, pMed * 0.14)
+                            if (flatOk && sharpLeft && sharpRight && pMed >= 3.5 && pMed - leftLow >= 2.8 && (atRightBoundary || pMed - rightLow >= 2.8)) {
                                 return CalPulse(true, runStart, runEnd - 1, pMed)
                             }
                         }
@@ -871,17 +966,23 @@ object EcgSignalDsp {
         var calPulseEndCol = 0
         var trimRight = w
         var detectedGain = 10
-        val leftPulse = detectCalPulse(0, min((w * 0.22).toInt(), (16.0 * pxPerMmX).roundToInt()))
+        val isShortLeadCellForCal = w.toDouble() / max(1.0, safeSpeed * pxPerMmX) <= 4.0
+        val allowLeftCal = !isShortLeadCellForCal || leadNameHint.isNullOrEmpty() ||
+            leadNameHint in setOf("Rhythm II", "I", "II", "III", "aVR", "aVL", "aVF")
+        val allowRightCal = !isShortLeadCellForCal || leadNameHint.isNullOrEmpty() ||
+            leadNameHint in setOf("Rhythm II", "V4", "V5", "V6")
+        val leftScanEnd = min((w * 0.24).toInt(), (18.0 * pxPerMmX).roundToInt())
+        val leftPulse = if (allowLeftCal) detectCalPulse(0, leftScanEnd) else CalPulse(false, -1, -1, 0.0)
         if (leftPulse.found) {
-            calPulseEndCol = min((w * 0.25).toInt(), leftPulse.xMax + max(2, (0.06 * safeSpeed * pxPerMmX).roundToInt()))
+            calPulseEndCol = min((w * 0.28).toInt(), leftPulse.xMax + max(2, (0.06 * safeSpeed * pxPerMmX).roundToInt()))
             detectedGain = when {
                 leftPulse.heightMm in 4.0..6.2 -> 5
                 leftPulse.heightMm in 17.0..23.0 -> 20
                 else -> 10
             }
         }
-        val rightScanStart = max(calPulseEndCol + (10.0 * pxPerMmX).roundToInt(), w - min((w * 0.22).toInt(), (16.0 * pxPerMmX).roundToInt()))
-        val rightPulse = detectCalPulse(rightScanStart, w - 1, isRightEdge = true)
+        val rightScanStart = max(calPulseEndCol + (10.0 * pxPerMmX).roundToInt(), w - min((w * 0.24).toInt(), (18.0 * pxPerMmX).roundToInt()))
+        val rightPulse = if (allowRightCal) detectCalPulse(rightScanStart, w - 1, isRightEdge = true) else CalPulse(false, -1, -1, 0.0)
         if (rightPulse.found) {
             trimRight = max(calPulseEndCol + 16, rightPulse.xMin - max(2, (0.06 * safeSpeed * pxPerMmX).roundToInt()))
             if (!leftPulse.found) {
@@ -902,7 +1003,7 @@ object EcgSignalDsp {
             if ((leftPulse.found && x < calPulseEndCol) || (rightPulse.found && x >= trimRight)) {
                 0f
             } else {
-                (signalMmRaw[x] * gainScale).coerceIn(-18f, 22f)
+                (signalMmRaw[x] * gainScale).coerceIn(-28f, 35f)
             }
         }
 
@@ -1001,11 +1102,35 @@ object EcgSignalDsp {
             peakObjs.add(c)
         }
 
-        val medAbsAll = if (peakObjs.size >= 3) medianOf(peakObjs.map { it.absVal.toDouble() }) else 2.0
-        var peakColsList = if (peakObjs.size >= 3) {
-            val medEn = medianOf(peakObjs.map { it.energy.toDouble() })
-            peakObjs.filter { it.absVal >= medAbsAll * 0.34 && it.energy >= medEn * 0.20 }.map { it.x }
-        } else peakObjs.map { it.x }
+        // Defense-in-depth: reject flat-top calibration boxes (10mm x 5mm) sitting in outer strip edges
+        fun isCalBoxPeak(x: Int): Boolean {
+            val relPos = (x - activeStart).toDouble() / max(1, activeEnd - activeStart).toDouble()
+            if (relPos > 0.16 && relPos < 0.86) return false
+            val pkVal = signalMm[x]
+            val pkAbs = abs(pkVal)
+            if (pkAbs < 4.0f) return false
+            val sgn = if (pkVal >= 0f) 1f else -1f
+            val tol = max(0.85f, pkAbs * 0.14f)
+            var lEdge = x
+            while (lEdge > activeStart && abs(signalMm[lEdge - 1] - pkVal) <= tol) lEdge--
+            var rEdge = x
+            while (rEdge < activeEnd - 1 && abs(signalMm[rEdge + 1] - pkVal) <= tol) rEdge++
+            val platWidthMs = (rEdge - lEdge + 1) * msPerPx
+            val minPlatMs = if (safeSpeed >= 40.0) 45.0 else 90.0
+            if (platWidthMs < minPlatMs) return false
+            val dropSpan = max(2, (0.045 * safeSpeed * pxPerMmX).roundToInt())
+            val lDrop = if (lEdge - dropSpan >= activeStart) (pkVal - signalMm[lEdge - dropSpan]) * sgn else pkAbs
+            val rDrop = if (rEdge + dropSpan < activeEnd) (pkVal - signalMm[rEdge + dropSpan]) * sgn else pkAbs
+            return lDrop >= pkAbs * 0.55f && rDrop >= pkAbs * 0.55f
+        }
+        val filteredPeakObjs = peakObjs.filter { !isCalBoxPeak(it.x) }
+        val usedPeakObjs = if (filteredPeakObjs.size >= 2) filteredPeakObjs else peakObjs
+
+        val medAbsAll = if (usedPeakObjs.size >= 3) medianOf(usedPeakObjs.map { it.absVal.toDouble() }) else 2.0
+        var peakColsList = if (usedPeakObjs.size >= 3) {
+            val medEn = medianOf(usedPeakObjs.map { it.energy.toDouble() })
+            usedPeakObjs.filter { it.absVal >= medAbsAll * 0.34 && it.energy >= medEn * 0.20 }.map { it.x }
+        } else usedPeakObjs.map { it.x }
 
         // Missed-beat gap recovery for thin low-res R-peaks (e.g. 588x327 strips)
         if (peakColsList.size >= 3) {
@@ -1102,28 +1227,45 @@ object EcgSignalDsp {
         val isTorsades = looksChaotic && spindleRatio >= 1.80 && zcrHz in 2.2..6.2
         val isVfib = looksChaotic && !isTorsades
 
-        data class QrsBounds(val left: Int, val right: Int, val netMm: Double, val minNegMm: Double, val terminalRPrime: Boolean)
+        data class QrsBounds(val left: Int, val right: Int, val netMm: Double, val maxPosMm: Double, val minNegMm: Double, val terminalRPrime: Boolean)
         fun delineateQrs(sig: FloatArray, pk: Int): QrsBounds {
             val maxHalf = max(6, (0.115 * safeSpeed * pxPerMmX).roundToInt())
-            val settleLen = max(2, (0.016 * safeSpeed * pxPerMmX).roundToInt())
-            val minFromPk = max(2, (0.018 * safeSpeed * pxPerMmX).roundToInt())
+            val settleLen = max(2, (0.014 * safeSpeed * pxPerMmX).roundToInt())
+            val minFromPk = max(2, (0.020 * safeSpeed * pxPerMmX).roundToInt())
             val isNegDominant = sig[pk] < -1.5f
             val absR = max(1.5f, abs(sig[pk]))
-            val ampFloor = max(0.55f, absR * 0.10f)
+            val pxQuantMm = (1.8 / max(1.5, pxPerMmY)).toFloat()
+            val ampFloor = max(0.55f, min(1.15f, max(absR * 0.085f, pxQuantMm)))
             val sLo = max(activeStart + 1, pk - maxHalf)
             val sHi = min(activeEnd - 2, pk + maxHalf)
             var pkSlope = 0f
             for (k in sLo..sHi) {
                 pkSlope = max(pkSlope, abs(sig[k + 1] - sig[k - 1]) * 0.5f)
             }
-            val slopeFloor = max(0.16f, pkSlope * 0.13f)
+            val slopeFloor = max(0.16f, pkSlope * 0.14f)
+            val plateauMaxAmp = max(1.8f, absR * 0.52f)
+
+            var postSTroughIdx = pk
+            var postSTroughVal = sig[pk]
+            if (!isNegDominant) {
+                val sSearchEnd = min(sHi, pk + (0.068 * safeSpeed * pxPerMmX).roundToInt())
+                for (k in pk..sSearchEnd) {
+                    if (sig[k] < postSTroughVal) {
+                        postSTroughVal = sig[k]
+                        postSTroughIdx = k
+                    }
+                }
+            }
+            val hasDeepSTrough = isNegDominant || postSTroughVal <= -2.2f
+            val sAnchorIdx = if (isNegDominant) pk else postSTroughIdx
 
             var left = pk
             var quiet = 0
             var flatPlateau = 0
             for (k in pk downTo sLo) {
+                val a = abs(sig[k])
                 val sl = if (k in 1 until w - 1) abs(sig[k + 1] - sig[k - 1]) * 0.5f else 0f
-                if (abs(sig[k]) <= ampFloor && sl <= slopeFloor) {
+                if (a <= ampFloor && sl <= slopeFloor) {
                     quiet++
                     if (quiet >= settleLen) {
                         left = k + quiet - 1
@@ -1133,7 +1275,7 @@ object EcgSignalDsp {
                     quiet = 0
                     left = k
                 }
-                if (pk - k >= minFromPk && sl <= slopeFloor * 0.85f) {
+                if (pk - k >= minFromPk && a <= 1.1f && sl <= slopeFloor * 0.85f) {
                     flatPlateau++
                     if (flatPlateau >= settleLen) {
                         left = k + flatPlateau - 1
@@ -1143,12 +1285,17 @@ object EcgSignalDsp {
                     flatPlateau = 0
                 }
             }
-            var right = pk
+
+            var right = sAnchorIdx
             quiet = 0
             flatPlateau = 0
-            for (k in pk..sHi) {
+            val rightStart = if (hasDeepSTrough) sAnchorIdx else pk
+            for (k in rightStart..sHi) {
+                val v = sig[k]
+                val a = abs(v)
                 val sl = if (k in 1 until w - 1) abs(sig[k + 1] - sig[k - 1]) * 0.5f else 0f
-                if (abs(sig[k]) <= ampFloor && sl <= slopeFloor) {
+                val dRight = k - rightStart
+                if (a <= ampFloor && sl <= slopeFloor) {
                     quiet++
                     if (quiet >= settleLen) {
                         right = k - quiet + 1
@@ -1158,11 +1305,18 @@ object EcgSignalDsp {
                     quiet = 0
                     right = k
                 }
-                if (isNegDominant && k - pk >= minFromPk && sig[k] >= -ampFloor * 0.6f && sl <= pkSlope * 0.36f) {
-                    right = k
-                    break
+                if (hasDeepSTrough && dRight >= max(2, (0.014 * safeSpeed * pxPerMmX).roundToInt())) {
+                    val slSigned = if (k in 1 until w - 1) (sig[k + 1] - sig[k - 1]) * 0.5f else 0f
+                    if (v >= -max(0.55f, ampFloor) && slSigned >= -0.05f && sl <= pkSlope * 0.42f) {
+                        right = k
+                        break
+                    }
+                    if (v >= 0.4f && slSigned > 0f && sl <= pkSlope * 0.65f && v < 3.5f) {
+                        right = max(sAnchorIdx + 1, k - 1)
+                        break
+                    }
                 }
-                if (k - pk >= minFromPk && sl <= slopeFloor * 0.85f) {
+                if (dRight >= minFromPk && a <= plateauMaxAmp && a <= 6.2f && sl <= slopeFloor * 0.90f) {
                     flatPlateau++
                     if (flatPlateau >= settleLen) {
                         right = k - flatPlateau + 1
@@ -1199,38 +1353,91 @@ object EcgSignalDsp {
             }
             val netMmVal = (maxPos + minNeg).toDouble()
             val termRPrime = rPrimePeakIdx > 0 && rPrimeReturns && netMmVal > -2.0
-            return QrsBounds(left, right, netMmVal, minNeg.toDouble(), termRPrime)
+            return QrsBounds(left, right, netMmVal, maxPos.toDouble(), minNeg.toDouble(), termRPrime)
         }
 
-        // Stage 2 piecewise-linear T-P / P-R anchor baseline
+        // Stage 2 piecewise-linear quiet near-zero P-R / T-P anchor baseline (preserves ST shifts & ignores P-pulmonale/WPW P-wave peaks)
+        data class BaseAnchor(val x: Int, val y: Double)
+        fun findQuietBaseline(dLeft: Int): BaseAnchor? {
+            val prStart = max(activeStart, dLeft - (0.080 * safeSpeed * pxPerMmX).roundToInt())
+            val prEnd = max(prStart, dLeft - (0.008 * safeSpeed * pxPerMmX).roundToInt())
+            val subLen = max(3, (0.018 * safeSpeed * pxPerMmX).roundToInt())
+            var bestMed = 0.0
+            var bestCost = 1e9
+            var bestX = (prStart + prEnd) / 2
+            var found = false
+            fun scanWindow(wStart: Int, wEnd: Int) {
+                if (wEnd - wStart + 1 < subLen) return
+                var s = wStart
+                while (s + subLen - 1 <= wEnd && s + subLen - 1 < activeEnd) {
+                    var mn = 1e9; var mx = -1e9
+                    val winVals = ArrayList<Double>(subLen)
+                    for (k in s until s + subLen) {
+                        val v = signalMm[k].toDouble()
+                        if (v < mn) mn = v
+                        if (v > mx) mx = v
+                        winVals.add(v)
+                    }
+                    val med = medianOf(winVals)
+                    val cost = (mx - mn) + 1.15 * abs(med)
+                    if (cost < bestCost) {
+                        bestCost = cost
+                        bestMed = med
+                        bestX = s + subLen / 2
+                        found = true
+                    }
+                    s++
+                }
+            }
+            scanWindow(prStart, prEnd)
+            if (!found || abs(bestMed) > 0.75) {
+                val tpStart = max(activeStart, dLeft - (0.220 * safeSpeed * pxPerMmX).roundToInt())
+                val tpEnd = max(tpStart, dLeft - (0.115 * safeSpeed * pxPerMmX).roundToInt())
+                scanWindow(tpStart, tpEnd)
+            }
+            if (!found) return null
+            return BaseAnchor(bestX, if (abs(bestMed) > 1.8) 0.0 else bestMed)
+        }
+
+        val minAnchorMarginPx = (0.055 * safeSpeed * pxPerMmX).roundToInt()
+        var fallbackInteriorPrRefMm = 0.0
+        var hasFallbackPrRef = false
         if (peakCols.size >= 2 && !looksChaotic) {
-            val anchors = ArrayList<Pair<Int, Double>>()
+            val anchors = ArrayList<BaseAnchor>()
             for (pk in peakCols) {
                 val d = delineateQrs(signalMm, pk)
-                val prS = max(activeStart, d.left - (0.08 * safeSpeed * pxPerMmX).roundToInt())
-                val prE = max(prS + 1, d.left - (0.015 * safeSpeed * pxPerMmX).roundToInt())
-                val vals = ArrayList<Double>()
-                for (k in prS..min(prE, activeEnd - 1)) vals.add(signalMm[k].toDouble())
-                if (vals.size >= 2) anchors.add(Pair((prS + prE) / 2, medianOf(vals)))
+                if (d.left - activeStart < minAnchorMarginPx) continue
+                if (prelimRrCv >= 16.0) {
+                    val prS = max(activeStart, d.left - (0.08 * safeSpeed * pxPerMmX).roundToInt())
+                    val prE = max(prS + 1, d.left - (0.015 * safeSpeed * pxPerMmX).roundToInt())
+                    val vals = ArrayList<Double>()
+                    for (k in prS..min(prE, activeEnd - 1)) vals.add(signalMm[k].toDouble())
+                    if (vals.size >= 2) anchors.add(BaseAnchor((prS + prE) / 2, medianOf(vals)))
+                } else {
+                    findQuietBaseline(d.left)?.let { anchors.add(it) }
+                }
             }
             if (anchors.size >= 2) {
                 val corrected = FloatArray(w)
                 for (x in 0 until w) {
-                    var baseOff = anchors.first().second
-                    if (x <= anchors.first().first) baseOff = anchors.first().second
-                    else if (x >= anchors.last().first) baseOff = anchors.last().second
+                    var baseOff = anchors.first().y
+                    if (x <= anchors.first().x) baseOff = anchors.first().y
+                    else if (x >= anchors.last().x) baseOff = anchors.last().y
                     else {
                         for (i in 0 until anchors.size - 1) {
-                            if (x in anchors[i].first..anchors[i + 1].first) {
-                                val frac = (x - anchors[i].first).toDouble() / max(1, anchors[i + 1].first - anchors[i].first).toDouble()
-                                baseOff = anchors[i].second + (anchors[i + 1].second - anchors[i].second) * frac
+                            if (x in anchors[i].x..anchors[i + 1].x) {
+                                val frac = (x - anchors[i].x).toDouble() / max(1, anchors[i + 1].x - anchors[i].x).toDouble()
+                                baseOff = anchors[i].y + (anchors[i + 1].y - anchors[i].y) * frac
                                 break
                             }
                         }
                     }
-                    corrected[x] = (signalMm[x] - baseOff.toFloat()).coerceIn(-18f, 22f)
+                    corrected[x] = (signalMm[x] - baseOff.toFloat()).coerceIn(-30f, 35f)
                 }
                 signalMm = corrected
+            } else if (anchors.size == 1 && abs(anchors[0].y) <= 1.8) {
+                val baseOff = anchors[0].y.toFloat()
+                signalMm = FloatArray(w) { x -> (signalMm[x] - baseOff).coerceIn(-30f, 35f) }
             }
         }
 
@@ -1251,30 +1458,38 @@ object EcgSignalDsp {
 
         val qrsList = ArrayList<Double>()
         val qrsNetList = ArrayList<Double>()
+        val qrsInteriorNetList = ArrayList<Double>()
+        val qrsMaxPosList = ArrayList<Double>()
         val qrsMinNegList = ArrayList<Double>()
         val stList = ArrayList<Double>()
         val stShapeVotes = ArrayList<String>()
         val prList = ArrayList<Double>()
         val pAmpList = ArrayList<Double>()
         val pPolarityVotes = ArrayList<Int>()
+        val pWinBiphasicList = ArrayList<Double>()
         val qtList = ArrayList<Double>()
         val tToRList = ArrayList<Double>()
+        val tAmpList = ArrayList<Double>()
         val tSignedList = ArrayList<Double>()
         var pDetected = 0; var pInspected = 0; var rPrimeVotes = 0; var pvcCount = 0; var pacCount = 0
         var pacerSpikeCount = 0; var deltaWaveVotes = 0; var pathQCount = 0
         val residual = signalMm.copyOf()
         val residualMask = BooleanArray(w) { x -> x in activeStart until activeEnd }
+        val isMultiLeadCell = !leadNameHint.isNullOrEmpty() && leadNameHint != "Rhythm II"
 
         for (i in peakCols.indices) {
             val pk = peakCols[i]
             val absR = abs(signalMm[pk]).toDouble()
-            if (absR < 1.05) continue
+            if (absR < 1.1) continue
             val d = delineateQrs(signalMm, pk)
             val qrsVal = ((d.right - d.left) * msPerPx).coerceIn(45.0, 240.0)
             qrsList.add(qrsVal)
             qrsNetList.add(d.netMm)
+            qrsMaxPosList.add(d.maxPosMm)
             qrsMinNegList.add(d.minNegMm)
-            if (d.terminalRPrime) rPrimeVotes++
+            val isInteriorBeat = !isMultiLeadCell || (pk >= w * 0.05 && pk <= w * 0.95)
+            if (isInteriorBeat) qrsInteriorNetList.add(d.netMm)
+            if (d.terminalRPrime && isInteriorBeat) rPrimeVotes++
 
             for (k in max(0, d.left - (0.01 * safeSpeed * pxPerMmX).roundToInt())..min(w - 1, d.right + (0.015 * safeSpeed * pxPerMmX).roundToInt())) {
                 residual[k] = 0f
@@ -1288,11 +1503,12 @@ object EcgSignalDsp {
                 }
             }
 
-            val prRefS = max(activeStart, d.left - (0.08 * safeSpeed * pxPerMmX).roundToInt())
-            val prRefE = max(prRefS, d.left - (0.015 * safeSpeed * pxPerMmX).roundToInt())
-            val prRefVals = ArrayList<Double>()
-            for (k in prRefS..min(prRefE, activeEnd - 1)) prRefVals.add(signalMm[k].toDouble())
-            val prRefMm = if (prRefVals.isNotEmpty()) medianOf(prRefVals) else 0.0
+            val ancPr = if (d.left - activeStart >= minAnchorMarginPx) findQuietBaseline(d.left) else null
+            if (ancPr != null && !hasFallbackPrRef) {
+                fallbackInteriorPrRefMm = ancPr.y
+                hasFallbackPrRef = true
+            }
+            val prRefMm = ancPr?.y ?: if (hasFallbackPrRef) fallbackInteriorPrRefMm else 0.0
 
             // v2.9.6 Physical Detector 1: Pacemaker Spike
             if (!looksChaotic) {
@@ -1319,10 +1535,11 @@ object EcgSignalDsp {
                 if (beatHasSpike) pacerSpikeCount++
             }
 
-            // v2.9.6 Physical Detector 2: WPW Delta Wave Slurred Upstroke
+            // v2.9.6 Physical Detector 2: WPW Delta Wave Slurred Upstroke (adaptive initSpan)
             if (!looksChaotic && qrsVal >= 102.0 && signalMm[pk].toDouble() - prRefMm >= 2.5) {
-                val initSpan = max(2, (0.035 * safeSpeed * pxPerMmX).roundToInt())
-                if (pk - d.left >= initSpan + 2) {
+                val riseSpan = pk - d.left
+                val initSpan = min(max(2, (0.035 * safeSpeed * pxPerMmX).roundToInt()), max(2, (riseSpan * 0.45).toInt()))
+                if (riseSpan >= initSpan + 2) {
                     val initRise = (signalMm[d.left + initSpan] - signalMm[d.left]).toDouble()
                     val initSlope = initRise / initSpan.toDouble()
                     var maxUpSlope = 0.0
@@ -1330,14 +1547,14 @@ object EcgSignalDsp {
                         val sl = (signalMm[k + 1] - signalMm[k]).toDouble()
                         if (sl > maxUpSlope) maxUpSlope = sl
                     }
-                    if (initRise >= 0.8 && maxUpSlope > 0.35 && initSlope > 0.04 && initSlope / maxUpSlope <= 0.45) {
+                    if (initRise >= 0.8 && maxUpSlope > 0.35 && initSlope > 0.04 && initSlope / maxUpSlope <= 0.55) {
                         deltaWaveVotes++
                     }
                 }
             }
 
             // v2.9.6 Physical Detector 3: Pathological Q-Wave
-            if (!looksChaotic && (d.netMm > 0.0 || absR >= 2.0) && pk > d.left + 2) {
+            if (!looksChaotic && d.maxPosMm >= 2.0 && pk > d.left + 2) {
                 var qDepth = 0.0; var qCols = 0
                 for (k in d.left until pk) {
                     val diff = signalMm[k].toDouble() - prRefMm
@@ -1349,8 +1566,7 @@ object EcgSignalDsp {
                     }
                 }
                 val qWidthMs = qCols * msPerPx
-                val rRef = max(2.0, signalMm[pk].toDouble() - prRefMm)
-                if (qWidthMs >= 36.0 && qDepth >= 1.5 && qDepth >= rRef * 0.25) {
+                if (qWidthMs >= 36.0 && qDepth >= 1.5 && qDepth >= d.maxPosMm * 0.25) {
                     pathQCount++
                 }
             }
@@ -1385,10 +1601,10 @@ object EcgSignalDsp {
             val jtMs = if (bestTX > jPoint) (bestTX - jPoint) * msPerPx else 180.0
             val stOffsetMs = min(20.0, jtMs * 0.14).coerceIn(12.0, 20.0)
             var stIdx = min(activeEnd - 1, jPoint + ((stOffsetMs / 1000.0) * safeSpeed * pxPerMmX).roundToInt())
-            if (bestTX > jPoint + 4) {
-                stIdx = min(stIdx, max(jPoint + 1, bestTX - (0.075 * safeSpeed * pxPerMmX).roundToInt()))
+            if (bestTX > jPoint + 3) {
+                stIdx = min(stIdx, max(jPoint + 1, bestTX - (0.065 * safeSpeed * pxPerMmX).roundToInt()))
             }
-            val stAvgEnd = min(activeEnd - 1, stIdx + max(1, (0.016 * safeSpeed * pxPerMmX).roundToInt()))
+            val stAvgEnd = min(activeEnd - 1, stIdx + max(1, (0.012 * safeSpeed * pxPerMmX).roundToInt()))
             var stSum = 0.0; var stCnt = 0
             for (k in stIdx..stAvgEnd) {
                 stSum += signalMm[k].toDouble() - prRefMm
@@ -1410,6 +1626,7 @@ object EcgSignalDsp {
 
             if (bestTX > tWinStart && bestTAmp >= 0.45 && tWinEnd - bestTX >= 3) {
                 tToRList.add(bestTAmp / absR)
+                tAmpList.add(bestTAmp)
                 tSignedList.add(bestTSigned)
                 val tSign = if (bestTSigned >= 0) 1.0 else -1.0
                 val slopeEnd = min(tWinEnd, bestTX + (0.18 * safeSpeed * pxPerMmX).roundToInt())
@@ -1428,7 +1645,10 @@ object EcgSignalDsp {
                         tEndX = (slopeX + yAtSlope / maxDown).roundToInt().coerceIn(bestTX + 2, tWinEnd)
                     }
                 }
-                qtList.add(((tEndX - d.left) * msPerPx).coerceIn(240.0, 660.0))
+                val nextPeakCol = if (i + 1 < peakCols.size) peakCols[i + 1] else activeEnd
+                val nextPSafeStop = if (i + 1 < peakCols.size) max(bestTX + 2, nextPeakCol - (0.22 * safeSpeed * pxPerMmX).roundToInt()) else tWinEnd
+                val safeTEndX = min(tEndX, nextPSafeStop)
+                qtList.add(((safeTEndX - d.left) * msPerPx).coerceIn(240.0, 620.0))
             }
 
             val prevPeak = if (i > 0) peakCols[i - 1] else activeStart
@@ -1440,14 +1660,20 @@ object EcgSignalDsp {
             if (pWinEnd - pWinStart >= max(5, (0.07 * safeSpeed * pxPerMmX).roundToInt())) {
                 pInspected++
                 var bestPX = pWinStart; var bestPAmp = 0.0; var bestPSigned = 0.0
+                var beatMinDiff = 0.0; var beatMaxDiff = 0.0
                 for (k in pWinStart..pWinEnd) {
                     val diff = signalMm[k].toDouble() - prRefMm
+                    if (diff < beatMinDiff) beatMinDiff = diff
+                    if (diff > beatMaxDiff) beatMaxDiff = diff
                     if (abs(diff) > bestPAmp) {
                         bestPAmp = abs(diff)
                         bestPSigned = diff
                         bestPX = k
                     }
                 }
+                val pPosMag = max(0.0, beatMaxDiff)
+                val pNegMag = max(0.0, -beatMinDiff)
+                pWinBiphasicList.add(min(pPosMag, pNegMag) / max(0.35, max(pPosMag, pNegMag)))
                 val pHalf = max(1, (0.018 * safeSpeed * pxPerMmX).roundToInt())
                 val pWidthOk = bestPAmp in 0.52..5.5 && (
                     abs(signalMm[max(pWinStart, bestPX - pHalf)].toDouble() - prRefMm) >= bestPAmp * 0.25 ||
@@ -1458,9 +1684,13 @@ object EcgSignalDsp {
                     pAmpList.add(bestPSigned)
                     pPolarityVotes.add(if (bestPSigned >= 0.0) 1 else -1)
                     var pOnset = bestPX
-                    val pTh = max(0.18, bestPAmp * 0.25)
-                    val maxBack = (0.08 * safeSpeed * pxPerMmX).roundToInt()
-                    while (pOnset > max(pWinStart, bestPX - maxBack) && abs(signalMm[pOnset].toDouble() - prRefMm) > pTh) {
+                    val pSign = if (bestPSigned >= 0.0) 1.0 else -1.0
+                    val pTh = max(0.14, bestPAmp * 0.20)
+                    val maxBack = ((if (bestPAmp >= 1.2) 0.080 else 0.064) * safeSpeed * pxPerMmX).roundToInt()
+                    val pLim = max(pWinStart, bestPX - maxBack)
+                    while (pOnset > pLim) {
+                        val prevVal = (signalMm[pOnset - 1].toDouble() - prRefMm) * pSign
+                        if (prevVal <= pTh) break
                         pOnset--
                     }
                     prList.add(((d.left - pOnset) * msPerPx).coerceIn(80.0, 360.0))
@@ -1468,7 +1698,7 @@ object EcgSignalDsp {
             }
         }
 
-        // Strict Atrial Flutter sawtooth detector (250-350/min -> 171-240 ms, >=1.5mm p2p, no flat TP segment)
+        // Strict Atrial Flutter sawtooth detector (250-350/min -> 171-240 ms, >=1.15mm p2p, no flat TP segment)
         var flutterScore = 0.0
         if (!looksChaotic && w >= (1.6 * safeSpeed * pxPerMmX).roundToInt()) {
             val fMinLag = max(4, (0.171 * safeSpeed * pxPerMmX).roundToInt())
@@ -1509,7 +1739,9 @@ object EcgSignalDsp {
         flutterScore = round2(flutterScore.coerceIn(0.0, 1.0))
 
         val qrsMs = if (qrsList.isNotEmpty()) medianOf(qrsList).roundToInt() else 0
-        val qrsNetMm = if (qrsNetList.isNotEmpty()) round1(medianOf(qrsNetList)) else 0.0
+        val qrsNetSource = if (qrsInteriorNetList.isNotEmpty()) qrsInteriorNetList else qrsNetList
+        val qrsNetMm = if (qrsNetSource.isNotEmpty()) round1(medianOf(qrsNetSource)) else 0.0
+        val qrsMaxPosMm = if (qrsMaxPosList.isNotEmpty()) round1(medianOf(qrsMaxPosList)) else 0.0
         val qrsMinNegMm = if (qrsMinNegList.isNotEmpty()) round1(medianOf(qrsMinNegList)) else 0.0
         val hasTerminalRPrime = peakCols.isNotEmpty() && rPrimeVotes >= ceil(peakCols.size * 0.5).toInt()
         val stDeviationMm = if (stList.isNotEmpty()) round1(medianOf(stList)) else 0.0
@@ -1525,96 +1757,144 @@ object EcgSignalDsp {
         val posVotes = pPolarityVotes.count { it > 0 }
         val negVotes = pPolarityVotes.size - posVotes
         val pPolarityOk = pPolarityVotes.size <= 1 || max(posVotes, negVotes).toDouble() / pPolarityVotes.size >= 0.72
-        val prVarMs = if (!clippedEdge && prList.size >= 2) {
-            val m = prList.average()
-            round1(sqrt(prList.map { (it - m) * (it - m) }.average()))
-        } else 0.0
-        val fWavePolluted = !isRegular && (!pPolarityOk || prVarMs >= 28.0)
+        var prVarMs = 0.0
+        if (!clippedEdge && prList.size >= 2) {
+            var trimmed: List<Double> = prList
+            if (prList.size >= 4) {
+                val sortedPr = prList.sorted()
+                val medPr = sortedPr[sortedPr.size / 2]
+                var worstIdx = 0; var worstDist = -1.0
+                for (k in sortedPr.indices) {
+                    val dist = abs(sortedPr[k] - medPr)
+                    if (dist > worstDist) { worstDist = dist; worstIdx = k }
+                }
+                if (worstDist >= 45.0) {
+                    trimmed = sortedPr.filterIndexed { idx, _ -> idx != worstIdx }
+                }
+            }
+            val m = trimmed.average()
+            prVarMs = round1(sqrt(trimmed.map { (it - m) * (it - m) }.average()))
+        }
+        val medPAmpAbs = if (pAmpList.isNotEmpty()) abs(medianOf(pAmpList)) else 0.0
+        val medPBiphasic = if (pWinBiphasicList.isNotEmpty()) medianOf(pWinBiphasicList) else 0.0
+        val isConsistentTallP = pPolarityOk && rawPRatio >= 0.78 && medPAmpAbs in 1.1..3.6 && medPBiphasic < 0.18
+        val fWavePolluted = !isRegular && (!pPolarityOk || medPAmpAbs > 3.8 || medPBiphasic >= 0.18 || (!isConsistentTallP && (prVarMs >= 22.0 || rrCvPercent >= 15.0)))
         val pWaveRatio = round2(if (fWavePolluted) min(rawPRatio, 0.30) else rawPRatio)
-        val pAmpMm = if (!clippedEdge && !fWavePolluted && pAmpList.isNotEmpty()) round1(medianOf(pAmpList)) else 0.0
-        val prMs = if (!clippedEdge && !fWavePolluted && prList.isNotEmpty()) medianOf(prList).roundToInt() else 0
+        var pAmpMm = if (!clippedEdge && !fWavePolluted && pAmpList.isNotEmpty()) round1(medianOf(pAmpList)) else 0.0
+        var prMs = if (!clippedEdge && !fWavePolluted && prList.isNotEmpty()) medianOf(prList).roundToInt() else 0
         if (isRegular && heartRateBpm in 1..117 && pWaveRatio >= 0.60 && pPolarityOk && prMs in 115..220 && prVarMs < 22.0 && flutterScore < 0.85) {
             flutterScore = 0.0
         }
-        val qtMs = if (!clippedEdge && qtList.isNotEmpty()) medianOf(qtList).roundToInt() else 0
+        var qtMs = if (!clippedEdge && qtList.isNotEmpty()) medianOf(qtList).roundToInt() else 0
         val rrSec = if (heartRateBpm > 0) 60.0 / heartRateBpm else 0.0
-        val qtcMs = if (!clippedEdge && qtMs > 0 && rrSec > 0.23) (qtMs / sqrt(rrSec)).roundToInt().coerceIn(290, 680) else 0
-        val qtcFMs = if (!clippedEdge && qtMs > 0 && rrSec > 0.23) (qtMs / cbrt(rrSec)).roundToInt().coerceIn(290, 660) else 0
+        var qtcMs = if (!clippedEdge && qtMs > 0 && rrSec > 0.23) (qtMs / sqrt(rrSec)).roundToInt().coerceIn(290, 680) else 0
+        var qtcFMs = if (!clippedEdge && qtMs > 0 && rrSec > 0.23) (qtMs / cbrt(rrSec)).roundToInt().coerceIn(290, 660) else 0
         val tToRRatio = if (tToRList.isNotEmpty()) round2(medianOf(tToRList)) else 0.0
+        val tAmpMm = if (tAmpList.isNotEmpty()) round1(medianOf(tAmpList)) else 0.0
+        val tSignedMm = if (tSignedList.isNotEmpty()) round1(medianOf(tSignedList)) else 0.0
+        val hasPacerSpikesOut = peakCols.size >= 2 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.size * 0.45
+        val hasDeltaWaveOut = !isTorsades && !isVfib && prMs in 1..122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= max(1, ceil(qrsList.size * 0.4).toInt())
+        var hasPathologicalQOut = !isTorsades && !isVfib && qrsList.isNotEmpty() && pathQCount >= max(1, ceil(qrsList.size * 0.5).toInt())
 
         val scoreMap = mutableMapOf<String, Int>()
         fun bump(id: String, pts: Int) { scoreMap[id] = (scoreMap[id] ?: 0) + pts }
         val isV1 = leadNameHint == "V1" || leadNameHint == "V2"
         val isV6OrI = leadNameHint == "V5" || leadNameHint == "V6" || leadNameHint == "I" || leadNameHint == "aVL"
         val isInfLead = leadNameHint == "II" || leadNameHint == "III" || leadNameHint == "aVF" || leadNameHint == "Rhythm II"
+        val looksMonomorphicVtach = !isTorsades && !isVfib && heartRateBpm >= 135 && isRegular &&
+            (qrsMs >= 120 || (qrsMs >= 105 && flatBaselineFrac < 0.30 && (p2pPx / vertPxMm) >= 5.0))
+        val suppressMetrics = isTorsades || isVfib
+        var outHr = heartRateBpm
+        var outQrsMs = qrsMs
+        var outStDeviationMm = stDeviationMm
+        var outPWaveRatio = pWaveRatio
+        if (suppressMetrics) {
+            outHr = 0; outQrsMs = 0; outStDeviationMm = 0.0; outPWaveRatio = 0.0
+            pAmpMm = 0.0; prMs = 0; prVarMs = 0.0; qtMs = 0; qtcMs = 0; qtcFMs = 0
+            hasPathologicalQOut = false
+        } else if (looksMonomorphicVtach) {
+            prMs = 0; prVarMs = 0.0
+            hasPathologicalQOut = false
+        }
 
         if (isTorsades) {
             bump("torsades", 92); bump("vfib", 52)
         } else if (isVfib) {
             bump("vfib", 92); bump("torsades", 45)
         } else {
-            if (heartRateBpm in 60..100 && isRegular && pWaveRatio >= 0.65 && qrsMs in 1..119 && prMs in 115..205 && abs(stDeviationMm) < 1.2) bump("nsr", 82)
-            val looksMonomorphicVtach = heartRateBpm >= 135 && isRegular &&
-                (qrsMs >= 120 || (qrsMs >= 105 && flatBaselineFrac < 0.30 && (p2pPx / vertPxMm) >= 5.0))
+            if (outHr in 60..100 && isRegular && outPWaveRatio >= 0.65 && outQrsMs in 1..119 && prMs in 115..205 && abs(outStDeviationMm) < 1.2) bump("nsr", 82)
             if (looksMonomorphicVtach) {
                 bump("vtach", 92)
                 bump("svt", 48)
             } else {
-                if (heartRateBpm > 100 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump("sinus_tachy", 76)
-                if (heartRateBpm in 1..59 && isRegular && pWaveRatio >= 0.55 && qrsMs < 120) bump("sinus_brady", 78)
-                if (!isRegular && pWaveRatio < 0.45 && qrsMs < 120 && rrCvPercent >= 12.0) bump("afib", 82)
-                if (!isRegular && pWaveRatio >= 0.65 && prVarMs < 24.0 && qrsMs < 120) bump("sinus_arrhythmia", 68)
-                val isFlutterRate = abs(heartRateBpm - 150) <= 10 || abs(heartRateBpm - 100) <= 6 || abs(heartRateBpm - 75) <= 6
-                if (flutterScore >= 0.44 && qrsMs < 120 && (isFlutterRate || pWaveRatio < 0.75)) {
-                    bump("aflutter", 80 + if (isFlutterRate) 10 else 0)
+                val isFlutterRate = abs(outHr - 150) <= 12 || abs(outHr - 100) <= 8 || abs(outHr - 75) <= 8
+                val flutterStrong = flutterScore >= 0.50 && outQrsMs < 120 &&
+                    (isFlutterRate || outHr >= 135 || (outPWaveRatio < 0.55 && prVarMs > 25.0) || flutterScore >= 0.78)
+                if (flutterScore >= 0.44 && outQrsMs < 120 &&
+                    !(isRegular && pPolarityOk && outPWaveRatio >= 0.65 && outHr < 118 && !isFlutterRate && flutterScore < 0.78) &&
+                    (isFlutterRate || outPWaveRatio < 0.62 || flutterStrong)
+                ) {
+                    bump("aflutter", if (flutterStrong) 94 else 80 + if (isFlutterRate) 10 else 0)
                 }
-                if (heartRateBpm >= 145 && isRegular && pWaveRatio < 0.45 && qrsMs < 120 && flutterScore < 0.42) bump("svt", 76)
+                val isChbSingle = outHr in 1..44 && isRegular && (prVarMs >= 32.0 || (rawPRatio >= 0.35 && prMs == 0) || (outQrsMs >= 120 && prVarMs >= 25.0))
+                if (isChbSingle) {
+                    bump("av_block_3", 92)
+                    prMs = 0
+                }
+                if (outHr > 100 && isRegular && outPWaveRatio >= 0.55 && outQrsMs < 120 && !flutterStrong) bump("sinus_tachy", 76)
+                if (outHr in 1..59 && isRegular && outPWaveRatio >= 0.55 && outQrsMs < 120 && !isChbSingle) bump("sinus_brady", 78)
+                if (!isRegular && outPWaveRatio < 0.45 && outQrsMs < 120 && rrCvPercent >= 10.0) bump("afib", 86)
+                val hasDroppedBeatGap = rawRrMm.any { it >= prelimMedRr * 1.65 }
+                val isMobitz1 = !isRegular && pPolarityOk && outPWaveRatio >= 0.50 && prVarMs >= 24.0
+                val isMobitz2 = !isRegular && pPolarityOk && outPWaveRatio >= 0.50 && prVarMs < 24.0 && hasDroppedBeatGap
+                if (isMobitz1) bump("av_block_2_mobitz1", 84)
+                if (isMobitz2) bump("av_block_2_mobitz2", 82)
+                if (!isRegular && outPWaveRatio >= 0.65 && prVarMs < 24.0 && outQrsMs < 120 && !isMobitz1 && !isMobitz2) bump("sinus_arrhythmia", 68)
+                if (outHr >= 145 && isRegular && outPWaveRatio < 0.45 && outQrsMs < 120 && flutterScore < 0.42) bump("svt", 76)
+                if (prMs > 205 && isRegular && outPWaveRatio >= 0.55 && !flutterStrong && !isChbSingle) bump("av_block_1", 82)
+                if (pvcCount >= 1) bump("pvc", 68)
+                if (pacCount >= 1 && !scoreMap.containsKey("afib") && !isMobitz1 && !isMobitz2) bump("pac", 64)
             }
-            if (qrsMs >= 120 && heartRateBpm in 1..134) {
+            if (!looksMonomorphicVtach && outQrsMs >= 120 && outHr in 1..134) {
                 if (isV1 && hasTerminalRPrime) bump("rbbb", 80)
                 else if (isV1 && qrsNetMm < -1.0) bump("lbbb", 80)
                 else if (isV6OrI && qrsNetMm > 1.5) bump("lbbb", 60)
                 else { bump("rbbb", 52); bump("lbbb", 52) }
             }
-            if (prMs > 205 && isRegular && pWaveRatio >= 0.55) bump("av_block_1", 82)
-            if (prVarMs >= 30.0 && !isRegular && pWaveRatio >= 0.5) bump("av_block_2_mobitz1", 70)
-            if (!isRegular && prVarMs < 18.0 && pWaveRatio >= 0.5 && rawRrMm.any { it >= prelimMedRr * 1.75 }) bump("av_block_2_mobitz2", 66)
-            if (pvcCount >= 1) bump("pvc", 68)
-            if (pacCount >= 1) bump("pac", 64)
-            val hasDeltaWaveIn = prMs in 1..122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= max(1, ceil(qrsList.size * 0.4).toInt())
+            val hasDeltaWaveIn = !looksMonomorphicVtach && prMs in 1..122 && outQrsMs >= 104 && isRegular && outPWaveRatio >= 0.55 && deltaWaveVotes >= max(1, ceil(qrsList.size * 0.4).toInt())
             if (hasDeltaWaveIn) bump("wpw", 84)
-            else if (prMs in 1..117 && qrsMs >= 108 && isRegular && pWaveRatio >= 0.6) bump("wpw", 70)
+            else if (!looksMonomorphicVtach && prMs in 1..117 && outQrsMs >= 108 && isRegular && outPWaveRatio >= 0.6) bump("wpw", 70)
+            val singleLooksLbbb = !looksMonomorphicVtach && outQrsMs >= 120 && isV1 && qrsNetMm < -1.0 && !hasTerminalRPrime
+            val singleSgarbossaRatio = if (singleLooksLbbb && qrsMinNegMm < -1.0) outStDeviationMm / abs(qrsMinNegMm) else 0.0
+            val stElevThresh = if (isV1) 2.0 else 1.0
             if (!looksMonomorphicVtach) {
-                if (stDeviationMm >= 1.5) {
+                if (outStDeviationMm >= stElevThresh && (!singleLooksLbbb || singleSgarbossaRatio > 0.25)) {
                     if (isInfLead) bump("stemi_inferior", 78) else bump("stemi_anterior", 74)
-                    bump("pericarditis", if (stShape == "concave") 72 else 42)
-                } else if (stDeviationMm <= -1.0) {
+                    if (stShape == "concave" && outStDeviationMm < 2.5) bump("pericarditis", 58)
+                } else if (outStDeviationMm <= -1.0 && !singleLooksLbbb) {
                     bump("hypokalemia", 52)
                 }
-                if (tToRRatio >= 0.58 && qrsMs < 140) bump("hyperkalemia", 72)
+                if (tToRRatio >= 0.64 && tAmpMm >= 4.0 && pAmpMm < 2.4 && outQrsMs < 120 && !singleLooksLbbb) bump("hyperkalemia", 72)
+                if (qtcFMs >= 480 && outQrsMs < 120 && !scoreMap.containsKey("afib") && !scoreMap.containsKey("stemi_anterior") && !scoreMap.containsKey("stemi_inferior")) {
+                    bump("torsades", 58)
+                }
             }
-            if (qtcFMs >= 470 || qtcMs >= 490) bump("torsades", 58)
             if (scoreMap.isEmpty()) bump("nsr", 25)
         }
 
-        val hasPacerSpikesOut = peakCols.size >= 2 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.size * 0.45
-        val hasDeltaWaveOut = prMs in 1..122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= max(1, ceil(qrsList.size * 0.4).toInt())
-        val hasPathologicalQOut = qrsList.isNotEmpty() && pathQCount >= max(1, ceil(qrsList.size * 0.5).toInt())
-
         // v2.9.5 Dual-Head Offline Neural + 100 Hz Spectral Fusion Layer (Head A: 24 Canonical Classes)
-        val tSignedMm = if (tSignedList.isNotEmpty()) round1(medianOf(tSignedList)) else 0.0
         val maxRrRatio = if (rawRrMm.isNotEmpty() && prelimMedRr > 0.0) (rawRrMm.maxOrNull() ?: prelimMedRr) / prelimMedRr else 1.0
         val signal100HzMv = EcgNeuralClassifier.resampleTo100HzMv(signalMm, activeStart, activeEnd, pxPerMmX, safeSpeed)
         val spectral = EcgNeuralClassifier.extractSpectralFeatures(signal100HzMv)
         val v1DeepNeg = if (isV1 && qrsNetMm < -1.5) min(1.0, abs(qrsNetMm) / 8.0) else 0.0
         val neuralPred = EcgNeuralClassifier.predict(
-            heartRateBpm = heartRateBpm,
+            heartRateBpm = outHr,
             rrCvPercent = rrCvPercent,
-            pWaveRatio = pWaveRatio,
+            pWaveRatio = outPWaveRatio,
             prMs = prMs,
-            qrsMs = qrsMs,
+            qrsMs = outQrsMs,
             qtcFMs = qtcFMs,
-            stDeviationMm = stDeviationMm,
+            stDeviationMm = outStDeviationMm,
             stConvex = stShape == "convex",
             stConcave = stShape == "concave",
             tToRRatio = tToRRatio,
@@ -1638,17 +1918,19 @@ object EcgSignalDsp {
         if (!isTorsades && !isVfib && neuralPred.topProb >= 0.55) {
             val nc = neuralPred.topClass
             val blockedBySafety =
-                (nc == "sinus_brady" && heartRateBpm >= 60) ||
-                (nc == "sinus_tachy" && heartRateBpm <= 100) ||
-                (nc == "nsr" && (heartRateBpm < 60 || heartRateBpm > 100)) ||
-                (nc == "vtach" && (qrsMs < 105 || heartRateBpm < 130)) ||
+                (nc == "sinus_brady" && outHr >= 60) ||
+                (nc == "sinus_tachy" && (outHr <= 100 || scoreMap.containsKey("aflutter"))) ||
+                (nc == "nsr" && (outHr < 60 || outHr > 100)) ||
+                (nc == "vtach" && (outQrsMs < 105 || outHr < 130)) ||
                 (nc == "wpw" && (prMs <= 0 || prMs >= 120)) ||
-                (nc == "av_block_1" && prMs <= 205) ||
+                (nc == "av_block_1" && (prMs <= 205 || scoreMap.containsKey("aflutter"))) ||
+                (nc == "afib" && (isRegular || scoreMap.containsKey("av_block_2_mobitz1") || scoreMap.containsKey("av_block_2_mobitz2"))) ||
                 (nc == "pvc" && pvcCount < 1) ||
-                (nc == "pac" && pacCount < 1) ||
-                (nc == "hypokalemia" && stDeviationMm > -0.8) ||
-                (scoreMap.containsKey("vtach") && (nc == "sinus_tachy" || nc == "stemi_anterior" || nc == "stemi_inferior")) ||
-                (qrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc == "rbbb" || nc == "stemi_anterior"))
+                (nc == "pac" && (pacCount < 1 || scoreMap.containsKey("afib"))) ||
+                (nc == "hypokalemia" && (outStDeviationMm > -0.8 || looksMonomorphicVtach)) ||
+                (nc == "torsades" && (looksMonomorphicVtach || qtcFMs < 480 || outQrsMs >= 120)) ||
+                (scoreMap.containsKey("vtach") && (nc == "sinus_tachy" || nc == "stemi_anterior" || nc == "stemi_inferior" || nc == "hypokalemia" || nc == "torsades")) ||
+                (outQrsMs >= 120 && isV1 && qrsNetMm < -1.5 && (nc == "rbbb" || nc == "stemi_anterior"))
             if (!blockedBySafety) {
                 bump(neuralPred.topClass, (neuralPred.topProb * 22.0).roundToInt())
             }
@@ -1689,19 +1971,20 @@ object EcgSignalDsp {
         findingsAr.add(if (gridCalibrated) "تم قفل مقياس الشبكة بنجاح." else "تم استخدام مقياس تقديري للشبكة.")
         if (isTorsades) findingsEn.add("Polymorphic undulating sinusoidal activity — evaluate urgently for Torsades de Pointes.")
         else if (isVfib) findingsEn.add("Chaotic irregular oscillation without discrete QRS — evaluate urgently for V-Fib.")
-        else if (heartRateBpm > 0) {
-            val lbl = when { heartRateBpm > 100 -> "Tachycardia"; heartRateBpm < 60 -> "Bradycardia"; else -> "Normal rate" }
-            findingsEn.add("$lbl (~$heartRateBpm bpm) • ${if (isRegular) "Regular" else "Irregular"} R-R (CV $rrCvPercent%).")
-            findingsAr.add("المعدل ~$heartRateBpm نبضة/دقيقة (${if (isRegular) "منتظم" else "غير منتظم"}، CV $rrCvPercent%).")
+        else if (outHr > 0) {
+            val lbl = when { outHr > 100 -> "Tachycardia"; outHr < 60 -> "Bradycardia"; else -> "Normal rate" }
+            findingsEn.add("$lbl (~$outHr bpm) • ${if (isRegular) "Regular" else "Irregular"} R-R (CV $rrCvPercent%).")
+            findingsAr.add("المعدل ~$outHr نبضة/دقيقة (${if (isRegular) "منتظم" else "غير منتظم"}، CV $rrCvPercent%).")
         }
-        if (pInspected > 0 && !looksChaotic) {
-            findingsEn.add("P-wave presence: ${(pWaveRatio * 100).roundToInt()}%${if (prMs > 0) " • PR ~$prMs ms" else ""}${if (flutterScore >= 0.36) " • Sawtooth F-wave $flutterScore" else ""}.")
+        if (pInspected > 0 && !looksChaotic && !looksMonomorphicVtach) {
+            findingsEn.add("P-wave presence: ${(outPWaveRatio * 100).roundToInt()}%${if (prMs > 0) " • PR ~$prMs ms" else ""}${if (flutterScore >= 0.36) " • Sawtooth F-wave $flutterScore" else ""}.")
         }
-        if (qrsMs > 0 && !looksChaotic) {
-            findingsEn.add("QRS ~$qrsMs ms (${if (qrsMs >= 120) "Wide" else "Narrow"})${if (qtcFMs > 0) " • QTcF ~$qtcFMs ms (Bazett $qtcMs ms)" else ""}.")
+        if (outQrsMs > 0 && !looksChaotic) {
+            val qrsTag = if (looksMonomorphicVtach) "Wide — VTach suspect" else if (outQrsMs >= 120) "Wide" else "Narrow"
+            findingsEn.add("QRS ~$outQrsMs ms ($qrsTag)${if (qtcFMs > 0) " • QTcF ~$qtcFMs ms (Bazett $qtcMs ms)" else ""}.")
         }
         if (!looksChaotic) {
-            findingsEn.add("ST (J+20ms): ${if (stDeviationMm >= 0) "+" else ""}$stDeviationMm mm${if (stDeviationMm >= 1.0) " ($stShape)" else ""}.")
+            findingsEn.add("ST (J+20ms): ${if (outStDeviationMm >= 0) "+" else ""}$outStDeviationMm mm${if (outStDeviationMm >= 1.0) " ($stShape)" else ""}.")
             if (hasPacerSpikesOut) findingsEn.add("Pacemaker spikes detected ($pacerSpikeCount/${peakCols.size} beats) — evaluate Paced Rhythm.")
             if (hasDeltaWaveOut) findingsEn.add("Slurred QRS initial upstroke (Delta wave) with short PR — classic WPW pre-excitation.")
             if (hasPathologicalQOut) findingsEn.add("Pathological Q-wave morphology (>=40 ms, >=25% R depth) — correlate for prior/old MI.")
@@ -1731,15 +2014,16 @@ object EcgSignalDsp {
             pxPerMm = round1(pxPerMmX),
             pxPerMmY = round1(pxPerMmY),
             detectedGainMmPerMv = detectedGain,
-            heartRateBpm = heartRateBpm,
+            heartRateBpm = outHr,
             isRegular = isRegular,
             rrCvPercent = rrCvPercent,
-            pWaveRatio = pWaveRatio,
+            pWaveRatio = outPWaveRatio,
             pAmpMm = pAmpMm,
             prMs = prMs,
             prVarMs = prVarMs,
-            qrsMs = qrsMs,
+            qrsMs = outQrsMs,
             qrsNetMm = qrsNetMm,
+            qrsMaxPosMm = qrsMaxPosMm,
             qrsMinNegMm = qrsMinNegMm,
             hasTerminalRPrime = hasTerminalRPrime,
             qtMs = qtMs,
@@ -1747,7 +2031,7 @@ object EcgSignalDsp {
             qtcFMs = qtcFMs,
             tToRRatio = tToRRatio,
             tAmpMm = tSignedMm,
-            stDeviationMm = stDeviationMm,
+            stDeviationMm = outStDeviationMm,
             stShape = stShape,
             flutterScore = flutterScore,
             pvcCount = pvcCount,
@@ -1756,6 +2040,8 @@ object EcgSignalDsp {
             hasPacerSpikes = hasPacerSpikesOut,
             hasDeltaWave = hasDeltaWaveOut,
             hasPathologicalQ = hasPathologicalQOut,
+            suppressMetrics = suppressMetrics,
+            signal100HzMv = signal100HzMv,
             rPeaksCount = peakCols.size,
             rPeaksCol = peakCols,
             rPeaksMm = rPeaksMm,
@@ -1822,6 +2108,7 @@ object EcgSignalDsp {
         obj.put("prVarMs", out.prVarMs)
         obj.put("qrsMs", out.qrsMs)
         obj.put("qrsNetMm", out.qrsNetMm)
+        obj.put("qrsMaxPosMm", out.qrsMaxPosMm)
         obj.put("qrsMinNegMm", out.qrsMinNegMm)
         obj.put("hasTerminalRPrime", out.hasTerminalRPrime)
         obj.put("qtMs", out.qtMs)
@@ -1838,6 +2125,7 @@ object EcgSignalDsp {
         obj.put("hasPacerSpikes", out.hasPacerSpikes)
         obj.put("hasDeltaWave", out.hasDeltaWave)
         obj.put("hasPathologicalQ", out.hasPathologicalQ)
+        obj.put("suppressMetrics", out.suppressMetrics)
         obj.put("rPeaksCount", out.rPeaksCount)
         obj.put("rPeaksMm", JSONArray().apply { for (v in out.rPeaksMm) put(v) })
         obj.put("samplesMmY", JSONArray().apply { for (v in out.samplesMmY) put(v) })
@@ -1854,11 +2142,243 @@ object EcgSignalDsp {
                     put("id", d.id)
                     put("score", d.score)
                     put("tier", d.tier)
+                    if (!d.label.isNullOrEmpty()) put("label", d.label)
+                    if (!d.subtitle.isNullOrEmpty()) put("subtitle", d.subtitle)
                 })
             }
         })
         obj.put("signalQualityPercent", out.signalQualityPercent)
         obj.put("confidencePercent", out.signalQualityPercent)
         return obj
+    }
+
+    /** Canonical PTB-XL 12-lead ordering (matches WFDB records100 & TS ecgNeuralClassifier.ts). */
+    val PTBXL_LEAD_ORDER = arrayOf("I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6")
+    private val PAPER_COL_GROUPS = arrayOf(
+        intArrayOf(0, 1, 2),   // Col 0: I, II, III
+        intArrayOf(3, 4, 5),   // Col 1: aVR, aVL, aVF
+        intArrayOf(6, 7, 8),   // Col 2: V1, V2, V3
+        intArrayOf(9, 10, 11)  // Col 3: V4, V5, V6
+    )
+
+    private fun subtractMeanOnlyClamp(arr: FloatArray): FloatArray {
+        if (arr.isEmpty()) return FloatArray(0)
+        var sum = 0.0
+        for (v in arr) sum += v.toDouble()
+        val mean = (sum / arr.size).toFloat()
+        return FloatArray(arr.size) { i -> (arr[i] - mean).coerceIn(-5.0f, 5.0f) }
+    }
+
+    private fun trimFlatEdges100Hz(raw: FloatArray): FloatArray {
+        if (raw.size < 80) return raw
+        var s = 0
+        while (s < min(raw.size / 4, 150) && abs(raw[s]) < 1e-4f) s++
+        var e = raw.size
+        while (e > max(s + 40, raw.size - 150) && abs(raw[e - 1]) < 1e-4f) e--
+        return if (e - s >= 40) raw.copyOfRange(s, e) else raw
+    }
+
+    private fun findColumnRPeaks100Hz(signals: List<FloatArray>): IntArray {
+        if (signals.isEmpty()) return IntArray(0)
+        val n = signals.minOf { it.size }
+        if (n < 40) return IntArray(0)
+        val energy = FloatArray(n)
+        for (sig in signals) {
+            for (t in 1 until n - 1) {
+                val d = sig[t + 1] - sig[t - 1]
+                energy[t] += d * d
+            }
+        }
+        val win = FloatArray(n)
+        for (t in 0 until n) {
+            var acc = 0f; var cnt = 0
+            for (k in max(0, t - 2)..min(n - 1, t + 2)) { acc += energy[k]; cnt++ }
+            win[t] = acc / max(1, cnt)
+        }
+        val sorted = win.sortedArray()
+        val p50 = sorted[(sorted.size * 0.50).toInt().coerceIn(0, sorted.lastIndex)]
+        val p98 = sorted[(sorted.size * 0.98).toInt().coerceIn(0, sorted.lastIndex)]
+        val thr = max(0.015f, p50 + (p98 - p50) * 0.30f)
+        val minDist = 28
+        val peaks = ArrayList<Int>()
+        for (t in 2 until n - 2) {
+            val v = win[t]
+            if (v < thr) continue
+            if (v >= win[t - 1] && v >= win[t + 1] && v >= win[t - 2] && v >= win[t + 2]) {
+                if (peaks.isEmpty() || t - peaks.last() >= minDist) {
+                    peaks.add(t)
+                } else if (v > win[peaks.last()]) {
+                    peaks[peaks.lastIndex] = t
+                }
+            }
+        }
+        return peaks.toIntArray()
+    }
+
+    private fun crossFadeTile1000(src: FloatArray, target: Int = 1000): FloatArray {
+        val out = FloatArray(target)
+        val n = src.size
+        if (n == 0) return out
+        if (n >= target) {
+            System.arraycopy(src, 0, out, 0, target)
+            return out
+        }
+        val xf = min(8, max(2, n / 10))
+        val step = max(1, n - xf)
+        var pos = 0
+        var first = true
+        while (pos < target) {
+            val cnt = min(target, pos + n) - pos
+            if (first) {
+                for (i in 0 until cnt) out[pos + i] = src[i]
+                first = false
+            } else {
+                val k = min(xf, cnt)
+                for (i in 0 until k) {
+                    val w = (0.5 - 0.5 * kotlin.math.cos((Math.PI * i) / max(1, k - 1))).toFloat()
+                    out[pos + i] = out[pos + i] * (1f - w) + src[i] * w
+                }
+                for (i in k until cnt) out[pos + i] = src[i]
+            }
+            pos += step
+        }
+        return out
+    }
+
+    /**
+     * Reconstructs canonical [12][1000] 100 Hz mV PTB-XL input tensor from 2.5s/5s/10s digitized leads.
+     * - Exact PTB-XL channel order [I, II, III, aVR, aVL, aVF, V1..V6].
+     * - Preserves physical mV amplitude (mean-centered ONLY — NEVER per-lead Z-score!).
+     * - Column-synchronous median-beat alignment onto Rhythm II R-peaks with linear seam smoothing.
+     */
+    fun reconstruct12Lead10s100HzMv(
+        leads100HzMv: Map<String, FloatArray>,
+        layoutMode: String = "grid_4x3_rhythm"
+    ): Array<FloatArray> {
+        val target = 1000
+        val cleaned = Array(12) { c ->
+            val raw = leads100HzMv[PTBXL_LEAD_ORDER[c]]
+            if (raw == null || raw.isEmpty()) FloatArray(0)
+            else subtractMeanOnlyClamp(trimFlatEdges100Hz(raw))
+        }
+        val rhythmRaw = leads100HzMv["Rhythm II"]
+        val fullII = if (rhythmRaw != null && rhythmRaw.size >= 400) {
+            subtractMeanOnlyClamp(trimFlatEdges100Hz(rhythmRaw))
+        } else {
+            cleaned[1]
+        }
+        val refPeaks = if (fullII.size >= 40) findColumnRPeaks100Hz(listOf(fullII)) else IntArray(0)
+        var allShortOk = true
+        for (c in 0 until 12) {
+            if (cleaned[c].isNotEmpty() && cleaned[c].size < 40) allShortOk = false
+        }
+        val globalPeaksList = ArrayList<Int>()
+        if (fullII.size >= 500 && refPeaks.size >= 3) {
+            for (p in refPeaks) globalPeaksList.add(p)
+        } else {
+            var rrMedEst = 0
+            if (refPeaks.size >= 2) {
+                val rrs = (1 until refPeaks.size).map { (refPeaks[it] - refPeaks[it - 1]).toDouble() }
+                rrMedEst = medianOf(rrs).roundToInt()
+            } else {
+                for (grp in PAPER_COL_GROUPS) {
+                    val sub = grp.map { cleaned[it] }.filter { it.size >= 40 }
+                    val cp = findColumnRPeaks100Hz(sub)
+                    if (cp.size >= 2) {
+                        val rrs = (1 until cp.size).map { (cp[it] - cp[it - 1]).toDouble() }
+                        rrMedEst = medianOf(rrs).roundToInt()
+                        break
+                    }
+                }
+            }
+            if (rrMedEst in 35..220) {
+                var t = (rrMedEst * 0.45).roundToInt()
+                while (t < target - 20) {
+                    globalPeaksList.add(t)
+                    t += rrMedEst
+                }
+            }
+        }
+        if (!allShortOk || globalPeaksList.size < 3) {
+            return Array(12) { c -> subtractMeanOnlyClamp(crossFadeTile1000(cleaned[c], target)) }
+        }
+        val rrsAll = (1 until globalPeaksList.size).map { (globalPeaksList[it] - globalPeaksList[it - 1]).toDouble() }
+        val rrMed = medianOf(rrsAll).roundToInt().coerceIn(36, 200)
+        val pre = (rrMed * 0.35).roundToInt()
+        val post = rrMed - pre
+        val out = Array(12) { FloatArray(target) }
+        val tmpl = Array(12) { FloatArray(rrMed) }
+
+        for (grp in PAPER_COL_GROUPS) {
+            val segs = grp.map { cleaned[it] }.filter { it.size >= 40 }
+            if (segs.isEmpty()) continue
+            val pks = findColumnRPeaks100Hz(segs)
+            for (idx in grp) {
+                val sig = cleaned[idx]
+                if (sig.isEmpty()) continue
+                if (sig.size >= 900) {
+                    out[idx] = subtractMeanOnlyClamp(sig.copyOfRange(0, target))
+                    continue
+                }
+                val beats = ArrayList<FloatArray>()
+                for (pk in pks) {
+                    val a = pk - pre
+                    val b = pk + post
+                    if (a >= 0 && b <= sig.size) beats.add(sig.copyOfRange(a, b))
+                }
+                if (beats.isEmpty()) {
+                    if (pks.isNotEmpty()) {
+                        val pk = pks[pks.size / 2]
+                        for (k in 0 until rrMed) {
+                            val srcI = pk - pre + k
+                            tmpl[idx][k] = if (srcI in sig.indices) sig[srcI] else 0f
+                        }
+                    } else {
+                        out[idx] = subtractMeanOnlyClamp(crossFadeTile1000(sig, target))
+                        continue
+                    }
+                } else {
+                    val buf = DoubleArray(beats.size)
+                    for (k in 0 until rrMed) {
+                        for (b in beats.indices) buf[b] = beats[b][k].toDouble()
+                        buf.sort()
+                        val mid = buf.size / 2
+                        tmpl[idx][k] = (if (buf.size % 2 == 1) buf[mid] else 0.5 * (buf[mid - 1] + buf[mid])).toFloat()
+                    }
+                }
+                for (i in globalPeaksList.indices) {
+                    val pk = globalPeaksList[i]
+                    val leftLim = if (i == 0) 0 else (globalPeaksList[i - 1] + pk) / 2
+                    val rightLim = if (i == globalPeaksList.lastIndex) target else (pk + globalPeaksList[i + 1]) / 2
+                    val dstS = max(leftLim, pk - pre)
+                    val dstE = min(rightLim, pk + post)
+                    val srcS = pre - (pk - dstS)
+                    for (t in dstS until dstE) {
+                        val sk = srcS + (t - dstS)
+                        if (sk in 0 until rrMed) out[idx][t] = tmpl[idx][sk]
+                    }
+                }
+                for (i in 1 until globalPeaksList.size) {
+                    val seam = (globalPeaksList[i - 1] + globalPeaksList[i]) / 2
+                    if (seam in 3 until target - 3) {
+                        val vL = out[idx][seam - 3]
+                        val vR = out[idx][seam + 3]
+                        for (k in -2..2) {
+                            val f = (k + 3) / 6f
+                            out[idx][seam + k] = vL + (vR - vL) * f
+                        }
+                    }
+                }
+                out[idx] = subtractMeanOnlyClamp(out[idx])
+            }
+        }
+        if (fullII.size >= 500) {
+            out[1] = if (fullII.size < target) {
+                subtractMeanOnlyClamp(crossFadeTile1000(fullII, target))
+            } else {
+                subtractMeanOnlyClamp(fullII.copyOfRange(0, target))
+            }
+        }
+        return out
     }
 }

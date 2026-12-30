@@ -62,6 +62,8 @@ export interface EcgImageAnalysisResult {
   hasPacerSpikes?: boolean;
   hasDeltaWave?: boolean;
   hasPathologicalQ?: boolean;
+  suppressMetrics?: boolean;
+  signal100HzMv?: number[];
   rPeaksCount: number;
   rPeaksMm: number[];
   samplesMmY: number[];
@@ -72,7 +74,7 @@ export interface EcgImageAnalysisResult {
   findingsAr: string[];
   findingsEn: string[];
   suspectedPatterns: string[];
-  differentialScores?: Array<{ id: string; score: number; tier?: EcgMatchTier }>;
+  differentialScores?: Array<{ id: string; score: number; tier?: EcgMatchTier; label?: string; subtitle?: string }>;
   /** Honest signal/image quality (0-100), NOT diagnostic probability */
   signalQualityPercent?: number;
   confidencePercent: number;
@@ -651,6 +653,8 @@ async function analyzeEcgImageCanvasOffline(
       hasPacerSpikes: out.hasPacerSpikes,
       hasDeltaWave: out.hasDeltaWave,
       hasPathologicalQ: out.hasPathologicalQ,
+      suppressMetrics: out.suppressMetrics,
+      signal100HzMv: out.signal100HzMv,
       rPeaksCount: out.rPeaksCount,
       rPeaksMm: out.rPeaksMm,
       samplesMmY: out.samplesMmY,
@@ -916,6 +920,8 @@ export async function analyzeEcg12LeadGridOffline(
             hasPacerSpikes: out.hasPacerSpikes,
             hasDeltaWave: out.hasDeltaWave,
             hasPathologicalQ: out.hasPathologicalQ,
+            suppressMetrics: out.suppressMetrics,
+            signal100HzMv: out.signal100HzMv,
             rPeaksCount: out.rPeaksCount,
             rPeaksMm: out.rPeaksMm,
             samplesMmY: out.samplesMmY,
@@ -944,6 +950,23 @@ export async function analyzeEcg12LeadGridOffline(
       });
     };
 
+    const rowBandEnergy = (cTop: number, cBot: number): number => {
+      const y0 = Math.max(0, Math.min(fullH - 2, Math.round(fullH * cTop)));
+      const y1 = Math.max(y0 + 1, Math.min(fullH, Math.round(fullH * cBot)));
+      const x0 = Math.max(0, Math.min(fullW - 2, Math.round(fullW * left)));
+      const x1 = Math.max(x0 + 1, Math.min(fullW, Math.round(fullW * right)));
+      let sum = 0;
+      let cnt = 0;
+      for (let yy = y0; yy < y1; yy += 2) {
+        const off = yy * fullW;
+        for (let xx = x0; xx < x1; xx += 2) {
+          sum += ext.ink[off + xx];
+          cnt += 1;
+        }
+      }
+      return cnt > 0 ? sum / cnt : 0;
+    };
+
     if (options.layoutMode === 'stacked_4_rows') {
       const stackedNames = ['V1', 'V2', 'V3', 'Rhythm II'];
       for (let rIdx = 0; rIdx < 4; rIdx += 1) {
@@ -962,10 +985,21 @@ export async function analyzeEcg12LeadGridOffline(
         scanCell(c.leadName, c.col, c.row, top + c.row * rowH, top + (c.row + 1) * rowH, left + c.col * colW, left + (c.col + 1) * colW);
       }
       if (options.layoutMode === 'grid_4x3_rhythm') {
-        scanCell('Rhythm II', -1, 3, top + 3 * rowH, bottom, left, right);
+        const topEnergies = [0, 1, 2].map((r) => rowBandEnergy(top + r * rowH, top + (r + 1) * rowH)).sort((a, b) => a - b);
+        const medTopEnergy = topEnergies[1] ?? 0;
+        const r3Energy = rowBandEnergy(top + 3 * rowH, bottom);
+        // Phantom Row 3 guard: only scan Rhythm II when Row 3 contains real waveform ink (>= 14% of median lead-row energy).
+        if (medTopEnergy <= 1e-4 || r3Energy >= medTopEnergy * 0.14) {
+          scanCell('Rhythm II', -1, 3, top + 3 * rowH, bottom, left, right);
+        }
       } else if (options.layoutMode === 'grid_4x3_3rhythm') {
         // 6-row sheet (3 lead rows + 3 rhythm strips e.g. V1, II, V5): choose the middle rhythm strip (row 4) as Rhythm II!
-        scanCell('Rhythm II', -1, 3, top + 4 * rowH, top + 5 * rowH, left, right);
+        const topEnergies = [0, 1, 2].map((r) => rowBandEnergy(top + r * rowH, top + (r + 1) * rowH)).sort((a, b) => a - b);
+        const medTopEnergy = topEnergies[1] ?? 0;
+        const r4Energy = rowBandEnergy(top + 4 * rowH, top + 5 * rowH);
+        if (medTopEnergy <= 1e-4 || r4Energy >= medTopEnergy * 0.14) {
+          scanCell('Rhythm II', -1, 3, top + 4 * rowH, top + 5 * rowH, left, right);
+        }
       }
     }
 

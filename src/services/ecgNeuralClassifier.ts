@@ -295,3 +295,260 @@ export function predict12LeadMultiLabelProbabilities(inp: EcgMultiLeadNeuralInpu
   }
   return out;
 }
+
+/** Canonical PTB-XL 12-lead channel ordering matching WFDB records100 */
+export const PTBXL_LEAD_ORDER = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'] as const;
+
+const PAPER_COL_GROUPS: ReadonlyArray<ReadonlyArray<number>> = [
+  [0, 1, 2],   // Col 0: I, II, III
+  [3, 4, 5],   // Col 1: aVR, aVL, aVF
+  [6, 7, 8],   // Col 2: V1, V2, V3
+  [9, 10, 11], // Col 3: V4, V5, V6
+];
+
+function trimFlatEdges(sig: Float32Array): Float32Array {
+  let start = 0;
+  let end = sig.length;
+  while (start < end - 16 && Math.abs(sig[start]) < 1e-4) start += 1;
+  while (end > start + 16 && Math.abs(sig[end - 1]) < 1e-4) end -= 1;
+  if (start === 0 && end === sig.length) return sig;
+  return sig.subarray(start, end);
+}
+
+function findColumnRPeaks100Hz(cols: Float32Array[]): number[] {
+  let minLen = Infinity;
+  for (const c of cols) {
+    if (c.length > 0 && c.length < minLen) minLen = c.length;
+  }
+  if (!Number.isFinite(minLen) || minLen < 40) return [];
+
+  const energy = new Float32Array(minLen);
+  for (const c of cols) {
+    if (c.length < minLen) continue;
+    for (let t = 1; t < minLen; t += 1) {
+      const d = c[t] - c[t - 1];
+      energy[t] += d * d;
+    }
+  }
+  const win = new Float32Array(minLen);
+  const r = 3;
+  for (let t = 0; t < minLen; t += 1) {
+    const a = Math.max(0, t - r);
+    const b = Math.min(minLen - 1, t + r);
+    let sum = 0;
+    for (let k = a; k <= b; k += 1) sum += energy[k];
+    win[t] = sum / (b - a + 1);
+  }
+  const sorted = Array.from(win).sort((a, b) => a - b);
+  const p85 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.85))] ?? 0;
+  const thr = Math.max(0.012, p85 * 0.45);
+  const minDist = 28; // 280 ms @ 100 Hz
+
+  const peaks: number[] = [];
+  for (let t = 2; t < minLen - 2; t += 1) {
+    const v = win[t];
+    if (v < thr) continue;
+    if (v >= win[t - 1] && v >= win[t + 1] && v >= win[t - 2] && v >= win[t + 2]) {
+      if (peaks.length === 0 || t - peaks[peaks.length - 1] >= minDist) {
+        peaks.push(t);
+      } else if (v > win[peaks[peaks.length - 1]]) {
+        peaks[peaks.length - 1] = t;
+      }
+    }
+  }
+  return peaks;
+}
+
+function crossFadeTile1000(src: Float32Array, target: number = 1000): Float32Array {
+  const out = new Float32Array(target);
+  const n = src.length;
+  if (n === 0) return out;
+  if (n >= target) {
+    out.set(src.subarray(0, target));
+    return out;
+  }
+  const xf = Math.min(8, Math.max(2, Math.floor(n / 10)));
+  const step = Math.max(1, n - xf);
+  let pos = 0;
+  let first = true;
+  while (pos < target) {
+    const end = Math.min(target, pos + n);
+    const cnt = end - pos;
+    if (first) {
+      for (let i = 0; i < cnt; i += 1) out[pos + i] = src[i];
+      first = false;
+    } else {
+      const k = Math.min(xf, cnt);
+      for (let i = 0; i < k; i += 1) {
+        const w = 0.5 - 0.5 * Math.cos((Math.PI * i) / Math.max(1, k - 1));
+        out[pos + i] = out[pos + i] * (1 - w) + src[i] * w;
+      }
+      for (let i = k; i < cnt; i += 1) out[pos + i] = src[i];
+    }
+    pos += step;
+  }
+  return out;
+}
+
+function subtractMeanOnlyClamp(arr: Float32Array): Float32Array {
+  const out = new Float32Array(arr.length);
+  if (arr.length === 0) return out;
+  let sum = 0;
+  for (let i = 0; i < arr.length; i += 1) sum += arr[i];
+  const mean = sum / arr.length;
+  for (let i = 0; i < arr.length; i += 1) {
+    const v = arr[i] - mean;
+    out[i] = v < -5 ? -5 : v > 5 ? 5 : v;
+  }
+  return out;
+}
+
+/**
+ * Reconstructs canonical [12][1000] 100 Hz mV PTB-XL input tensor from 2.5s/5s/10s digitized leads.
+ * - Exact PTB-XL channel order [I, II, III, aVR, aVL, aVF, V1..V6].
+ * - Preserves absolute physical mV scale (mean-centered ONLY — NEVER per-lead Z-score!).
+ * - Uses Column-Synchronous Median-Beat alignment onto Rhythm II (or reference lead) R-peaks
+ *   so all 12 leads fire synchronously across Conv1D channels with zero hard stitch jumps.
+ */
+export function reconstruct12Lead10s100HzMv(
+  leads100HzMv: Record<string, Float32Array>,
+  _layoutMode: string = 'grid_4x3_rhythm'
+): Float32Array[] {
+  const target = 1000;
+  const cleaned: Float32Array[] = PTBXL_LEAD_ORDER.map((ln) => {
+    const raw = leads100HzMv[ln];
+    if (!raw || raw.length === 0) return new Float32Array(0);
+    return subtractMeanOnlyClamp(trimFlatEdges(raw));
+  });
+
+  const rhythmRefRaw = leads100HzMv['Rhythm II'];
+  const fullII = rhythmRefRaw && rhythmRefRaw.length >= 400
+    ? subtractMeanOnlyClamp(trimFlatEdges(rhythmRefRaw))
+    : cleaned[1];
+  const refPeaks = fullII.length >= 40 ? findColumnRPeaks100Hz([fullII]) : [];
+
+  let allShortOk = true;
+  for (let c = 0; c < 12; c += 1) {
+    if (cleaned[c].length > 0 && cleaned[c].length < 40) allShortOk = false;
+  }
+
+  let globalPeaks: number[] = [];
+  if (fullII.length >= 500 && refPeaks.length >= 3) {
+    globalPeaks = refPeaks;
+  } else {
+    let rrMed = 0;
+    if (refPeaks.length >= 2) {
+      const rrs: number[] = [];
+      for (let i = 1; i < refPeaks.length; i += 1) rrs.push(refPeaks[i] - refPeaks[i - 1]);
+      rrs.sort((a, b) => a - b);
+      rrMed = rrs[Math.floor(rrs.length / 2)];
+    } else {
+      for (const grp of PAPER_COL_GROUPS) {
+        const sub = grp.map((i) => cleaned[i]).filter((a) => a.length >= 40);
+        const cp = findColumnRPeaks100Hz(sub);
+        if (cp.length >= 2) {
+          const rrs: number[] = [];
+          for (let i = 1; i < cp.length; i += 1) rrs.push(cp[i] - cp[i - 1]);
+          rrs.sort((a, b) => a - b);
+          rrMed = rrs[Math.floor(rrs.length / 2)];
+          break;
+        }
+      }
+    }
+    if (rrMed >= 35 && rrMed <= 220) {
+      for (let t = Math.round(rrMed * 0.45); t < target - 20; t += rrMed) {
+        globalPeaks.push(t);
+      }
+    }
+  }
+
+  if (!allShortOk || globalPeaks.length < 3) {
+    return cleaned.map((arr) => subtractMeanOnlyClamp(crossFadeTile1000(arr, target)));
+  }
+
+  const rrs: number[] = [];
+  for (let i = 1; i < globalPeaks.length; i += 1) rrs.push(globalPeaks[i] - globalPeaks[i - 1]);
+  rrs.sort((a, b) => a - b);
+  const rrMed = Math.max(36, Math.min(200, Math.round(rrs[Math.floor(rrs.length / 2)])));
+  const pre = Math.round(rrMed * 0.35);
+  const post = rrMed - pre;
+
+  const out: Float32Array[] = Array.from({ length: 12 }, () => new Float32Array(target));
+  const tmpl: Float32Array[] = Array.from({ length: 12 }, () => new Float32Array(rrMed));
+
+  for (const grp of PAPER_COL_GROUPS) {
+    const segs = grp.map((idx) => cleaned[idx]).filter((a) => a.length >= 40);
+    if (segs.length === 0) continue;
+    const pks = findColumnRPeaks100Hz(segs);
+    for (const idx of grp) {
+      const sig = cleaned[idx];
+      if (sig.length === 0) continue;
+      if (sig.length >= 900) {
+        out[idx] = subtractMeanOnlyClamp(sig.subarray(0, target));
+        continue;
+      }
+      const beats: Float32Array[] = [];
+      for (const pk of pks) {
+        const a = pk - pre;
+        const b = pk + post;
+        if (a >= 0 && b <= sig.length) beats.push(sig.subarray(a, b));
+      }
+      if (beats.length === 0) {
+        if (pks.length >= 1) {
+          const pk = pks[Math.floor(pks.length / 2)];
+          for (let k = 0; k < rrMed; k += 1) {
+            const srcI = pk - pre + k;
+            tmpl[idx][k] = srcI >= 0 && srcI < sig.length ? sig[srcI] : 0;
+          }
+        } else {
+          out[idx] = subtractMeanOnlyClamp(crossFadeTile1000(sig, target));
+          continue;
+        }
+      } else {
+        const buf: number[] = new Array(beats.length);
+        for (let k = 0; k < rrMed; k += 1) {
+          for (let b = 0; b < beats.length; b += 1) buf[b] = beats[b][k];
+          buf.sort((x, y) => x - y);
+          const mid = Math.floor(buf.length / 2);
+          tmpl[idx][k] = buf.length % 2 === 1 ? buf[mid] : 0.5 * (buf[mid - 1] + buf[mid]);
+        }
+      }
+
+      for (let i = 0; i < globalPeaks.length; i += 1) {
+        const pk = globalPeaks[i];
+        const leftLim = i === 0 ? 0 : Math.floor((globalPeaks[i - 1] + pk) / 2);
+        const rightLim = i === globalPeaks.length - 1 ? target : Math.floor((pk + globalPeaks[i + 1]) / 2);
+        const dstS = Math.max(leftLim, pk - pre);
+        const dstE = Math.min(rightLim, pk + post);
+        const srcS = pre - (pk - dstS);
+        for (let t = dstS; t < dstE; t += 1) {
+          const sk = srcS + (t - dstS);
+          if (sk >= 0 && sk < rrMed) out[idx][t] = tmpl[idx][sk];
+        }
+      }
+      for (let i = 1; i < globalPeaks.length; i += 1) {
+        const seam = Math.floor((globalPeaks[i - 1] + globalPeaks[i]) / 2);
+        if (seam >= 3 && seam < target - 3) {
+          const vL = out[idx][seam - 3];
+          const vR = out[idx][seam + 3];
+          for (let k = -2; k <= 2; k += 1) {
+            const f = (k + 3) / 6;
+            out[idx][seam + k] = vL + (vR - vL) * f;
+          }
+        }
+      }
+      out[idx] = subtractMeanOnlyClamp(out[idx]);
+    }
+  }
+
+  if (fullII.length >= 500) {
+    if (fullII.length < target) {
+      out[1] = subtractMeanOnlyClamp(crossFadeTile1000(fullII, target));
+    } else {
+      out[1] = subtractMeanOnlyClamp(fullII.subarray(0, target));
+    }
+  }
+
+  return out;
+}
+

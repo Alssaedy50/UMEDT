@@ -235,5 +235,135 @@ class EcgSignalDspTest {
         assertTrue(out.ok)
         assertTrue("Expected VTach QRS >= 120, got ${out.qrsMs}", out.qrsMs >= 120)
         assertTrue("Expected vtach: ${out.suspectedPatterns}", out.suspectedPatterns.contains("vtach"))
+        assertEquals("VTach must suppress PR", 0, out.prMs)
+        assertFalse("VTach must suppress pathological Q-wave alerts", out.hasPathologicalQ)
+        assertFalse("VTach must never label QRS Narrow", out.findingsEn.any { it.contains("(Narrow)") })
+    }
+
+    @Test
+    fun vfibAndTorsades_suppressAllIntervalMetrics() {
+        val w = 900
+        val pxPerMm = 5.5
+        val speed = 25.0
+        val tor = makeTrace(w, pxPerMm, speed) { tSec ->
+            (0.22 + 0.78 * abs(sin(tSec * 1.85))) * sin(tSec * 22.5) * 0.92
+        }
+        val out = EcgSignalDsp.analyzeSignalFromTrace(
+            rawY = tor, upperEnvY = tor, lowerEnvY = tor,
+            pxPerMmXRaw = pxPerMm, pxPerMmYRaw = pxPerMm,
+            paperSpeedMmPerSec = speed, gridCalibrated = true, grid2DLocked = true,
+            clippedEdge = false, activeCols = w
+        )
+        assertTrue(out.ok)
+        assertTrue(out.suppressMetrics)
+        assertEquals(0, out.heartRateBpm)
+        assertEquals(0, out.prMs)
+        assertEquals(0, out.qrsMs)
+        assertEquals(0, out.qtcFMs)
+        assertEquals(0.0, out.stDeviationMm, 0.01)
+    }
+
+    @Test
+    fun reconstruct12Lead10s100HzMv_preservesOrderPolarityAndMvScaleWithoutZScore() {
+        val nShort = 250
+        val nLong = 1000
+        fun makeSynth(ampMv: Float, len: Int): FloatArray = FloatArray(len) { t ->
+            val dt = ((t * 10.0) + 250.0) % 800.0
+            (ampMv * exp(-0.5 * ((dt - 180.0) / 15.0) * ((dt - 180.0) / 15.0))).toFloat()
+        }
+        val map = LinkedHashMap<String, FloatArray>()
+        for (ln in EcgSignalDsp.PTBXL_LEAD_ORDER) {
+            val amp = when (ln) {
+                "V1" -> -1.5f
+                "V5" -> 2.4f
+                "I" -> 0.8f
+                else -> 1.0f
+            }
+            map[ln] = makeSynth(amp, nShort)
+        }
+        map["Rhythm II"] = makeSynth(1.0f, nLong)
+
+        val out = EcgSignalDsp.reconstruct12Lead10s100HzMv(map, "grid_4x3_rhythm")
+        assertEquals(12, out.size)
+        for (c in 0 until 12) assertEquals(1000, out[c].size)
+        // Canonical order: [0]=I (+0.8), [6]=V1 (-1.5), [10]=V5 (+2.4) — NOT Z-scored to equal std!
+        val v1Min = out[6].minOrNull() ?: 0f
+        val v5Max = out[10].maxOrNull() ?: 0f
+        val iMax = out[0].maxOrNull() ?: 0f
+        assertTrue("V1 must remain negative (polarity preserved), min=$v1Min", v1Min < -0.9f)
+        assertTrue("V5 amplitude ($v5Max) must exceed Lead I ($iMax) (no per-lead Z-score)", v5Max > iMax * 1.8f)
+    }
+
+    @Test
+    fun pMitraleStrip_withLeftAndRightNoisyCalBoxes_isNotAfib() {
+        val w = 1000
+        val pxPerMm = 5.2
+        val speed = 25.0
+        val rrMs = 60000.0 / 72.0
+        val baseY = 140.0
+        val trace = FloatArray(w) { x ->
+            val xMm = x / pxPerMm
+            val rightStart = w / pxPerMm - 8.5
+            val yMm = when {
+                xMm < 8.5 -> if (xMm in 1.5..6.5) 10.0 + (if (xMm in 2.2..5.8) sin(xMm * 8.0) * 0.7 else 0.0) else 0.0
+                xMm > rightStart -> {
+                    val rx = w / pxPerMm - xMm
+                    if (rx in 1.5..6.5) 10.0 else 0.0
+                }
+                else -> {
+                    val tSec = (xMm - 8.5) / speed
+                    val dt = (tSec * 1000.0 + 250.0) % rrMs
+                    (gauss(dt, 45.0, 12.0, 0.16) + gauss(dt, 89.0, 12.0, 0.17) +
+                        gauss(dt, 200.0, 10.0, 1.25) + gauss(dt, 222.0, 9.0, -0.22) + gauss(dt, 380.0, 36.0, 0.28)) * 10.0
+                }
+            }
+            (baseY - yMm * pxPerMm).toFloat()
+        }
+        val out = EcgSignalDsp.analyzeSignalFromTrace(
+            rawY = trace, upperEnvY = trace, lowerEnvY = trace,
+            pxPerMmXRaw = pxPerMm, pxPerMmYRaw = pxPerMm,
+            paperSpeedMmPerSec = speed, gridCalibrated = true, grid2DLocked = true,
+            clippedEdge = false, activeCols = w, leadNameHint = "II"
+        )
+        assertTrue(out.ok)
+        assertTrue("Regular P-mitrale with noisy L/R cal boxes must be regular, got CV=${out.rrCvPercent}", out.isRegular)
+        assertFalse("Must NOT call AFib on regular P-mitrale: ${out.suspectedPatterns}", out.suspectedPatterns.contains("afib"))
+        assertTrue("Expected HR ~72, got ${out.heartRateBpm}", abs(out.heartRateBpm - 72) <= 3)
+    }
+
+    @Test
+    fun v2RoundedTallTWave_doesNotTriggerHalfGainDoubling() {
+        val w = 225
+        val pxPerMm = 3.6
+        val speed = 25.0
+        val rrMs = 60000.0 / 74.0
+        val trace = makeTrace(w, pxPerMm, speed) { tSec ->
+            val dt = (tSec * 1000.0 + 280.0) % rrMs
+            gauss(dt, 90.0, 16.0, 0.08) +
+                gauss(dt, 267.0, 11.0, 0.42) +
+                gauss(dt, 293.0, 10.0, -1.55) +
+                gauss(dt, 436.0, 32.0, 0.55)
+        }
+        val out = EcgSignalDsp.analyzeSignalFromTrace(
+            rawY = trace, upperEnvY = trace, lowerEnvY = trace,
+            pxPerMmXRaw = pxPerMm, pxPerMmYRaw = pxPerMm,
+            paperSpeedMmPerSec = speed, gridCalibrated = true, grid2DLocked = true,
+            clippedEdge = false, activeCols = w, leadNameHint = "V2"
+        )
+        assertTrue(out.ok)
+        assertEquals("Rounded T-wave in V2 must never flip gain to 5 mm/mV", 10, out.detectedGainMmPerMv)
+        assertTrue("ST should stay < 2.0 mm, got ${out.stDeviationMm}", out.stDeviationMm < 2.0)
+    }
+
+    @Test
+    fun layoutDetector_threeRowWithEmptyGap_doesNotInventFourthRow() {
+        val h = 420
+        val rowE = FloatArray(h)
+        for (band in listOf(50..90, 175..215, 300..340)) {
+            for (y in band) rowE[y] = 600f
+        }
+        val lay = EcgSignalDsp.detectLayoutAndFooter(rowE, 900, h)
+        assertEquals("grid_4x3", lay.suggestedLayout)
+        assertEquals(3, lay.detectedRows)
     }
 }

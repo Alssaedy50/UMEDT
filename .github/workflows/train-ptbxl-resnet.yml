@@ -30,14 +30,33 @@ jobs:
           python -m pip install --upgrade pip
           pip install tensorflow-cpu wfdb pandas scikit-learn numpy
 
-      - name: Train Real-Patient PTB-XL InceptionTime + SE-ResNet1D & Export TFLite
+      - name: Train Real-Patient PTB-XL Multi-Scale SE-ResNet1D & Export TFLite
         env:
           PTBXL_EPOCHS: ${{ github.event.inputs.epochs || '22' }}
-          PTBXL_BATCH: "64"
+          PTBXL_BATCH: "128"
         run: |
           python3 scripts/train_ptbxl_resnet_ci.py
 
+      - name: Enforce Test Fold 10 Accuracy & Size Gate (>92.2% Superclass, >91.9% 28-Class)
+        id: gate
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          meta_path = Path("android/app/src/main/assets/models/ecg_resnet_ptbxl_meta.json")
+          meta = json.loads(meta_path.read_text(encoding="utf-8"))
+          sup5 = float(meta.get("test_fold_10_superclass_auroc_5", 0.0))
+          mac28 = float(meta.get("test_fold_10_macro_auroc_28", 0.0))
+          size_b = int(meta.get("size_bytes", 999999999))
+          print(f"Gate check: superclass_5={sup5:.4f} (need >0.9220), macro_28={mac28:.4f} (need >0.9190), size={size_b} bytes")
+          if not (sup5 > 0.922 and mac28 > 0.919 and size_b <= 5 * 1024 * 1024):
+              print("GATE FAILED — refusing to commit/push TFLite model to main!", file=sys.stderr)
+              sys.exit(1)
+          print("GATE PASSED!")
+          PY
+
       - name: Commit Trained TFLite Model to main
+        if: success()
         run: |
           git config user.name "UMEDT AI Trainer"
           git config user.email "actions@github.com"
@@ -45,7 +64,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No model changes to commit"
           else
-            git commit -m "v3.1.0: Bundle upgraded PTB-XL InceptionTime + SE-ResNet1D TFLite (4x3 Paper Augmented)"
+            git commit -m "v3.2.0: Bundle upgraded PTB-XL SE-ResNet1D TFLite (Fold-10 >92.2% sup5 / >91.9% macro28)"
             git pull --rebase origin main
             git push origin main
           fi
