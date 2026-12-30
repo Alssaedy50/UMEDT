@@ -418,15 +418,30 @@ object EcgSignalDsp {
 
         var footerStart = h
         var hasFooter = false
-        val footSearchStart = (h * 0.84).toInt()
+        val footSearchStart = (h * 0.82).toInt()
         var gapStart = -1
         for (y in footSearchStart until (h - 4)) {
-            if (smooth[y] < maxE * 0.14f) {
+            if (smooth[y] < maxE * 0.10f) {
                 if (gapStart < 0) gapStart = y
-            } else if (gapStart >= 0 && y - gapStart >= max(3, (h * 0.01).toInt())) {
-                if (h - y <= h * 0.13) {
-                    footerStart = gapStart
-                    hasFooter = true
+            } else if (gapStart >= 0 && y - gapStart >= max(4, (h * 0.02).toInt())) {
+                val rem = h - y
+                if (rem <= h * 0.12) {
+                    var bandsAbove = 0
+                    var inB = false
+                    var bs = 0
+                    for (yy in (h * 0.02).toInt() until gapStart) {
+                        if (smooth[yy] >= maxE * 0.18f) {
+                            if (!inB) { inB = true; bs = yy }
+                        } else if (inB) {
+                            if (yy - bs >= max(6, (h * 0.04).toInt())) bandsAbove++
+                            inB = false
+                        }
+                    }
+                    if (inB && gapStart - bs >= max(6, (h * 0.04).toInt())) bandsAbove++
+                    if (bandsAbove >= 4 || rem <= h * 0.08) {
+                        footerStart = gapStart
+                        hasFooter = true
+                    }
                 }
                 break
             } else {
@@ -513,19 +528,27 @@ object EcgSignalDsp {
             realBands.isNotEmpty() -> max(0, realBands.first().first - (h * 0.06).roundToInt())
             else -> (h * 0.04).roundToInt()
         }
-        val effectiveBot = when {
-            rowCenters.size >= 2 -> min(usableH, rowCenters.last() + (estRowH * 0.44).roundToInt())
+        var lastActiveY = 0
+        for (y in (usableH - 1) downTo (h * 0.70).toInt()) {
+            if (smooth[y] >= maxE * 0.15f) { lastActiveY = y; break }
+        }
+        val baseBot = when {
+            rowCenters.size >= 2 -> min(usableH, rowCenters.last() + (estRowH * 0.46).roundToInt())
             realBands.isNotEmpty() -> min(usableH, realBands.last().second + (h * 0.05).roundToInt())
             else -> usableH
         }
+        val effectiveBot = if (!hasFooter && lastActiveY >= (h * 0.90).toInt()) {
+            min(h, max(baseBot, lastActiveY + (h * 0.03).roundToInt()))
+        } else baseBot
 
         val aspect = w.toDouble() / max(1, h).toDouble()
         val topR = (effectiveTop.toDouble() / h.toDouble()).coerceIn(0.01, 0.14)
-        val botR = ((if (hasFooter) footerStart - h * 0.01 else effectiveBot.toDouble()) / h.toDouble()).coerceIn(0.72, 0.98)
+        val maxBotR = if (!hasFooter && lastActiveY >= (h * 0.90).toInt()) 0.99 else 0.98
+        val botR = ((if (hasFooter) footerStart - h * 0.01 else effectiveBot.toDouble()) / h.toDouble()).coerceIn(0.72, maxBotR)
 
         return when {
             aspect >= 2.7 && realRows <= 1 -> LayoutDetection("single", 1, topR, botR, hasFooter)
-            realRows >= 6 -> LayoutDetection("grid_4x3_3rhythm", 6, topR, botR, hasFooter)
+            realRows >= 6 && realBands.size >= 6 && aspect < 1.55 -> LayoutDetection("grid_4x3_3rhythm", 6, topR, botR, hasFooter)
             realRows >= 4 -> LayoutDetection("grid_4x3_rhythm", realRows, topR, botR, hasFooter)
             realRows == 3 -> LayoutDetection("grid_4x3", 3, topR, botR, hasFooter)
             else -> LayoutDetection(if (realRows <= 1) "single" else "grid_4x3", max(1, realRows), topR, botR, hasFooter)
@@ -1509,25 +1532,37 @@ object EcgSignalDsp {
             }
             val prRefMm = ancPr?.y ?: if (hasFallbackPrRef) fallbackInteriorPrRefMm else 0.0
 
-            // v2.9.6 Physical Detector 1: Pacemaker Spike
-            if (!looksChaotic) {
-                val spStart = max(activeStart + 2, d.left - (0.065 * safeSpeed * pxPerMmX).roundToInt())
-                val spEnd = min(activeEnd - 3, d.left + (0.006 * safeSpeed * pxPerMmX).roundToInt())
-                val halfSpan = max(2, (0.014 * safeSpeed * pxPerMmX).roundToInt())
-                val minDistToPk = max(3, (0.018 * safeSpeed * pxPerMmX).roundToInt())
+            // v3.3.1 Physical Detector 1: Pacemaker Spike (quiet baseline + interior beat)
+            if (!looksChaotic && isInteriorBeat) {
+                val edgePad = max(4, ((activeEnd - activeStart) * 0.04).roundToInt())
+                val spStart = max(activeStart + edgePad, d.left - (0.055 * safeSpeed * pxPerMmX).roundToInt())
+                val spEnd = min(activeEnd - edgePad, d.left + (0.004 * safeSpeed * pxPerMmX).roundToInt())
+                val halfSpan = max(2, (0.012 * safeSpeed * pxPerMmX).roundToInt())
+                val minDistToPk = max(4, (0.022 * safeSpeed * pxPerMmX).roundToInt())
                 var beatHasSpike = false
                 for (k in spStart..spEnd) {
                     if (abs(k - pk) < minDistToPk) continue
                     val amp = abs(signalMm[k].toDouble() - prRefMm)
-                    if (amp < 2.0) continue
+                    if (amp < 2.8) continue
                     val aL = abs(signalMm[k - 1].toDouble() - prRefMm)
                     val aR = abs(signalMm[k + 1].toDouble() - prRefMm)
                     if (amp > aL && amp >= aR) {
                         val leftDrop = abs(signalMm[max(activeStart, k - halfSpan)].toDouble() - prRefMm)
                         val rightDrop = abs(signalMm[min(activeEnd - 1, k + halfSpan)].toDouble() - prRefMm)
-                        if (leftDrop <= amp * 0.35 && rightDrop <= amp * 0.35) {
-                            beatHasSpike = true
-                            break
+                        if (leftDrop <= amp * 0.28 && rightDrop <= amp * 0.28) {
+                            val qLo = max(activeStart + 1, k - halfSpan * 3)
+                            val qHi = max(qLo, k - halfSpan - 1)
+                            var jitterSum = 0.0
+                            var jitterCnt = 0
+                            for (j in qLo until qHi) {
+                                jitterSum += abs(signalMm[j + 1].toDouble() - signalMm[j].toDouble())
+                                jitterCnt++
+                            }
+                            val avgJitter = if (jitterCnt > 0) jitterSum / jitterCnt.toDouble() else 0.0
+                            if (avgJitter <= 0.55) {
+                                beatHasSpike = true
+                                break
+                            }
                         }
                     }
                 }
@@ -1791,7 +1826,7 @@ object EcgSignalDsp {
         val tToRRatio = if (tToRList.isNotEmpty()) round2(medianOf(tToRList)) else 0.0
         val tAmpMm = if (tAmpList.isNotEmpty()) round1(medianOf(tAmpList)) else 0.0
         val tSignedMm = if (tSignedList.isNotEmpty()) round1(medianOf(tSignedList)) else 0.0
-        val hasPacerSpikesOut = peakCols.size >= 2 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.size * 0.45
+        val hasPacerSpikesOut = peakCols.size >= 3 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.size * 0.60
         val hasDeltaWaveOut = !isTorsades && !isVfib && prMs in 1..122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= max(1, ceil(qrsList.size * 0.4).toInt())
         var hasPathologicalQOut = !isTorsades && !isVfib && qrsList.isNotEmpty() && pathQCount >= max(1, ceil(qrsList.size * 0.5).toInt())
 

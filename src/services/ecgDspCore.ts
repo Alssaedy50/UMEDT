@@ -480,19 +480,35 @@ export function detectLayoutAndFooter(
     return { suggestedLayout: 'grid_4x3_rhythm', detectedRows: 4, cropTopRatio: 0.04, cropBottomRatio: 0.94, hasFooter: false };
   }
 
-  // Detect bottom printed footer strip separated by a clear horizontal gap in the bottom 16%
+  // Detect bottom printed footer strip separated by a clear horizontal gap in the bottom 18%
+  // Guard: never mistake Row 4 (Rhythm II) of an edge-to-edge 4-row ECG for a footer!
   let footerStart = h;
   let hasFooter = false;
-  const footSearchStart = Math.floor(h * 0.84);
+  const footSearchStart = Math.floor(h * 0.82);
   let gapStart = -1;
   for (let y = footSearchStart; y < h - 4; y += 1) {
-    if (smooth[y] < maxE * 0.14) {
+    if (smooth[y] < maxE * 0.10) {
       if (gapStart < 0) gapStart = y;
-    } else if (gapStart >= 0 && y - gapStart >= Math.max(3, Math.floor(h * 0.01))) {
+    } else if (gapStart >= 0 && y - gapStart >= Math.max(4, Math.floor(h * 0.02))) {
       const rem = h - y;
-      if (rem <= h * 0.13) {
-        footerStart = gapStart;
-        hasFooter = true;
+      if (rem <= h * 0.12) {
+        // Count how many full waveform bands already exist above gapStart
+        let bandsAbove = 0;
+        let inB = false;
+        let bs = 0;
+        for (let yy = Math.floor(h * 0.02); yy < gapStart; yy += 1) {
+          if (smooth[yy] >= maxE * 0.18) {
+            if (!inB) { inB = true; bs = yy; }
+          } else if (inB) {
+            if (yy - bs >= Math.max(6, Math.floor(h * 0.04))) bandsAbove += 1;
+            inB = false;
+          }
+        }
+        if (inB && gapStart - bs >= Math.max(6, Math.floor(h * 0.04))) bandsAbove += 1;
+        if (bandsAbove >= 4 || rem <= h * 0.08) {
+          footerStart = gapStart;
+          hasFooter = true;
+        }
       }
       gapStart = -1;
       break;
@@ -579,23 +595,30 @@ export function detectLayoutAndFooter(
     : bands.length > 0
       ? Math.max(0, bands[0].top - Math.round(h * 0.06))
       : Math.round(h * 0.04);
-  const effectiveBot = rowCenters.length >= 2
-    ? Math.min(usableH, rowCenters[rowCenters.length - 1] + Math.round(estRowH * 0.44))
+  let lastActiveY = 0;
+  for (let y = usableH - 1; y >= Math.floor(h * 0.70); y -= 1) {
+    if (smooth[y] >= maxE * 0.15) { lastActiveY = y; break; }
+  }
+  const baseBot = rowCenters.length >= 2
+    ? Math.min(usableH, rowCenters[rowCenters.length - 1] + Math.round(estRowH * 0.46))
     : bands.length > 0
       ? Math.min(usableH, bands[bands.length - 1].bot + Math.round(h * 0.05))
       : usableH;
+  const effectiveBot = !hasFooter && lastActiveY >= Math.floor(h * 0.90)
+    ? Math.min(h, Math.max(baseBot, lastActiveY + Math.round(h * 0.03)))
+    : baseBot;
   const aspect = w / Math.max(1, h);
   const topR = clamp(effectiveTop / h, 0.01, 0.14);
   const botR = clamp(
     (hasFooter ? footerStart - h * 0.01 : effectiveBot) / h,
     0.72,
-    0.98
+    !hasFooter && lastActiveY >= Math.floor(h * 0.90) ? 0.99 : 0.98
   );
 
   if (aspect >= 2.7 && realRows <= 1) {
     return { suggestedLayout: 'single', detectedRows: 1, cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
   }
-  if (realRows >= 6) {
+  if (realRows >= 6 && bands.length >= 6 && aspect < 1.55) {
     return { suggestedLayout: 'grid_4x3_3rhythm', detectedRows: 6, cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
   }
   if (realRows >= 4) {
@@ -2024,25 +2047,38 @@ export function analyzeSignalFromTrace(params: {
     }
     const prRefMm = ancPr ? ancPr.y : (hasFallbackPrRef ? fallbackInteriorPrRefMm : 0);
 
-    // v2.9.6 Physical Detector 1: Pacemaker Spike (ultra-narrow <=28ms razor-sharp vertical impulse before QRS)
-    if (!looksChaotic) {
-      const spStart = Math.max(activeStart + 2, d.left - Math.round(0.065 * safeSpeed * pxPerMmX));
-      const spEnd = Math.min(activeEnd - 3, d.left + Math.round(0.006 * safeSpeed * pxPerMmX));
-      const halfSpan = Math.max(2, Math.round(0.014 * safeSpeed * pxPerMmX));
-      const minDistToPk = Math.max(3, Math.round(0.018 * safeSpeed * pxPerMmX));
+    // v3.3.1 Physical Detector 1: Pacemaker Spike (ultra-narrow razor-sharp vertical impulse immediately preceding QRS on quiet baseline)
+    if (!looksChaotic && isInteriorBeat) {
+      const edgePad = Math.max(4, Math.round((activeEnd - activeStart) * 0.04));
+      const spStart = Math.max(activeStart + edgePad, d.left - Math.round(0.055 * safeSpeed * pxPerMmX));
+      const spEnd = Math.min(activeEnd - edgePad, d.left + Math.round(0.004 * safeSpeed * pxPerMmX));
+      const halfSpan = Math.max(2, Math.round(0.012 * safeSpeed * pxPerMmX));
+      const minDistToPk = Math.max(4, Math.round(0.022 * safeSpeed * pxPerMmX));
       let beatHasSpike = false;
       for (let k = spStart; k <= spEnd; k += 1) {
         if (Math.abs(k - pk) < minDistToPk) continue;
         const amp = Math.abs(signalMm[k] - prRefMm);
-        if (amp < 2.0) continue;
+        if (amp < 2.8) continue;
         const aL = Math.abs(signalMm[k - 1] - prRefMm);
         const aR = Math.abs(signalMm[k + 1] - prRefMm);
         if (amp > aL && amp >= aR) {
           const leftDrop = Math.abs(signalMm[Math.max(activeStart, k - halfSpan)] - prRefMm);
           const rightDrop = Math.abs(signalMm[Math.min(activeEnd - 1, k + halfSpan)] - prRefMm);
-          if (leftDrop <= amp * 0.35 && rightDrop <= amp * 0.35) {
-            beatHasSpike = true;
-            break;
+          if (leftDrop <= amp * 0.28 && rightDrop <= amp * 0.28) {
+            // Reject grid-jumping / high-jitter leads by verifying quiet pre-spike baseline
+            const qLo = Math.max(activeStart + 1, k - halfSpan * 3);
+            const qHi = Math.max(qLo, k - halfSpan - 1);
+            let jitterSum = 0;
+            let jitterCnt = 0;
+            for (let j = qLo; j < qHi; j += 1) {
+              jitterSum += Math.abs(signalMm[j + 1] - signalMm[j]);
+              jitterCnt += 1;
+            }
+            const avgJitter = jitterCnt > 0 ? jitterSum / jitterCnt : 0;
+            if (avgJitter <= 0.55) {
+              beatHasSpike = true;
+              break;
+            }
           }
         }
       }
@@ -2335,7 +2371,7 @@ export function analyzeSignalFromTrace(params: {
   const tToRRatio = tToRList.length > 0 ? round2(medianOf(tToRList)) : 0;
   const tAmpMm = tAmpList.length > 0 ? round1(medianOf(tAmpList)) : 0;
   const tSignedMm = tSignedList.length > 0 ? round1(medianOf(tSignedList)) : 0;
-  const hasPacerSpikesOut = peakCols.length >= 2 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.length * 0.45;
+  const hasPacerSpikesOut = peakCols.length >= 3 && pacerSpikeCount >= 2 && pacerSpikeCount >= peakCols.length * 0.60;
   const hasDeltaWaveOut = !isTorsades && !isVfib && prMs > 0 && prMs <= 122 && qrsMs >= 104 && isRegular && pWaveRatio >= 0.55 && deltaWaveVotes >= Math.max(1, Math.ceil(qrsList.length * 0.4));
   let hasPathologicalQOut = !isTorsades && !isVfib && qrsList.length >= 1 && pathQCount >= Math.max(1, Math.ceil(qrsList.length * 0.5));
 
@@ -2725,8 +2761,35 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   const clippedRatio = valid.length > 0 ? valid.filter((l) => l.clippedEdge).length / valid.length : 0;
   const abstentionRecommended = lowResWarning || (valid.length >= 4 && clippedRatio >= 0.5) || (qualityVals.length >= 3 && avgQuality < 55);
 
-  const isTorsades = valid.some((l) => l.suspectedPatterns?.[0] === 'torsades' && l.heartRateBpm === 0);
-  const isVfib = !isTorsades && valid.some((l) => l.suspectedPatterns?.[0] === 'vfib' && l.heartRateBpm === 0);
+  // v3.3.1 Multi-lead Consensus Gate for V-Fib / Torsades:
+  // Never let a single clipped, low-quality, or tombstone-ST lead hijack a 12-lead ECG into V-Fib/Torsades!
+  let isTorsades = false;
+  let isVfib = false;
+  if (valid.length >= 3) {
+    const cleanForChaos = valid.filter((l) => !l.clippedEdge && (l.signalQualityPercent ?? 100) >= 55);
+    const regularHrLeads = valid.filter(
+      (l) => !l.clippedEdge && l.heartRateBpm > 0 && l.heartRateBpm <= 240 && (l.rPeaksCount ?? 2) >= 2
+    ).length;
+    const torsadesVotes = cleanForChaos.filter((l) => l.suspectedPatterns?.[0] === 'torsades' && l.heartRateBpm === 0).length;
+    const vfibVotes = cleanForChaos.filter((l) => l.suspectedPatterns?.[0] === 'vfib' && l.heartRateBpm === 0).length;
+    const chaoticVotes = torsadesVotes + vfibVotes;
+    const minChaoticVotes = Math.max(3, Math.ceil(Math.max(3, cleanForChaos.length) * 0.40));
+    const consensusChaotic =
+      cleanForChaos.length >= 2 &&
+      chaoticVotes >= minChaoticVotes &&
+      regularHrLeads < Math.ceil(valid.length * 0.45);
+    isTorsades = consensusChaotic && torsadesVotes >= vfibVotes;
+    isVfib = consensusChaotic && !isTorsades;
+  } else {
+    isTorsades = valid.some(
+      (l) => !l.clippedEdge && (l.signalQualityPercent ?? 100) >= 45 && l.suspectedPatterns?.[0] === 'torsades' && l.heartRateBpm === 0
+    );
+    isVfib =
+      !isTorsades &&
+      valid.some(
+        (l) => !l.clippedEdge && (l.signalQualityPercent ?? 100) >= 45 && l.suspectedPatterns?.[0] === 'vfib' && l.heartRateBpm === 0
+      );
+  }
   const suppressMetrics = isTorsades || isVfib;
 
   const hrs = valid.map((l) => l.heartRateBpm).filter((h) => h > 0);
@@ -2737,8 +2800,17 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   // AHA/ACC Global QRS Duration: 80th percentile (75th-85th) of clean non-clipped standard leads
   // (deduplicate Rhythm II when >= 6 standard leads are valid so Rhythm II doesn't double-weight Lead II).
   const nonClipped = valid.filter((l) => !l.clippedEdge);
+  const highQualityNonClipped = nonClipped.filter((l) => (l.signalQualityPercent ?? 100) >= 60);
+  const stdClean = highQualityNonClipped.filter((l) => l.leadName !== 'Rhythm II');
   const stdNonClipped = nonClipped.filter((l) => l.leadName !== 'Rhythm II');
-  const qrsSource = stdNonClipped.length >= 6 ? stdNonClipped : nonClipped.length >= 3 ? nonClipped : valid;
+  const qrsSource =
+    stdClean.length >= 5
+      ? stdClean
+      : stdNonClipped.length >= 6
+        ? stdNonClipped
+        : nonClipped.length >= 3
+          ? nonClipped
+          : valid;
   const qrsPool = qrsSource.map((l) => l.qrsMs).filter((q) => q > 0).sort((a, b) => a - b);
   let consensusQrs = 0;
   const medianQrs = qrsPool.length > 0 ? Math.round(medianOf(qrsPool)) : 0;
@@ -2998,7 +3070,9 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
     (consensusPrVar >= 35 || valid.some((l) => l.suspectedPatterns?.[0] === 'av_block_3'));
   const rhythmHasCoarseFWave = Boolean(rhythmII && Math.abs(rhythmII.pAmpMm ?? 0) > 3.8);
   const effGlobalP = rhythmHasCoarseFWave || avgP < 0.48 ? Math.min(globalP, avgP) : globalP;
-  const isAfib = !suppressMetrics && !consensusRegular && (effGlobalP < 0.48 || (rhythmHasCoarseFWave && avgP < 0.72)) && consensusRrCvPercent >= 10;
+  const hasLongRhythmStrip = Boolean(rhythmII && rhythmHasValidRate && (rhythmII.rPeaksCount ?? 0) >= 5);
+  const afibCvFloor = !hasLongRhythmStrip && bundleBranch !== 'none' && (resnet1D?.probabilities?.AFIB ?? 0) < 0.35 ? 14.0 : 10.0;
+  const isAfib = !suppressMetrics && !consensusRegular && (effGlobalP < 0.48 || (rhythmHasCoarseFWave && avgP < 0.72)) && consensusRrCvPercent >= afibCvFloor;
   const flutterLeadCount = valid.filter((l) => (l.flutterScore ?? 0) >= 0.45).length;
   const infFlutter = Math.max(0, ...['II', 'III', 'aVF', 'Rhythm II'].map((n) => byName.get(n)?.flutterScore ?? 0));
   const isSynthFlutterRate = Math.abs(consensusHr - 150) <= 12 || Math.abs(consensusHr - 100) <= 8 || Math.abs(consensusHr - 75) <= 8;
@@ -3141,8 +3215,11 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   }
 
   // 5C. Physical 12-Lead Detectors: Pacemaker, WPW Delta Wave, & Contiguous Pathological Q-Waves (suppressed in LBBB/WPW/Paced/VTach/VFib/Torsades!)
-  const pacedLeads = valid.filter((l) => l.hasPacerSpikes);
-  const hasPacedRhythm = !suppressMetrics && !isVtach && (pacedLeads.length >= 2 || valid.some((l) => (l.pacerSpikeCount ?? 0) >= 3));
+  const pacedLeads = valid.filter((l) => !l.clippedEdge && (l.signalQualityPercent ?? 100) >= 65 && l.hasPacerSpikes);
+  const hasPacedRhythm =
+    !suppressMetrics &&
+    !isVtach &&
+    ((consensusQrs >= 120 && pacedLeads.length >= 3) || (consensusQrs < 120 && territory === 'none' && pacedLeads.length >= 4));
   const deltaLeads = valid.filter((l) => l.hasDeltaWave);
   const wpwShortPrWideLeads = valid.filter((l) => l.prMs > 0 && l.prMs <= 120 && l.qrsMs >= 118);
   const hasWpwPattern =
@@ -3216,6 +3293,9 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
       : `Atrial Fibrillation (~${consensusHr || '--'} bpm)`;
     primaryConditionId = 'afib';
     bullets.push(`Irregularly irregular R-R intervals (CV ${consensusRrCvPercent}%) with absent/inconsistent P-waves across leads.`);
+    if (bundleBranch === 'lbbb' && sgarbossaPositive) {
+      addDiff('stemi_anterior', 'Acute MI in LBBB (Modified Sgarbossa+)', 90, 'strong', 'Concordant ST shift or ST/|S| > 0.25 — evaluate urgently');
+    }
     addDiff('afib', 'Atrial Fibrillation', 88, 'strong', 'Irregularly irregular R-R, absent discrete P-waves');
     if (bundleBranch === 'lbbb') addDiff('lbbb', 'Left Bundle Branch Block (LBBB)', 76, 'strong');
     else if (bundleBranch === 'rbbb') addDiff('rbbb', 'Right Bundle Branch Block (RBBB)', 76, 'strong');
