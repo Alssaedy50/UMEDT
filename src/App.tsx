@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, startTransition, Suspense, lazy } from 'react';
-import { BACK_PRIORITY, useAndroidBackHandler } from './utils/androidBackManager';
+import { BACK_PRIORITY, TabVisibilityContext, useAndroidBackHandler } from './utils/androidBackManager';
 import {
   Search,
   Star,
@@ -247,7 +247,7 @@ function isValidMainTab(val: string | null): val is MainTab {
 }
 
 function resolveInitialTabFromLocation(): MainTab {
-  if (typeof window === 'undefined') return 'home';
+  if (typeof window === 'undefined') return 'practical';
   const hashClean = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (hashClean === 'translator') return 'topics';
   if (
@@ -274,7 +274,15 @@ function resolveInitialTabFromLocation(): MainTab {
   const pathClean = window.location.pathname.replace(/\/+$/, '') || '/';
   const fromRoute = ROUTE_TO_TAB[pathClean.toLowerCase()];
   if (fromRoute && pathClean !== '/') return fromRoute;
-  return 'home';
+  try {
+    const savedTab = window.localStorage.getItem(LAST_ACTIVE_TAB_KEY);
+    if (savedTab && isValidMainTab(savedTab)) {
+      return savedTab;
+    }
+  } catch {
+    // ignore storage read error
+  }
+  return 'practical';
 }
 
 const CATEGORY_META: Record<
@@ -336,6 +344,46 @@ export default function App() {
     initialPersisted.settings.colorTheme || 'emerald'
   );
   const [activeTab, setActiveTab] = useState<MainTab>(() => resolveInitialTabFromLocation());
+  const [mountedTabs, setMountedTabs] = useState<MainTab[]>(() => [resolveInitialTabFromLocation()]);
+  const tabLastUsedRef = useRef<Partial<Record<MainTab, number>>>({});
+
+  // Keep active tab + up to 2 most recently visited tabs mounted for 0ms native-like switching,
+  // and auto-evict idle background tabs after 3 minutes to keep RAM footprint lean.
+  useEffect(() => {
+    const now = Date.now();
+    tabLastUsedRef.current[activeTab] = now;
+    setMountedTabs((prev) => {
+      const next = [activeTab, ...prev.filter((t) => t !== activeTab)].slice(0, 3);
+      return next.length === prev.length && next.every((t, i) => t === prev[i]) ? prev : next;
+    });
+  }, [activeTab]);
+
+  useEffect(() => {
+    const IDLE_EVICT_MS = 3 * 60 * 1000;
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      setMountedTabs((prev) => {
+        const next = prev.filter((t) => {
+          if (t === activeTab) return true;
+          const last = tabLastUsedRef.current[t] ?? 0;
+          return now - last < IDLE_EVICT_MS;
+        });
+        return next.length === prev.length ? prev : next;
+      });
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [activeTab]);
+
+  // Silent idle preload of main tab chunks so first visit never flashes a loading spinner
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./components/PracticalHubView');
+      void import('./components/TopicsHub');
+      void import('./components/LibraryView');
+      void import('./components/SettingsView');
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, []);
   const mindMapReturnTabRef = useRef<MainTab>('home');
   const [practicalInitialSection, setPracticalInitialSection] = useState<PracticalSectionId | null>(null);
   const [mindMapContext, setMindMapContext] = useState<{
@@ -726,6 +774,7 @@ export default function App() {
   }, [activeTab, detailTermId]);
 
   useEffect(() => {
+    setIsSubPageOpen(false);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
@@ -834,9 +883,9 @@ export default function App() {
           return true;
         }
       }
-      if (activeTab !== 'home') {
+      if (activeTab !== 'practical') {
         navigatingBackTabRef.current = true;
-        setActiveTab('home');
+        setActiveTab('practical');
         return true;
       }
       return false;
@@ -3752,7 +3801,9 @@ export default function App() {
         }`}
       >
 
-        {activeTab === 'home' && (
+        {mountedTabs.includes('home') && (
+          <TabVisibilityContext.Provider value={activeTab === 'home'}>
+          <div className={activeTab === 'home' ? '' : 'hidden'}>
           <AppErrorBoundary sectionName="القاموس">
           <SearchHub
             terms={terms}
@@ -3813,13 +3864,17 @@ export default function App() {
               setLibraryOpenDrugImport(true);
               setActiveTab('library');
             }}
-            onSubPageOpenChange={setIsSubPageOpen}
+            onSubPageOpenChange={(open) => setIsSubPageOpen(open)}
             showToast={showToast}
           />
           </AppErrorBoundary>
+          </div>
+          </TabVisibilityContext.Provider>
         )}
 
-        {activeTab === 'topics' && (
+        {mountedTabs.includes('topics') && (
+          <TabVisibilityContext.Provider value={activeTab === 'topics'}>
+          <div className={activeTab === 'topics' ? '' : 'hidden'}>
           <AppErrorBoundary sectionName="المواضيع">
           <Suspense fallback={<TabLoadingFallback />}>
           <TopicsHub
@@ -3856,14 +3911,18 @@ export default function App() {
               setLibraryInitialMode('flashcards');
               setActiveTab('library');
             }}
-            onSubPageOpenChange={setIsSubPageOpen}
+            onSubPageOpenChange={(open) => setIsSubPageOpen(open)}
             showToast={showToast}
           />
           </Suspense>
           </AppErrorBoundary>
+          </div>
+          </TabVisibilityContext.Provider>
         )}
 
-        {activeTab === 'practical' && (
+        {mountedTabs.includes('practical') && (
+          <TabVisibilityContext.Provider value={activeTab === 'practical'}>
+          <div className={activeTab === 'practical' ? '' : 'hidden'}>
           <AppErrorBoundary sectionName="Practical Lab">
           <Suspense fallback={<TabLoadingFallback />}>
           <PracticalHubView
@@ -3930,14 +3989,18 @@ export default function App() {
               setLibraryOpenDrugImport(true);
               setActiveTab('library');
             }}
-            onSubPageOpenChange={setIsSubPageOpen}
+            onSubPageOpenChange={(open) => setIsSubPageOpen(open)}
             showToast={showToast}
           />
           </Suspense>
           </AppErrorBoundary>
+          </div>
+          </TabVisibilityContext.Provider>
         )}
 
-        {activeTab === 'library' && (
+        {mountedTabs.includes('library') && (
+          <TabVisibilityContext.Provider value={activeTab === 'library'}>
+          <div className={activeTab === 'library' ? '' : 'hidden'}>
           <AppErrorBoundary sectionName="المكتبة">
           <Suspense fallback={<TabLoadingFallback />}>
           <LibraryView
@@ -4005,14 +4068,18 @@ export default function App() {
             }}
             onUniversalImportComplete={handleUniversalImportComplete}
             onBackupNowTriggered={(reason) => triggerTelegramAutoSync(reason)}
-            onSubPageOpenChange={setIsSubPageOpen}
+            onSubPageOpenChange={(open) => setIsSubPageOpen(open)}
             showToast={showToast}
           />
           </Suspense>
           </AppErrorBoundary>
+          </div>
+          </TabVisibilityContext.Provider>
         )}
 
-        {activeTab === 'settings' && (
+        {mountedTabs.includes('settings') && (
+          <TabVisibilityContext.Provider value={activeTab === 'settings'}>
+          <div className={activeTab === 'settings' ? '' : 'hidden'}>
           <AppErrorBoundary sectionName="الإعدادات">
           <Suspense fallback={<TabLoadingFallback />}>
           <SettingsView
@@ -4095,10 +4162,12 @@ export default function App() {
               showToast('Default data restored');
             }}
             lastBackupTime={lastBackupTime}
-            onSubPageOpenChange={setIsSubPageOpen}
+            onSubPageOpenChange={(open) => setIsSubPageOpen(open)}
           />
           </Suspense>
           </AppErrorBoundary>
+          </div>
+          </TabVisibilityContext.Provider>
         )}
       </main>
 

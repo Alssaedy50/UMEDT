@@ -164,7 +164,42 @@ export const PracticalHubView: React.FC<PracticalHubViewProps> = ({
   onSubPageOpenChange,
   showToast
 }) => {
-  const [activeSection, setActiveSection] = useState<PracticalSectionId | null>(initialSection);
+  const LAST_PRACTICAL_SECTION_KEY = 'umed_last_practical_section_v1';
+  const VALID_PRACTICAL_SECTIONS: PracticalSectionId[] = ['training', 'slides', 'exams', 'ecg', 'mindmaps', 'drugs', 'whiteboard'];
+  const [activeSection, setActiveSection] = useState<PracticalSectionId | null>(() => {
+    if (initialSection) return initialSection;
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = window.localStorage.getItem(LAST_PRACTICAL_SECTION_KEY) as PracticalSectionId | null;
+      if (saved && VALID_PRACTICAL_SECTIONS.includes(saved)) return saved;
+    } catch {
+      // ignore storage read error
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (activeSection) {
+        window.localStorage.setItem(LAST_PRACTICAL_SECTION_KEY, activeSection);
+      } else {
+        window.localStorage.removeItem(LAST_PRACTICAL_SECTION_KEY);
+      }
+    } catch {
+      // ignore storage write error
+    }
+  }, [activeSection]);
+
+  // Silent idle preload of core practical tools so opening them feels instant
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./EcgStudioView');
+      void import('./DrugsDictionaryView');
+      void import('./ExamStudioView');
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [hubMenuOpen, setHubMenuOpen] = useState(false);
   const [drugsMenuOpen, setDrugsMenuOpen] = useState(false);
   const [showDrugPromptModal, setShowDrugPromptModal] = useState(false);

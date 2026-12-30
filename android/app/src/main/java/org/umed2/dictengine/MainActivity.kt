@@ -3,6 +3,7 @@ package org.umed2.dictengine
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -195,8 +196,33 @@ class MainActivity : BridgeActivity() {
         )
     }
 
+    private val backgroundIdleHandler = Handler(Looper.getMainLooper())
+    private var isActivityVisible = false
+    private val backgroundIdleStopMs = 15L * 60L * 1000L // 15 minutes in background -> auto-stop to free RAM
+    private val backgroundIdleStopRunnable = Runnable {
+        if (!isActivityVisible && !isFinishing && !isDestroyed) {
+            try {
+                bridge?.webView?.clearCache(false)
+            } catch (_: Exception) {
+            }
+            finish()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isActivityVisible = true
+        backgroundIdleHandler.removeCallbacks(backgroundIdleStopRunnable)
+    }
+
     override fun onResume() {
         super.onResume()
+        isActivityVisible = true
+        backgroundIdleHandler.removeCallbacks(backgroundIdleStopRunnable)
+        try {
+            bridge?.webView?.onResume()
+        } catch (_: Exception) {
+        }
         NativeApkUpdater.attachHost(
             isForeground = true,
             eventSink = updaterEventSink,
@@ -209,6 +235,32 @@ class MainActivity : BridgeActivity() {
     override fun onPause() {
         NativeApkUpdater.setAppInForeground(false)
         super.onPause()
+    }
+
+    override fun onStop() {
+        isActivityVisible = false
+        try {
+            bridge?.webView?.onPause()
+        } catch (_: Exception) {
+        }
+        backgroundIdleHandler.removeCallbacks(backgroundIdleStopRunnable)
+        backgroundIdleHandler.postDelayed(backgroundIdleStopRunnable, backgroundIdleStopMs)
+        super.onStop()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!isActivityVisible && level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            try {
+                bridge?.webView?.clearCache(false)
+            } catch (_: Exception) {
+            }
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE && !isFinishing && !isDestroyed) {
+                backgroundIdleHandler.removeCallbacks(backgroundIdleStopRunnable)
+                finish()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -233,6 +285,7 @@ class MainActivity : BridgeActivity() {
     }
 
     override fun onDestroy() {
+        backgroundIdleHandler.removeCallbacks(backgroundIdleStopRunnable)
         NativeApkUpdater.detachHost(updaterEventSink)
         if (::speechTtsManager.isInitialized) {
             speechTtsManager.shutdown()
@@ -279,7 +332,7 @@ class MainActivity : BridgeActivity() {
         if (now - lastRootBackPressAtMs < 2000L) {
             backExitToast?.cancel()
             backExitToast = null
-            finish()
+            moveTaskToBack(true)
         } else {
             lastRootBackPressAtMs = now
             backExitToast?.cancel()

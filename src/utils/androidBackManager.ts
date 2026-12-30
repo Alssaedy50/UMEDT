@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
+
+export const TabVisibilityContext = createContext<boolean>(true);
 
 export const BACK_PRIORITY = {
   TAB: 10,
@@ -69,11 +71,13 @@ export function useAndroidBackHandler(
   onBack: BackHandlerFn,
   priority: number = BACK_PRIORITY.MODAL
 ): void {
+  const isTabVisible = useContext(TabVisibilityContext);
+  const effectiveEnabled = enabled && isTabVisible;
   const onBackRef = useRef<BackHandlerFn>(onBack);
   onBackRef.current = onBack;
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!effectiveEnabled) return;
     ensureGlobalBackHook();
     const id = nextHandlerId++;
     const order = nextRegistrationOrder++;
@@ -86,7 +90,7 @@ export function useAndroidBackHandler(
     return () => {
       activeHandlers.delete(id);
     };
-  }, [enabled, priority]);
+  }, [effectiveEnabled, priority]);
 }
 
 export { handleAndroidBackPress };
