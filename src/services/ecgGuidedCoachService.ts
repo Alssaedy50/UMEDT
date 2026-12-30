@@ -877,6 +877,8 @@ export function buildEcgGuidedSession(
     overridePrMs?: number;
     overrideQrsMs?: number;
     overrideAxisLabel?: string;
+    overrideQtcMs?: number;
+    pacerSpike?: boolean;
     perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
     sourceLabel?: string;
     seed?: number;
@@ -899,6 +901,8 @@ export function buildEcgGuidedSession(
     overridePrMs: options?.overridePrMs,
     overrideQrsMs: options?.overrideQrsMs,
     overrideAxisLabel: options?.overrideAxisLabel,
+    overrideQtcMs: options?.overrideQtcMs,
+    pacerSpike: options?.pacerSpike,
     perLeadOverrides: options?.perLeadOverrides,
     seed: options?.seed
   });
@@ -1006,6 +1010,8 @@ export function buildEcgGuidedSessionFromAtlasCase(atlasCase: Top100EcgCase): Ec
     overridePrMs: atlasCase.overridePrMs,
     overrideQrsMs: atlasCase.overrideQrsMs,
     overrideAxisLabel: atlasCase.overrideAxisLabel,
+    overrideQtcMs: atlasCase.overrideQtcMs,
+    pacerSpike: atlasCase.pacerSpike,
     perLeadOverrides: atlasCase.perLeadOverrides
   });
   return {

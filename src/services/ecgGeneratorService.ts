@@ -72,6 +72,9 @@ export interface EcgLeadMorphologyOverride {
   qDepthMm?: number;
   rScale?: number;
   sScale?: number;
+  pScale?: number;
+  pNotched?: boolean;
+  pacerSpike?: boolean;
   pPresent?: boolean;
   abnormal?: boolean;
   findingEn?: string;
@@ -737,6 +740,8 @@ interface LeadProfile {
   prDepMv: number;
   rbbbShape?: 'rsr_prime' | 'slurred_s' | 'normal';
   lbbbShape?: 'deep_qs' | 'broad_notched_r' | 'normal';
+  pNotched?: boolean;
+  pacerSpike?: boolean;
   /** Frontal-plane QRS main vector polarity for exact Einthoven limb projection */
   qrsNetSign?: number;
 }
@@ -869,10 +874,13 @@ function buildLeadProfile(
       b.qAmp = -Math.min(0.8, override.qDepthMm / 10);
     }
     if (typeof override.rScale === 'number' && Number.isFinite(override.rScale)) {
-      b.rAmp = b.rAmp * Math.max(0.1, Math.min(2.8, override.rScale));
+      b.rAmp = b.rAmp * Math.max(-2.8, Math.min(2.8, override.rScale));
     }
     if (typeof override.sScale === 'number' && Number.isFinite(override.sScale)) {
-      b.sAmp = b.sAmp * Math.max(0.1, Math.min(2.8, override.sScale));
+      b.sAmp = b.sAmp * Math.max(-2.8, Math.min(2.8, override.sScale));
+    }
+    if (typeof override.pScale === 'number' && Number.isFinite(override.pScale)) {
+      b.pMult = b.pMult * Math.max(-2.5, Math.min(3.0, override.pScale));
     }
     if (override.pPresent === false) {
       b.pMult = 0;
@@ -887,7 +895,9 @@ function buildLeadProfile(
     stMm,
     prDepMv,
     rbbbShape,
-    lbbbShape
+    lbbbShape,
+    pNotched: Boolean(override?.pNotched),
+    pacerSpike: Boolean(override?.pacerSpike)
   };
 }
 
@@ -897,12 +907,27 @@ function samplePWaveMv(
   prof: LeadProfile,
   isPacBeat: boolean
 ): number {
+  if (Math.abs(prof.pMult) < 0.01) return 0;
   const pBase = cond.id === 'hyperkalemia' ? 0.06 : isPacBeat ? -0.14 : 0.16;
+  // P Mitrale (Left Atrial Enlargement): broad bifid M-shaped P (>120 ms) in II & deep terminal negative P in V1
+  if (prof.pNotched && !isPacBeat && cond.id !== 'hyperkalemia') {
+    if (prof.leadName === 'V1') {
+      return (
+        gaussian(dtMs, 34, 11, pBase * 0.45) +
+        gaussian(dtMs, 74, 18, -pBase * 1.15)
+      );
+    }
+    return (
+      gaussian(dtMs, 34, 14, pBase * prof.pMult * 0.95) +
+      gaussian(dtMs, 78, 16, pBase * prof.pMult * 1.08)
+    );
+  }
   // Physiological biphasic P-wave in V1 (initial positive right-atrial + terminal negative left-atrial)
   if (prof.leadName === 'V1' && !isPacBeat && cond.id !== 'hyperkalemia' && prof.pMult > 0.05) {
+    const v1Scale = prof.pMult / 0.52;
     return (
-      gaussian(dtMs, 36, 12, pBase * 0.56) +
-      gaussian(dtMs, 64, 13, -pBase * 0.38)
+      gaussian(dtMs, 36, 12, pBase * 0.56 * v1Scale) +
+      gaussian(dtMs, 64, 13, -pBase * 0.38 * v1Scale)
     );
   }
   return gaussian(dtMs, 45, 18, pBase * prof.pMult);
@@ -917,7 +942,9 @@ function sampleBeatVoltageMv(
   isPvcBeat: boolean,
   isDroppedQrs: boolean,
   isPacBeat: boolean,
-  ampMod: number
+  ampMod: number,
+  qtShiftMs: number = 0,
+  globalPacerSpike: boolean = false
 ): number {
   if (dtMs < 0) return 0;
   const polarity = prof.leadName === 'aVR' ? -1 : 1;
@@ -968,8 +995,14 @@ function sampleBeatVoltageMv(
     return v;
   }
 
-  const qrsStart = cond.pWavePresent && cond.id !== 'av_block_3' ? prMs : 70;
+  const qrsStart = cond.pWavePresent && cond.id !== 'av_block_3' && prMs > 0 ? prMs : 70;
   const qrsScale = qrsMs / 90;
+
+  // Ventricular pacing spike (sharp vertical needle immediately preceding QRS onset)
+  if (prof.pacerSpike || globalPacerSpike) {
+    const spikeSign = prof.leadName === 'aVR' ? -1 : 1;
+    v += gaussian(dtMs, qrsStart - 6, 2.4, 1.05 * spikeSign * ampMod);
+  }
 
   if (prof.rbbbShape === 'rsr_prime') {
     // Classic M-shaped rSR' rabbit ears in V1-V2
@@ -1025,7 +1058,7 @@ function sampleBeatVoltageMv(
 
   // Physiological Asymmetric T-wave (slower upslope 46ms, steeper downslope 28ms)
   // vs. Symmetrically peaked ("tented") T-wave in Hyperkalemia (22ms / 22ms)
-  const tCenter = qrsStart + 202 * qrsScale;
+  const tCenter = qrsStart + Math.max(110, 202 * qrsScale + qtShiftMs);
   const tAmp = 0.32 * cond.tWaveScale * prof.tMult * ampMod;
   if (cond.id === 'hyperkalemia') {
     v += gaussian(dtMs, tCenter, 22, tAmp);
@@ -1057,6 +1090,8 @@ export function generateEcgStrip(
     overrideQrsMs?: number;
     overrideAxisLabel?: string;
     overrideAxisMode?: 'normal' | 'lad' | 'rad' | 'extreme';
+    overrideQtcMs?: number;
+    pacerSpike?: boolean;
     paperSpeedMmPerSec?: 25 | 50;
     perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
   }
@@ -1255,9 +1290,16 @@ export function generateEcgStrip(
         }
       }
     }
+    const rrSec = Math.max(0.3, baseRrMs / 1000);
+    const baselineQtMs = 385 * Math.cbrt(rrSec);
+    const qtShiftMs =
+      typeof options?.overrideQtcMs === 'number' && Number.isFinite(options.overrideQtcMs)
+        ? Math.max(-95, Math.min(180, options.overrideQtcMs * Math.cbrt(rrSec) - baselineQtMs))
+        : 0;
+    const globalPacerSpike = Boolean(options?.pacerSpike);
     for (const b of beats) {
       const dt = tMs - b.onsetMs;
-      if (dt >= 0 && dt < 760) {
+      if (dt >= 0 && dt < 860) {
         mv += sampleBeatVoltageMv(
           dt,
           condition,
@@ -1267,7 +1309,9 @@ export function generateEcgStrip(
           b.isPvc,
           b.isDroppedQrs,
           b.isPac,
-          b.ampMod
+          b.ampMod,
+          qtShiftMs,
+          globalPacerSpike
         );
       }
     }
@@ -1275,7 +1319,15 @@ export function generateEcgStrip(
   };
 
   const ov = options?.perLeadOverrides;
-  const ax = options?.overrideAxisMode;
+  const deriveAxisMode = (label?: string): 'normal' | 'lad' | 'rad' | 'extreme' | undefined => {
+    if (!label) return undefined;
+    const l = label.toLowerCase();
+    if (l.includes('extreme') || l.includes('northwest') || l.includes('indeterminate')) return 'extreme';
+    if (l.includes('left axis') || l.includes('lad')) return 'lad';
+    if (l.includes('right axis') || l.includes('rad')) return 'rad';
+    return undefined;
+  };
+  const ax = options?.overrideAxisMode ?? deriveAxisMode(options?.overrideAxisLabel);
 
   // Primary Einthoven limb profiles (Lead I and Lead III)
   // If user imported explicit per-lead overrides for II/aVR/aVL/aVF, respect them only when present;

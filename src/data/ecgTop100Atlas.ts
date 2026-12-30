@@ -47,6 +47,8 @@ export interface Top100EcgCase {
   overridePrMs?: number;
   overrideQrsMs?: number;
   overrideAxisLabel?: string;
+  overrideQtcMs?: number;
+  pacerSpike?: boolean;
   perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
 }
 
@@ -160,10 +162,10 @@ const RAW_100_CASES: RawCaseTuple[] = [
   ['pericarditis_hypertrophy', 'pericarditis', 'Basic', 'Viral Pericarditis — Classic Stage 1', 'التهاب تامور فيروسي — المرحلة الأولى', '34F • Fever & chest pain 1 week after URI', 'Check ST/T ratio in V6 (> 0.25 favors pericarditis over benign early repolarization).', 'نسبة ST/T في V6 أكبر من 0.25 ترجّح التهاب التامور على إعادة الاستقطاب المبكرة.', 'Monitor & Treat Cause'],
   ['pericarditis_hypertrophy', 'pericarditis', 'Intermediate', 'Pericarditis vs STEMI Differentiation', 'التفريق بين التهاب التامور والجلطة الحادة', '39M • Positional chest pain, friction rub heard', 'No reciprocal ST depression (except aVR/V1) and concave morphology distinguish pericarditis from OMI.', 'غياب الهبوط الانعكاسي والشكل المقعّر يميزان التهاب التامور عن الجلطة.', 'Monitor & Treat Cause'],
   ['pericarditis_hypertrophy', 'nsr', 'Basic', 'Benign Early Repolarization (BER)', 'إعادة استقطاب مبكرة حميدة', '23M • Asymptomatic athlete, notched J-point V3-V5', 'Concave ST elevation with J-point notching ("fish-hook") and tall T waves; ST/T in V6 < 0.25.', 'ارتفاع ST مقعّر مع ثلمة في نقطة J ونسبة ST/T في V6 أقل من 0.25 — طبيعي حميد.', 'Routine / Reassure'],
-  ['pericarditis_hypertrophy', 'lbbb', 'Intermediate', 'Left Ventricular Hypertrophy (LVH) Voltage', 'تضخم البطين الأيسر (معايير الفولتية)', '64M • Longstanding uncontrolled hypertension', 'Tall R waves in V5-V6 / aVL + deep S in V1-V3 (Sokolow-Lyon >= 35 mm or Cornell >= 28 mm).', 'موجات R طويلة في V5-V6 و S عميقة في V1-V3 تحقق معايير سوكولو-ليون أو كورنيل.', 'Monitor & Treat Cause'],
-  ['pericarditis_hypertrophy', 'lbbb', 'Intermediate', 'LVH with Secondary Lateral Strain Pattern', 'تضخم البطين الأيسر مع إجهاد جانبي', '69F • Severe aortic stenosis, exertional dyspnea', 'High left ventricular voltage with asymmetric downsloping ST depression & T inversion in I, aVL, V5, V6.', 'فولتية عالية مع هبوط ST مائل وانقلاب T غير متماثل في الليدات الجانبية.', 'Monitor & Treat Cause'],
+  ['pericarditis_hypertrophy', 'nsr', 'Intermediate', 'Left Ventricular Hypertrophy (LVH) Voltage', 'تضخم البطين الأيسر (معايير الفولتية)', '64M • Longstanding uncontrolled hypertension', 'Tall R waves in V5-V6 / aVL + deep S in V1-V3 (Sokolow-Lyon >= 35 mm or Cornell >= 28 mm).', 'موجات R طويلة في V5-V6 و S عميقة في V1-V3 تحقق معايير سوكولو-ليون أو كورنيل.', 'Monitor & Treat Cause'],
+  ['pericarditis_hypertrophy', 'nsr', 'Intermediate', 'LVH with Secondary Lateral Strain Pattern', 'تضخم البطين الأيسر مع إجهاد جانبي', '69F • Severe aortic stenosis, exertional dyspnea', 'High left ventricular voltage with asymmetric downsloping ST depression & T inversion in I, aVL, V5, V6.', 'فولتية عالية مع هبوط ST مائل وانقلاب T غير متماثل في الليدات الجانبية.', 'Monitor & Treat Cause'],
   ['pericarditis_hypertrophy', 'pericarditis', 'Intermediate', 'Post-MI Pericarditis (Dressler Pattern)', 'التهاب تامور تالٍ للجلطة (دريسلر)', '62M • Pleuritic pain 3 weeks post-MI', 'Diffuse concave ST elevation without new focal reciprocal changes; treat with NSAIDs/colchicine.', 'ارتفاع ST مقعّر منتشر بعد أسابيع من الجلطة؛ يعالج بمضادات الالتهاب والكولشيسين.', 'Monitor & Treat Cause'],
-  ['pericarditis_hypertrophy', 'rbbb', 'Intermediate', 'Right Ventricular Hypertrophy (RVH) + RAD', 'تضخم البطين الأيمن مع انحراف محور أيمن', '45F • Pulmonary arterial hypertension', 'Right Axis Deviation with dominant R wave in V1 and deep S in V5-V6; correlate with echo.', 'انحراف محور أيمن مع موجة R سائدة في V1 و S عميقة في V5-V6.', 'Monitor & Treat Cause'],
+  ['pericarditis_hypertrophy', 'nsr', 'Intermediate', 'Right Ventricular Hypertrophy (RVH) + RAD', 'تضخم البطين الأيمن مع انحراف محور أيمن', '45F • Pulmonary arterial hypertension', 'Right Axis Deviation with dominant R wave in V1 and deep S in V5-V6; correlate with echo.', 'انحراف محور أيمن مع موجة R سائدة في V1 و S عميقة في V5-V6.', 'Monitor & Treat Cause'],
   ['pericarditis_hypertrophy', 'nsr', 'Intermediate', 'Right Atrial Enlargement (P Pulmonale)', 'تضخم الأذين الأيمن (P Pulmonale)', '67M • Severe COPD / cor pulmonale', 'Tall peaked P waves > 2.5 mm in leads II, III, aVF.', 'موجات P عالية ومؤتّفة (> 2.5 ملم) في الليدات السفلية II و III و aVF.', 'Monitor & Treat Cause'],
   ['pericarditis_hypertrophy', 'nsr', 'Intermediate', 'Left Atrial Enlargement (P Mitrale)', 'تضخم الأذين الأيسر (P Mitrale)', '52F • Mitral stenosis, exertional dyspnea', 'Broad notched ("M-shaped") P wave > 120 ms in Lead II with deep negative terminal P in V1.', 'موجة P عريضة مشقوقة (> 120 ms) في الليد II مع جزء نهائي سالب عميق في V1.', 'Monitor & Treat Cause'],
 
@@ -174,18 +176,18 @@ const RAW_100_CASES: RawCaseTuple[] = [
   ['electrolytes_drugs', 'hypokalemia', 'Basic', 'Hypokalemia — Classic Prominent U Waves', 'نقص البوتاسيوم — موجات U بارزة واضحة', '42F • Persistent vomiting & diuretics, K+ 2.5 mmol/L', 'Step 12 (U-wave): flattened T waves, ST depression, and prominent U waves in V2-V4 causing pseudo-long QT!', 'الخطوة 12 (موجة U): تسطّح T وظهور موجات U واضحة في V2-V4 مع خطر Torsades.', 'Monitor & Treat Cause'],
   ['electrolytes_drugs', 'hypokalemia', 'Basic', 'Moderate Hypokalemia — Loop Diuretic Effect', 'نقص بوتاسيوم متوسط (مدرّات البول)', '68M • Heart failure on high-dose furosemide, K+ 2.8', 'Look carefully after the T wave in precordial leads for a positive U wave; replace K+ and Mg2+.', 'ابحث بعد موجة T في الليدات الصدرية عن موجة U موجبة؛ عوّض البوتاسيوم والمغنيسيوم.', 'Monitor & Treat Cause'],
   ['electrolytes_drugs', 'hypokalemia', 'Intermediate', 'Severe Hypokalemia — High Torsades Risk', 'نقص بوتاسيوم شديد — خطر التواء الذروة', '35F • Eating disorder, K+ 2.1 mmol/L, palpitations', 'T-U fusion creates prolonged QU interval risking R-on-T Torsades; urgent IV potassium replacement.', 'اندماج T و U يطيل الفترة ويعرض المريض لـ Torsades؛ تعويض وريدي عاجل.', 'Monitor & Treat Cause'],
-  ['electrolytes_drugs', 'hypokalemia', 'Intermediate', 'Hypocalcemia — Prolonged QTc (Long ST)', 'نقص الكالسيوم — استطالة QTc', '47F • Post-thyroidectomy tingling & carpopedal spasm', 'Prolonged QTc due to lengthening of the flat ST segment while T-wave duration stays normal.', 'استطالة QTc بسبب تطاول قطعة ST المسطحة مع بقاء موجة T طبيعية.', 'Monitor & Treat Cause'],
+  ['electrolytes_drugs', 'nsr', 'Intermediate', 'Hypocalcemia — Prolonged QTc (Long ST)', 'نقص الكالسيوم — استطالة QTc', '47F • Post-thyroidectomy tingling & carpopedal spasm', 'Prolonged QTc due to lengthening of the flat ST segment while T-wave duration stays normal.', 'استطالة QTc بسبب تطاول قطعة ST المسطحة مع بقاء موجة T طبيعية.', 'Monitor & Treat Cause'],
   ['electrolytes_drugs', 'nsr', 'Intermediate', 'Hypercalcemia — Shortened QTc', 'فرط الكالسيوم — قصر QTc', '64M • Metastatic malignancy, confusion, Ca2+ 13.8', 'Shortened QTc (< 350 ms) with virtually absent ST segment; hydrate and treat underlying cause.', 'قصر واضح في QTc مع شبه اختفاء لقطعة ST؛ سوائل وريدية وعلاج السبب.', 'Monitor & Treat Cause'],
-  ['electrolytes_drugs', 'hypokalemia', 'Intermediate', 'Digoxin Effect ("Salvador Dali" ST Scoop)', 'تأثير الديجوكسين (تقعّر ST الملعقي)', '78F • Chronic AFib on digoxin, mild nausea', 'Downsloping scooped ("hockey-stick") ST depression with flattened T waves; check digoxin level & K+.', 'هبوط ST مقعّر يشبه الملعقة؛ افحص مستوى الديجوكسين والبوتاسيوم.', 'Monitor & Treat Cause'],
-  ['electrolytes_drugs', 'vtach', 'Advanced', 'TCA Overdose (Wide QRS + Terminal R in aVR)', 'تسمم مضادات الاكتئاب ثلاثية الحلقات (TCA)', '27M • Amitriptyline overdose, drowsy, HR 132', 'QRS > 100 ms + terminal R wave > 3 mm in aVR = sodium channel blockade; give IV Sodium Bicarbonate!', 'عرض QRS > 100 ms مع R نهائية في aVR تعني انغلاق قنوات الصوديوم — أعطِ بيكربونات الصوديوم.', 'Immediate Defib / ACLS'],
+  ['electrolytes_drugs', 'nsr', 'Intermediate', 'Digoxin Effect ("Salvador Dali" ST Scoop)', 'تأثير الديجوكسين (تقعّر ST الملعقي)', '78F • Chronic AFib on digoxin, mild nausea', 'Downsloping scooped ("hockey-stick") ST depression with flattened T waves; check digoxin level & K+.', 'هبوط ST مقعّر يشبه الملعقة؛ افحص مستوى الديجوكسين والبوتاسيوم.', 'Monitor & Treat Cause'],
+  ['electrolytes_drugs', 'sinus_tachy', 'Advanced', 'TCA Overdose (Wide QRS + Terminal R in aVR)', 'تسمم مضادات الاكتئاب ثلاثية الحلقات (TCA)', '27M • Amitriptyline overdose, drowsy, HR 132', 'QRS > 100 ms + terminal R wave > 3 mm in aVR = sodium channel blockade; give IV Sodium Bicarbonate!', 'عرض QRS > 100 ms مع R نهائية في aVR تعني انغلاق قنوات الصوديوم — أعطِ بيكربونات الصوديوم.', 'Immediate Defib / ACLS'],
 
   // ================= TRACK 9: PRE-EXCITATION & CHANNELOPATHIES (10) =================
   ['channelopathies_special', 'wpw', 'Basic', 'Wolff-Parkinson-White (WPW) Pattern', 'متلازمة وولف باركنسون وايت (WPW)', '24M • Intermittent rapid palpitations since age 18', 'Classic triad: Short PR (< 120 ms), slurred QRS upstroke (Delta wave), and widened QRS.', 'الثلاثي الكلاسيكي: PR قصير (< 120 ms)، موجة دلتا مائلة في بداية QRS، وعرض QRS.', 'Monitor & Treat Cause'],
   ['channelopathies_special', 'wpw', 'Intermediate', 'WPW Pre-Excitation Mimicking Inferior Q-Waves', 'متلازمة WPW تحاكي جلطة قديمة', '31F • Asymptomatic, negative delta waves in III/aVF', 'Negative delta waves in inferior leads create pseudo-infarct Q waves — check PR interval first!', 'موجات دلتا السالبة قد توحي بجلطة قديمة كاذبة — افحص قصر PR أولاً.', 'Routine / Reassure'],
   ['channelopathies_special', 'wpw', 'Advanced', 'WPW — Avoid AV Nodal Blockers in AFib!', 'متلازمة WPW — تحذير حرج مع الرجفان الأذيني', '29M • Known WPW presenting with irregular wide tachycardia', 'In pre-excited AFib, adenosine/verapamil/beta-blockers can precipitate V-Fib; use procainamide or DC shock!', 'في الرجفان الأذيني مع WPW يُمنع الأدينوزين وحاصرات بيتا والكالسيوم لأنها قد تحفز V-Fib.', 'Immediate Defib / ACLS'],
   ['channelopathies_special', 'stemi_anterior', 'Advanced', 'Brugada Type 1 Pattern (Coved V1-V2)', 'متلازمة بروغادا النوع الأول (V1-V2)', '38M • Nocturnal syncope during high fever', 'Coved ST elevation >= 2 mm descending into an inverted T wave in V1-V2; treat fever aggressively & refer to EP!', 'ارتفاع ST مقوّس (>= 2 ملم) ينحدر لموجة T مقلوبة في V1-V2؛ عالج الحمى واستشارة كهربية القلب.', 'Urgent Pacing / Cardiology'],
-  ['channelopathies_special', 'hypokalemia', 'Intermediate', 'Acquired Long QT Syndrome (QTc > 500 ms)', 'متلازمة QT الطويلة المكتسبة (> 500 ms)', '56F • On sotalol & fluoroquinolone, QTc 520 ms', 'QTc > 500 ms markedly increases Torsades risk; stop offending drugs and normalize K+/Mg2+.', 'تجاوز QTc حاجز 500 ms يرفع خطر التواء الذروة؛ أوقف الأدوية المسببة.', 'Monitor & Treat Cause'],
-  ['channelopathies_special', 'hypokalemia', 'Advanced', 'Congenital Long QT Syndrome (LQTS)', 'متلازمة QT الطويلة الخلقية', '16M • Syncope while swimming', 'Prolonged QTc (> 470 ms) with broad T waves; refer to cardiology for beta-blocker & genetic testing.', 'استطالة QTc خلقية مع إغماء أثناء السباحة؛ تحال لطب القلب فوراً.', 'Urgent Pacing / Cardiology'],
+  ['channelopathies_special', 'nsr', 'Intermediate', 'Acquired Long QT Syndrome (QTc > 500 ms)', 'متلازمة QT الطويلة المكتسبة (> 500 ms)', '56F • On sotalol & fluoroquinolone, QTc 520 ms', 'QTc > 500 ms markedly increases Torsades risk; stop offending drugs and normalize K+/Mg2+.', 'تجاوز QTc حاجز 500 ms يرفع خطر التواء الذروة؛ أوقف الأدوية المسببة.', 'Monitor & Treat Cause'],
+  ['channelopathies_special', 'nsr', 'Advanced', 'Congenital Long QT Syndrome (LQTS)', 'متلازمة QT الطويلة الخلقية', '16M • Syncope while swimming', 'Prolonged QTc (> 470 ms) with broad T waves; refer to cardiology for beta-blocker & genetic testing.', 'استطالة QTc خلقية مع إغماء أثناء السباحة؛ تحال لطب القلب فوراً.', 'Urgent Pacing / Cardiology'],
   ['channelopathies_special', 'nsr', 'Intermediate', 'LA-RA Limb Lead Reversal (Check aVR!)', 'تبديل أقطاب الأطراف (تحقق من aVR)', '45M • Asymptomatic, positive P & QRS in aVR, inverted I', 'Step 1 Technical Check: inverted P & QRS in Lead I + positive aVR with normal V1-V6 = limb lead reversal!', 'انقلاب P و QRS في الليد I مع إيجابية aVR وبقاء V1-V6 طبيعية يعني تبديل أسلاك الأطراف.', 'Routine / Reassure'],
   ['channelopathies_special', 'nsr', 'Advanced', 'Dextrocardia (Inverted I + Reverse V1-V6)', 'القلب اليميني (Dextrocardia)', '27F • Situs inversus totalis on routine exam', 'Unlike lead reversal, dextrocardia ALSO shows decreasing R-wave amplitude from V1 to V6!', 'بخلاف تبديل الأسلاك، يُظهر القلب اليميني تناقصاً في R من V1 إلى V6.', 'Routine / Reassure'],
 
@@ -205,6 +207,8 @@ interface AtlasPhysiologicalOverride {
   overridePrMs?: number;
   overrideQrsMs?: number;
   overrideAxisLabel?: string;
+  overrideQtcMs?: number;
+  pacerSpike?: boolean;
   perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
 }
 
@@ -406,16 +410,16 @@ export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> 
   'Right Atrial Enlargement (P Pulmonale)': {
     overrideAxisLabel: 'Right Axis Deviation (+90° to +180°)',
     perLeadOverrides: {
-      II: { abnormal: true, findingEn: 'Tall peaked P wave (> 2.5 mm)', findingAr: 'موجة P عالية ومؤتفة (> 2.5 ملم)' },
-      III: { abnormal: true, findingEn: 'Tall peaked P wave', findingAr: 'موجة P عالية ومؤتفة' },
-      aVF: { abnormal: true, findingEn: 'Tall peaked P wave', findingAr: 'موجة P عالية ومؤتفة' }
+      II: { pScale: 2.1, abnormal: true, findingEn: 'Tall peaked P wave (> 2.5 mm)', findingAr: 'موجة P عالية ومؤتفة (> 2.5 ملم)' },
+      III: { pScale: 2.2, abnormal: true, findingEn: 'Tall peaked P wave', findingAr: 'موجة P عالية ومؤتفة' },
+      aVF: { pScale: 2.1, abnormal: true, findingEn: 'Tall peaked P wave', findingAr: 'موجة P عالية ومؤتفة' }
     }
   },
   'Left Atrial Enlargement (P Mitrale)': {
     overridePrMs: 185,
     perLeadOverrides: {
-      II: { abnormal: true, findingEn: 'Broad notched P wave (> 120 ms)', findingAr: 'موجة P عريضة مشقوقة (> 120 ms)' },
-      V1: { abnormal: true, findingEn: 'Deep negative terminal P in V1', findingAr: 'جزء نهائي سالب عميق في V1' }
+      II: { pNotched: true, pScale: 1.15, abnormal: true, findingEn: 'Broad notched P wave (> 120 ms)', findingAr: 'موجة P عريضة مشقوقة (> 120 ms)' },
+      V1: { pNotched: true, abnormal: true, findingEn: 'Deep negative terminal P in V1', findingAr: 'جزء نهائي سالب عميق في V1' }
     }
   },
   'Severe Hyperkalemia (Flat P + Wide QRS)': {
@@ -436,21 +440,24 @@ export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> 
     }
   },
   'Hypocalcemia — Prolonged QTc (Long ST)': {
+    overrideQtcMs: 515,
     perLeadOverrides: {
-      V2: { stMm: 0, tScale: 0.9, abnormal: true, findingEn: 'Prolonged flat ST segment (long QTc)', findingAr: 'تطاول قطعة ST المسطحة' },
+      V2: { stMm: 0, tScale: 0.9, abnormal: true, findingEn: 'Prolonged flat ST segment (QTc ~515 ms)', findingAr: 'تطاول قطعة ST المسطحة (QTc ~515 ms)' },
       V3: { stMm: 0, tScale: 0.9, abnormal: true },
       V4: { stMm: 0, tScale: 0.9, abnormal: true }
     }
   },
   'Hypercalcemia — Shortened QTc': {
     overrideHr: 78,
+    overrideQtcMs: 315,
     perLeadOverrides: {
-      V2: { stMm: 0.2, tScale: 1.1, abnormal: true, findingEn: 'Shortened QTc (< 350 ms)', findingAr: 'قصر واضح في QTc' }
+      V2: { stMm: 0.2, tScale: 1.1, abnormal: true, findingEn: 'Shortened QTc (~315 ms)', findingAr: 'قصر واضح في QTc (~315 ms)' }
     }
   },
   'Digoxin Effect ("Salvador Dali" ST Scoop)': {
+    overrideQtcMs: 345,
     perLeadOverrides: {
-      II: { stMm: -1.4, tScale: 0.3, abnormal: true, findingEn: 'Scooped ST depression', findingAr: 'تقعر ST الملعقي' },
+      II: { stMm: -1.4, tScale: 0.3, abnormal: true, findingEn: 'Scooped ST depression + short QT', findingAr: 'تقعر ST الملعقي مع قصر QT' },
       V4: { stMm: -1.8, tScale: 0.3, abnormal: true, findingEn: 'Downsloping ST scoop', findingAr: 'هبوط ST ملعقي (ديجوكسين)' },
       V5: { stMm: -2.0, tScale: 0.25, abnormal: true, findingEn: 'Downsloping ST scoop', findingAr: 'هبوط ST ملعقي (ديجوكسين)' },
       V6: { stMm: -1.8, tScale: 0.25, abnormal: true, findingEn: 'Downsloping ST scoop', findingAr: 'هبوط ST ملعقي (ديجوكسين)' }
@@ -459,8 +466,28 @@ export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> 
   'TCA Overdose (Wide QRS + Terminal R in aVR)': {
     overrideHr: 132,
     overrideQrsMs: 144,
+    overrideQtcMs: 505,
+    overrideAxisLabel: 'Right Axis Deviation (+90° to +180°)',
     perLeadOverrides: {
-      aVR: { rScale: 2.4, sScale: 0.2, abnormal: true, findingEn: 'Prominent terminal R > 3 mm in aVR', findingAr: 'موجة R نهائية بارزة > 3 ملم في aVR' }
+      aVR: { rScale: -0.95, sScale: 0.2, abnormal: true, findingEn: 'Prominent positive terminal R > 3 mm in aVR', findingAr: 'موجة R موجبة نهائية بارزة > 3 ملم في aVR' }
+    }
+  },
+  'Acquired Long QT Syndrome (QTc > 500 ms)': {
+    overrideHr: 64,
+    overrideQtcMs: 530,
+    perLeadOverrides: {
+      V2: { stMm: 0, tScale: 1.0, abnormal: true, findingEn: 'Markedly prolonged QTc (~530 ms)', findingAr: 'استطالة شديدة في QTc (~530 ms)' },
+      V3: { stMm: 0, tScale: 1.0, abnormal: true },
+      V4: { stMm: 0, tScale: 1.0, abnormal: true }
+    }
+  },
+  'Congenital Long QT Syndrome (LQTS)': {
+    overrideHr: 62,
+    overrideQtcMs: 540,
+    perLeadOverrides: {
+      V2: { stMm: 0, tScale: 1.15, abnormal: true, findingEn: 'Congenital prolonged QTc (~540 ms)', findingAr: 'استطالة خلقية في QTc (~540 ms)' },
+      V3: { stMm: 0, tScale: 1.15, abnormal: true },
+      V4: { stMm: 0, tScale: 1.1, abnormal: true }
     }
   },
   'Brugada Type 1 Pattern (Coved V1-V2)': {
@@ -476,14 +503,14 @@ export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> 
   },
   'LA-RA Limb Lead Reversal (Check aVR!)': {
     perLeadOverrides: {
-      I: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Inverted QRS & T in Lead I', findingAr: 'انقلاب كامل في الليد I' },
-      aVR: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Positive QRS & T in aVR (Lead Reversal!)', findingAr: 'إيجابية غير طبيعية في aVR (تبديل أقطاب)' }
+      I: { pScale: -1.0, rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Inverted P, QRS & T in Lead I', findingAr: 'انقلاب كامل (P و QRS و T) في الليد I' },
+      aVR: { pScale: -1.0, rScale: -1.0, tScale: 1.0, abnormal: true, findingEn: 'Positive P, QRS & T in aVR (Lead Reversal!)', findingAr: 'إيجابية غير طبيعية في aVR (تبديل أقطاب)' }
     }
   },
   'Dextrocardia (Inverted I + Reverse V1-V6)': {
     perLeadOverrides: {
-      I: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Inverted Lead I', findingAr: 'انقلاب الليد I' },
-      aVR: { rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Positive aVR', findingAr: 'إيجابية aVR' },
+      I: { pScale: -1.0, rScale: -1.0, tScale: -1.0, abnormal: true, findingEn: 'Inverted P, QRS & T in Lead I', findingAr: 'انقلاب كامل في الليد I' },
+      aVR: { pScale: -1.0, rScale: -1.0, tScale: 1.0, abnormal: true, findingEn: 'Positive P, QRS & T in aVR', findingAr: 'إيجابية aVR' },
       V1: { rScale: 1.6, sScale: 0.4, abnormal: true, findingEn: 'Reverse R progression (tallest in V1)', findingAr: 'تدرج R معكوس' },
       V4: { rScale: 0.5, abnormal: true },
       V5: { rScale: 0.3, abnormal: true },
@@ -502,10 +529,22 @@ export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> 
   },
   'Ventricular Paced Rhythm (VVI Pacemaker)': {
     overrideHr: 70,
+    overridePrMs: 0,
     overrideQrsMs: 160,
+    pacerSpike: true,
     perLeadOverrides: {
-      V1: { sScale: 1.6, pPresent: false, abnormal: true, findingEn: 'Paced wide LBBB-like QS', findingAr: 'مركب محفّز عريض يشبه LBBB' },
-      V6: { rScale: 1.4, pPresent: false, abnormal: true }
+      I: { pPresent: false, pacerSpike: true },
+      II: { pPresent: false, pacerSpike: true, abnormal: true, findingEn: 'Vertical pacing spikes before every QRS', findingAr: 'أشواك تحفيز عمودية قبل كل مركب QRS' },
+      III: { pPresent: false, pacerSpike: true },
+      aVR: { pPresent: false, pacerSpike: true },
+      aVL: { pPresent: false, pacerSpike: true },
+      aVF: { pPresent: false, pacerSpike: true },
+      V1: { sScale: 1.4, pPresent: false, pacerSpike: true, abnormal: true, findingEn: 'Pacing spike + wide LBBB-like QS', findingAr: 'شوكة تحفيز + مركب عريض يشبه LBBB' },
+      V2: { pPresent: false, pacerSpike: true },
+      V3: { pPresent: false, pacerSpike: true },
+      V4: { pPresent: false, pacerSpike: true },
+      V5: { pPresent: false, pacerSpike: true },
+      V6: { rScale: 1.2, pPresent: false, pacerSpike: true, abnormal: true }
     }
   },
   'Hypothermia — Osborn (J) Waves & Bradycardia': {
@@ -559,6 +598,8 @@ export const TOP_100_ECG_CASES: Top100EcgCase[] = RAW_100_CASES.map((row, idx) =
     ...(typeof phys?.overridePrMs === 'number' ? { overridePrMs: phys.overridePrMs } : {}),
     ...(typeof phys?.overrideQrsMs === 'number' ? { overrideQrsMs: phys.overrideQrsMs } : {}),
     ...(phys?.overrideAxisLabel ? { overrideAxisLabel: phys.overrideAxisLabel } : {}),
+    ...(typeof phys?.overrideQtcMs === 'number' ? { overrideQtcMs: phys.overrideQtcMs } : {}),
+    ...(phys?.pacerSpike ? { pacerSpike: true } : {}),
     ...(phys?.perLeadOverrides ? { perLeadOverrides: phys.perLeadOverrides } : {})
   };
 });
