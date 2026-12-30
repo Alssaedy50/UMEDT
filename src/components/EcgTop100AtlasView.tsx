@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   GraduationCap,
+  RotateCcw,
   Search,
   ShieldCheck,
   Shuffle,
-  Trash2,
+  SlidersHorizontal,
+  X,
   XCircle
 } from 'lucide-react';
 import {
@@ -32,6 +35,10 @@ interface EcgTop100AtlasViewProps {
   onStartRandomExam: (cases: Top100EcgCase[]) => void;
 }
 
+type SelectedActionTarget =
+  | { kind: 'atlas'; item: Top100EcgCase }
+  | { kind: 'promoted'; item: SavedEcgCase };
+
 export const EcgTop100AtlasView: React.FC<EcgTop100AtlasViewProps> = ({
   progress,
   promotedCases = [],
@@ -45,10 +52,27 @@ export const EcgTop100AtlasView: React.FC<EcgTop100AtlasViewProps> = ({
   const [selectedTrack, setSelectedTrack] = useState<string>('all');
   const [selectedDiff, setSelectedDiff] = useState<'all' | AtlasDifficulty>('all');
   const [onlyMissed, setOnlyMissed] = useState<boolean>(false);
+  const [filterModalOpen, setFilterModalOpen] = useState<boolean>(false);
+  const [actionTarget, setActionTarget] = useState<SelectedActionTarget | null>(null);
   const [query, setQuery] = useState<string>('');
 
   const masteredSet = useMemo(() => new Set(progress.masteredIds), [progress.masteredIds]);
   const missedSet = useMemo(() => new Set(progress.missedIds), [progress.missedIds]);
+
+  const trackLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    TOP_100_TRACKS.forEach((tr) => map.set(tr.id, tr.shortLabel));
+    customTracks.forEach((ct) => map.set(ct.id, ct.titleEn));
+    return map;
+  }, [customTracks]);
+
+  const activeFilterCount =
+    (selectedTrack !== 'all' ? 1 : 0) +
+    (selectedDiff !== 'all' ? 1 : 0) +
+    (onlyMissed ? 1 : 0);
+
+  const activeTrackTitle =
+    selectedTrack === 'all' ? 'Sections' : trackLabelMap.get(selectedTrack) || 'Sections';
 
   const filteredBuiltIn = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -85,274 +109,418 @@ export const EcgTop100AtlasView: React.FC<EcgTop100AtlasViewProps> = ({
     onStartRandomExam(shuffled.slice(0, Math.min(10, shuffled.length)));
   };
 
+  const handleLaunchFromModal = (mode: EcgCoachMode) => {
+    if (!actionTarget) return;
+    const target = actionTarget;
+    setActionTarget(null);
+    if (target.kind === 'atlas') {
+      onLaunchCase(target.item, mode);
+    } else {
+      onLaunchPromotedCase?.(target.item, mode);
+    }
+  };
+
   return (
-    <div dir="ltr" className="space-y-3">
-      {/* Progress & Quick Exam Header */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Award className="w-4 h-4 text-rose-500" />
-              <span>Training &amp; Exam Bank ({TOP_100_ECG_CASES.length + promotedCases.length})</span>
-            </h3>
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              {masteredSet.size} / {TOP_100_ECG_CASES.length} mastered ({masteredPct}%)
-              {promotedCases.length > 0 ? ` • +${promotedCases.length} verified user cases` : ''}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleRandomExam}
-            className="h-8 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold flex items-center gap-1.5 transition-colors shrink-0"
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-            <span>Random Exam</span>
-          </button>
-        </div>
-
-        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-            style={{ width: `${masteredPct}%` }}
-          />
-        </div>
-
-        {/* Search & Quick Filters */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative flex-1 min-w-[160px]">
+    <div dir="ltr" className="space-y-2.5">
+      {/* Single Clean Toolbar: Search + Pop-up Filter + Random */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2.5 space-y-2">
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search ECG-001, STEMI, WPW..."
-              className="w-full h-8 pl-8 pr-3 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-200/70 dark:border-slate-700/70 focus:outline-none focus:border-rose-500"
+              placeholder="Search..."
+              className="w-full h-9 pl-8 pr-7 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 border border-slate-200/70 dark:border-slate-700/70 focus:outline-none focus:border-rose-500"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            )}
           </div>
-
-          {(['all', 'Basic', 'Intermediate', 'Advanced'] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setSelectedDiff(d)}
-              className={`h-8 px-2.5 rounded-xl text-[10.5px] font-extrabold transition-colors ${
-                selectedDiff === d
-                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {d === 'all' ? 'All' : d}
-            </button>
-          ))}
 
           <button
             type="button"
-            onClick={() => setOnlyMissed((v) => !v)}
-            className={`h-8 px-2.5 rounded-xl text-[10.5px] font-extrabold transition-colors ${
-              onlyMissed
-                ? 'bg-rose-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+            onClick={() => setFilterModalOpen(true)}
+            className={`h-9 px-2.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1 shrink-0 transition-colors ${
+              activeFilterCount > 0
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                : 'bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 border-slate-200/70 dark:border-slate-700/70'
             }`}
           >
-            Missed ({missedSet.size})
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="max-w-[78px] truncate">{activeTrackTitle}</span>
+            {activeFilterCount > 0 ? (
+              <span className="w-4 h-4 rounded-full bg-rose-500 text-white text-[9.5px] font-black flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            ) : (
+              <ChevronDown className="w-3 h-3 opacity-70" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRandomExam}
+            title="Random Exam"
+            className="h-9 px-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold flex items-center gap-1 shrink-0 transition-colors"
+          >
+            <Shuffle className="w-3.5 h-3.5" />
+            <span>Random</span>
           </button>
         </div>
 
-        {/* 10 Built-In Tracks + User Custom Tracks */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setSelectedTrack('all')}
-            className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap transition-colors ${
-              selectedTrack === 'all'
-                ? 'bg-rose-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            All ({TOP_100_ECG_CASES.length + promotedCases.length})
-          </button>
-          {TOP_100_TRACKS.map((tr) => {
-            const extraCount = promotedCases.filter((c) => c.bankTrackId === tr.id).length;
-            return (
-              <button
-                key={tr.id}
-                type="button"
-                onClick={() => setSelectedTrack(tr.id)}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap transition-colors ${
-                  selectedTrack === tr.id
-                    ? 'bg-rose-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {tr.number}. {tr.shortLabel}
-                {extraCount > 0 ? ` (+${extraCount})` : ''}
-              </button>
-            );
-          })}
-          {customTracks.map((ct) => {
-            const cnt = promotedCases.filter((c) => c.bankTrackId === ct.id).length;
-            return (
-              <button
-                key={ct.id}
-                type="button"
-                onClick={() => setSelectedTrack(ct.id)}
-                className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold whitespace-nowrap transition-colors ${
-                  selectedTrack === ct.id
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                }`}
-              >
-                ★ {ct.titleEn} ({cnt})
-              </button>
-            );
-          })}
+        {/* Minimal Single Mastery Bar */}
+        <div className="flex items-center gap-2 px-0.5">
+          <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+              style={{ width: `${masteredPct}%` }}
+            />
+          </div>
+          <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 shrink-0">
+            {masteredSet.size}/{TOP_100_ECG_CASES.length}
+          </span>
         </div>
       </div>
 
-      {/* Manually Promoted & Verified User Cases */}
+      {/* Verified Promoted User Cases (Tap Opens Pop-up) */}
       {filteredPromoted.length > 0 && (
         <div className="space-y-1.5">
           {filteredPromoted.map((saved) => (
-            <div
+            <button
               key={saved.id}
-              className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-300/70 dark:border-emerald-800/60 p-2.5 flex items-center justify-between gap-2.5"
+              type="button"
+              onClick={() => setActionTarget({ kind: 'promoted', item: saved })}
+              className="w-full text-left rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-300/70 dark:border-emerald-800/60 px-3 py-2.5 flex items-center justify-between gap-2.5"
             >
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9.5px] font-extrabold">
+                <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                  {saved.titleEn || saved.titleAr}
+                </div>
+                <div className="flex items-center gap-1.5 mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-extrabold">
                     <ShieldCheck className="w-3 h-3" />
                     <span>Verified</span>
                   </span>
                   {saved.bankTrackName && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-[9.5px] font-bold text-slate-600 dark:text-slate-300">
-                      {saved.bankTrackName}
-                    </span>
+                    <>
+                      <span>•</span>
+                      <span className="truncate">{saved.bankTrackName}</span>
+                    </>
                   )}
                 </div>
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate mt-0.5">
-                  {saved.titleEn || saved.titleAr}
-                </div>
               </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                {onLaunchPromotedCase && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onLaunchPromotedCase(saved, 'learn')}
-                      className="h-7 px-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold flex items-center gap-1"
-                    >
-                      <BookOpen className="w-3 h-3" />
-                      <span>Learn</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onLaunchPromotedCase(saved, 'guided')}
-                      className="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold flex items-center gap-1"
-                    >
-                      <GraduationCap className="w-3 h-3" />
-                      <span>Train</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onLaunchPromotedCase(saved, 'exam')}
-                      className="h-7 px-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-extrabold flex items-center gap-1"
-                    >
-                      <ClipboardCheck className="w-3 h-3" />
-                      <span>Exam</span>
-                    </button>
-                  </>
-                )}
-                {onRemovePromotedCase && (
-                  <button
-                    type="button"
-                    onClick={() => onRemovePromotedCase(saved.id)}
-                    title="Return to Imported"
-                    className="h-7 w-7 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-rose-500/20 text-slate-500 hover:text-rose-500 flex items-center justify-center"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            </div>
+              <ChevronRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            </button>
           ))}
         </div>
       )}
 
-      {/* Built-in Top 100 Case Cards */}
+      {/* Clean Built-in Case List (Zero Repeated Buttons; Tap Opens Pop-up) */}
       <div className="space-y-1.5">
         {filteredBuiltIn.map((item) => {
           const isMastered = masteredSet.has(item.id);
           const isMissed = missedSet.has(item.id);
           const diffCls =
             item.difficulty === 'Basic'
-              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+              ? 'text-emerald-600 dark:text-emerald-400'
               : item.difficulty === 'Intermediate'
-                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                : 'bg-rose-500/12 text-rose-700 dark:text-rose-300';
+                ? 'text-amber-600 dark:text-amber-400'
+                : 'text-rose-600 dark:text-rose-400';
 
           return (
-            <div
+            <button
               key={item.id}
-              className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2.5 flex items-center justify-between gap-2"
+              type="button"
+              onClick={() => setActionTarget({ kind: 'atlas', item })}
+              className="w-full text-left rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
             >
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-mono text-[10px] font-black text-rose-600 dark:text-rose-400">
-                    {item.id}
-                  </span>
-                  <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold ${diffCls}`}>
-                    {item.difficulty}
-                  </span>
-                  {isMastered && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
-                  {!isMastered && isMissed && <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />}
-                </div>
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate mt-0.5">
+                <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
                   {item.titleEn}
                 </div>
                 {arabicEnabled && (
-                  <div dir="rtl" className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                  <div
+                    dir="rtl"
+                    className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate mt-0.5"
+                  >
                     {item.titleAr}
                   </div>
                 )}
+                <div className="flex items-center gap-1.5 mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <span className="font-mono font-black text-rose-600 dark:text-rose-400">
+                    {item.id}
+                  </span>
+                  <span>•</span>
+                  <span className={diffCls}>{item.difficulty}</span>
+                  {trackLabelMap.get(item.trackId) && (
+                    <>
+                      <span>•</span>
+                      <span className="truncate">{trackLabelMap.get(item.trackId)}</span>
+                    </>
+                  )}
+                  {isMastered && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />}
+                  {!isMastered && isMissed && <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />}
+                </div>
               </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onLaunchCase(item, 'learn')}
-                  className="h-7 px-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold flex items-center gap-1"
-                >
-                  <BookOpen className="w-3 h-3" />
-                  <span>Learn</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onLaunchCase(item, 'guided')}
-                  className="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold flex items-center gap-1"
-                >
-                  <GraduationCap className="w-3 h-3" />
-                  <span>Train</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onLaunchCase(item, 'exam')}
-                  className="h-7 px-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-extrabold flex items-center gap-1"
-                >
-                  <ClipboardCheck className="w-3 h-3" />
-                  <span>Exam</span>
-                </button>
-              </div>
-            </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
           );
         })}
 
         {filteredBuiltIn.length === 0 && filteredPromoted.length === 0 && (
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 text-center text-xs font-bold text-slate-500">
-            No ECG cases match the current filter.
+            No matches.
           </div>
         )}
       </div>
+
+      {/* Pop-up Modal 1: Sections & Filters */}
+      {filterModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
+          onClick={() => setFilterModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-sm font-black text-slate-900 dark:text-white">Filter</span>
+              <div className="flex items-center gap-2">
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTrack('all');
+                      setSelectedDiff('all');
+                      setOnlyMissed(false);
+                    }}
+                    className="text-[11px] font-extrabold text-rose-600 dark:text-rose-400"
+                  >
+                    Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFilterModalOpen(false)}
+                  aria-label="Close"
+                  className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 space-y-4 max-h-[70vh] overflow-y-auto">
+              {/* Level */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Level
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(['all', 'Basic', 'Intermediate', 'Advanced'] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setSelectedDiff(d)}
+                      className={`h-9 px-3 rounded-xl text-xs font-extrabold transition-colors ${
+                        selectedDiff === d
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {d === 'all' ? 'All' : d}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOnlyMissed((v) => !v)}
+                  className={`w-full h-9 px-3 rounded-xl text-xs font-extrabold transition-colors ${
+                    onlyMissed
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  Missed ({missedSet.size})
+                </button>
+              </div>
+
+              {/* Sections */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Sections
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTrack('all');
+                      setFilterModalOpen(false);
+                    }}
+                    className={`h-9 px-3 rounded-xl text-xs font-extrabold text-left truncate transition-colors ${
+                      selectedTrack === 'all'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    All ({TOP_100_ECG_CASES.length + promotedCases.length})
+                  </button>
+                  {TOP_100_TRACKS.map((tr) => {
+                    const extra = promotedCases.filter((c) => c.bankTrackId === tr.id).length;
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTrack(tr.id);
+                          setFilterModalOpen(false);
+                        }}
+                        className={`h-9 px-3 rounded-xl text-xs font-extrabold text-left truncate transition-colors ${
+                          selectedTrack === tr.id
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {tr.number}. {tr.shortLabel}
+                        {extra > 0 ? ` (+${extra})` : ''}
+                      </button>
+                    );
+                  })}
+                  {customTracks.map((ct) => {
+                    const cnt = promotedCases.filter((c) => c.bankTrackId === ct.id).length;
+                    return (
+                      <button
+                        key={ct.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTrack(ct.id);
+                          setFilterModalOpen(false);
+                        }}
+                        className={`h-9 px-3 rounded-xl text-xs font-extrabold text-left truncate transition-colors ${
+                          selectedTrack === ct.id
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        ★ {ct.titleEn} ({cnt})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setFilterModalOpen(false)}
+                className="w-full h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-up Modal 2: Case Mode Picker */}
+      {actionTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
+          onClick={() => setActionTarget(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-black text-slate-900 dark:text-white leading-snug">
+                  {actionTarget.kind === 'atlas'
+                    ? actionTarget.item.titleEn
+                    : actionTarget.item.titleEn || actionTarget.item.titleAr}
+                </div>
+                <div className="text-[10.5px] font-mono font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                  {actionTarget.kind === 'atlas'
+                    ? `${actionTarget.item.id} • ${actionTarget.item.difficulty}`
+                    : actionTarget.item.bankTrackName || 'Verified'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionTarget(null)}
+                aria-label="Close"
+                className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 space-y-2">
+              <button
+                type="button"
+                onClick={() => handleLaunchFromModal('learn')}
+                className="w-full h-11 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center justify-between"
+              >
+                <span className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4" />
+                  <span>Learn</span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-80" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleLaunchFromModal('guided')}
+                className="w-full h-11 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-between"
+              >
+                <span className="flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4" />
+                  <span>Train</span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-80" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleLaunchFromModal('exam')}
+                className="w-full h-11 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center justify-between"
+              >
+                <span className="flex items-center gap-2">
+                  <ClipboardCheck className="w-4 h-4" />
+                  <span>Exam</span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-80" />
+              </button>
+
+              {actionTarget.kind === 'promoted' && onRemovePromotedCase && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = actionTarget.item.id;
+                    setActionTarget(null);
+                    onRemovePromotedCase(id);
+                  }}
+                  className="w-full h-10 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 text-slate-700 dark:text-slate-200 hover:text-rose-500 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Return</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

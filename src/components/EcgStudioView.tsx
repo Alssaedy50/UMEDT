@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock,
   Compass,
   Copy,
@@ -318,6 +319,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [atlasExamIdx, setAtlasExamIdx] = useState<number>(0);
   const [customTracks, setCustomTracks] = useState<CustomEcgTrack[]>(() => loadCustomEcgTracks());
   const [promoteCaseTarget, setPromoteCaseTarget] = useState<SavedEcgCase | null>(null);
+  const [importedActionCase, setImportedActionCase] = useState<SavedEcgCase | null>(null);
   const [promoteTrackId, setPromoteTrackId] = useState<string>('mixed_clinical');
   const [newCustomTrackName, setNewCustomTrackName] = useState<string>('');
   const [drillMode, setDrillMode] = useState<EcgQuestionMode>(initialDrillMode);
@@ -2610,7 +2612,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Top 100 Atlas ({top100Progress.masteredIds.length}/100)
+                Atlas ({100 + promotedBankCases.length})
               </button>
               <button
                 type="button"
@@ -2621,7 +2623,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Imported / My Cases ({savedCases.length})
+                Imported ({savedCases.length})
               </button>
             </div>
           )}
@@ -3185,255 +3187,254 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 className="hidden"
               />
 
-              {/* Single-Line Bank Top Action Bar */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                  {savedCases.length} {savedCases.length === 1 ? 'Case' : 'Cases'}
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => xmlFileInputRef.current?.click()}
-                    className="h-9 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <Upload className="w-3.5 h-3.5 shrink-0" />
-                    <span>Import</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={startBankQuiz}
-                    className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                    <span>Quiz Bank</span>
-                  </button>
-                </div>
+              {/* Single-Line Imported Top Bar */}
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => xmlFileInputRef.current?.click()}
+                  className="h-9 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>Import</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={startBankQuiz}
+                  className="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span>Quiz</span>
+                </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {savedCases.map((c, idx) => (
-                  <div
+                  <button
                     key={c.id}
-                    className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 p-3 flex items-center justify-between gap-2"
+                    type="button"
+                    onClick={() => setImportedActionCase(c)}
+                    className="w-full text-left rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200/85 dark:border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBankDetailViewMode('digital');
-                        setBankPerLeadExpanded(false);
-                        setOpenBankCardMenuId(null);
-                        setActiveBankCase(c);
-                      }}
-                      className="flex-1 min-w-0 text-left flex items-center gap-2.5"
-                    >
-                      <div className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                        {c.source === 'digitized_photo' ? (
-                          <Camera className="w-4 h-4" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-extrabold text-slate-900 dark:text-white leading-snug line-clamp-2">
+                        {c.titleEn}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                        {c.verifiedByUser ? (
+                          <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-extrabold">
+                            <ShieldCheck className="w-3 h-3" />
+                            <span>{practicalArabic ? 'معتمدة' : 'Verified'}</span>
+                          </span>
                         ) : (
-                          <BookmarkCheck className="w-4 h-4" />
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">
+                            {practicalArabic ? 'مراجعة' : 'Pending'}
+                          </span>
                         )}
+                        {c.inTrainingBank && (
+                          <>
+                            <span>•</span>
+                            <span className="text-sky-600 dark:text-sky-400 font-extrabold truncate">
+                              {c.bankTrackName || 'Bank'}
+                            </span>
+                          </>
+                        )}
+                        <span>•</span>
+                        <span>
+                          {c.source === 'physiology_lab'
+                            ? `Lab #${idx + 1}`
+                            : c.source === 'digitized_photo'
+                              ? 'Scanned'
+                              : c.source === 'imported_xml'
+                                ? 'XML'
+                                : 'Imported'}
+                        </span>
+                        {c.heartRateBpm ? <span className="font-mono">• {c.heartRateBpm} bpm</span> : null}
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                          {c.titleEn}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold text-slate-600 dark:text-slate-300">
-                            {c.source === 'physiology_lab'
-                              ? `Lab #${idx + 1}`
-                              : c.source === 'digitized_photo'
-                                ? 'Scanned'
-                                : c.source === 'imported_xml'
-                                  ? 'XML'
-                                  : 'Imported'}
-                          </span>
-                          {c.digitizedLeads && c.digitizedLeads.length >= 2 && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-bold">
-                              12-Lead
-                            </span>
-                          )}
-                          {c.heartRateBpm ? <span className="font-mono">~{c.heartRateBpm} bpm</span> : null}
-                          {c.verifiedByUser ? (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold">
-                              <ShieldCheck className="w-2.5 h-2.5" />
-                              <span>{practicalArabic ? 'معتمدة' : 'Verified'}</span>
-                            </span>
-                          ) : (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">
-                              {practicalArabic ? 'قيد المراجعة' : 'Pending Review'}
-                            </span>
-                          )}
-                          {c.inTrainingBank && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 font-extrabold">
-                              Bank: {c.bankTrackName || 'Track'}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1 mt-1.5 flex-wrap">
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              setAtlasExamQueue(null);
-                              setCoachMode('learn');
-                              setDrillMode('guided_steps');
-                              setCoachSession(buildEcgGuidedSessionFromBankCase(c));
-                              setCoachCompleted(true);
-                              setStudioTab('drill');
-                            }}
-                            className="px-2 py-0.5 rounded-md bg-sky-600 text-white text-[9.5px] font-extrabold"
-                          >
-                            Learn
-                          </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              setAtlasExamQueue(null);
-                              setCoachMode('guided');
-                              setDrillMode('guided_steps');
-                              setCoachSession(buildEcgGuidedSessionFromBankCase(c));
-                              setCoachCompleted(false);
-                              setStudioTab('drill');
-                            }}
-                            className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[9.5px] font-extrabold"
-                          >
-                            Train
-                          </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              setAtlasExamQueue(null);
-                              setCoachMode('exam');
-                              setDrillMode('guided_steps');
-                              setCoachSession(buildEcgGuidedSessionFromBankCase(c));
-                              setCoachCompleted(false);
-                              setStudioTab('drill');
-                            }}
-                            className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9.5px] font-extrabold"
-                          >
-                            Exam
-                          </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              setPromoteCaseTarget(c);
-                              setPromoteTrackId(c.bankTrackId || 'mixed_clinical');
-                              setNewCustomTrackName('');
-                            }}
-                            className="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[9.5px] font-extrabold"
-                          >
-                            {c.inTrainingBank ? 'Change Section' : 'Move to Bank'}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-
-                    <div className="relative shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOpenBankCardMenuId((cur) => (cur === c.id ? null : c.id))
-                        }
-                        aria-label="Case options"
-                        className="w-8 h-8 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
-                      >
-                        <MoreVertical className="w-4 h-4" />
-                      </button>
-
-                      {openBankCardMenuId === c.id && (
-                        <>
-                          <div
-                            className="fixed inset-0 z-30"
-                            onClick={() => setOpenBankCardMenuId(null)}
-                          />
-                          <div className="absolute right-0 top-9 z-40 w-44 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenBankCardMenuId(null);
-                                const next = updateEcgCaseReviewAndBank(c.id, {
-                                  verifiedByUser: !c.verifiedByUser,
-                                  reviewedAt: new Date().toISOString()
-                                });
-                                setSavedCases(next);
-                                showToast(
-                                  !c.verifiedByUser ? 'Marked as Reviewed & Verified' : 'Unmarked review badge',
-                                  'success'
-                                );
-                              }}
-                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
-                            >
-                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                              <span>{c.verifiedByUser ? 'Unverify' : 'Mark Verified'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenBankCardMenuId(null);
-                                setPromoteCaseTarget(c);
-                                setPromoteTrackId(c.bankTrackId || 'mixed_clinical');
-                                setNewCustomTrackName('');
-                              }}
-                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
-                            >
-                              <FolderPlus className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                              <span>{c.inTrainingBank ? 'Change Bank Track' : 'Move to Bank'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenBankCardMenuId(null);
-                                void handleExportCaseHtml(c);
-                              }}
-                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
-                            >
-                              <Download className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                              <span>Export HTML</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenBankCardMenuId(null);
-                                void handleExportCaseXml(c);
-                              }}
-                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
-                            >
-                              <Share2 className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                              <span>Share XML</span>
-                            </button>
-                            {c.source !== 'physiology_lab' && (
-                              <>
-                                <div className="my-1 border-t border-slate-200/70 dark:border-slate-800" />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenBankCardMenuId(null);
-                                    void deleteEcgCaseWithMediaAsync(c.id).then((updated) => {
-                                      setSavedCases(updated);
-                                      showToast('Deleted case from ECG Bank', 'info');
-                                    });
-                                  }}
-                                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Delete</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </>
-                      )}
                     </div>
-                  </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
                 ))}
               </div>
+
+              {/* Pop-up Action Sheet for Imported Cases */}
+              {importedActionCase && (
+                <div
+                  className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
+                  onClick={() => setImportedActionCase(null)}
+                >
+                  <div
+                    className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 dark:text-white leading-snug">
+                          {importedActionCase.titleEn}
+                        </div>
+                        <div className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                          {importedActionCase.verifiedByUser ? 'Verified' : 'Pending'}
+                          {importedActionCase.inTrainingBank && importedActionCase.bankTrackName
+                            ? ` • ${importedActionCase.bankTrackName}`
+                            : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setImportedActionCase(null)}
+                        aria-label="Close"
+                        className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="p-3 space-y-2.5">
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            setImportedActionCase(null);
+                            setAtlasExamQueue(null);
+                            setCoachMode('learn');
+                            setDrillMode('guided_steps');
+                            setCoachSession(buildEcgGuidedSessionFromBankCase(target));
+                            setCoachCompleted(true);
+                            setStudioTab('drill');
+                          }}
+                          className="h-10 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold"
+                        >
+                          Learn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            setImportedActionCase(null);
+                            setAtlasExamQueue(null);
+                            setCoachMode('guided');
+                            setDrillMode('guided_steps');
+                            setCoachSession(buildEcgGuidedSessionFromBankCase(target));
+                            setCoachCompleted(false);
+                            setStudioTab('drill');
+                          }}
+                          className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                        >
+                          Train
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            setImportedActionCase(null);
+                            setAtlasExamQueue(null);
+                            setCoachMode('exam');
+                            setDrillMode('guided_steps');
+                            setCoachSession(buildEcgGuidedSessionFromBankCase(target));
+                            setCoachCompleted(false);
+                            setStudioTab('drill');
+                          }}
+                          className="h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
+                        >
+                          Exam
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            setImportedActionCase(null);
+                            setBankDetailViewMode('digital');
+                            setBankPerLeadExpanded(false);
+                            setActiveBankCase(target);
+                          }}
+                          className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            const next = updateEcgCaseReviewAndBank(target.id, {
+                              verifiedByUser: !target.verifiedByUser,
+                              reviewedAt: new Date().toISOString()
+                            });
+                            setSavedCases(next);
+                            setImportedActionCase(null);
+                            showToast(
+                              !target.verifiedByUser ? 'Verified' : 'Unverified',
+                              'success'
+                            );
+                          }}
+                          className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>{importedActionCase.verifiedByUser ? 'Unverify' : 'Verify'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            setImportedActionCase(null);
+                            setPromoteCaseTarget(target);
+                            setPromoteTrackId(target.bankTrackId || 'mixed_clinical');
+                            setNewCustomTrackName('');
+                          }}
+                          className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-sky-600 dark:text-sky-400 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        >
+                          <FolderPlus className="w-3.5 h-3.5" />
+                          <span>{importedActionCase.inTrainingBank ? 'Move' : 'To Bank'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            setImportedActionCase(null);
+                            void handleExportCaseHtml(target);
+                          }}
+                          className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>HTML</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = importedActionCase;
+                            setImportedActionCase(null);
+                            void handleExportCaseXml(target);
+                          }}
+                          className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>XML</span>
+                        </button>
+                        {importedActionCase.source !== 'physiology_lab' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = importedActionCase;
+                              setImportedActionCase(null);
+                              void deleteEcgCaseWithMediaAsync(target.id).then((updated) => {
+                                setSavedCases(updated);
+                                showToast('Deleted', 'info');
+                              });
+                            }}
+                            className="h-9 px-3 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
