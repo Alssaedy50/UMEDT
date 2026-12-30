@@ -59,6 +59,19 @@ export interface SavedEcgCase {
   explanationAr: string;
   highYieldEn?: string;
   highYieldAr: string;
+  /** Manual review & Training Bank promotion workflow (imported/scanned cases stay quarantined until promoted) */
+  verifiedByUser?: boolean;
+  reviewedAt?: string;
+  inTrainingBank?: boolean;
+  bankTrackId?: string;
+  bankTrackName?: string;
+  createdAt: string;
+}
+
+export interface CustomEcgTrack {
+  id: string;
+  titleEn: string;
+  shortLabel: string;
   createdAt: string;
 }
 
@@ -555,4 +568,59 @@ export async function deleteEcgCaseWithMediaAsync(id: string): Promise<SavedEcgC
     }
   }
   return next;
+}
+
+export const ECG_CUSTOM_TRACKS_KEY = 'umedt_ecg_custom_tracks_v1';
+
+export function loadCustomEcgTracks(): CustomEcgTrack[] {
+  try {
+    const raw = window.localStorage.getItem(ECG_CUSTOM_TRACKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((t) => t && typeof t.id === 'string' && typeof t.titleEn === 'string');
+  } catch {
+    return [];
+  }
+}
+
+export function addCustomEcgTrack(titleEn: string): CustomEcgTrack {
+  const clean = titleEn.trim();
+  const existing = loadCustomEcgTracks();
+  const dup = existing.find((t) => t.titleEn.toLowerCase() === clean.toLowerCase());
+  if (dup) return dup;
+  const slug = clean.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'custom';
+  const created: CustomEcgTrack = {
+    id: `custom_${slug}_${Date.now().toString(36)}`,
+    titleEn: clean,
+    shortLabel: clean.slice(0, 14),
+    createdAt: new Date().toISOString()
+  };
+  const next = [...existing, created];
+  try {
+    window.localStorage.setItem(ECG_CUSTOM_TRACKS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+  return created;
+}
+
+export function updateEcgCaseReviewAndBank(
+  id: string,
+  patch: {
+    verifiedByUser?: boolean;
+    reviewedAt?: string;
+    inTrainingBank?: boolean;
+    bankTrackId?: string;
+    bankTrackName?: string;
+  }
+): SavedEcgCase[] {
+  const all = loadSavedEcgCases();
+  const target = all.find((c) => c.id === id);
+  if (!target) return all;
+  const updated: SavedEcgCase = {
+    ...target,
+    ...patch
+  };
+  return upsertEcgCase(updated);
 }

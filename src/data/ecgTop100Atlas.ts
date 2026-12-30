@@ -43,6 +43,7 @@ export interface Top100EcgCase {
   actionTag: AtlasActionTag;
   /** Optional calibration/speed note for technical edge cases */
   paperSpeedMmPerSec?: 25 | 50;
+  overrideHr?: number;
 }
 
 export const TOP_100_TRACKS: Top100AtlasTrack[] = [
@@ -68,7 +69,8 @@ type RawCaseTuple = [
   string, // pearlEn
   string, // pearlAr
   AtlasActionTag,
-  (25 | 50)?
+  (25 | 50)?,
+  number? // optional explicit overrideHr
 ];
 
 const RAW_100_CASES: RawCaseTuple[] = [
@@ -86,7 +88,7 @@ const RAW_100_CASES: RawCaseTuple[] = [
 
   // ================= TRACK 2: SUPRAVENTRICULAR ARRHYTHMIAS (10) =================
   ['supraventricular', 'afib', 'Basic', 'Atrial Fibrillation with RVR', 'رجفان أذيني سريع الاستجابة (RVR)', '68M • Palpitations & mild dyspnea x 6 hours', 'Irregularly irregular R-R intervals with absent discrete P waves and fibrillatory baseline.', 'مسافات R-R غير منتظمة إطلاقاً مع غياب موجات P وخط أساس مرتجف.', 'Monitor & Treat Cause'],
-  ['supraventricular', 'afib', 'Basic', 'Rate-Controlled Atrial Fibrillation', 'رجفان أذيني مضبوط المعدل', '74F • Known chronic AFib on apixaban & bisoprolol', 'Irregularly irregular rhythm with ventricular rate 60-100 bpm; assess anticoagulation.', 'إيقاع غير منتظم بمعدل مضبوط؛ راجع مانعات التجلط.', 'Routine / Reassure'],
+  ['supraventricular', 'afib', 'Basic', 'Rate-Controlled Atrial Fibrillation', 'رجفان أذيني مضبوط المعدل', '74F • Known chronic AFib on apixaban & bisoprolol', 'Irregularly irregular rhythm with ventricular rate 60-100 bpm; assess anticoagulation.', 'إيقاع غير منتظم بمعدل مضبوط؛ راجع مانعات التجلط.', 'Routine / Reassure', 25, 78],
   ['supraventricular', 'afib', 'Intermediate', 'New-Onset AFib — Thyrotoxicosis', 'رجفان أذيني حديث — فرط نشاط الدرقية', '44F • Weight loss, tremor, heat intolerance', 'Always check TSH, electrolytes, and echo in new-onset AFib.', 'اطلب دائماً فحص TSH والشوارد في الرجفان الأذيني الجديد.', 'Monitor & Treat Cause'],
   ['supraventricular', 'aflutter', 'Basic', 'Typical Atrial Flutter (2:1 Block • 150 bpm)', 'رفرفة أذينية نموذجية (إحصار 2:1 • 150 نبضة)', '62M • Sudden regular rapid palpitations', 'Classic sawtooth F-waves (~300/min) in II, III, aVF; whenever regular HR is ~150 bpm, think 2:1 flutter!', 'موجات منشارية (~300/دقيقة) في الليدات السفلية؛ النبض المنتظم ~150 يوجّه فوراً للرفرفة 2:1.', 'Monitor & Treat Cause'],
   ['supraventricular', 'aflutter', 'Intermediate', 'Atrial Flutter with Variable AV Block', 'رفرفة أذينية بإحصار متغير', '70M • COPD exacerbation with irregular pulse', 'Sawtooth baseline F-waves with alternating 2:1 and 4:1 ventricular conduction.', 'موجات F منشارية واضحة مع توصيل بطيني متغير 2:1 و 4:1.', 'Monitor & Treat Cause'],
@@ -147,7 +149,7 @@ const RAW_100_CASES: RawCaseTuple[] = [
   ['stemi_omi', 'stemi_anterior', 'Advanced', 'Left Main / 3-Vessel Pattern (aVR Elevation)', 'انسداد الجذع الأيسر / 3 شرايين (ارتفاع aVR)', '69M • Severe angina, diaphoretic, BP 96/60', 'ST elevation in aVR >= 1 mm with diffuse ST depression across >= 6 leads indicates severe subendocardial ischemia.', 'ارتفاع ST في aVR مع هبوط منتشر في أكثر من 6 ليدات ينذر بانسداد الجذع الأيسر.', 'Activate Cath Lab (Urgent)'],
   ['stemi_omi', 'stemi_inferior', 'Intermediate', 'Acute Inferior STEMI + 1st-Degree AV Block', 'جلطة سفلية حادة مع إحصار درجة أولى', '66M • Chest pain & nausea, PR 240 ms', 'RCA supplies the AV node in ~90% of patients; monitor closely for Wenckebach or Complete Heart Block.', 'الشريان RCA يغذي العقدة الأذينية البطينية؛ راقب تطور إحصار القلب.', 'Activate Cath Lab (Urgent)'],
   ['stemi_omi', 'stemi_anterior', 'Intermediate', 'Subacute Anterior STEMI (Developing Q-Waves)', 'جلطة أمامية تحت حادة مع موجات Q', '68F • Delayed presentation 10 hours after chest pain', 'Persistent ST elevation with developing pathological Q waves and T-wave inversion in V1-V4.', 'استمرار ارتفاع ST مع تشكل موجات Q مرضية وانقلاب T في الليدات الأمامية.', 'Activate Cath Lab (Urgent)'],
-  ['stemi_omi', 'stemi_inferior', 'Advanced', 'Inferior STEMI + Bradycardia (Bezold-Jarisch)', 'جلطة سفلية مع تباطؤ نبض شديد', '58M • Acute inferior MI, HR 46 bpm, diaphoretic', 'High vagal tone in inferior MI causes sinus bradycardia and hypotension; treat ischemia & give atropine if symptomatic.', 'تنبيه العصب الحائر في الجلطة السفلية يسبب تباطؤاً وهبوط ضغط؛ فعّل القسطرة.', 'Activate Cath Lab (Urgent)'],
+  ['stemi_omi', 'stemi_inferior', 'Advanced', 'Inferior STEMI + Bradycardia (Bezold-Jarisch)', 'جلطة سفلية مع تباطؤ نبض شديد', '58M • Acute inferior MI, HR 46 bpm, diaphoretic', 'High vagal tone in inferior MI causes sinus bradycardia and hypotension; treat ischemia & give atropine if symptomatic.', 'تنبيه العصب الحائر في الجلطة السفلية يسبب تباطؤاً وهبوط ضغط؛ فعّل القسطرة.', 'Activate Cath Lab (Urgent)', 25, 46],
 
   // ================= TRACK 7: PERICARDITIS & HYPERTROPHY (10) =================
   ['pericarditis_hypertrophy', 'pericarditis', 'Basic', 'Acute Pericarditis (Diffuse Concave ST)', 'التهاب التامور الحاد (ارتفاع ST مقعّر منتشر)', '28M • Sharp pleuritic chest pain better leaning forward', 'Diffuse concave ("smiley") ST elevation across multiple territories with PR depression & aVR ST depression.', 'ارتفاع ST مقعّر منتشر عبر عدة مناطق مع هبوط PR وهبوط ST في aVR دون هبوط انعكاسي.', 'Monitor & Treat Cause'],
@@ -206,7 +208,8 @@ export const TOP_100_ECG_CASES: Top100EcgCase[] = RAW_100_CASES.map((row, idx) =
   clinicalPearlEn: row[6],
   clinicalPearlAr: row[7],
   actionTag: row[8],
-  paperSpeedMmPerSec: row[9] ?? 25
+  paperSpeedMmPerSec: row[9] ?? 25,
+  ...(typeof row[10] === 'number' ? { overrideHr: row[10] } : {})
 }));
 
 const ATLAS_PROGRESS_KEY = 'umedt_top100_progress_v1';

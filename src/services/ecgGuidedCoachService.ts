@@ -8,7 +8,7 @@ import {
 import type { SavedEcgCase } from './ecgStorageService';
 import type { Top100EcgCase } from '../data/ecgTop100Atlas';
 
-export type EcgCoachMode = 'guided' | 'exam';
+export type EcgCoachMode = 'learn' | 'guided' | 'exam';
 
 export type EcgStepKey =
   | 'calibration'
@@ -942,7 +942,8 @@ export function buildEcgGuidedSessionFromAtlasCase(atlasCase: Top100EcgCase): Ec
     atlasCaseId: atlasCase.id,
     atlasTitleEn: atlasCase.titleEn,
     actionTag: atlasCase.actionTag,
-    paperSpeedMmPerSec: atlasCase.paperSpeedMmPerSec
+    paperSpeedMmPerSec: atlasCase.paperSpeedMmPerSec,
+    overrideHr: atlasCase.overrideHr
   });
   return {
     ...session,
@@ -951,15 +952,252 @@ export function buildEcgGuidedSessionFromAtlasCase(atlasCase: Top100EcgCase): Ec
   };
 }
 
-export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgGuidedSession | null {
-  if (!savedCase.conditionId) return null;
-  const session = buildEcgGuidedSession(savedCase.conditionId, {
-    overrideHr: savedCase.overrideHr || savedCase.heartRateBpm,
-    sourceLabel: `Lab Bank • ${savedCase.titleEn}`
+export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgGuidedSession {
+  if (savedCase.conditionId) {
+    const session = buildEcgGuidedSession(savedCase.conditionId, {
+      overrideHr: savedCase.overrideHr || savedCase.heartRateBpm,
+      sourceLabel: savedCase.inTrainingBank
+        ? `Training Bank • ${savedCase.titleEn}`
+        : `Imported • ${savedCase.titleEn}`
+    });
+    return {
+      ...session,
+      atlasTitleEn: savedCase.titleEn || session.atlasTitleEn,
+      highYieldPearlEn: savedCase.highYieldEn || session.highYieldPearlEn,
+      highYieldPearlAr: savedCase.highYieldAr || session.highYieldPearlAr
+    };
+  }
+
+  // Universal 7-Step Session Builder for ANY scanned photo or imported ECG case without a built-in conditionId
+  const speed = savedCase.paperSpeedMmPerSec === 50 ? 50 : 25;
+  const hr = savedCase.overrideHr || savedCase.heartRateBpm || 75;
+  const pr = savedCase.prMs || 160;
+  const qrs = savedCase.qrsMs || 88;
+  const qtc = savedCase.qtcFMs || savedCase.qtcMs || 410;
+  const st = typeof savedCase.stDeviationMm === 'number' ? savedCase.stDeviationMm : 0;
+  const isReg = savedCase.isRegular !== false;
+  const axisTxt = savedCase.axisLabel || 'Normal Axis (-30° to +90°)';
+  const diagLabel = savedCase.titleEn || savedCase.titleAr || 'Imported ECG Case';
+
+  const baseStrip = generateEcgStrip('nsr', {
+    layout: '12lead',
+    overrideHr: hr,
+    overridePrMs: pr,
+    overrideQrsMs: qrs,
+    overrideAxisLabel: axisTxt,
+    perLeadOverrides: savedCase.perLeadOverrides
   });
+
+  const strip: EcgGeneratedStrip =
+    Array.isArray(savedCase.digitizedLeads) && savedCase.digitizedLeads.length > 0
+      ? {
+          ...baseStrip,
+          heartRateBpm: hr,
+          prMs: pr,
+          qrsMs: qrs,
+          paperSpeedMmPerSec: speed,
+          layout: savedCase.digitizedLayout || (savedCase.digitizedLeads.length >= 4 ? '12lead' : 'rhythm_ii'),
+          widthMm: savedCase.digitizedWidthMm || baseStrip.widthMm,
+          heightMm: savedCase.digitizedHeightMm || baseStrip.heightMm,
+          leads: savedCase.digitizedLeads.map((l) => ({
+            leadName: l.leadName,
+            gridCol: l.gridCol,
+            gridRow: l.gridRow,
+            pathD: l.pathD,
+            rPeaksMm: []
+          }))
+        }
+      : { ...baseStrip, heartRateBpm: hr, prMs: pr, qrsMs: qrs, paperSpeedMmPerSec: speed };
+
+  const hrBand = hr < 60 ? 'Bradycardia (< 60 bpm)' : hr > 100 ? 'Tachycardia (> 100 bpm)' : 'Normal (60–100 bpm)';
+  const prBand = pr > 200 ? `Prolonged PR (~${pr} ms)` : pr < 120 ? `Short PR (~${pr} ms)` : `Normal PR (~${pr} ms)`;
+  const qrsBand = qrs >= 120 ? `Wide QRS (~${qrs} ms)` : `Narrow QRS (~${qrs} ms)`;
+  const stBand =
+    st >= 1.0
+      ? `ST Elevation (+${st.toFixed(1)} mm)`
+      : st <= -1.0
+        ? `ST Depression (${st.toFixed(1)} mm)`
+        : 'Isoelectric ST segment';
+
+  const distractors = [
+    'Normal Sinus Rhythm (NSR)',
+    'Atrial Fibrillation (AFib)',
+    'Acute Inferior STEMI',
+    'Complete Left Bundle Branch Block (LBBB)'
+  ].filter((d) => d.toLowerCase() !== diagLabel.toLowerCase()).slice(0, 3);
+
+  const steps: EcgGuidedStep[] = [
+    {
+      stepNumber: 1,
+      key: 'calibration',
+      titleEn: 'Calibration & Speed',
+      titleAr: '1. ما حالة المعايرة وسرعة الورق؟',
+      lookAtLeads: 'Calibration Box',
+      needsCalipers: false,
+      questionEn: '1. What is the calibration & paper speed?',
+      doctorRuleEn: `Standard ECG paper runs at ${speed} mm/s with 10 mm/mV calibration box (10 mm tall × 5 mm wide).`,
+      doctorRuleAr: `المعايرة القياسية: سرعة ${speed} مم/ث ومربع معايرة 10 مم/ملي فولت.`,
+      options: [
+        { id: 'c_ok', label: `Good calibration (10 mm/mV • ${speed} mm/s)`, isCorrect: true },
+        { id: 'c_half', label: 'Half-standard gain (5 mm/mV • 25 mm/s)', isCorrect: false },
+        { id: 'c_double', label: `Double speed (${speed === 25 ? 50 : 25} mm/s • 10 mm/mV)`, isCorrect: false },
+        { id: 'c_rev', label: 'Limb lead reversal artifact', isCorrect: false }
+      ],
+      correctSummary: `Good calibration • ${speed} mm/s • 10 mm/mV`,
+      rationaleEn: `Paper speed is ${speed} mm/s with standard 10 mm/mV amplitude calibration.`,
+      rationaleAr: `سرعة الورق ${speed} مم/ث والمعايرة 10 مم/ملي فولت.`
+    },
+    {
+      stepNumber: 2,
+      key: 'rate',
+      titleEn: 'Heart Rate',
+      titleAr: '2. ما معدل نبض القلب؟',
+      lookAtLeads: 'Rhythm II',
+      needsCalipers: true,
+      questionEn: '2. What is the heart rate?',
+      doctorRuleEn: 'Regular rhythm: 300 / large boxes (1500 / small boxes). Irregular: beats in 6s × 10.',
+      doctorRuleAr: 'المنتظم: 300 ÷ المربعات الكبيرة. غير المنتظم: عدد النبضات في 6 ثوانٍ × 10.',
+      options: [
+        { id: 'hr_ok', label: `~${hr} bpm — ${hrBand}`, isCorrect: true },
+        { id: 'hr_d1', label: `~${hr < 60 ? 82 : 46} bpm — ${hr < 60 ? 'Normal (60–100 bpm)' : 'Bradycardia (< 60 bpm)'}`, isCorrect: false },
+        { id: 'hr_d2', label: `~${hr > 100 ? 72 : 138} bpm — ${hr > 100 ? 'Normal (60–100 bpm)' : 'Tachycardia (> 100 bpm)'}`, isCorrect: false },
+        { id: 'hr_d3', label: '~185 bpm — Marked Tachycardia', isCorrect: false }
+      ],
+      correctSummary: `~${hr} bpm (${hrBand})`,
+      rationaleEn: `Measured ventricular rate is ~${hr} bpm (${hrBand}).`,
+      rationaleAr: `معدل ضربات القلب المقاس حوالي ${hr} نبضة/دقيقة.`
+    },
+    {
+      stepNumber: 3,
+      key: 'rhythm',
+      titleEn: 'Rhythm',
+      titleAr: '3. ما نوع النظم وانتظامه؟',
+      lookAtLeads: 'Rhythm II',
+      needsCalipers: true,
+      questionEn: '3. What is the rhythm?',
+      doctorRuleEn: 'Check R-R interval consistency across the long Rhythm II strip.',
+      doctorRuleAr: 'افحص تساوي مسافات R-R على شريط Rhythm II السفلي.',
+      options: [
+        { id: 'r_ok', label: isReg ? 'Regular rhythm (consistent R-R intervals)' : 'Irregular rhythm (variable R-R intervals)', isCorrect: true },
+        { id: 'r_d1', label: isReg ? 'Irregularly irregular (no consistent R-R)' : 'Strictly regular (constant R-R)', isCorrect: false },
+        { id: 'r_d2', label: 'Chaotic undulating baseline (V-Fib / Torsades)', isCorrect: false },
+        { id: 'r_d3', label: 'Ventricular paced rhythm (pacing spikes)', isCorrect: false }
+      ],
+      correctSummary: isReg ? 'Regular R-R intervals' : 'Irregular R-R intervals',
+      rationaleEn: isReg ? 'Consecutive R-R intervals are regular across Rhythm II.' : 'R-R intervals vary significantly across Rhythm II.',
+      rationaleAr: isReg ? 'مسافات R-R منتظمة على شريط Rhythm II.' : 'مسافات R-R غير منتظمة على شريط Rhythm II.'
+    },
+    {
+      stepNumber: 4,
+      key: 'p_pr',
+      titleEn: 'P Wave & PR Interval',
+      titleAr: '4. ما حالة الموجة P وفترة PR؟',
+      lookAtLeads: 'II, V1',
+      needsCalipers: true,
+      questionEn: '4. What are the P wave & PR interval?',
+      doctorRuleEn: 'Normal PR is 120–200 ms (3–5 small boxes) with upright P in II before each QRS.',
+      doctorRuleAr: 'فترة PR الطبيعية 120–200 ms (3–5 مربعات صغيرة) مع موجة P موجبة في II.',
+      options: [
+        { id: 'pr_ok', label: prBand, isCorrect: true },
+        { id: 'pr_d1', label: pr > 200 ? 'Normal PR (120–200 ms)' : 'Prolonged PR (> 200 ms, 1st-degree AV block)', isCorrect: false },
+        { id: 'pr_d2', label: 'Short PR (< 120 ms) with delta wave', isCorrect: false },
+        { id: 'pr_d3', label: 'Absent P waves with fibrillatory baseline', isCorrect: false }
+      ],
+      correctSummary: prBand,
+      rationaleEn: `Measured PR interval is ${prBand}.`,
+      rationaleAr: `قيمة فترة PR المقاسة: ${prBand}.`
+    },
+    {
+      stepNumber: 5,
+      key: 'qrs_axis',
+      titleEn: 'QRS Complex & Axis',
+      titleAr: '5. ما عرض QRS والمحور الكهربائي؟',
+      lookAtLeads: 'I, aVF, V1–V6',
+      needsCalipers: true,
+      questionEn: '5. What are the QRS complex & electrical axis?',
+      doctorRuleEn: 'Normal QRS < 120 ms; check Lead I & aVF polarity for Normal / LAD / RAD.',
+      doctorRuleAr: 'عرض QRS الطبيعي < 120 ms؛ افحص قطبية Lead I و aVF لتحديد المحور.',
+      options: [
+        { id: 'qrs_ok', label: `${qrsBand} • ${axisTxt}`, isCorrect: true },
+        { id: 'qrs_d1', label: `${qrs >= 120 ? 'Narrow QRS (< 120 ms)' : 'Wide QRS (≥ 120 ms)'} • ${axisTxt}`, isCorrect: false },
+        { id: 'qrs_d2', label: `${qrsBand} • Extreme Right Axis (Northwest)`, isCorrect: false },
+        { id: 'qrs_d3', label: 'Wide QRS (≥ 120 ms) • Right Axis Deviation', isCorrect: false }
+      ],
+      correctSummary: `${qrsBand} • ${axisTxt}`,
+      rationaleEn: `QRS duration is ${qrsBand} with ${axisTxt}.`,
+      rationaleAr: `عرض QRS هو ${qrsBand} مع محور ${axisTxt}.`
+    },
+    {
+      stepNumber: 6,
+      key: 'st_t_qt',
+      titleEn: 'ST Segment, T Wave & U Wave',
+      titleAr: '6. ما حالة قطعة ST وموجة T وموجة U؟',
+      lookAtLeads: 'All 12 Leads',
+      needsCalipers: true,
+      questionEn: '6. What are the ST segment, T wave & U wave?',
+      doctorRuleEn: 'Compare J-point against TP baseline; check contiguous territories and QTcF (< 450/460 ms).',
+      doctorRuleAr: 'قارن نقطة J بخط TP الأساسي وافحص الأقطاب المتجاورة وطول QTcF.',
+      options: [
+        { id: 'st_ok', label: `${stBand} • QTcF ~${qtc} ms`, isCorrect: true },
+        { id: 'st_d1', label: st >= 1.0 ? 'Isoelectric ST segment • Normal QTc' : 'Contiguous ST Elevation (+3.0 mm)', isCorrect: false },
+        { id: 'st_d2', label: 'Diffuse concave ST elevation with PR depression', isCorrect: false },
+        { id: 'st_d3', label: 'Prominent U wave with flattened T wave', isCorrect: false }
+      ],
+      correctSummary: `${stBand} • QTcF ~${qtc} ms`,
+      rationaleEn: `ST segment shows ${stBand} with QTcF ~${qtc} ms.`,
+      rationaleAr: `قطعة ST: ${stBand} وفترة QTcF حوالي ${qtc} ms.`
+    },
+    {
+      stepNumber: 7,
+      key: 'diagnosis',
+      titleEn: 'Final Diagnosis',
+      titleAr: '7. ما التشخيص النهائي؟',
+      lookAtLeads: '12-Lead Synthesis',
+      needsCalipers: false,
+      questionEn: '7. What is the final diagnosis?',
+      doctorRuleEn: 'Combine rate, rhythm, axis, intervals, and ST-T changes into one clinical diagnosis.',
+      doctorRuleAr: 'ادمج جميع الخطوات السابقة للوصول إلى التشخيص النهائي.',
+      options: [
+        { id: 'diag_ok', label: diagLabel, isCorrect: true },
+        ...distractors.map((d, i) => ({ id: `diag_d${i}`, label: d, isCorrect: false }))
+      ],
+      correctSummary: diagLabel,
+      rationaleEn: savedCase.explanationEn || `${diagLabel} confirmed from the 7-step systematic reading.`,
+      rationaleAr: savedCase.explanationAr || `التشخيص النهائي: ${savedCase.titleAr || diagLabel}.`
+    }
+  ];
+
+  const structuredReportLines = [
+    `1. Patient Info: ${savedCase.titleEn || 'Imported Case'}`,
+    `2. Calibration: Good (10 mm/mV)`,
+    `3. Speed: ${speed} mm/s`,
+    `4. Rhythm: ${isReg ? 'Regular' : 'Irregular'}`,
+    `5. Heart Rate: ~${hr} bpm (${hrBand})`,
+    `6. Axis: ${axisTxt}`,
+    `7. P Wave: ${pr > 0 ? 'Present' : 'Absent / Indeterminate'}`,
+    `8. PR Interval: ${pr > 0 ? `${pr} ms` : 'Not measurable'}`,
+    `9. QRS Complex: ${qrs} ms (${qrs >= 120 ? 'Wide' : 'Narrow'})`,
+    `10. ST Segment: ${stBand}`,
+    `11. T Wave: QTcF ~${qtc} ms`,
+    `12. U Wave: Absent (Normal)`,
+    `# Diagnosis: ${diagLabel}`
+  ];
+
   return {
-    ...session,
-    highYieldPearlEn: savedCase.highYieldEn || session.highYieldPearlEn,
-    highYieldPearlAr: savedCase.highYieldAr || session.highYieldPearlAr
+    id: `imported-coach-${savedCase.id}-${Date.now()}`,
+    strip,
+    sourceLabel: savedCase.inTrainingBank
+      ? `Training Bank • ${diagLabel}`
+      : `Imported • ${diagLabel}`,
+    atlasTitleEn: diagLabel,
+    patientInfo: savedCase.inTrainingBank
+      ? `Verified Bank Case • ${savedCase.bankTrackName || 'Custom'}`
+      : savedCase.verifiedByUser
+        ? 'Imported Case • Reviewed & Verified'
+        : 'Imported Case • Pending Review',
+    steps,
+    structuredReportLines,
+    highYieldPearlEn: savedCase.highYieldEn || savedCase.explanationEn || diagLabel,
+    highYieldPearlAr: savedCase.highYieldAr || savedCase.explanationAr || savedCase.titleAr || diagLabel
   };
 }

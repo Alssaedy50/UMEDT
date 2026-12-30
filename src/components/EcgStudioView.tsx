@@ -36,6 +36,16 @@ import {
   X,
   XCircle,
   Zap
+,
+  ShieldCheck
+,
+  FolderPlus
+,
+  BookOpen
+,
+  GraduationCap
+,
+  ClipboardCheck
 } from 'lucide-react';
 import {
   ECG_CONDITIONS,
@@ -60,6 +70,10 @@ import {
 import {
   buildEcgAiPrompt,
   deleteEcgCaseWithMediaAsync,
+  loadCustomEcgTracks,
+  addCustomEcgTrack,
+  updateEcgCaseReviewAndBank,
+  type CustomEcgTrack,
   ECG_CASES_UPDATED_EVENT,
   loadSavedEcgCases,
   parseImportedEcgJson,
@@ -86,6 +100,7 @@ import {
 import {
   loadTop100Progress,
   recordTop100Outcome,
+  TOP_100_TRACKS,
   type Top100EcgCase,
   type Top100ProgressState
 } from '../data/ecgTop100Atlas';
@@ -301,6 +316,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [top100Progress, setTop100Progress] = useState<Top100ProgressState>(() => loadTop100Progress());
   const [atlasExamQueue, setAtlasExamQueue] = useState<Top100EcgCase[] | null>(null);
   const [atlasExamIdx, setAtlasExamIdx] = useState<number>(0);
+  const [customTracks, setCustomTracks] = useState<CustomEcgTrack[]>(() => loadCustomEcgTracks());
+  const [promoteCaseTarget, setPromoteCaseTarget] = useState<SavedEcgCase | null>(null);
+  const [promoteTrackId, setPromoteTrackId] = useState<string>('mixed_clinical');
+  const [newCustomTrackName, setNewCustomTrackName] = useState<string>('');
   const [drillMode, setDrillMode] = useState<EcgQuestionMode>(initialDrillMode);
   const [menuOpen, setMenuOpen] = useState(false);
   const [drillModeMenuOpen, setDrillModeMenuOpen] = useState(false);
@@ -473,10 +492,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     setBankQuizScore(0);
   };
 
-  const bankConditionCases = useMemo(
-    () => savedCases.filter((c) => Boolean(c.conditionId)),
+  const promotedBankCases = useMemo(
+    () => savedCases.filter((c) => Boolean(c.inTrainingBank)),
     [savedCases]
   );
+  const bankConditionCases = promotedBankCases;
 
   const startNextCoachSession = (nextSource: 'all_patterns' | 'bank_cases' = coachSource) => {
     setCoachSource(nextSource);
@@ -1138,7 +1158,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     className="h-9 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-extrabold flex items-center gap-1.5 hover:border-rose-400/60 transition-colors"
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                    <span>{coachMode === 'guided' ? 'Guided' : 'Exam'}</span>
+                    <span>{coachMode === 'learn' ? 'Learn' : coachMode === 'guided' ? 'Train' : 'Exam'}</span>
                   </button>
 
                   {coachSettingsOpen && (
@@ -1149,7 +1169,22 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                           <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                             Mode
                           </div>
-                          <div className="grid grid-cols-2 gap-1.5">
+                          <div className="grid grid-cols-3 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCoachMode('learn');
+                                setCoachCompleted(true);
+                                setCoachSettingsOpen(false);
+                              }}
+                              className={`px-2 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                                coachMode === 'learn'
+                                  ? 'bg-sky-600 text-white border-sky-600'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              Learn
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -1157,13 +1192,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                                 setCoachCompleted(false);
                                 setCoachSettingsOpen(false);
                               }}
-                              className={`px-2.5 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                              className={`px-2 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
                                 coachMode === 'guided'
                                   ? 'bg-emerald-600 text-white border-emerald-600'
                                   : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                               }`}
                             >
-                              Guided
+                              Train
                             </button>
                             <button
                               type="button"
@@ -1172,7 +1207,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                                 setCoachCompleted(false);
                                 setCoachSettingsOpen(false);
                               }}
-                              className={`px-2.5 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
+                              className={`px-2 py-2 rounded-xl text-[11px] font-extrabold border transition-colors ${
                                 coachMode === 'exam'
                                   ? 'bg-rose-600 text-white border-rose-600'
                                   : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
@@ -2586,7 +2621,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                My Saved Bank ({bankConditionCases.length})
+                Imported / My Cases ({savedCases.length})
               </button>
             </div>
           )}
@@ -2594,6 +2629,25 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           {!bankQuizQueue && bankSubTab === 'top100' ? (
             <EcgTop100AtlasView
               progress={top100Progress}
+              promotedCases={promotedBankCases}
+              customTracks={customTracks}
+              onLaunchPromotedCase={(savedCase, mode) => {
+                setAtlasExamQueue(null);
+                setCoachMode(mode);
+                setDrillMode('guided_steps');
+                setCoachSession(buildEcgGuidedSessionFromBankCase(savedCase));
+                setCoachCompleted(mode === 'learn');
+                setStudioTab('drill');
+              }}
+              onRemovePromotedCase={(caseId) => {
+                const next = updateEcgCaseReviewAndBank(caseId, {
+                  inTrainingBank: false,
+                  bankTrackId: undefined,
+                  bankTrackName: undefined
+                });
+                setSavedCases(next);
+                showToast('Returned case to Imported section', 'info');
+              }}
               onLaunchCase={(atlasCase, mode) => {
                 setAtlasExamQueue(null);
                 setCoachMode(mode);
@@ -3199,6 +3253,84 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                             </span>
                           )}
                           {c.heartRateBpm ? <span className="font-mono">~{c.heartRateBpm} bpm</span> : null}
+                          {c.verifiedByUser ? (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-extrabold">
+                              <ShieldCheck className="w-2.5 h-2.5" />
+                              <span>{practicalArabic ? 'معتمدة' : 'Verified'}</span>
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">
+                              {practicalArabic ? 'قيد المراجعة' : 'Pending Review'}
+                            </span>
+                          )}
+                          {c.inTrainingBank && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 font-extrabold">
+                              Bank: {c.bankTrackName || 'Track'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setAtlasExamQueue(null);
+                              setCoachMode('learn');
+                              setDrillMode('guided_steps');
+                              setCoachSession(buildEcgGuidedSessionFromBankCase(c));
+                              setCoachCompleted(true);
+                              setStudioTab('drill');
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-sky-600 text-white text-[9.5px] font-extrabold"
+                          >
+                            Learn
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setAtlasExamQueue(null);
+                              setCoachMode('guided');
+                              setDrillMode('guided_steps');
+                              setCoachSession(buildEcgGuidedSessionFromBankCase(c));
+                              setCoachCompleted(false);
+                              setStudioTab('drill');
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[9.5px] font-extrabold"
+                          >
+                            Train
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setAtlasExamQueue(null);
+                              setCoachMode('exam');
+                              setDrillMode('guided_steps');
+                              setCoachSession(buildEcgGuidedSessionFromBankCase(c));
+                              setCoachCompleted(false);
+                              setStudioTab('drill');
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[9.5px] font-extrabold"
+                          >
+                            Exam
+                          </span>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setPromoteCaseTarget(c);
+                              setPromoteTrackId(c.bankTrackId || 'mixed_clinical');
+                              setNewCustomTrackName('');
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[9.5px] font-extrabold"
+                          >
+                            {c.inTrainingBank ? 'Change Section' : 'Move to Bank'}
+                          </span>
                         </div>
                       </div>
                     </button>
@@ -3222,6 +3354,38 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                             onClick={() => setOpenBankCardMenuId(null)}
                           />
                           <div className="absolute right-0 top-9 z-40 w-44 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-1.5 space-y-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenBankCardMenuId(null);
+                                const next = updateEcgCaseReviewAndBank(c.id, {
+                                  verifiedByUser: !c.verifiedByUser,
+                                  reviewedAt: new Date().toISOString()
+                                });
+                                setSavedCases(next);
+                                showToast(
+                                  !c.verifiedByUser ? 'Marked as Reviewed & Verified' : 'Unmarked review badge',
+                                  'success'
+                                );
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <span>{c.verifiedByUser ? 'Unverify' : 'Mark Verified'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenBankCardMenuId(null);
+                                setPromoteCaseTarget(c);
+                                setPromoteTrackId(c.bankTrackId || 'mixed_clinical');
+                                setNewCustomTrackName('');
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <FolderPlus className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                              <span>{c.inTrainingBank ? 'Change Bank Track' : 'Move to Bank'}</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -3272,6 +3436,130 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* MODAL 0: MOVE IMPORTED CASE TO TRAINING BANK (PICK 10 TRACKS OR CREATE NEW) */}
+      {promoteCaseTarget && (
+        <div
+          onClick={() => setPromoteCaseTarget(null)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <FolderPlus className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>Move to Training &amp; Exam Bank</span>
+                </h3>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                  {promoteCaseTarget.titleEn}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPromoteCaseTarget(null)}
+                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Select Section (10 Built-In + Custom)
+              </div>
+              {TOP_100_TRACKS.map((tr) => (
+                <button
+                  key={tr.id}
+                  type="button"
+                  onClick={() => {
+                    setPromoteTrackId(tr.id);
+                    setNewCustomTrackName('');
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
+                    promoteTrackId === tr.id && !newCustomTrackName.trim()
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                  }`}
+                >
+                  {tr.number}. {tr.titleEn}
+                </button>
+              ))}
+              {customTracks.map((ct) => (
+                <button
+                  key={ct.id}
+                  type="button"
+                  onClick={() => {
+                    setPromoteTrackId(ct.id);
+                    setNewCustomTrackName('');
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
+                    promoteTrackId === ct.id && !newCustomTrackName.trim()
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                  }`}
+                >
+                  ★ {ct.titleEn}
+                </button>
+              ))}
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
+              <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Or Create New Section Name
+              </label>
+              <input
+                type="text"
+                value={newCustomTrackName}
+                onChange={(e) => setNewCustomTrackName(e.target.value)}
+                placeholder="e.g. Ward Rounds / Professor Exam Cases"
+                className="w-full h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPromoteCaseTarget(null)}
+                className="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  let targetId = promoteTrackId;
+                  let targetName =
+                    TOP_100_TRACKS.find((t) => t.id === targetId)?.titleEn ||
+                    customTracks.find((t) => t.id === targetId)?.titleEn ||
+                    'Mixed Clinical';
+                  if (newCustomTrackName.trim()) {
+                    const created = addCustomEcgTrack(newCustomTrackName.trim());
+                    setCustomTracks(loadCustomEcgTracks());
+                    targetId = created.id;
+                    targetName = created.titleEn;
+                  }
+                  const updated = updateEcgCaseReviewAndBank(promoteCaseTarget.id, {
+                    verifiedByUser: true,
+                    reviewedAt: new Date().toISOString(),
+                    inTrainingBank: true,
+                    bankTrackId: targetId,
+                    bankTrackName: targetName
+                  });
+                  setSavedCases(updated);
+                  setPromoteCaseTarget(null);
+                  showToast(`Verified & moved to "${targetName}"`, 'success');
+                }}
+                className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+              >
+                Verify &amp; Move
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

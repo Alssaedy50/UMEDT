@@ -400,7 +400,32 @@ function renderStandaloneEcgHtmlDocument(
     font-size: 0.74rem; font-weight: 800; cursor: pointer;
   }
   .mode-tab.active { background: var(--accent); color: #052e16; }
+  .mode-tab.learn-active { background: var(--sky); color: #082f49; }
   .mode-tab.exam-active { background: var(--rose); color: #fff; }
+  .rationale-box {
+    margin-top: 0.45rem; padding: 0.5rem 0.65rem; border-radius: 10px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    font-size: 0.74rem; color: #cbd5e1; line-height: 1.45;
+  }
+  .learn-step {
+    padding: 0.6rem 0.7rem; border-radius: 12px; background: var(--surface-2);
+    border: 1px solid var(--border); margin-bottom: 0.45rem;
+  }
+  .learn-step-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+    margin-bottom: 0.25rem;
+  }
+  .learn-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 7px;
+    background: rgba(56,189,248,0.16); color: var(--sky);
+    font-family: ui-monospace, monospace; font-size: 0.72rem; font-weight: 900; flex-shrink: 0;
+  }
+  .learn-lead {
+    font-family: ui-monospace, monospace; font-size: 0.64rem; font-weight: 800;
+    color: var(--sky); background: rgba(56,189,248,0.12); padding: 0.12rem 0.4rem; border-radius: 6px;
+  }
+  .learn-ans { font-size: 0.78rem; font-weight: 900; color: #6ee7b7; margin-top: 0.2rem; }
   .patient-bar {
     background: var(--surface); border: 1px solid var(--border);
     border-radius: 11px; padding: 0.42rem 0.7rem; margin-bottom: 0.55rem;
@@ -524,9 +549,9 @@ function renderStandaloneEcgHtmlDocument(
 
   <main class="wrap">
     <div class="mode-tabs">
-      <button type="button" class="mode-tab active" id="tab-guided" onclick="setMode('guided')">Guided</button>
+      <button type="button" class="mode-tab" id="tab-learn" onclick="setMode('learn')">Learn</button>
+      <button type="button" class="mode-tab active" id="tab-guided" onclick="setMode('guided')">Train</button>
       <button type="button" class="mode-tab" id="tab-exam" onclick="setMode('exam')">Exam</button>
-      <button type="button" class="mode-tab" id="tab-report" onclick="setMode('report')">12-Point Report</button>
     </div>
     <div id="stage"></div>
   </main>
@@ -579,10 +604,12 @@ function setMode(m) {
   mode = m;
   showHint = false;
   pickerOpen = false;
-  ['guided', 'exam', 'report'].forEach(function(k) {
+  examSubmitted = false;
+  ['learn', 'guided', 'exam'].forEach(function(k) {
     var el = document.getElementById('tab-' + k);
     if (!el) return;
-    el.className = 'mode-tab' + (k === m ? (m === 'exam' ? ' exam-active' : ' active') : '');
+    var activeCls = m === 'exam' ? ' exam-active' : m === 'learn' ? ' learn-active' : ' active';
+    el.className = 'mode-tab' + (k === m ? activeCls : '');
   });
   render();
 }
@@ -845,6 +872,9 @@ function renderStepCard(c) {
       '<span>▾</span>' +
     '</button>' +
     (lockedGuided && !pickedOpt.isCorrect && correctOpt ? '<div class="correct-line">Correct: ' + esc(correctOpt.label) + '</div>' : '') +
+    (lockedGuided && (s.rationaleEn || s.doctorRuleEn)
+      ? '<div class="rationale-box"><div>' + esc(s.rationaleEn || s.doctorRuleEn) + '</div>' + (showArabic && (s.rationaleAr || s.doctorRuleAr) ? '<div dir="rtl" style="margin-top:0.2rem;color:#94a3b8;">' + esc(s.rationaleAr || s.doctorRuleAr) + '</div>' : '') + '</div>'
+      : '') +
     '<div class="nav-row">' +
       '<button type="button" class="btn" ' + (stepIdx <= 0 ? 'disabled' : '') + ' onclick="stepIdx--;showHint=false;render()">Prev</button>' +
       '<span style="font-size:0.72rem;color:var(--muted);font-family:ui-monospace,monospace;font-weight:800;">' + (stepIdx + 1) + ' / ' + steps.length + '</span>' +
@@ -856,7 +886,7 @@ function renderStepCard(c) {
 }
 
 function renderPickerModal(c) {
-  if (!pickerOpen || examSubmitted || mode === 'report') return '';
+  if (!pickerOpen || examSubmitted || mode === 'learn') return '';
   var s = (c.steps || [])[Math.min(stepIdx, (c.steps || []).length - 1)];
   if (!s || !s.options || !s.options.length) return '';
   var pickedId = stepAnswers[c.id + ':' + s.stepNumber] || '';
@@ -885,8 +915,30 @@ function render() {
   if (hdr) hdr.textContent = (mode === 'exam' && !examSubmitted) ? 'ECG Exam' : (c.titleEn || '${escapeHtml(deckTitle)}');
 
   var bodyHtml = (c.patientInfo ? '<div class="patient-bar">' + esc(c.patientInfo) + '</div>' : '') + renderEcgMedia(c);
-  if (mode === 'report') {
-    bodyHtml += '<div class="card">' + renderReportBlock(c) + '</div>';
+  if (mode === 'learn') {
+    var learnSteps = (c.steps || []).map(function(st) {
+      return '<div class="learn-step">' +
+        '<div class="learn-step-head">' +
+          '<div style="display:flex;align-items:center;gap:0.45rem;">' +
+            '<span class="learn-badge">' + st.stepNumber + '</span>' +
+            '<span style="font-size:0.8rem;font-weight:900;">' + esc(st.titleEn) + '</span>' +
+          '</div>' +
+          (st.lookAtLeads ? '<span class="learn-lead">' + esc(st.lookAtLeads) + '</span>' : '') +
+        '</div>' +
+        (showArabic && st.titleAr ? '<div class="q-ar" dir="rtl">' + esc(st.titleAr) + '</div>' : '') +
+        '<div class="learn-ans">' + esc(st.correctSummary) + '</div>' +
+        (st.rationaleEn || st.doctorRuleEn ? '<div style="font-size:0.74rem;color:#cbd5e1;margin-top:0.2rem;">' + esc(st.rationaleEn || st.doctorRuleEn) + '</div>' : '') +
+        (showArabic && (st.rationaleAr || st.doctorRuleAr) ? '<div dir="rtl" style="font-size:0.72rem;color:#94a3b8;margin-top:0.15rem;">' + esc(st.rationaleAr || st.doctorRuleAr) + '</div>' : '') +
+      '</div>';
+    }).join('');
+    bodyHtml += '<div class="card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">' +
+        '<div style="font-size:0.84rem;font-weight:900;color:var(--sky);">Ordered 7-Step Clinical Walkthrough</div>' +
+        '<button type="button" class="btn btn-primary" onclick="setMode(\'guided\')">Practice Now</button>' +
+      '</div>' +
+      learnSteps +
+      renderReportBlock(c) +
+    '</div>';
   } else {
     bodyHtml += renderStepCard(c);
   }
