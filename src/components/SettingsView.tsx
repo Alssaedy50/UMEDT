@@ -1,4 +1,5 @@
 import { StorageAndReleaseCard } from './StorageAndReleaseCard';
+import { usePracticalArabicEnabled } from '../services/ecgLanguagePref';
 import React, { useEffect, useRef, useState } from 'react';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
 import {
@@ -283,6 +284,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const botTokenInputRef = useRef<HTMLInputElement | null>(null);
   const chatIdInputRef = useRef<HTMLInputElement | null>(null);
+  const [practicalArabic, setPracticalArabic] = usePracticalArabicEnabled();
   const [activeModal, setActiveModal] = useState<SettingsModalType>(null);
   const [aiConfig, setAiConfig] = useState<AiExplanationConfig>(() => loadAiExplanationConfig());
   const [draftAiProfile, setDraftAiProfile] = useState<AiProviderProfileId>(() => loadAiExplanationConfig().activeProfile);
@@ -775,6 +777,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="min-h-[34px] px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 transition-colors"
           >
             {isDark ? 'Dark' : 'Light'}
+          </button>
+        </div>
+
+        {/* 1a. Global Practical Lab Language (Default: English Only) */}
+        <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-slate-900 dark:text-white">
+              Practical Lab Language
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {practicalArabic ? 'English + Arabic study hints across ECG Lab' : 'English Only (CVS / OSCE exam standard)'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPracticalArabic(!practicalArabic)}
+            className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-extrabold transition-colors shrink-0 ${
+              practicalArabic
+                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200'
+            }`}
+          >
+            {practicalArabic ? 'EN + AR' : 'English Only'}
           </button>
         </div>
 

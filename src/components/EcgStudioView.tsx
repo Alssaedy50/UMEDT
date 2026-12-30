@@ -78,6 +78,17 @@ import {
 import { prepareAndDownloadFile } from '../utils/downloadHelper';
 import { EcgInteractiveViewer } from './EcgInteractiveViewer';
 import { EcgGuidedCoachPanel } from './EcgGuidedCoachPanel';
+import { EcgTop100AtlasView } from './EcgTop100AtlasView';
+import { usePracticalArabicEnabled } from '../services/ecgLanguagePref';
+import {
+  buildEcgGuidedSessionFromAtlasCase
+} from '../services/ecgGuidedCoachService';
+import {
+  loadTop100Progress,
+  recordTop100Outcome,
+  type Top100EcgCase,
+  type Top100ProgressState
+} from '../data/ecgTop100Atlas';
 import {
   buildEcgGuidedSession,
   buildEcgGuidedSessionFromBankCase,
@@ -285,6 +296,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   showToast
 }) => {
   const [studioTab, setStudioTab] = useState<StudioTab>('drill');
+  const [practicalArabic, setPracticalArabic] = usePracticalArabicEnabled();
+  const [bankSubTab, setBankSubTab] = useState<'top100' | 'saved'>('top100');
+  const [top100Progress, setTop100Progress] = useState<Top100ProgressState>(() => loadTop100Progress());
+  const [atlasExamQueue, setAtlasExamQueue] = useState<Top100EcgCase[] | null>(null);
+  const [atlasExamIdx, setAtlasExamIdx] = useState<number>(0);
   const [drillMode, setDrillMode] = useState<EcgQuestionMode>(initialDrillMode);
   const [menuOpen, setMenuOpen] = useState(false);
   const [drillModeMenuOpen, setDrillModeMenuOpen] = useState(false);
@@ -535,8 +551,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           setCropRightPct(Math.max(20, Math.min(100, Math.round((res.cropRightRatio ?? 1) * 100))));
         }
         const primaryCond = ECG_CONDITIONS.find((c) => c.id === res.suspectedPatterns?.[0]);
-        const primaryDiffLabel = res.differentialScores?.[0]?.label;
-        setSaveTitle(primaryDiffLabel || (primaryCond ? `${primaryCond.nameEn} (Scanned)` : 'Scanned ECG Strip'));
+        setSaveTitle(primaryCond ? `${primaryCond.nameEn} (Scanned)` : 'Scanned ECG Strip');
         setScannerDisplayMode('digitized');
         showToast(
           res.engine === 'kotlin_native'
@@ -972,6 +987,22 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const next = !practicalArabic;
+                    setPracticalArabic(next);
+                    setMenuOpen(false);
+                    showToast(next ? 'Practical Lab: English + Arabic hints enabled' : 'Practical Lab: English Only mode', 'info');
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2"
+                >
+                  <span>Lab Language</span>
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${practicalArabic ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`}>
+                    {practicalArabic ? 'EN + AR' : 'EN Only'}
+                  </span>
+                </button>
+                <div className="my-1 border-t border-slate-200/70 dark:border-slate-800" />
+                <button
+                  type="button"
+                  onClick={() => {
                     setMenuOpen(false);
                     setShowPromptModal(true);
                   }}
@@ -1230,19 +1261,32 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   setCoachCalipersNeeded(needsCalipers);
                   setCoachCompleted(isCompleted);
                 }}
-                onCompleteSession={(score, total) => {
+                onCompleteSession={(score, total, atlasCaseId) => {
                   setCoachCompleted(true);
                   const passed = score >= Math.ceil(total * 0.7);
+                  if (atlasCaseId) {
+                    setTop100Progress(recordTop100Outcome(atlasCaseId, passed));
+                  }
                   setStats((prev) => ({
                     answered: prev.answered + 1,
                     correct: prev.correct + (passed ? 1 : 0),
                     streak: passed ? prev.streak + 1 : 0
                   }));
                 }}
-                onNextCase={() => startNextCoachSession(coachSource)}
+                onNextCase={() => {
+                  if (atlasExamQueue && atlasExamIdx + 1 < atlasExamQueue.length) {
+                    const nextIdx = atlasExamIdx + 1;
+                    setAtlasExamIdx(nextIdx);
+                    setCoachSession(buildEcgGuidedSessionFromAtlasCase(atlasExamQueue[nextIdx]));
+                    setCoachCompleted(false);
+                    return;
+                  }
+                  setAtlasExamQueue(null);
+                  startNextCoachSession(coachSource);
+                }}
                 onCopyReport={async (txt) => {
                   const ok = await writeClipboardTextSafe(txt);
-                  showToast(ok ? '7-Step ECG report copied' : 'Unable to copy report', ok ? 'success' : 'info');
+                  showToast(ok ? '12-Point CVS ECG report copied' : 'Unable to copy report', ok ? 'success' : 'info');
                 }}
               />
             </>
@@ -2138,7 +2182,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
               {analysis.clippedEdge && (
                 <div className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3 py-2 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                  Clipped Lead: المسار ملامس لحافة الصورة المقصوصة — اختر سطراً آخر (Mid / Bottom) أو ارفع صورة غير مقصوصة لدقة PR/QTc كاملة.
+                  {practicalArabic ? 'Clipped Lead: المسار ملامس لحافة الصورة المقصوصة — اختر سطراً آخر (Mid / Bottom) أو ارفع صورة غير مقصوصة لدقة PR/QTc كاملة.' : 'Clipped Lead: Trace touches the cropped edge — adjust Crop & Tilt or select another strip for full PR/QTc accuracy.'}
                 </div>
               )}
 
@@ -2150,18 +2194,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
               {(() => {
                 const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
-                const primaryId = syn12?.primaryConditionId ?? analysis.suspectedPatterns?.[0] ?? '';
-                const suppressKpi = Boolean(
-                  syn12?.suppressMetrics ||
-                    analysis.suppressMetrics ||
-                    ((primaryId === 'vfib' || primaryId === 'torsades') && (syn12 ? syn12.consensusHr === 0 : analysis.heartRateBpm === 0))
-                );
-                const displayHr = suppressKpi ? 0 : (syn12 ? syn12.consensusHr : analysis.heartRateBpm);
-                const displayPr = suppressKpi ? 0 : (syn12 ? syn12.consensusPr : analysis.prMs);
-                const displayQrs = suppressKpi ? 0 : (syn12 ? syn12.consensusQrs : analysis.qrsMs);
-                const displayQtc = suppressKpi ? 0 : (syn12 ? syn12.consensusQtcF : (analysis.qtcFMs || analysis.qtcMs || 0));
+                const displayHr = syn12 ? syn12.consensusHr : analysis.heartRateBpm;
+                const displayPr = syn12 ? syn12.consensusPr : analysis.prMs;
+                const displayQrs = syn12 ? syn12.consensusQrs : analysis.qrsMs;
+                const displayQtc = syn12 ? syn12.consensusQtcF : (analysis.qtcFMs || analysis.qtcMs || 0);
                 const displayQtcLabel = syn12 ? 'QTcF' : (analysis.qtcFMs ? 'QTcF' : 'QTc');
-                const displaySt = suppressKpi ? 0 : (syn12 ? syn12.consensusStMm : analysis.stDeviationMm);
+                const displaySt = syn12 ? syn12.consensusStMm : analysis.stDeviationMm;
                 return (
                   <div className="grid grid-cols-5 gap-1">
                     <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
@@ -2191,7 +2229,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
                       <div className="text-[9px] text-slate-400 font-bold">ST mm</div>
                       <div className="text-[11px] font-mono font-black text-amber-600 dark:text-amber-400">
-                        {suppressKpi ? '--' : displaySt >= 0 ? `+${Number(displaySt).toFixed(1)}` : Number(displaySt).toFixed(1)}
+                        {displaySt >= 0 ? `+${Number(displaySt).toFixed(1)}` : Number(displaySt).toFixed(1)}
                       </div>
                     </div>
                   </div>
@@ -2228,7 +2266,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         {grid12Result.synthesis.primaryConclusion}
                       </span>
                       <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                        HR {grid12Result.synthesis.suppressMetrics || !grid12Result.synthesis.consensusHr ? '--' : `~${grid12Result.synthesis.consensusHr}`} • QRS {grid12Result.synthesis.suppressMetrics || !grid12Result.synthesis.consensusQrs ? '--' : `${grid12Result.synthesis.consensusQrs}ms`}
+                        HR ~{grid12Result.synthesis.consensusHr || '--'} • QRS {grid12Result.synthesis.consensusQrs || '--'}ms
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -2240,7 +2278,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                           {grid12Result.synthesis.bundleBranch}
                         </span>
                       )}
-                      {grid12Result.synthesis.consensusQtcF > 0 && !grid12Result.synthesis.suppressMetrics && (
+                      {grid12Result.synthesis.consensusQtcF > 0 && (
                         <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-mono font-bold">
                           QTcF {grid12Result.synthesis.consensusQtcF}ms
                         </span>
@@ -2328,7 +2366,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
               {(() => {
                 const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
-                const activeDiffs: Array<{ id: string; score: number; tier: 'strong' | 'consider' | 'rule_out'; label?: string; subtitle?: string }> =
+                const activeDiffs =
                   syn12 && syn12.consensusDifferentials && syn12.consensusDifferentials.length > 0
                     ? syn12.consensusDifferentials
                     : (analysis.suspectedPatterns || []).slice(0, 3).map((id, i) => {
@@ -2336,9 +2374,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         return {
                           id,
                           score: sc?.score ?? (i === 0 ? 75 : 50),
-                          tier: sc?.tier ?? (i === 0 ? 'strong' : i === 1 ? 'consider' : 'rule_out'),
-                          label: sc?.label,
-                          subtitle: sc?.subtitle
+                          tier: sc?.tier ?? (i === 0 ? 'strong' : i === 1 ? 'consider' : 'rule_out')
                         };
                       });
                 if (activeDiffs.length === 0) return null;
@@ -2353,9 +2389,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       </span>
                     </div>
                     <div className="space-y-1.5">
-                      {activeDiffs.slice(0, 3).map((diffObj, diffIdx) => {
+                      {activeDiffs.slice(0, 3).map((diffObj) => {
                         const cond = ECG_CONDITIONS.find((c) => c.id === diffObj.id);
-                        if (!cond && !diffObj.label) return null;
+                        if (!cond) return null;
                         const tier = diffObj.tier;
                         const badgeLabel = tier === 'strong' ? 'Strong Match' : tier === 'consider' ? 'Consider' : 'Rule Out';
                         const badgeCls =
@@ -2366,7 +2402,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
                         return (
                           <div
-                            key={`${diffObj.id}-${diffObj.label ?? diffIdx}`}
+                            key={diffObj.id}
                             className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
@@ -2375,26 +2411,24 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                                   {badgeLabel}
                                 </span>
                                 <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                                  {diffObj.label || cond?.nameEn}
+                                  {cond.nameEn}
                                 </span>
                               </div>
                               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                {diffObj.subtitle || cond?.subtitleEn}
+                                {cond.subtitleEn}
                               </p>
                             </div>
-                            {cond && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setExplorerCondId(cond.id);
-                                  setExplorerLayout('12lead');
-                                  setStudioTab('explorer');
-                                }}
-                                className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold shrink-0"
-                              >
-                                12-Lead
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExplorerCondId(cond.id);
+                                setExplorerLayout('12lead');
+                                setStudioTab('explorer');
+                              }}
+                              className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold shrink-0"
+                            >
+                              12-Lead
+                            </button>
                           </div>
                         );
                       })}
@@ -2408,15 +2442,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   text={(() => {
                     const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
                     if (syn12) {
-                      const sup = Boolean(syn12.suppressMetrics);
-                      const isVt = syn12.primaryConditionId === 'vtach';
-                      const hrStr = sup || !syn12.consensusHr ? '--' : `~${syn12.consensusHr} bpm`;
-                      const prStr = sup || !syn12.consensusPr ? '--' : `~${syn12.consensusPr} ms`;
-                      const qrsTag = sup || !syn12.consensusQrs ? '' : isVt ? ' (Wide — VTach suspect)' : syn12.consensusQrs >= 120 ? ' (Wide)' : ' (Narrow)';
-                      const qrsStr = sup || !syn12.consensusQrs ? '--' : `~${syn12.consensusQrs} ms${qrsTag}`;
-                      const qtcStr = sup || !syn12.consensusQtcF ? '--' : `~${syn12.consensusQtcF} ms`;
-                      const stStr = sup ? '--' : `${syn12.consensusStMm >= 0 ? '+' : ''}${syn12.consensusStMm.toFixed(1)} mm`;
-                      const summaryLine = `1. Multi-Lead Consensus: ${syn12.primaryConclusion}. 2. Rate & Rhythm: HR ${hrStr} (${sup ? 'Urgent chaotic/polymorphic rhythm' : `${syn12.consensusRegular ? 'Regular' : 'Irregular'}, CV ${syn12.consensusRrCvPercent}%`}). 3. Intervals: PR ${prStr} • QRS ${qrsStr} • QTcF ${qtcStr} • ST (J+20ms): ${stStr}. 4. ${syn12.bullets.join(' ')}`;
+                      const stStr = `${syn12.consensusStMm >= 0 ? '+' : ''}${syn12.consensusStMm.toFixed(1)} mm`;
+                      const summaryLine = `1. Multi-Lead Consensus: ${syn12.primaryConclusion}. 2. Rate & Rhythm: HR ~${syn12.consensusHr || '--'} bpm (${syn12.consensusRegular ? 'Regular' : 'Irregular'}, CV ${syn12.consensusRrCvPercent}%). 3. Intervals: PR ${syn12.consensusPr ? `~${syn12.consensusPr} ms` : '--'} • QRS ~${syn12.consensusQrs || '--'} ms (${syn12.consensusQrs >= 120 ? 'Wide' : 'Narrow'}) • QTcF ${syn12.consensusQtcF ? `~${syn12.consensusQtcF} ms` : '--'} • ST (J+20ms): ${stStr}. 4. ${syn12.bullets.join(' ')}`;
                       return `Description: ${summaryLine}\n★ HIGH-YIELD: Educational offline measurement aid — always verify clinically on the complete 12-Lead ECG.`;
                     }
                     return `Description: ${analysis.findingsEn.map((f, i) => `${i + 1}. ${f}`).join(' ')}\n★ HIGH-YIELD: Educational offline measurement aid — always verify clinically on the complete 12-Lead ECG.`;
@@ -2534,7 +2561,57 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       {/* =================================================================== */}
       {studioTab === 'bank' && (
         <div className="space-y-3">
-          {bankQuizQueue && currentBankQuizCase ? (
+          {!bankQuizQueue && (
+            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full">
+              <button
+                type="button"
+                onClick={() => setBankSubTab('top100')}
+                className={`flex-1 h-8 rounded-lg text-xs font-extrabold transition-all ${
+                  bankSubTab === 'top100'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                Top 100 Atlas ({top100Progress.masteredIds.length}/100)
+              </button>
+              <button
+                type="button"
+                onClick={() => setBankSubTab('saved')}
+                className={`flex-1 h-8 rounded-lg text-xs font-extrabold transition-all ${
+                  bankSubTab === 'saved'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                My Saved Bank ({bankConditionCases.length})
+              </button>
+            </div>
+          )}
+
+          {!bankQuizQueue && bankSubTab === 'top100' ? (
+            <EcgTop100AtlasView
+              progress={top100Progress}
+              onLaunchCase={(atlasCase, mode) => {
+                setAtlasExamQueue(null);
+                setCoachMode(mode);
+                setDrillMode('guided_steps');
+                setCoachSession(buildEcgGuidedSessionFromAtlasCase(atlasCase));
+                setCoachCompleted(false);
+                setStudioTab('drill');
+              }}
+              onStartRandomExam={(queue) => {
+                if (queue.length === 0) return;
+                setAtlasExamQueue(queue);
+                setAtlasExamIdx(0);
+                setCoachMode('exam');
+                setDrillMode('guided_steps');
+                setCoachSession(buildEcgGuidedSessionFromAtlasCase(queue[0]));
+                setCoachCompleted(false);
+                setStudioTab('drill');
+                showToast(`Started ${queue.length}-case Top 100 OSCE Exam`, 'info');
+              }}
+            />
+          ) : bankQuizQueue && currentBankQuizCase ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <button

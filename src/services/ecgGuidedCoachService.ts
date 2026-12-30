@@ -6,6 +6,7 @@ import {
   type EcgGeneratedStrip
 } from './ecgGeneratorService';
 import type { SavedEcgCase } from './ecgStorageService';
+import type { Top100EcgCase } from '../data/ecgTop100Atlas';
 
 export type EcgCoachMode = 'guided' | 'exam';
 
@@ -45,6 +46,10 @@ export interface EcgGuidedSession {
   id: string;
   strip: EcgGeneratedStrip;
   sourceLabel: string;
+  patientInfo?: string;
+  atlasCaseId?: string;
+  atlasTitleEn?: string;
+  actionTag?: string;
   steps: EcgGuidedStep[];
   structuredReportLines: string[];
   highYieldPearlEn: string;
@@ -613,7 +618,7 @@ function buildStep5QrsAndAxis(strip: EcgGeneratedStrip): EcgGuidedStep {
   return {
     stepNumber: 5,
     key: 'qrs_axis',
-    titleEn: 'QRS Width & Electrical Axis',
+    titleEn: 'QRS Complex, Voltage & Axis',
     titleAr: 'عرض QRS والمحور الكهربائي',
     lookAtLeads: 'Lead I, aVF, V1 & V6',
     needsCalipers: true,
@@ -732,7 +737,7 @@ function buildStep6StTAndQt(strip: EcgGeneratedStrip): EcgGuidedStep {
   return {
     stepNumber: 6,
     key: 'st_t_qt',
-    titleEn: 'ST Segment, T Wave & QT',
+    titleEn: 'ST Segment, T Wave, QT & U-Wave',
     titleAr: 'قطعة ST وموجة T ومسافة QT',
     lookAtLeads: 'V1–V6, II, III, aVF, I, aVL',
     needsCalipers: false,
@@ -814,7 +819,16 @@ function buildStep7Diagnosis(strip: EcgGeneratedStrip): EcgGuidedStep {
 
 export function buildEcgGuidedSession(
   conditionId?: EcgConditionId,
-  options?: { overrideHr?: number; sourceLabel?: string; seed?: number }
+  options?: {
+    overrideHr?: number;
+    sourceLabel?: string;
+    seed?: number;
+    patientInfo?: string;
+    atlasCaseId?: string;
+    atlasTitleEn?: string;
+    actionTag?: string;
+    paperSpeedMmPerSec?: 25 | 50;
+  }
 ): EcgGuidedSession {
   const targetCond =
     (conditionId ? ECG_CONDITIONS.find((c) => c.id === conditionId) : null) ||
@@ -826,6 +840,9 @@ export function buildEcgGuidedSession(
     overrideHr: options?.overrideHr,
     seed: options?.seed
   });
+  if (options?.paperSpeedMmPerSec) {
+    strip.paperSpeedMmPerSec = options.paperSpeedMmPerSec;
+  }
 
   const steps: EcgGuidedStep[] = [
     buildStep1Calibration(strip),
@@ -837,24 +854,100 @@ export function buildEcgGuidedSession(
     buildStep7Diagnosis(strip)
   ];
 
+  const speed = strip.paperSpeedMmPerSec ?? 25;
+  const prSummary =
+    strip.prMs <= 0
+      ? 'Not measurable (absent/dissociated P waves)'
+      : strip.prMs < 120
+        ? `Short / Narrow (${strip.prMs} ms — < 120 ms)`
+        : strip.prMs > 200
+          ? `Prolonged / Wide (${strip.prMs} ms — > 200 ms)`
+          : `Normal (${strip.prMs} ms)`;
+  const pWaveSummary =
+    targetCond.id === 'afib' || targetCond.id === 'vfib' || targetCond.id === 'vtach' || targetCond.id === 'torsades'
+      ? 'Absent discrete P waves'
+      : targetCond.id === 'aflutter'
+        ? 'Sawtooth flutter (F) waves (~300/min)'
+        : targetCond.id === 'av_block_3'
+          ? 'Present, independent of QRS (AV dissociation)'
+          : 'Present, upright in Lead II';
+  const qrsSummary =
+    targetCond.id === 'vfib' || targetCond.id === 'torsades'
+      ? 'Chaotic / polymorphic — no discrete QRS'
+      : strip.qrsMs >= 120
+        ? `Wide (${strip.qrsMs} ms — >= 120 ms)`
+        : `Normal / Narrow (${strip.qrsMs} ms)`;
+  const axisSummary =
+    targetCond.id === 'lbbb' ? 'Left Axis Deviation (-30° to -90°)' : 'Normal Axis (-30° to +90°)';
+  const stSummary =
+    targetCond.id === 'stemi_anterior'
+      ? 'Convex ST elevation in V1–V4 (reciprocal inferior depression)'
+      : targetCond.id === 'stemi_inferior'
+        ? 'Convex ST elevation in II, III, aVF (reciprocal I/aVL depression)'
+        : targetCond.id === 'pericarditis'
+          ? 'Diffuse concave ST elevation across multiple leads (PR depression)'
+          : targetCond.id === 'hypokalemia'
+            ? 'Mild ST depression with T-wave flattening'
+            : 'Isoelectric (Normal)';
+  const tSummary =
+    targetCond.id === 'hyperkalemia'
+      ? 'Tall, narrow, symmetrically peaked ("tented") T waves'
+      : targetCond.id === 'hypokalemia'
+        ? 'Flattened / inverted T waves'
+        : targetCond.id === 'lbbb' || targetCond.id === 'rbbb'
+          ? 'Appropriate discordant T-wave inversion'
+          : 'Normal upright concordant T waves';
+  const uSummary =
+    targetCond.id === 'hypokalemia'
+      ? 'Present (Prominent U waves in V2–V4 — Hypokalemia)'
+      : 'Absent (Normal)';
+
+  // Professor's exact 12-Point CVS Practical Exam Report + # Diagnosis
   const structuredReportLines = [
-    `1. Calibration: ${strip.paperSpeedMmPerSec ?? 25} mm/s, 10 mm/mV (Standard; aVR negative)`,
-    `2. Rate: ${targetCond.id === 'vfib' ? 'Unmeasurable (Chaotic)' : `~${strip.heartRateBpm} bpm`} (${targetCond.regular ? 'Regular formula' : '6-second rule'})`,
-    `3. Rhythm: ${steps[2].correctSummary}`,
-    `4. P & PR: ${steps[3].correctSummary}`,
-    `5. QRS & Axis: ${steps[4].correctSummary}`,
-    `6. ST–T & QT: ${steps[5].correctSummary}`,
-    `7. Impression: ${targetCond.nameEn}`
+    `1. Patient Info: ${options?.patientInfo || 'Verify Name, Age, Gender & Date on ECG header'}`,
+    `2. Calibration: Good Calibration (10 mm/mV = 2 large boxes; aVR negative)`,
+    `3. Speed: ${speed} mm/s (1 small box = ${speed === 50 ? '0.02' : '0.04'} s)`,
+    `4. Rhythm: ${targetCond.regular ? 'Regular R-R intervals' : 'Irregular R-R intervals'} (${steps[2].correctSummary})`,
+    `5. Heart Rate: ${targetCond.id === 'vfib' ? 'Unmeasurable (Chaotic)' : `~${strip.heartRateBpm} bpm`} (${targetCond.regular ? '300 / Large Squares' : '6-second strip × 10'})`,
+    `6. Axis: ${axisSummary}`,
+    `7. P Wave: ${pWaveSummary}`,
+    `8. P-R Interval: ${prSummary}`,
+    `9. QRS Complex: ${qrsSummary}`,
+    `10. ST Segment: ${stSummary}`,
+    `11. T Wave: ${tSummary}`,
+    `12. U Wave: ${uSummary}`,
+    `# Diagnosis: ${options?.atlasTitleEn || targetCond.nameEn}`
   ];
 
   return {
-    id: `coach-${targetCond.id}-${strip.seed}-${Date.now()}`,
+    id: `coach-${options?.atlasCaseId || targetCond.id}-${strip.seed}-${Date.now()}`,
     strip,
     sourceLabel: options?.sourceLabel || '24-Pattern Clinical Engine',
+    patientInfo: options?.patientInfo,
+    atlasCaseId: options?.atlasCaseId,
+    atlasTitleEn: options?.atlasTitleEn,
+    actionTag: options?.actionTag,
     steps,
     structuredReportLines,
     highYieldPearlEn: targetCond.highYieldEn,
-    highYieldPearlAr: `ملاحظة امتحانية: ${targetCond.nameEn} — راجع الخطوات السبع بدقة قبل حسم التشخيص.`
+    highYieldPearlAr: `ملاحظة امتحانية: ${targetCond.nameEn} — راجع التقرير الـ 12 نقطة بدقة قبل حسم التشخيص.`
+  };
+}
+
+export function buildEcgGuidedSessionFromAtlasCase(atlasCase: Top100EcgCase): EcgGuidedSession {
+  const session = buildEcgGuidedSession(atlasCase.conditionId, {
+    seed: atlasCase.seed,
+    sourceLabel: `Top 100 • ${atlasCase.id}`,
+    patientInfo: atlasCase.patientInfo,
+    atlasCaseId: atlasCase.id,
+    atlasTitleEn: atlasCase.titleEn,
+    actionTag: atlasCase.actionTag,
+    paperSpeedMmPerSec: atlasCase.paperSpeedMmPerSec
+  });
+  return {
+    ...session,
+    highYieldPearlEn: atlasCase.clinicalPearlEn,
+    highYieldPearlAr: atlasCase.clinicalPearlAr
   };
 }
 
