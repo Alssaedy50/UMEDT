@@ -838,7 +838,8 @@ export function extractInkAndGridProfilesFromRgba(
       // Color-blind grid suppression channel:
       // Suppress JPEG-compressed dark pink major grid lines (chromatic pink with R > 140) while preserving thin achromatic black/gray R-peaks!
       if (isPinkPaper) {
-        const isPinkGridPx = r - g > 15 && r - b > 11 && r > 140 && g > 75 && lum > 95 && !isVividRedOnPink;
+        const isDarkBrownPinkGridPx = r - g > 20 && r - b > 16 && r > 92 && lum > 58 && !isVividRedOnPink;
+        const isPinkGridPx = (r - g > 15 && r - b > 11 && r > 140 && g > 75 && lum > 95 && !isVividRedOnPink) || isDarkBrownPinkGridPx;
         if (isPinkGridPx) {
           gray[idx] = Math.round(Math.max(r, bgRed - 4));
         } else if (sat < 45 && lum < bgLum - 18) {
@@ -874,8 +875,8 @@ export function extractInkAndGridProfilesFromRgba(
     ink[i] = diff > floor ? clamp((diff - floor) * 3.1, 0, 255) : 0;
   }
 
-  // On gray/B&W thermal paper, suppress long straight uniform horizontal/vertical faint grid lines
-  if (useGrayGrid && w >= 40 && h >= 40) {
+  // v3.4.1: Suppress long straight uniform horizontal/vertical faint grid lines on both gray and pink/brown grid paper
+  if ((useGrayGrid || isPinkPaper) && w >= 40 && h >= 40) {
     const hWin = Math.max(12, Math.min(40, Math.round(w / 18)));
     const vWin = Math.max(10, Math.min(30, Math.round(h / 18)));
     const rowDarkFrac = new Float32Array(h);
@@ -3035,6 +3036,16 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
       } else if (hasAntContig && hasLatContig) {
         territory = 'anterolateral';
         bullets.push(`Contiguous ST elevation (J+20ms) in ${[...new Set([...antElev, ...latElev])].join(', ')}${infDepr.length >= 1 ? ` with reciprocal depression in ${infDepr.join(', ')}` : ''}.`);
+      } else if (
+        hasInfContig &&
+        latDepr.length >= 1 &&
+        infDepr.length === 0 &&
+        ((resnet1D?.probabilities?.IMI ?? 0) >= 0.55 && (resnet1D?.probabilities?.AMI ?? 0) < 0.35)
+      ) {
+        // v3.4.1: When physical contiguous inferior ST elevation + reciprocal lateral (I/aVL) depression
+        // is strongly corroborated by PTB-XL IMI (and not AMI), prioritize Inferior STEMI over noisy V1-V4 spikes.
+        territory = 'inferior';
+        bullets.push(`Contiguous ST elevation (J+20ms) in ${infElev.join(', ')} with reciprocal depression in ${latDepr.join(', ')}.`);
       } else if (hasAntContig && !lvhSecondaryStMimic) {
         territory = 'anterior';
         bullets.push(`Contiguous ST elevation (J+20ms) in ${antElev.join(', ')}${infDepr.length >= 1 ? ` with reciprocal inferior depression (${infDepr.join(', ')})` : ''}.`);

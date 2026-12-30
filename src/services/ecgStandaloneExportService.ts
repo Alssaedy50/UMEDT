@@ -291,6 +291,7 @@ function prepareCasePayload(
 
   return {
     id: c.id,
+    patientInfo: guidedSession?.patientInfo || '',
     titleEn: c.titleEn || '',
     titleAr: c.titleAr || '',
     source: c.source,
@@ -333,7 +334,7 @@ function renderStandaloneEcgHtmlDocument(
   const isSingle = prepared.length === 1;
 
   return `<!DOCTYPE html>
-<html lang="ar" dir="rtl" data-paper="pink">
+<html lang="en" dir="ltr" data-paper="hospital">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
@@ -357,132 +358,153 @@ function renderStandaloneEcgHtmlDocument(
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
     background: var(--bg);
     color: var(--text);
-    line-height: 1.55;
+    line-height: 1.45;
     -webkit-tap-highlight-color: transparent;
   }
   .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: rgba(15, 23, 42, 0.96);
-    backdrop-filter: blur(10px);
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
-    padding: 0.55rem 0.75rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.45rem;
   }
   .brand-wrap { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
   .brand-dot {
-    width: 28px; height: 28px; border-radius: 9px;
+    width: 26px; height: 26px; border-radius: 8px;
     background: var(--rose-soft); color: var(--rose);
     display: inline-flex; align-items: center; justify-content: center;
-    font-weight: 900; font-size: 0.85rem; flex-shrink: 0;
+    font-weight: 900; font-size: 0.8rem; flex-shrink: 0;
   }
-  .brand { font-size: 0.86rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .top-actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+  .brand { font-size: 0.82rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-actions { display: flex; align-items: center; gap: 0.3rem; flex-shrink: 0; flex-wrap: wrap; }
   .pill-btn {
-    height: 30px; padding: 0 0.6rem; border-radius: 9px;
+    height: 28px; padding: 0 0.52rem; border-radius: 8px;
     border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-    font-size: 0.72rem; font-weight: 800; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 0.28rem; white-space: nowrap;
+    font-size: 0.7rem; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;
   }
   .pill-btn.active { background: var(--rose); border-color: var(--rose); color: #fff; }
   .pill-btn.emerald.active { background: var(--accent); border-color: var(--accent); color: #052e16; }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 0.7rem 0.6rem 2.5rem; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0.65rem 0.6rem 2.5rem; }
   .mode-tabs {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem;
     background: var(--surface); border: 1px solid var(--border);
-    padding: 0.3rem; border-radius: 13px; margin-bottom: 0.7rem;
+    padding: 0.25rem; border-radius: 12px; margin-bottom: 0.6rem;
   }
   .mode-tab {
-    border: 0; border-radius: 9px; padding: 0.48rem 0.4rem;
+    border: 0; border-radius: 8px; padding: 0.44rem 0.35rem;
     background: transparent; color: var(--muted);
-    font-size: 0.75rem; font-weight: 800; cursor: pointer;
+    font-size: 0.74rem; font-weight: 800; cursor: pointer;
   }
   .mode-tab.active { background: var(--accent); color: #052e16; }
-  .card {
+  .mode-tab.exam-active { background: var(--rose); color: #fff; }
+  .patient-bar {
     background: var(--surface); border: 1px solid var(--border);
-    border-radius: 16px; padding: 0.8rem; margin-bottom: 0.7rem;
+    border-radius: 11px; padding: 0.42rem 0.7rem; margin-bottom: 0.55rem;
+    font-size: 0.72rem; font-weight: 700; color: var(--text);
   }
   .ecg-shell {
-    border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
-    margin-bottom: 0.7rem; background: #fff5f7;
+    border-radius: 14px; overflow: hidden; border: 1px solid #fda4af;
+    margin-bottom: 0.6rem; background: #fff7f5;
   }
-  html[data-paper="dark"] .ecg-shell { background: #0c0608; border-color: #4c0519; }
+  html[data-paper="monitor"] .ecg-shell { background: #120b0d; border-color: #4c0519; }
   .cal-bar {
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-    gap: 0.4rem; padding: 0.42rem 0.65rem;
+    gap: 0.35rem; padding: 0.38rem 0.6rem;
     background: #1e293b; color: #e2e8f0; font-family: ui-monospace, monospace;
-    font-size: 0.7rem; font-weight: 700;
+    font-size: 0.68rem; font-weight: 700;
   }
   .cal-val { color: #38bdf8; font-weight: 900; }
+  .ecg-footer {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0.28rem 0.6rem; background: #fff1ee; border-top: 1px solid #fecdd3;
+    color: #475569; font-family: ui-monospace, monospace; font-size: 0.64rem; font-weight: 700;
+  }
   .ecg-viewport { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .ecg-svg-wrap { min-width: 100%; transform-origin: top left; }
   svg.ecg-svg { width: 100%; height: auto; display: block; cursor: crosshair; }
   img.ecg-photo { width: 100%; max-height: 460px; object-fit: contain; display: block; background: #020617; }
-  .kpi-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
-    gap: 0.4rem; margin-bottom: 0.7rem;
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 15px; padding: 0.8rem; margin-bottom: 0.65rem;
   }
-  .kpi-tile {
-    background: var(--surface-2); border: 1px solid var(--border);
-    border-radius: 11px; padding: 0.48rem 0.55rem; text-align: center;
-  }
-  .kpi-lbl { font-size: 0.65rem; font-weight: 800; color: var(--muted); text-transform: uppercase; }
-  .kpi-val { font-size: 0.88rem; font-weight: 900; color: var(--text); font-family: ui-monospace, monospace; margin-top: 0.1rem; }
-  .step-dots { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.65rem; }
+  .progress-track { height: 4px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-bottom: 0.5rem; }
+  .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s ease; }
+  .progress-fill.exam { background: var(--rose); }
+  .step-dots { display: flex; gap: 0.25rem; margin-bottom: 0.65rem; }
   .step-dot {
-    flex: 1; min-width: 34px; height: 28px; border-radius: 8px;
+    flex: 1; height: 28px; border-radius: 8px;
     border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
-    font-size: 0.72rem; font-weight: 900; cursor: pointer;
+    font-family: ui-monospace, monospace; font-size: 0.72rem; font-weight: 900; cursor: pointer;
   }
-  .step-dot.cur { border-color: var(--sky); color: var(--sky); background: rgba(56,189,248,0.12); }
-  .step-dot.ok { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  .step-dot.bad { border-color: var(--rose); color: var(--rose); background: var(--rose-soft); }
-  .step-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
-  .step-title { font-size: 0.92rem; font-weight: 900; }
-  .lead-tag {
-    font-size: 0.68rem; font-weight: 800; padding: 0.15rem 0.5rem; border-radius: 999px;
-    background: rgba(56,189,248,0.14); color: var(--sky); white-space: nowrap;
+  .step-dot.cur { border-color: var(--accent); background: var(--accent); color: #052e16; }
+  .step-dot.cur-exam { border-color: var(--rose); background: var(--rose); color: #fff; }
+  .step-dot.ok { border-color: rgba(16,185,129,0.4); color: #6ee7b7; background: var(--accent-soft); }
+  .step-dot.bad { border-color: rgba(244,63,94,0.4); color: #fda4af; background: var(--rose-soft); }
+  .step-dot.picked { border-color: rgba(56,189,248,0.4); color: var(--sky); background: rgba(56,189,248,0.12); }
+  .q-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.65rem; }
+  .q-text { font-size: 0.86rem; font-weight: 900; color: var(--text); }
+  .q-ar { font-size: 0.76rem; font-weight: 700; color: var(--muted); margin-top: 0.15rem; }
+  .hint-box {
+    background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.32);
+    border-radius: 10px; padding: 0.5rem 0.65rem; margin-bottom: 0.6rem; font-size: 0.74rem; color: #fde68a;
   }
-  .rule-box {
-    background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.28);
-    border-radius: 11px; padding: 0.55rem 0.7rem; margin: 0.45rem 0 0.6rem; font-size: 0.78rem;
+  .select-trigger {
+    width: 100%; min-height: 44px; padding: 0.6rem 0.8rem; border-radius: 11px;
+    border: 1px solid #334155; background: var(--surface-2); color: var(--text);
+    font-size: 0.8rem; font-weight: 800; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; text-align: left;
   }
-  .opts { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.5rem 0; }
-  .opt-btn {
-    width: 100%; text-align: start; padding: 0.6rem 0.75rem; border-radius: 11px;
-    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-    font-size: 0.8rem; font-weight: 700; cursor: pointer;
+  .select-trigger.picked { border-color: var(--sky); background: rgba(56,189,248,0.12); }
+  .select-trigger.correct { border-color: var(--accent); background: var(--accent-soft); color: #6ee7b7; }
+  .select-trigger.wrong { border-color: var(--rose); background: var(--rose-soft); color: #fda4af; }
+  .correct-line {
+    margin-top: 0.5rem; padding: 0.45rem 0.65rem; border-radius: 10px;
+    background: var(--accent-soft); border: 1px solid rgba(16,185,129,0.32);
+    font-size: 0.75rem; font-weight: 800; color: #6ee7b7;
   }
-  .opt-btn.picked { border-color: var(--sky); background: rgba(56,189,248,0.14); }
-  .opt-btn.correct { border-color: var(--accent); background: var(--accent-soft); color: #6ee7b7; }
-  .opt-btn.wrong { border-color: var(--rose); background: var(--rose-soft); color: #fda4af; }
-  .rationale {
-    background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(16, 185, 129, 0.35);
-    border-radius: 11px; padding: 0.6rem 0.75rem; margin-top: 0.55rem; font-size: 0.8rem;
-  }
-  .hy-box {
-    background: var(--amber-soft); border: 1px solid rgba(245, 158, 11, 0.45);
-    color: #fde68a; border-radius: 12px; padding: 0.65rem 0.75rem; margin-top: 0.6rem; font-size: 0.8rem;
-  }
-  .lead-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 0.4rem; margin-top: 0.55rem; }
-  .lead-item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 0.45rem 0.6rem; font-size: 0.74rem; }
-  .lead-item.abn { border-color: var(--rose); background: var(--rose-soft); }
-  .report-list { margin: 0.4rem 0 0; padding: 0 1.1rem; font-size: 0.8rem; }
-  .report-list li { margin-bottom: 0.25rem; }
-  .nav-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.7rem; }
+  .nav-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.75rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
   .btn {
     border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-    border-radius: 11px; padding: 0.52rem 0.9rem; font-size: 0.78rem; font-weight: 800; cursor: pointer;
+    border-radius: 10px; padding: 0.5rem 0.85rem; font-size: 0.76rem; font-weight: 800; cursor: pointer;
   }
   .btn-primary { background: var(--accent); border-color: var(--accent); color: #052e16; }
-  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-rose { background: var(--rose); border-color: var(--rose); color: #fff; }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  .report-box {
+    background: #020617; border: 1px solid var(--border); border-radius: 12px;
+    padding: 0.7rem; font-family: ui-monospace, monospace; font-size: 0.72rem; line-height: 1.55;
+  }
+  .report-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; }
+  .report-diag { margin-top: 0.35rem; padding-top: 0.35rem; border-top: 1px solid var(--border); color: #6ee7b7; font-weight: 900; }
+  .missed-item {
+    margin-top: 0.45rem; padding: 0.5rem 0.65rem; border-radius: 10px;
+    background: var(--rose-soft); border: 1px solid rgba(244,63,94,0.3); font-size: 0.74rem;
+  }
+  /* Pop-up Modal Picker */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60; background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(4px); display: flex; align-items: flex-end; justify-content: center; padding: 0.75rem;
+  }
+  @media (min-width: 640px) { .modal-backdrop { align-items: center; } }
+  .modal-sheet {
+    width: 100%; max-width: 460px; background: var(--surface); border: 1px solid #334155;
+    border-radius: 16px; overflow: hidden; box-shadow: 0 24px 48px rgba(0,0,0,0.5);
+  }
+  .modal-head {
+    padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;
+  }
+  .modal-opts { padding: 0.6rem; display: flex; flex-direction: column; gap: 0.4rem; max-height: 65vh; overflow-y: auto; }
+  .opt-btn {
+    width: 100%; text-align: left; padding: 0.72rem 0.85rem; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    font-size: 0.78rem; font-weight: 800; cursor: pointer;
+  }
+  .opt-btn.picked { border-color: var(--sky); background: rgba(56,189,248,0.16); color: #e0f2fe; }
 </style>
 </head>
 <body>
@@ -493,31 +515,36 @@ function renderStandaloneEcgHtmlDocument(
     </div>
     <div class="top-actions">
       ${isSingle ? '' : `<span class="pill-btn" id="caseCounter">1 / ${prepared.length}</span>`}
-      <button type="button" class="pill-btn" id="paperBtn" onclick="togglePaper()">🩺 ورق طبي</button>
-      <button type="button" class="pill-btn" id="zoomBtn" onclick="cycleZoom()">🔍 1x</button>
+      <button type="button" class="pill-btn" id="hdBtn" onclick="downloadHdPng()">⬇ HD PNG</button>
+      <button type="button" class="pill-btn" id="langBtn" onclick="toggleLang()">EN</button>
+      <button type="button" class="pill-btn" id="paperBtn" onclick="togglePaper()">Paper</button>
+      <button type="button" class="pill-btn" id="zoomBtn" onclick="cycleZoom()">1x</button>
     </div>
   </header>
 
   <main class="wrap">
     <div class="mode-tabs">
-      <button type="button" class="mode-tab active" id="tab-guided" onclick="setMode('guided')">تدريب 7 خطوات</button>
-      <button type="button" class="mode-tab" id="tab-exam" onclick="setMode('exam')">اختبار OSCE</button>
-      <button type="button" class="mode-tab" id="tab-report" onclick="setMode('report')">التقرير الكامل</button>
+      <button type="button" class="mode-tab active" id="tab-guided" onclick="setMode('guided')">Guided</button>
+      <button type="button" class="mode-tab" id="tab-exam" onclick="setMode('exam')">Exam</button>
+      <button type="button" class="mode-tab" id="tab-report" onclick="setMode('report')">12-Point Report</button>
     </div>
     <div id="stage"></div>
   </main>
+  <div id="modalRoot"></div>
 
 <script>
 var CASES = ${safeJson};
 var caseIdx = 0;
 var mode = 'guided';
 var stepIdx = 0;
-var paperMode = 'pink';
+var paperMode = 'hospital';
+var showArabic = false;
+var showHint = false;
+var pickerOpen = false;
 var mediaView = 'auto';
 var zoomLevel = 1;
 var pinA = 30, pinB = 50;
 var stepAnswers = {};
-var stepRevealed = {};
 var examSubmitted = false;
 
 function esc(v) {
@@ -526,26 +553,36 @@ function esc(v) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function toggleLang() {
+  showArabic = !showArabic;
+  var btn = document.getElementById('langBtn');
+  if (btn) btn.textContent = showArabic ? 'EN+AR' : 'EN';
+  render();
+}
+
 function togglePaper() {
-  paperMode = paperMode === 'pink' ? 'dark' : 'pink';
+  paperMode = paperMode === 'hospital' ? 'monitor' : 'hospital';
   document.documentElement.setAttribute('data-paper', paperMode);
   var btn = document.getElementById('paperBtn');
-  if (btn) btn.textContent = paperMode === 'pink' ? '🩺 ورق طبي' : '🖥 شاشة داكنة';
+  if (btn) btn.textContent = paperMode === 'hospital' ? 'Paper' : 'Monitor';
   render();
 }
 
 function cycleZoom() {
   zoomLevel = zoomLevel === 1 ? 1.5 : zoomLevel === 1.5 ? 2.2 : 1;
   var btn = document.getElementById('zoomBtn');
-  if (btn) btn.textContent = '🔍 ' + zoomLevel + 'x';
+  if (btn) btn.textContent = zoomLevel + 'x';
   render();
 }
 
 function setMode(m) {
   mode = m;
+  showHint = false;
+  pickerOpen = false;
   ['guided', 'exam', 'report'].forEach(function(k) {
     var el = document.getElementById('tab-' + k);
-    if (el) el.className = 'mode-tab' + (k === m ? ' active' : '');
+    if (!el) return;
+    el.className = 'mode-tab' + (k === m ? (m === 'exam' ? ' exam-active' : ' active') : '');
   });
   render();
 }
@@ -553,8 +590,9 @@ function setMode(m) {
 function resetCaseState() {
   stepIdx = 0;
   mediaView = 'auto';
+  showHint = false;
+  pickerOpen = false;
   stepAnswers = {};
-  stepRevealed = {};
   examSubmitted = false;
   pinA = 30;
   pinB = 50;
@@ -562,16 +600,82 @@ function resetCaseState() {
 
 function pickStepOption(sNum, optId) {
   var c = CASES[caseIdx];
-  var key = c.id + ':' + sNum;
-  stepAnswers[key] = optId;
-  if (mode === 'guided') stepRevealed[key] = true;
+  stepAnswers[c.id + ':' + sNum] = optId;
+  pickerOpen = false;
   render();
 }
 
-function revealStep(sNum) {
+function downloadHdPng() {
   var c = CASES[caseIdx];
-  stepRevealed[c.id + ':' + sNum] = true;
-  render();
+  if (!c || !c.leads || !c.leads.length) return;
+  var headerMm = 11, footerMm = 6;
+  var totalW = c.widthMm, totalH = c.heightMm + headerMm + footerMm;
+  var pxPerMm = c.layout === '12lead' ? 14 : 18;
+  var cw = Math.round(totalW * pxPerMm), ch = Math.round(totalH * pxPerMm);
+  var speed = Number(c.speed) || 25;
+  var maxRow = 0;
+  for (var i = 0; i < c.leads.length; i++) if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
+  var numRows = c.layout === '12lead' ? Math.max(1, maxRow + 1) : 1;
+  var rowH = c.heightMm / numRows;
+  var colW = (c.widthMm - 10) / 4;
+
+  var ticks = '';
+  if (c.layout === '12lead') {
+    [1, 2, 3].forEach(function(col) {
+      var x = 10 + col * colW;
+      for (var r = 0; r < Math.min(3, numRows); r++) {
+        var yMid = headerMm + r * rowH + rowH * 0.56;
+        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + (yMid - 2.3).toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yMid + 2.3).toFixed(2) + '" stroke="#111827" stroke-width="0.38"/>';
+      }
+    });
+  }
+
+  var leadsSvg = c.leads.map(function(l) {
+    var lx = l.gridCol <= 0 ? 11.5 : 10 + l.gridCol * colW + 1.5;
+    var ly = l.gridRow * rowH + 4.3;
+    return '<text x="' + lx.toFixed(2) + '" y="' + ly.toFixed(2) + '" font-size="3.3" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">' + esc(l.leadName) + '</text>' +
+      '<path d="' + esc(l.pathD) + '" fill="none" stroke="#0b0f14" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>';
+  }).join('');
+
+  var svgStr = '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="' + cw + '" height="' + ch + '" viewBox="0 0 ' + totalW + ' ' + totalH + '">' +
+    '<defs><pattern id="es" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="#f3b8bc" stroke-width="0.11"/></pattern>' +
+    '<pattern id="el" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#es)"/><path d="M 5 0 L 0 0 0 5" fill="none" stroke="#de6b73" stroke-width="0.24"/></pattern></defs>' +
+    '<rect x="0" y="0" width="' + totalW + '" height="' + totalH + '" fill="#fff7f5"/>' +
+    '<rect x="0" y="' + headerMm + '" width="' + totalW + '" height="' + c.heightMm + '" fill="url(#el)"/>' +
+    '<line x1="0" y1="' + headerMm + '" x2="' + totalW + '" y2="' + headerMm + '" stroke="#d95b63" stroke-width="0.3"/>' +
+    '<line x1="0" y1="' + (headerMm + c.heightMm) + '" x2="' + totalW + '" y2="' + (headerMm + c.heightMm) + '" stroke="#d95b63" stroke-width="0.3"/>' +
+    '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG</text>' +
+    '<text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, monospace" font-weight="600" fill="#374151">' + speed + ' mm/s   10 mm/mV   0.05-150 Hz   AC 50 Hz</text>' +
+    '<g transform="translate(0,' + headerMm + ')">' + leadsSvg + '</g>' + ticks +
+    '<text x="3" y="' + (totalH - 2).toFixed(1) + '" font-size="2.2" font-family="ui-monospace, monospace" font-weight="600" fill="#4b5563">UMEDT Medical ECG Paper • ' + speed + ' mm/s • 10 mm/mV • 300 DPI</text>' +
+    '</svg>';
+
+  var blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var img = new Image();
+  img.onload = function() {
+    var canvas = document.createElement('canvas');
+    canvas.width = cw; canvas.height = ch;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff7f5';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(img, 0, 0, cw, ch);
+    URL.revokeObjectURL(url);
+    var a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = 'UMEDT-ECG-HD.png';
+    a.click();
+  };
+  img.src = url;
+}
+
+function copyReportText() {
+  var c = CASES[caseIdx];
+  if (!c) return;
+  var txt = ['CVS 12-Point ECG Report — ' + (c.titleEn || 'ECG')].concat(c.structuredReportLines || []).join('\\n');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt);
+  }
 }
 
 function renderEcgMedia(c) {
@@ -590,8 +694,8 @@ function renderEcgMedia(c) {
   var switcher = '';
   if (hasSvg && hasImg) {
     switcher = '<div style="display:flex;gap:0.35rem;margin-bottom:0.45rem;">' +
-      '<button type="button" class="pill-btn emerald' + (activeView === 'svg' ? ' active' : '') + '" onclick="mediaView=\\'svg\\';render()">📈 التخطيط الرقمي (12-Lead)</button>' +
-      '<button type="button" class="pill-btn emerald' + (activeView === 'photo' ? ' active' : '') + '" onclick="mediaView=\\'photo\\';render()">🖼 الصورة الأصلية</button>' +
+      '<button type="button" class="pill-btn emerald' + (activeView === 'svg' ? ' active' : '') + '" onclick="mediaView=\\'svg\\';render()">12-Lead Digital</button>' +
+      '<button type="button" class="pill-btn emerald' + (activeView === 'photo' ? ' active' : '') + '" onclick="mediaView=\\'photo\\';render()">Original Photo</button>' +
     '</div>';
   }
 
@@ -600,187 +704,175 @@ function renderEcgMedia(c) {
   }
   if (!hasSvg) return '';
 
-  var isPink = paperMode === 'pink';
-  var gridSmall = isPink ? '#fbcfe8' : '#4c0519';
-  var gridLarge = isPink ? '#f43f5e' : '#881337';
-  var traceColor = isPink ? '#0f172a' : '#34d399';
-  var labelColor = isPink ? '#be123c' : '#fda4af';
+  var isHosp = paperMode === 'hospital';
+  var bgFill = isHosp ? '#fff7f5' : '#120b0d';
+  var gridSmall = isHosp ? '#f3b8bc' : '#4c0519';
+  var gridLarge = isHosp ? '#de6b73' : '#881337';
+  var traceColor = isHosp ? '#0b0f14' : '#34d399';
+  var labelColor = isHosp ? '#111827' : '#fecdd3';
 
   var maxRow = 0;
-  for (var i = 0; i < c.leads.length; i++) {
-    if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
-  }
+  for (var i = 0; i < c.leads.length; i++) if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
   var numRows = c.layout === '12lead' ? Math.max(1, maxRow + 1) : 1;
   var rowH = c.heightMm / numRows;
   var colW = (c.widthMm - 10) / 4;
 
+  var ticks = '';
+  if (c.layout === '12lead') {
+    [1, 2, 3].forEach(function(col) {
+      var x = 10 + col * colW;
+      for (var r = 0; r < Math.min(3, numRows); r++) {
+        var yMid = r * rowH + rowH * 0.56;
+        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + (yMid - 2.3).toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yMid + 2.3).toFixed(2) + '" stroke="' + (isHosp ? '#111827' : '#fda4af') + '" stroke-width="0.38"/>';
+      }
+    });
+    if (numRows >= 4) {
+      ticks += '<line x1="0" y1="' + (rowH * 3).toFixed(2) + '" x2="' + c.widthMm + '" y2="' + (rowH * 3).toFixed(2) + '" stroke="' + (isHosp ? '#d95b63' : '#9f1239') + '" stroke-width="0.28"/>';
+    }
+  }
+
   var paths = c.leads.map(function(l) {
-    var lx = l.gridCol === -1 ? 11.5 : 11.5 + l.gridCol * colW;
-    var ly = l.gridRow * rowH + 4.4;
-    return '<path d="' + esc(l.pathD) + '" fill="none" stroke="' + traceColor + '" stroke-width="0.44" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="start" direction="ltr" fill="' + labelColor + '" font-size="3.1" font-family="monospace" font-weight="800">' + esc(l.leadName) + '</text>';
+    var lx = l.gridCol <= 0 ? 11.5 : 10 + l.gridCol * colW + 1.5;
+    var ly = l.gridRow * rowH + 4.3;
+    return '<path d="' + esc(l.pathD) + '" fill="none" stroke="' + traceColor + '" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" fill="' + labelColor + '" font-size="3.3" font-family="ui-monospace, monospace" font-weight="800">' + esc(l.leadName) + '</text>';
   }).join('');
 
   var svgWidthPct = Math.round(zoomLevel * 100);
   return switcher +
     '<div class="ecg-shell">' +
-      '<div class="cal-bar" dir="ltr">' +
-        '<span>' + speed + ' mm/s • 10 mm/mV • انقر على الورقة لتحريك المسطرة</span>' +
-        '<span class="cal-val">Δ ' + distMm + ' mm | ' + ms + ' ms | ' + (bpm ? bpm + ' bpm' : '--') + '</span>' +
+      '<div class="cal-bar">' +
+        '<span>' + speed + ' mm/s • 10 mm/mV</span>' +
+        '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms | ' + (bpm ? bpm + ' bpm' : '--') + '</span>' +
       '</div>' +
       '<div class="ecg-viewport">' +
         '<div class="ecg-svg-wrap" style="width:' + svgWidthPct + '%;">' +
-          '<svg id="ecgSvg" class="ecg-svg" dir="ltr" viewBox="0 0 ' + c.widthMm + ' ' + c.heightMm + '">' +
+          '<svg id="ecgSvg" class="ecg-svg" viewBox="0 0 ' + c.widthMm + ' ' + c.heightMm + '">' +
             '<defs>' +
-              '<pattern id="gs" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="' + gridSmall + '" stroke-width="0.1"/></pattern>' +
-              '<pattern id="gl" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#gs)"/><path d="M 5 0 L 0 0 0 5" fill="none" stroke="' + gridLarge + '" stroke-width="0.2"/></pattern>' +
+              '<pattern id="gs" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="' + gridSmall + '" stroke-width="0.11"/></pattern>' +
+              '<pattern id="gl" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#gs)"/><path d="M 5 0 L 0 0 0 5" fill="none" stroke="' + gridLarge + '" stroke-width="0.24"/></pattern>' +
             '</defs>' +
+            '<rect x="0" y="0" width="' + c.widthMm + '" height="' + c.heightMm + '" fill="' + bgFill + '"/>' +
             '<rect x="0" y="0" width="' + c.widthMm + '" height="' + c.heightMm + '" fill="url(#gl)"/>' +
-            paths +
+            ticks + paths +
             '<line x1="' + pinA + '" y1="0" x2="' + pinA + '" y2="' + c.heightMm + '" stroke="#0284c7" stroke-width="0.55" stroke-dasharray="1.4,0.8"/>' +
             '<line x1="' + pinB + '" y1="0" x2="' + pinB + '" y2="' + c.heightMm + '" stroke="#0284c7" stroke-width="0.55" stroke-dasharray="1.4,0.8"/>' +
           '</svg>' +
         '</div>' +
       '</div>' +
+      (isHosp ? '<div class="ecg-footer"><span>' + speed + ' mm/s • 10 mm/mV • 0.05-150 Hz</span><span>' + (c.layout === '12lead' ? '12-Lead • 4x3 + Rhythm II' : 'Lead II') + '</span></div>' : '') +
     '</div>';
 }
 
-function renderKpis(c, hideDiagnosis) {
-  var tiles = [];
-  if (c.hr) tiles.push({ lbl: 'HR', val: c.hr + ' bpm' });
-  if (c.pr) tiles.push({ lbl: 'PR', val: c.pr + ' ms' });
-  if (c.qrs) tiles.push({ lbl: 'QRS', val: c.qrs + ' ms' });
-  if (c.qtcF) tiles.push({ lbl: 'QTcF', val: c.qtcF + ' ms' });
-  else if (c.qtcB) tiles.push({ lbl: 'QTc', val: c.qtcB + ' ms' });
-  if (c.axis) tiles.push({ lbl: 'Axis', val: c.axis });
-  if (c.stMm !== null && c.stMm !== undefined) tiles.push({ lbl: 'ST', val: (c.stMm >= 0 ? '+' : '') + c.stMm + ' mm' });
-  if (!tiles.length || hideDiagnosis) return '';
-  return '<div class="kpi-grid" dir="ltr">' + tiles.map(function(t) {
-    return '<div class="kpi-tile"><div class="kpi-lbl">' + esc(t.lbl) + '</div><div class="kpi-val">' + esc(t.val) + '</div></div>';
-  }).join('') + '</div>';
+function renderReportBlock(c) {
+  var lines = (c.structuredReportLines && c.structuredReportLines.length)
+    ? c.structuredReportLines
+    : ['1. Patient Info: Not provided', '2. Calibration: 10 mm/mV', '3. Speed: ' + (c.speed || 25) + ' mm/s', '# Diagnosis: ' + (c.titleEn || 'ECG')];
+  return '<div class="report-box">' +
+    '<div class="report-head"><span style="color:#34d399;font-weight:900;">CVS 12-Point Report</span><button type="button" class="pill-btn" onclick="copyReportText()">Copy</button></div>' +
+    lines.map(function(l) {
+      var isDiag = l.indexOf('# Diagnosis') === 0;
+      return '<div class="' + (isDiag ? 'report-diag' : '') + '">' + esc(l) + '</div>';
+    }).join('') +
+  '</div>';
 }
 
 function renderStepCard(c) {
   var steps = c.steps || [];
   if (!steps.length) return '';
-  var s = steps[Math.min(stepIdx, steps.length - 1)];
-  var key = c.id + ':' + s.stepNumber;
-  var pickedId = stepAnswers[key] || '';
-  var isRev = mode === 'guided' ? Boolean(stepRevealed[key]) : examSubmitted;
-
-  var dotsHtml = '<div class="step-dots">' + steps.map(function(st, i) {
-    var sk = c.id + ':' + st.stepNumber;
-    var pId = stepAnswers[sk];
-    var rev = mode === 'guided' ? Boolean(stepRevealed[sk]) : examSubmitted;
-    var cls = 'step-dot' + (i === stepIdx ? ' cur' : '');
-    if (rev && pId && st.options && st.options.length) {
-      var match = st.options.filter(function(o) { return o.id === pId; })[0];
-      cls += match && match.isCorrect ? ' ok' : ' bad';
-    } else if (rev) {
-      cls += ' ok';
-    }
-    return '<button type="button" class="' + cls + '" onclick="stepIdx=' + i + ';render()">' + st.stepNumber + '</button>';
-  }).join('') + '</div>';
-
-  var optsHtml = '';
-  if (s.options && s.options.length) {
-    optsHtml = '<div class="opts">' + s.options.map(function(o) {
-      var cls = 'opt-btn';
-      if (isRev) {
-        if (o.isCorrect) cls += ' correct';
-        else if (pickedId === o.id) cls += ' wrong';
-      } else if (pickedId === o.id) {
-        cls += ' picked';
+  if (examSubmitted) {
+    var ok = 0;
+    var missedHtml = '';
+    steps.forEach(function(st) {
+      var pid = stepAnswers[c.id + ':' + st.stepNumber];
+      var match = (st.options || []).filter(function(o) { return o.id === pid; })[0];
+      var corr = (st.options || []).filter(function(o) { return o.isCorrect; })[0];
+      if (match && match.isCorrect) ok++;
+      else if (corr) {
+        missedHtml += '<div class="missed-item"><div style="font-weight:900;color:#fda4af;">' + esc(st.questionEn) + '</div><div style="margin-top:0.15rem;color:#e2e8f0;font-weight:700;">' + esc(corr.label) + '</div></div>';
       }
-      return '<button type="button" dir="auto" class="' + cls + '" onclick="pickStepOption(' + s.stepNumber + ',\\'' + esc(o.id) + '\\')">' +
-        '<div>' + esc(o.label) + '</div>' +
-        (o.detail ? '<div style="font-size:0.72rem;opacity:0.78;margin-top:0.12rem;">' + esc(o.detail) + '</div>' : '') +
-      '</button>';
-    }).join('') + '</div>';
-  } else if (!isRev && mode === 'guided') {
-    optsHtml = '<div style="margin:0.55rem 0;"><button type="button" class="btn btn-primary" onclick="revealStep(' + s.stepNumber + ')">إظهار نتيجة الخطوة</button></div>';
-  }
-
-  var rationaleHtml = '';
-  if (isRev) {
-    rationaleHtml = '<div class="rationale">' +
-      '<div style="font-weight:900;color:#6ee7b7;margin-bottom:0.25rem;" dir="auto">✓ ' + esc(s.correctSummary) + '</div>' +
-      (s.rationaleEn ? '<div dir="ltr" style="font-size:0.78rem;margin-bottom:0.2rem;">' + esc(s.rationaleEn) + '</div>' : '') +
-      (s.rationaleAr ? '<div dir="rtl" style="font-size:0.78rem;color:#cbd5e1;">' + esc(s.rationaleAr) + '</div>' : '') +
+    });
+    var pct = Math.round((ok / steps.length) * 100);
+    return '<div class="card">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">' +
+        '<div><div style="font-size:0.95rem;font-weight:900;">' + ok + ' / ' + steps.length + ' (' + pct + '%)</div><div style="font-size:0.74rem;color:var(--muted);font-weight:700;">' + esc(c.titleEn) + '</div></div>' +
+        '<button type="button" class="btn btn-primary" onclick="resetCaseState();render()">Retry</button>' +
+      '</div>' +
+      renderReportBlock(c) + missedHtml +
     '</div>';
   }
 
-  var examFooter = '';
-  if (mode === 'exam') {
-    if (!examSubmitted) {
-      examFooter = '<div style="margin-top:0.65rem;text-align:center;"><button type="button" class="btn btn-primary" onclick="examSubmitted=true;render()">تصحيح اختبار الـ 7 خطوات</button></div>';
-    } else {
-      var gradedSteps = steps.filter(function(st) { return st.options && st.options.length; });
-      var ok = 0;
-      gradedSteps.forEach(function(st) {
-        var p = stepAnswers[c.id + ':' + st.stepNumber];
-        var m = st.options.filter(function(o) { return o.id === p; })[0];
-        if (m && m.isCorrect) ok++;
-      });
-      var pct = gradedSteps.length ? Math.round((ok / gradedSteps.length) * 100) : 100;
-      examFooter = '<div class="hy-box" style="text-align:center;"><strong>نتيجة اختبار OSCE: ' + pct + '% (' + ok + ' / ' + gradedSteps.length + ')</strong> — التشخيص: ' + esc(c.titleEn) + '</div>';
+  var s = steps[Math.min(stepIdx, steps.length - 1)];
+  var key = c.id + ':' + s.stepNumber;
+  var pickedId = stepAnswers[key] || '';
+  var pickedOpt = (s.options || []).filter(function(o) { return o.id === pickedId; })[0] || null;
+  var correctOpt = (s.options || []).filter(function(o) { return o.isCorrect; })[0] || null;
+  var lockedGuided = mode === 'guided' && Boolean(pickedOpt);
+  var pctBar = Math.round(((stepIdx + 1) / steps.length) * 100);
+
+  var dotsHtml = '<div class="step-dots">' + steps.map(function(st, i) {
+    var pid = stepAnswers[c.id + ':' + st.stepNumber];
+    var cls = 'step-dot';
+    if (i === stepIdx) cls += (mode === 'exam' ? ' cur-exam' : ' cur');
+    else if (pid) {
+      if (mode === 'guided') {
+        var m = (st.options || []).filter(function(o) { return o.id === pid; })[0];
+        cls += (m && m.isCorrect ? ' ok' : ' bad');
+      } else cls += ' picked';
     }
-  }
+    return '<button type="button" class="' + cls + '" onclick="stepIdx=' + i + ';showHint=false;pickerOpen=false;render()">' + st.stepNumber + '</button>';
+  }).join('') + '</div>';
+
+  var trigCls = 'select-trigger';
+  if (lockedGuided) trigCls += (pickedOpt.isCorrect ? ' correct' : ' wrong');
+  else if (pickedOpt) trigCls += ' picked';
+
+  var answeredAll = steps.every(function(st) { return !st.options || !st.options.length || Boolean(stepAnswers[c.id + ':' + st.stepNumber]); });
 
   return '<div class="card">' +
+    '<div class="progress-track"><div class="progress-fill' + (mode === 'exam' ? ' exam' : '') + '" style="width:' + pctBar + '%"></div></div>' +
     dotsHtml +
-    '<div class="step-head">' +
-      '<div class="step-title">الخطوة ' + s.stepNumber + ': ' + esc(s.titleAr) + ' <span style="font-size:0.74rem;color:var(--muted);">(' + esc(s.titleEn) + ')</span></div>' +
-      '<span class="lead-tag" dir="ltr">' + esc(s.lookAtLeads) + '</span>' +
+    '<div class="q-row">' +
+      '<div>' +
+        '<div class="q-text">' + esc(s.questionEn) + '</div>' +
+        (showArabic && s.titleAr ? '<div class="q-ar" dir="rtl">' + esc(s.titleAr) + '</div>' : '') +
+      '</div>' +
+      (mode === 'guided' ? '<button type="button" class="pill-btn" onclick="showHint=!showHint;render()">Hint</button>' : '') +
     '</div>' +
-    '<div dir="auto" style="font-size:0.84rem;font-weight:800;margin-bottom:0.3rem;">' + esc(s.questionEn) + '</div>' +
-    (mode === 'guided' ? '<div class="rule-box"><div dir="rtl" style="font-weight:700;color:#bae6fd;">قاعدة الدكتور: ' + esc(s.doctorRuleAr) + '</div><div dir="ltr" style="font-size:0.73rem;color:var(--muted);margin-top:0.15rem;">' + esc(s.doctorRuleEn) + '</div></div>' : '') +
-    optsHtml +
-    rationaleHtml +
-    examFooter +
+    (mode === 'guided' && showHint ? '<div class="hint-box"><div>' + esc(s.doctorRuleEn) + '</div>' + (showArabic && s.doctorRuleAr ? '<div dir="rtl" style="margin-top:0.2rem;">' + esc(s.doctorRuleAr) + '</div>' : '') + '</div>' : '') +
+    '<button type="button" class="' + trigCls + '" ' + (lockedGuided ? 'disabled' : '') + ' onclick="pickerOpen=true;render()">' +
+      '<span>' + esc(pickedOpt ? pickedOpt.label : (showArabic ? 'Select answer... / اختر الإجابة...' : 'Select answer...')) + '</span>' +
+      '<span>▾</span>' +
+    '</button>' +
+    (lockedGuided && !pickedOpt.isCorrect && correctOpt ? '<div class="correct-line">Correct: ' + esc(correctOpt.label) + '</div>' : '') +
     '<div class="nav-row">' +
-      '<button type="button" class="btn" ' + (stepIdx <= 0 ? 'disabled' : '') + ' onclick="stepIdx--;render()">الخطوة السابقة</button>' +
-      '<span style="font-size:0.74rem;color:var(--muted);font-weight:800;">' + (stepIdx + 1) + ' / ' + steps.length + '</span>' +
-      '<button type="button" class="btn btn-primary" ' + (stepIdx >= steps.length - 1 ? 'disabled' : '') + ' onclick="stepIdx++;render()">الخطوة التالية</button>' +
+      '<button type="button" class="btn" ' + (stepIdx <= 0 ? 'disabled' : '') + ' onclick="stepIdx--;showHint=false;render()">Prev</button>' +
+      '<span style="font-size:0.72rem;color:var(--muted);font-family:ui-monospace,monospace;font-weight:800;">' + (stepIdx + 1) + ' / ' + steps.length + '</span>' +
+      (stepIdx < steps.length - 1
+        ? '<button type="button" class="btn btn-primary" ' + (mode === 'guided' && !pickedOpt ? 'disabled' : '') + ' onclick="stepIdx++;showHint=false;render()">Next</button>'
+        : '<button type="button" class="btn btn-rose" ' + (!answeredAll ? 'disabled' : '') + ' onclick="examSubmitted=true;render()">Finish</button>') +
     '</div>' +
   '</div>';
 }
 
-function renderFullReport(c) {
-  var diffHtml = (c.differentials && c.differentials.length)
-    ? '<div style="margin-top:0.55rem;font-size:0.78rem;color:#fde68a;"><strong>التشخيصات التفريقية:</strong> ' + c.differentials.map(esc).join(' • ') + '</div>'
-    : '';
-  var mgmtHtml = c.management
-    ? '<div style="margin-top:0.5rem;font-size:0.78rem;color:#bae6fd;"><strong>التعامل السريري (Management):</strong> ' + esc(c.management) + '</div>'
-    : '';
-  var leadsHtml = (c.perLeadSummary && c.perLeadSummary.length)
-    ? '<div class="lead-grid" dir="ltr">' + c.perLeadSummary.map(function(pl) {
-        return '<div class="lead-item' + (pl.abnormal ? ' abn' : '') + '"><strong>' + esc(pl.lead) + ':</strong> ' + esc(pl.text) + '</div>';
-      }).join('') + '</div>'
-    : '';
-  var structuredHtml = (c.structuredReportLines && c.structuredReportLines.length)
-    ? '<ul class="report-list" dir="ltr">' + c.structuredReportLines.map(function(line) { return '<li>' + esc(line) + '</li>'; }).join('') + '</ul>'
-    : '';
-  var stepsSummaryHtml = (c.steps && c.steps.length)
-    ? '<div style="margin-top:0.65rem;border-top:1px solid var(--border);padding-top:0.55rem;">' +
-        '<div style="font-size:0.78rem;font-weight:900;color:var(--sky);margin-bottom:0.35rem;">ملخص خطوات الدكتور الـ 7:</div>' +
-        c.steps.map(function(st) {
-          return '<div style="font-size:0.76rem;margin-bottom:0.25rem;"><strong>' + st.stepNumber + '. ' + esc(st.titleAr) + ':</strong> <span dir="auto">' + esc(st.correctSummary) + '</span></div>';
+function renderPickerModal(c) {
+  if (!pickerOpen || examSubmitted || mode === 'report') return '';
+  var s = (c.steps || [])[Math.min(stepIdx, (c.steps || []).length - 1)];
+  if (!s || !s.options || !s.options.length) return '';
+  var pickedId = stepAnswers[c.id + ':' + s.stepNumber] || '';
+  return '<div class="modal-backdrop" onclick="pickerOpen=false;render()">' +
+    '<div class="modal-sheet" onclick="event.stopPropagation()">' +
+      '<div class="modal-head">' +
+        '<div><div class="q-text" style="font-size:0.8rem;">' + esc(s.questionEn) + '</div>' +
+        (showArabic && s.titleAr ? '<div class="q-ar" dir="rtl">' + esc(s.titleAr) + '</div>' : '') + '</div>' +
+        '<button type="button" class="pill-btn" onclick="pickerOpen=false;render()">✕</button>' +
+      '</div>' +
+      '<div class="modal-opts">' +
+        s.options.map(function(o) {
+          return '<button type="button" class="opt-btn' + (pickedId === o.id ? ' picked' : '') + '" onclick="pickStepOption(' + s.stepNumber + ',\\'' + esc(o.id) + '\\')">' + esc(o.label) + '</button>';
         }).join('') +
-      '</div>'
-    : '';
-
-  return '<div class="card">' +
-    '<div style="font-size:1rem;font-weight:900;color:#6ee7b7;margin-bottom:0.45rem;" dir="auto">' + esc(c.titleEn) + (c.titleAr && c.titleAr !== c.titleEn ? ' — ' + esc(c.titleAr) : '') + '</div>' +
-    renderKpis(c, false) +
-    (c.explanationEn ? '<div dir="ltr" style="font-size:0.8rem;margin-bottom:0.35rem;">' + esc(c.explanationEn) + '</div>' : '') +
-    (c.explanationAr ? '<div dir="rtl" style="font-size:0.8rem;color:#cbd5e1;margin-bottom:0.35rem;">' + esc(c.explanationAr) + '</div>' : '') +
-    structuredHtml +
-    diffHtml +
-    mgmtHtml +
-    leadsHtml +
-    stepsSummaryHtml +
-    ((c.highYieldAr || c.highYieldEn) ? '<div class="hy-box"><strong>★ نقطة امتحانية (High-Yield):</strong> ' + esc(c.highYieldAr || c.highYieldEn) + '</div>' : '') +
+      '</div>' +
+    '</div>' +
   '</div>';
 }
 
@@ -790,25 +882,25 @@ function render() {
   var ctr = document.getElementById('caseCounter');
   if (ctr) ctr.textContent = (caseIdx + 1) + ' / ' + CASES.length;
   var hdr = document.getElementById('hdrTitle');
-  if (hdr) hdr.textContent = (mode === 'exam' && !examSubmitted) ? 'OSCE Blind ECG' : (c.titleEn || c.titleAr || '${escapeHtml(deckTitle)}');
+  if (hdr) hdr.textContent = (mode === 'exam' && !examSubmitted) ? 'ECG Exam' : (c.titleEn || '${escapeHtml(deckTitle)}');
 
-  var bodyHtml = renderEcgMedia(c);
+  var bodyHtml = (c.patientInfo ? '<div class="patient-bar">' + esc(c.patientInfo) + '</div>' : '') + renderEcgMedia(c);
   if (mode === 'report') {
-    bodyHtml += renderFullReport(c);
+    bodyHtml += '<div class="card">' + renderReportBlock(c) + '</div>';
   } else {
-    bodyHtml += renderKpis(c, mode === 'exam' && !examSubmitted);
     bodyHtml += renderStepCard(c);
   }
 
   if (CASES.length > 1) {
-    bodyHtml += '<div class="nav-row">' +
-      '<button type="button" class="btn" ' + (caseIdx <= 0 ? 'disabled' : '') + ' onclick="caseIdx--;resetCaseState();render()">الحالة السابقة</button>' +
-      '<span style="font-size:0.75rem;color:var(--muted);font-weight:800;">حالة ' + (caseIdx + 1) + ' من ' + CASES.length + '</span>' +
-      '<button type="button" class="btn btn-primary" ' + (caseIdx >= CASES.length - 1 ? 'disabled' : '') + ' onclick="caseIdx++;resetCaseState();render()">الحالة التالية</button>' +
+    bodyHtml += '<div class="nav-row" style="border-top:0;padding-top:0;">' +
+      '<button type="button" class="btn" ' + (caseIdx <= 0 ? 'disabled' : '') + ' onclick="caseIdx--;resetCaseState();render()">Prev Case</button>' +
+      '<span style="font-size:0.74rem;color:var(--muted);font-weight:800;">Case ' + (caseIdx + 1) + ' / ' + CASES.length + '</span>' +
+      '<button type="button" class="btn btn-primary" ' + (caseIdx >= CASES.length - 1 ? 'disabled' : '') + ' onclick="caseIdx++;resetCaseState();render()">Next Case</button>' +
     '</div>';
   }
 
   document.getElementById('stage').innerHTML = bodyHtml;
+  document.getElementById('modalRoot').innerHTML = renderPickerModal(c);
 
   var svg = document.getElementById('ecgSvg');
   if (svg) {

@@ -209,17 +209,21 @@ object NativeEcgEngine {
                 }
             }
 
-            // v3.3.1: On gray/B&W/blue-gray/green grid paper (!isPinkPaper), aggressively suppress long straight grid lines
-            // via directional OpenCV MORPH_OPEN so vertical 5mm grid lines never trigger picket-fence spikes in Viterbi.
-            if ((useGrayGrid || !isPinkPaper) && w >= 48 && h >= 48) {
+            // v3.4.1: Run directional OpenCV MORPH_OPEN on ALL papers (including dark pink/brown 5mm grid paper)
+            // so residual vertical/horizontal 5mm major grid lines never trigger sawtooth spikes in Viterbi.
+            if (w >= 48 && h >= 48) {
                 val faintMask = Mat(h, w, CvType.CV_8UC1)
-                val maxGridInk = if (useGrayGrid) 215f else 185f
+                val maxGridInk = when {
+                    useGrayGrid -> 215f
+                    isPinkPaper -> 165f
+                    else -> 185f
+                }
                 val faintBytes = ByteArray(w * h) { i ->
                     if (res[i] > 14f && res[i] < maxGridInk) 255.toByte() else 0.toByte()
                 }
                 faintMask.put(0, 0, faintBytes)
                 val hLen = max(20, min(64, (w / 10))).toDouble()
-                val vLen = max(22, min(64, (h / 8))).toDouble()
+                val vLen = if (isPinkPaper) max(24, min(68, (h / 7))).toDouble() else max(22, min(64, (h / 8))).toDouble()
                 val hKern = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(hLen, 1.0))
                 val vKern = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(1.0, vLen))
                 val hLines = Mat()
@@ -426,7 +430,10 @@ object NativeEcgEngine {
 
                 val grayVal = when {
                     isPinkPaper -> {
-                        val isPinkGridPx = r - g > 15 && r - b > 11 && r > 140 && g > 75 && lum > 95f && !isVividRedOnPink
+                        // v3.4.1: Also suppress dark pink/brown/maroon 5mm major grid lines (r>92, lum>58, strong red excess)
+                        // while strictly preserving achromatic thin black/dark-gray ECG ink.
+                        val isDarkBrownPinkGridPx = r - g > 20 && r - b > 16 && r > 92 && lum > 58f && !isVividRedOnPink
+                        val isPinkGridPx = (r - g > 15 && r - b > 11 && r > 140 && g > 75 && lum > 95f && !isVividRedOnPink) || isDarkBrownPinkGridPx
                         when {
                             isPinkGridPx -> max(r, (bgRed - 4f).roundToInt())
                             sat < 45 && lum < bgLum - 18f -> min(r, lum.roundToInt())

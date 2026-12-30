@@ -129,10 +129,10 @@ function buildStep1Calibration(strip: EcgGeneratedStrip): EcgGuidedStep {
     stepNumber: 1,
     key: 'calibration',
     titleEn: 'Calibration & Technical Check',
-    titleAr: 'المعايرة وفحص الأقطاب',
+    titleAr: '1. ما حالة المعايرة وسرعة الورق؟',
     lookAtLeads: 'Calibration Pulse & aVR',
     needsCalipers: false,
-    questionEn: 'Step 1 — Verify paper speed, voltage gain, and lead placement:',
+    questionEn: '1. What is the calibration & paper speed?',
     doctorRuleEn:
       'Always verify 25 mm/s (1 small box = 0.04 s, 1 large box = 0.20 s), 10 mm/mV (2 large boxes tall), and negative P/QRS in aVR before reading any wave.',
     doctorRuleAr:
@@ -188,10 +188,10 @@ function buildStep2Rate(strip: EcgGeneratedStrip): EcgGuidedStep {
       stepNumber: 2,
       key: 'rate',
       titleEn: 'Heart Rate & Formula',
-      titleAr: 'حساب معدل القلب والمعادلة',
+      titleAr: '2. ما معدل نبض القلب؟',
       lookAtLeads: 'Rhythm II Strip',
       needsCalipers: false,
-      questionEn: 'Step 2 — Determine the ventricular rate and the medically valid method:',
+      questionEn: '2. What is the heart rate?',
       doctorRuleEn:
         'Regular rhythm → 1500 ÷ small boxes (or 300 ÷ large boxes). Irregular rhythm → Count QRS in 6 seconds (30 large boxes) × 10. Chaotic VFib → Unmeasurable.',
       doctorRuleAr:
@@ -257,10 +257,10 @@ function buildStep2Rate(strip: EcgGeneratedStrip): EcgGuidedStep {
     stepNumber: 2,
     key: 'rate',
     titleEn: 'Heart Rate & Formula',
-    titleAr: 'حساب معدل القلب والمعادلة',
+    titleAr: '2. ما معدل نبض القلب؟',
     lookAtLeads: 'Rhythm II (Use Calipers)',
     needsCalipers: true,
-    questionEn: 'Step 2 — Measure the ventricular rate and choose the valid formula:',
+    questionEn: '2. What is the heart rate?',
     doctorRuleEn:
       'Regular rhythm: 1500 ÷ small boxes (mm) or 300 ÷ large boxes between R-R. Irregular rhythm: Count QRS complexes in 6 seconds (30 large boxes) × 10. Normal adult HR = 60–100 bpm.',
     doctorRuleAr:
@@ -366,10 +366,10 @@ function buildStep3Rhythm(strip: EcgGeneratedStrip): EcgGuidedStep {
     stepNumber: 3,
     key: 'rhythm',
     titleEn: 'Rhythm & Regularity',
-    titleAr: 'النظم والانتظام',
+    titleAr: '3. ما نوع النظم وانتظامه؟',
     lookAtLeads: 'Rhythm II Strip',
     needsCalipers: true,
-    questionEn: 'Step 3 — Assess R-R regularity and rhythm origin on the long Rhythm II strip:',
+    questionEn: '3. What is the rhythm?',
     doctorRuleEn:
       'March out consecutive R-R intervals along Rhythm II: Regular vs. Regularly Irregular (pauses/ectopy/Wenckebach) vs. Irregularly Irregular (AFib). Then ask: is it sinus?',
     doctorRuleAr:
@@ -509,10 +509,10 @@ function buildStep4PWaveAndPr(strip: EcgGeneratedStrip): EcgGuidedStep {
     stepNumber: 4,
     key: 'p_pr',
     titleEn: 'P Wave & PR Interval',
-    titleAr: 'الموجة P ومسافة PR',
+    titleAr: '4. ما حالة الموجة P وفترة PR؟',
     lookAtLeads: 'Lead II & V1',
     needsCalipers: true,
-    questionEn: 'Step 4 — Evaluate P-wave morphology, P-to-QRS relationship, and PR interval:',
+    questionEn: '4. What are the P wave & PR interval?',
     doctorRuleEn:
       'Ask 3 questions in Lead II: (1) Are P waves present and upright? (2) Is every P followed by a QRS (1:1)? (3) Is PR 120–200 ms (3–5 small boxes)?',
     doctorRuleAr:
@@ -619,10 +619,10 @@ function buildStep5QrsAndAxis(strip: EcgGeneratedStrip): EcgGuidedStep {
     stepNumber: 5,
     key: 'qrs_axis',
     titleEn: 'QRS Complex, Voltage & Axis',
-    titleAr: 'عرض QRS والمحور الكهربائي',
+    titleAr: '5. ما عرض QRS والمحور الكهربائي؟',
     lookAtLeads: 'Lead I, aVF, V1 & V6',
     needsCalipers: true,
-    questionEn: 'Step 5 — Measure QRS duration (< 120 vs ≥ 120 ms) and determine the electrical axis:',
+    questionEn: '5. What are the QRS complex & electrical axis?',
     doctorRuleEn:
       'Normal QRS < 120 ms (< 3 small boxes). Axis quick-check: I(+) & aVF(+) = Normal; I(+) & aVF(−) = Left Axis; I(−) & aVF(+) = Right Axis. If wide QRS, check V1 & V6 for RBBB vs LBBB vs VT.',
     doctorRuleAr:
@@ -738,10 +738,10 @@ function buildStep6StTAndQt(strip: EcgGeneratedStrip): EcgGuidedStep {
     stepNumber: 6,
     key: 'st_t_qt',
     titleEn: 'ST Segment, T Wave, QT & U-Wave',
-    titleAr: 'قطعة ST وموجة T ومسافة QT',
+    titleAr: '6. ما حالة قطعة ST وموجة T وموجة U؟',
     lookAtLeads: 'V1–V6, II, III, aVF, I, aVL',
     needsCalipers: false,
-    questionEn: 'Step 6 — Inspect the J-point/ST segment, T-wave morphology, and territory:',
+    questionEn: '6. What are the ST segment, T wave & U wave?',
     doctorRuleEn:
       'Compare the J-point to the TP baseline in contiguous leads: Anterior (V1–V4 = LAD), Inferior (II/III/aVF = RCA), Lateral (I/aVL/V5–V6 = LCx). Check reciprocal depression vs. diffuse concave pericarditis vs. peaked/flat T waves.',
     doctorRuleAr:
@@ -802,10 +802,10 @@ function buildStep7Diagnosis(strip: EcgGeneratedStrip): EcgGuidedStep {
     stepNumber: 7,
     key: 'diagnosis',
     titleEn: 'Final Clinical Diagnosis',
-    titleAr: 'التشخيص النهائي وصياغة التقرير',
+    titleAr: '7. ما التشخيص النهائي؟',
     lookAtLeads: 'All 12 Leads Integrated',
     needsCalipers: false,
-    questionEn: 'Step 7 — Synthesize Steps 1–6 into the final exam diagnosis:',
+    questionEn: '7. What is the final diagnosis?',
     doctorRuleEn:
       'Combine Rate + Rhythm + P/PR + QRS/Axis + ST-T into one cohesive clinical impression. Never jump to the diagnosis before verifying all 6 steps.',
     doctorRuleAr:

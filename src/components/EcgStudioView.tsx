@@ -2188,18 +2188,21 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
               {grid12Result?.ok && grid12Result.synthesis?.lowResWarning && (
                 <div className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3 py-2 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                  Thumbnail / Estimated Scale: دقة الصورة منخفضة أو الشبكة تقديرية — تم كبح استدعاءات Wide QRS و BBB و Bradycardia الحساسة للزمن؛ ارفع صورة أعلى دقة للحصول على قياس دقيق.
+                  {practicalArabic
+                    ? 'Thumbnail / Estimated Scale: دقة الصورة منخفضة أو الشبكة تقديرية — تم كبح استدعاءات Wide QRS و BBB و Bradycardia الحساسة للزمن؛ ارفع صورة أعلى دقة للحصول على قياس دقيق.'
+                    : 'Thumbnail / Estimated Scale: Low image resolution or estimated grid — timing-sensitive Wide QRS, BBB & Bradycardia calls are suppressed; upload a higher-resolution image for exact intervals.'}
                 </div>
               )}
 
               {(() => {
                 const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
-                const displayHr = syn12 ? syn12.consensusHr : analysis.heartRateBpm;
-                const displayPr = syn12 ? syn12.consensusPr : analysis.prMs;
-                const displayQrs = syn12 ? syn12.consensusQrs : analysis.qrsMs;
-                const displayQtc = syn12 ? syn12.consensusQtcF : (analysis.qtcFMs || analysis.qtcMs || 0);
+                const kpiSuppressed = Boolean(syn12 ? syn12.suppressMetrics : analysis.suppressMetrics);
+                const displayHr = kpiSuppressed ? 0 : ((syn12?.consensusHr || 0) || analysis.heartRateBpm || 0);
+                const displayPr = kpiSuppressed ? 0 : (syn12 ? syn12.consensusPr : (analysis.prMs || 0));
+                const displayQrs = kpiSuppressed ? 0 : ((syn12?.consensusQrs || 0) || analysis.qrsMs || 0);
+                const displayQtc = kpiSuppressed ? 0 : ((syn12?.consensusQtcF || 0) || analysis.qtcFMs || analysis.qtcMs || 0);
                 const displayQtcLabel = syn12 ? 'QTcF' : (analysis.qtcFMs ? 'QTcF' : 'QTc');
-                const displaySt = syn12 ? syn12.consensusStMm : analysis.stDeviationMm;
+                const displaySt = kpiSuppressed ? null : (syn12 ? syn12.consensusStMm : analysis.stDeviationMm);
                 return (
                   <div className="grid grid-cols-5 gap-1">
                     <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
@@ -2229,7 +2232,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-1 py-2 text-center">
                       <div className="text-[9px] text-slate-400 font-bold">ST mm</div>
                       <div className="text-[11px] font-mono font-black text-amber-600 dark:text-amber-400">
-                        {displaySt >= 0 ? `+${Number(displaySt).toFixed(1)}` : Number(displaySt).toFixed(1)}
+                        {displaySt === null || !Number.isFinite(Number(displaySt)) ? '--' : (Number(displaySt) >= 0 ? `+${Number(displaySt).toFixed(1)}` : Number(displaySt).toFixed(1))}
                       </div>
                     </div>
                   </div>

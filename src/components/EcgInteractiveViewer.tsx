@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Ruler, Eye, EyeOff, RotateCcw, Maximize2, X, ArrowLeft } from 'lucide-react';
+import { Ruler, Eye, EyeOff, RotateCcw, Maximize2, X, ArrowLeft, Download, Check, Monitor, FileText } from 'lucide-react';
 import type { EcgGeneratedStrip, EcgLeadTrace } from '../services/ecgGeneratorService';
 import { BACK_PRIORITY, useAndroidBackHandler } from '../utils/androidBackManager';
+import { prepareAndDownloadFile } from '../utils/downloadHelper';
 
 interface EcgInteractiveViewerProps {
   strip: EcgGeneratedStrip;
@@ -35,6 +36,9 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const [hideCalc, setHideCalc] = useState(hideAutoCalcInExam);
   const [fullscreenLandscape, setFullscreenLandscape] = useState(false);
   const [focusedLead, setFocusedLead] = useState<FocusedLeadBox | null>(null);
+  const [paperTheme, setPaperTheme] = useState<'hospital' | 'monitor'>('hospital');
+  const [downloadingHd, setDownloadingHd] = useState(false);
+  const [downloadedOk, setDownloadedOk] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 390,
     h: typeof window !== 'undefined' ? window.innerHeight : 844
@@ -389,6 +393,112 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   const gridIdLarge = `ecg-gl-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
   const pinScaleFactor = Math.max(0.35, Math.min(1, activeViewBox.w / 220));
 
+  const isHospitalPaper = paperTheme === 'hospital';
+
+  const handleDownloadHdPng = async () => {
+    if (downloadingHd) return;
+    setDownloadingHd(true);
+    try {
+      const headerMm = 11;
+      const footerMm = 6;
+      const totalW = strip.widthMm;
+      const totalH = strip.heightMm + headerMm + footerMm;
+      const pxPerMm = strip.layout === '12lead' ? 14 : 18; // ~3640px wide Ultra-HD 300+ DPI thermal paper
+      const cw = Math.round(totalW * pxPerMm);
+      const ch = Math.round(totalH * pxPerMm);
+      const speedVal = strip.paperSpeedMmPerSec || 25;
+      const titleSafe = (strip.condition?.nameEn || '12-Lead ECG').replace(/[<>&"]/g, '');
+      const hrText = strip.heartRateBpm ? `HR: ${strip.heartRateBpm} bpm` : '';
+
+      const ticksSvg = strip.layout === '12lead'
+        ? [1, 2, 3].map((c) => {
+            const x = 10 + c * colWidthMm;
+            return Array.from({ length: Math.min(3, numRows) }, (_, r) => {
+              const yMid = headerMm + r * rowHeightMm + rowHeightMm * 0.56;
+              return `<line x1="${x.toFixed(2)}" y1="${(yMid - 2.4).toFixed(2)}" x2="${x.toFixed(2)}" y2="${(yMid + 2.4).toFixed(2)}" stroke="#111827" stroke-width="0.38"/>`;
+            }).join('');
+          }).join('')
+        : '';
+
+      const leadsSvg = strip.leads.map((lead) => {
+        const lx = lead.gridCol <= 0 ? 11.5 : 10 + lead.gridCol * colWidthMm + 1.5;
+        const ly = lead.gridRow * rowHeightMm + 4.3;
+        return `<text x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" font-size="${strip.layout === '12lead' ? '3.3' : '3.2'}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">${lead.leadName}</text>` +
+          `<path d="${lead.pathD}" fill="none" stroke="#0b0f14" stroke-width="0.46" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }).join('');
+
+      const marginDots = Array.from({ length: Math.floor(totalW / 5) + 1 }, (_, i) => {
+        const x = i * 5;
+        return `<line x1="${x}" y1="${headerMm}" x2="${x}" y2="${headerMm + 1.1}" stroke="#b91c1c" stroke-width="0.18"/>` +
+          `<line x1="${x}" y1="${headerMm + strip.heightMm - 1.1}" x2="${x}" y2="${headerMm + strip.heightMm}" stroke="#b91c1c" stroke-width="0.18"/>`;
+      }).join('');
+
+      const svgDoc = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}" viewBox="0 0 ${totalW} ${totalH}">
+  <defs>
+    <pattern id="ecgSmall" width="1" height="1" patternUnits="userSpaceOnUse">
+      <path d="M 1 0 L 0 0 0 1" fill="none" stroke="#f3b8bc" stroke-width="0.11"/>
+    </pattern>
+    <pattern id="ecgLarge" width="5" height="5" patternUnits="userSpaceOnUse">
+      <rect width="5" height="5" fill="url(#ecgSmall)"/>
+      <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#de6b73" stroke-width="0.24"/>
+    </pattern>
+  </defs>
+  <rect x="0" y="0" width="${totalW}" height="${totalH}" fill="#fff7f5"/>
+  <rect x="0" y="${headerMm}" width="${totalW}" height="${strip.heightMm}" fill="url(#ecgLarge)"/>
+  <line x1="0" y1="${headerMm}" x2="${totalW}" y2="${headerMm}" stroke="#d95b63" stroke-width="0.3"/>
+  <line x1="0" y1="${headerMm + strip.heightMm}" x2="${totalW}" y2="${headerMm + strip.heightMm}" stroke="#d95b63" stroke-width="0.3"/>
+  ${marginDots}
+  <text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG</text>
+  <text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#374151">${speedVal} mm/s   10 mm/mV   0.05–150 Hz   AC 50 Hz</text>
+  <text x="${(totalW - 3).toFixed(1)}" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" fill="#111827">${hrText}</text>
+  <text x="${(totalW - 3).toFixed(1)}" y="8.4" text-anchor="end" font-size="2.4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">Standard Calibration: 10 mm = 1 mV  |  5 mm = 0.20 s</text>
+  <g transform="translate(0, ${headerMm})">
+    ${leadsSvg}
+  </g>
+  ${ticksSvg}
+  <text x="3" y="${(totalH - 2.0).toFixed(1)}" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">UMEDT Medical ECG Paper • ${speedVal} mm/s • 10 mm/mV • 300 DPI Vector Render</text>
+  <text x="${(totalW - 3).toFixed(1)}" y="${(totalH - 2.0).toFixed(1)}" text-anchor="end" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">${strip.layout === '12lead' ? '4x3 + Rhythm II' : 'Lead II Rhythm Strip'}</text>
+</svg>`;
+
+      const svgBlob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = (err) => reject(err);
+        img.src = svgUrl;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D unavailable');
+      ctx.fillStyle = '#fff7f5';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+      URL.revokeObjectURL(svgUrl);
+
+      const pngBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (!pngBlob) throw new Error('PNG export failed');
+      const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+      const slug = titleSafe.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'ecg';
+      await prepareAndDownloadFile({
+        filename: `UMEDT-ECG-${slug}-HD.png`,
+        content: pngBytes,
+        mime: 'image/png'
+      });
+      setDownloadedOk(true);
+      setTimeout(() => setDownloadedOk(false), 2200);
+    } catch {
+      // ignore export failure silently
+    } finally {
+      setDownloadingHd(false);
+    }
+  };
+
   const renderEcgSvg = () => (
     <div
       ref={containerRef}
@@ -422,8 +532,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
               <path
                 d="M 1 0 L 0 0 0 1"
                 fill="none"
-                className="stroke-rose-300/55 dark:stroke-rose-900/50"
-                strokeWidth="0.09"
+                stroke={isHospitalPaper ? '#f3b8bc' : '#4c0519'}
+                strokeWidth="0.11"
               />
             </pattern>
             <pattern id={gridIdLarge} width="5" height="5" patternUnits="userSpaceOnUse">
@@ -431,31 +541,38 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
               <path
                 d="M 5 0 L 0 0 0 5"
                 fill="none"
-                className="stroke-rose-400/75 dark:stroke-rose-800/75"
-                strokeWidth="0.2"
+                stroke={isHospitalPaper ? '#de6b73' : '#881337'}
+                strokeWidth="0.24"
               />
             </pattern>
           </defs>
 
-          {/* Standard 25 mm/s ECG Grid */}
+          {/* Authentic Thermal Paper Base + 1mm/5mm Clinical Grid */}
+          <rect x="0" y="0" width={strip.widthMm} height={strip.heightMm} fill={isHospitalPaper ? '#fff7f5' : '#120b0d'} />
           <rect x="0" y="0" width={strip.widthMm} height={strip.heightMm} fill={`url(#${gridIdLarge})`} />
 
-          {/* 12-Lead Column & Row Separators */}
+          {/* Authentic GE/Philips Column Transition Ticks & Rhythm Divider */}
           {strip.layout === '12lead' && (
             <g>
               {[1, 2, 3].map((c) => {
                 const x = 10 + c * colWidthMm;
                 return (
-                  <line
-                    key={`col-${c}`}
-                    x1={x}
-                    y1={0}
-                    x2={x}
-                    y2={rowHeightMm * Math.min(3, numRows)}
-                    className="stroke-rose-500/45"
-                    strokeWidth="0.3"
-                    strokeDasharray="1.5 1.2"
-                  />
+                  <g key={`col-${c}`}>
+                    {Array.from({ length: Math.min(3, numRows) }, (_, r) => {
+                      const yMid = r * rowHeightMm + rowHeightMm * 0.56;
+                      return (
+                        <line
+                          key={`tick-${c}-${r}`}
+                          x1={x}
+                          y1={yMid - 2.3}
+                          x2={x}
+                          y2={yMid + 2.3}
+                          stroke={isHospitalPaper ? '#111827' : '#fda4af'}
+                          strokeWidth="0.38"
+                        />
+                      );
+                    })}
+                  </g>
                 );
               })}
               {numRows >= 4 && (
@@ -464,8 +581,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                   y1={rowHeightMm * 3}
                   x2={strip.widthMm}
                   y2={rowHeightMm * 3}
-                  className="stroke-rose-500/55"
-                  strokeWidth="0.35"
+                  stroke={isHospitalPaper ? '#d95b63' : '#9f1239'}
+                  strokeWidth="0.28"
                 />
               )}
             </g>
@@ -519,15 +636,17 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                   y={labelY}
                   fontSize={focusedLead ? '2.4' : strip.layout === '12lead' ? '3.3' : '3.2'}
                   fontWeight="800"
-                  className="fill-slate-900/90 dark:fill-rose-200/95 font-mono pointer-events-none"
+                  fill={isHospitalPaper ? '#111827' : '#fecdd3'}
+                  className="font-mono pointer-events-none"
                 >
                   {lead.leadName}
                 </text>
                 <path
                   d={lead.pathD}
                   fill="none"
-                  className="stroke-slate-950 dark:stroke-emerald-300 pointer-events-none"
-                  strokeWidth={focusedLead ? '0.34' : strip.layout === '12lead' ? '0.5' : '0.48'}
+                  stroke={isHospitalPaper ? '#0b0f14' : '#34d399'}
+                  className="pointer-events-none"
+                  strokeWidth={focusedLead ? '0.34' : strip.layout === '12lead' ? '0.48' : '0.46'}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -622,6 +741,30 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
             {hideCalc ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
           </button>
         )}
+        <button
+          type="button"
+          onClick={handleDownloadHdPng}
+          disabled={downloadingHd}
+          title="Download Ultra-HD ECG Paper (PNG)"
+          aria-label="Download Ultra-HD ECG Paper"
+          className={`h-7 px-2 rounded-lg flex items-center gap-1 text-[10px] font-extrabold transition-colors ${
+            downloadedOk
+              ? 'bg-emerald-600 text-white'
+              : 'text-rose-700 dark:text-rose-300 hover:bg-rose-200/60 dark:hover:bg-rose-900/40'
+          }`}
+        >
+          {downloadedOk ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+          <span className="hidden sm:inline">{downloadedOk ? 'Saved' : 'HD'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPaperTheme((t) => (t === 'hospital' ? 'monitor' : 'hospital'))}
+          title={isHospitalPaper ? 'Switch to Dark Monitor' : 'Switch to Hospital Paper'}
+          aria-label="Toggle ECG Paper Theme"
+          className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-700 dark:text-rose-300 hover:bg-rose-200/60 dark:hover:bg-rose-900/40"
+        >
+          {isHospitalPaper ? <Monitor className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
+        </button>
         <button
           type="button"
           onClick={() => setCalipersActive((v) => !v)}
@@ -720,10 +863,23 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   }
 
   return (
-    <div className="rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-[#fff7f7] dark:bg-[#120b0d] overflow-hidden shadow-xs select-none">
+    <div className={`rounded-2xl border overflow-hidden shadow-xs select-none ${
+      isHospitalPaper
+        ? 'border-rose-300/90 bg-[#fff7f5]'
+        : 'border-rose-900/60 bg-[#120b0d]'
+    }`}>
       {toolbar}
       {caliperBar}
       {renderEcgSvg()}
+      {isHospitalPaper && (
+        <div
+          dir="ltr"
+          className="flex items-center justify-between px-2.5 py-1 bg-[#fff1ee] border-t border-rose-200/80 text-[9px] font-mono font-bold text-slate-600"
+        >
+          <span>{paperSpeed} mm/s • 10 mm/mV • 0.05–150 Hz</span>
+          <span>{strip.layout === '12lead' ? '12-Lead • 4×3 + Rhythm II' : 'Lead II'}</span>
+        </div>
+      )}
     </div>
   );
 };
