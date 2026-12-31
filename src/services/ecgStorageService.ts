@@ -404,6 +404,13 @@ export function parseImportedEcgJson(
 
       const caseGroupName = String(raw?.importGroupName || sharedGroupName || '').trim() || undefined;
       const caseGroupId = String(raw?.importGroupId || (caseGroupName ? sharedGroupId : '') || '').trim() || undefined;
+      const rawLayoutStr = String(raw?.layout || raw?.digitizedLayout || '').trim().toLowerCase();
+      const digitizedLayout: '12lead' | 'rhythm_ii' | undefined =
+        rawLayoutStr === 'rhythm_ii' || rawLayoutStr === 'single' || rawLayoutStr === 'single_lead' || rawLayoutStr === 'strip'
+          ? 'rhythm_ii'
+          : rawLayoutStr === '12lead' || rawLayoutStr === '12-lead'
+            ? '12lead'
+            : undefined;
 
       cases.push({
         id: String(raw?.id || `ecg-imp-${Date.now()}-${idx}`),
@@ -411,6 +418,7 @@ export function parseImportedEcgJson(
         titleAr,
         source: 'imported_json',
         conditionId: validatedCondId,
+        digitizedLayout,
         overrideHr: typeof raw?.heartRateBpm === 'number' ? raw.heartRateBpm : undefined,
         imageDataUrl: typeof raw?.imageDataUrl === 'string' ? raw.imageDataUrl : undefined,
         patientInfo: typeof raw?.patientInfo === 'string' ? raw.patientInfo.trim() : undefined,

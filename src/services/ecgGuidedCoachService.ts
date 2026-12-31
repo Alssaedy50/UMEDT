@@ -888,6 +888,7 @@ export function buildEcgGuidedSession(
     atlasTitleEn?: string;
     actionTag?: string;
     paperSpeedMmPerSec?: 25 | 50;
+    layout?: '12lead' | 'rhythm_ii';
   }
 ): EcgGuidedSession {
   const targetCond =
@@ -896,7 +897,7 @@ export function buildEcgGuidedSession(
     ECG_CONDITIONS[0];
 
   const strip = generateEcgStrip(targetCond.id, {
-    layout: '12lead',
+    layout: options?.layout || '12lead',
     paperSpeedMmPerSec: options?.paperSpeedMmPerSec,
     overrideHr: options?.overrideHr,
     overridePrMs: options?.overridePrMs,
@@ -1171,6 +1172,7 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
       patientInfo: savedCase.patientInfo,
       atlasTitleEn: savedCase.titleEn,
       paperSpeedMmPerSec: savedCase.paperSpeedMmPerSec === 50 ? 50 : 25,
+      layout: savedCase.digitizedLayout === 'rhythm_ii' ? 'rhythm_ii' : '12lead',
       sourceLabel: savedCase.inTrainingBank
         ? `Bank • ${savedCase.titleEn}`
         : `Imported • ${savedCase.titleEn}`
@@ -1201,7 +1203,7 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
   const diagLabel = savedCase.titleEn || savedCase.titleAr || 'Imported ECG Case';
 
   const baseStrip = generateEcgStrip('nsr', {
-    layout: '12lead',
+    layout: savedCase.digitizedLayout === 'rhythm_ii' ? 'rhythm_ii' : '12lead',
     paperSpeedMmPerSec: speed,
     overrideHr: hr > 0 ? hr : 75,
     overridePrMs: pr > 0 ? pr : 160,

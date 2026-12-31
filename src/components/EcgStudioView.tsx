@@ -308,7 +308,7 @@ function buildStripForSavedCase(saved: SavedEcgCase) {
   }
   if (saved.conditionId) {
     return generateEcgStrip(saved.conditionId, {
-      layout: '12lead',
+      layout: saved.digitizedLayout === 'rhythm_ii' ? 'rhythm_ii' : '12lead',
       overrideHr: saved.overrideHr || saved.heartRateBpm,
       overridePrMs: saved.prMs,
       overrideQrsMs: saved.qrsMs,
@@ -2422,19 +2422,37 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
               )}
 
               {grid12Result?.ok && grid12Result.synthesis?.lowResWarning && (
-                <div className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3 py-2 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                  {practicalArabic
-                    ? 'Thumbnail / Estimated Scale: دقة الصورة منخفضة أو الشبكة تقديرية — تم كبح استدعاءات Wide QRS و BBB و Bradycardia الحساسة للزمن؛ ارفع صورة أعلى دقة للحصول على قياس دقيق.'
-                    : 'Thumbnail / Estimated Scale: Low image resolution or estimated grid — timing-sensitive Wide QRS, BBB & Bradycardia calls are suppressed; upload a higher-resolution image for exact intervals.'}
+                <div className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3 py-2 text-[11px] font-bold text-amber-700 dark:text-amber-300 space-y-2">
+                  <div>
+                    {practicalArabic
+                      ? 'Thumbnail / Estimated Scale: دقة الصورة منخفضة أو الشبكة تقديرية — تم كبح قياسات PR و QRS و Wide QRS و BBB الحساسة للزمن؛ ارفع صورة أعلى دقة أو بدّل لوضع الشريط المفرد.'
+                      : 'Thumbnail / Estimated Scale: Low image resolution or estimated grid — timing-sensitive PR, QRS, Wide QRS & BBB calls are suppressed; upload a higher-resolution image or crop a single strip.'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setScanLayoutMode('single');
+                      setUseCustomCrop(true);
+                      setCropTopPct(20);
+                      setCropBottomPct(80);
+                      setCropLeftPct(2);
+                      setCropRightPct(98);
+                      setScannerDisplayMode('crop');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-extrabold shadow-sm"
+                  >
+                    Switch to Single Strip &amp; Crop
+                  </button>
                 </div>
               )}
 
               {(() => {
                 const syn12 = grid12Result?.ok ? grid12Result.synthesis : null;
                 const kpiSuppressed = Boolean(syn12 ? syn12.suppressMetrics : analysis.suppressMetrics);
+                const timingAbstained = Boolean(syn12?.lowResWarning || syn12?.abstentionRecommended);
                 const displayHr = kpiSuppressed ? 0 : ((syn12?.consensusHr || 0) || analysis.heartRateBpm || 0);
-                const displayPr = kpiSuppressed ? 0 : (syn12 ? syn12.consensusPr : (analysis.prMs || 0));
-                const displayQrs = kpiSuppressed ? 0 : ((syn12?.consensusQrs || 0) || analysis.qrsMs || 0);
+                const displayPr = kpiSuppressed || timingAbstained ? 0 : (syn12 ? syn12.consensusPr : (analysis.prMs || 0));
+                const displayQrs = kpiSuppressed || timingAbstained ? 0 : ((syn12?.consensusQrs || 0) || analysis.qrsMs || 0);
                 const displayQtc = kpiSuppressed ? 0 : ((syn12?.consensusQtcF || 0) || analysis.qtcFMs || analysis.qtcMs || 0);
                 const displayQtcLabel = syn12 ? 'QTcF' : (analysis.qtcFMs ? 'QTcF' : 'QTc');
                 const displaySt = kpiSuppressed ? null : (syn12 ? syn12.consensusStMm : analysis.stDeviationMm);
@@ -2627,9 +2645,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       </span>
                     </div>
                     <div className="space-y-1.5">
-                      {activeDiffs.slice(0, 3).map((diffObj) => {
+                      {activeDiffs.slice(0, 3).map((diffObj, diffIdx) => {
                         const cond = ECG_CONDITIONS.find((c) => c.id === diffObj.id);
-                        if (!cond) return null;
+                        const rawDiffLabel = 'label' in diffObj && typeof diffObj.label === 'string' ? diffObj.label : '';
+                        const diffLabel = rawDiffLabel || cond?.nameEn || '';
+                        if (!diffLabel) return null;
+                        const rawDiffSubtitle = 'subtitle' in diffObj && typeof diffObj.subtitle === 'string' ? diffObj.subtitle : '';
+                        const diffSubtitle = rawDiffSubtitle || cond?.subtitleEn || '';
                         const tier = diffObj.tier;
                         const badgeLabel = tier === 'strong' ? 'Strong Match' : tier === 'consider' ? 'Consider' : 'Rule Out';
                         const badgeCls =
@@ -2640,7 +2662,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
                         return (
                           <div
-                            key={diffObj.id}
+                            key={`${diffObj.id}-${diffIdx}`}
                             className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-2 flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
@@ -2649,12 +2671,14 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                                   {badgeLabel}
                                 </span>
                                 <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                                  {cond.nameEn}
+                                  {diffLabel}
                                 </span>
                               </div>
-                              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                {cond.subtitleEn}
-                              </p>
+                              {diffSubtitle && (
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                  {diffSubtitle}
+                                </p>
+                              )}
                             </div>
                             <button
                               type="button"

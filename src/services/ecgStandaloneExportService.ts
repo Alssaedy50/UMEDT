@@ -231,7 +231,7 @@ function prepareCasePayload(
     }));
   } else if (c.conditionId) {
     const strip = generateEcgStrip(c.conditionId, {
-      layout: '12lead',
+      layout: c.digitizedLayout === 'rhythm_ii' ? 'rhythm_ii' : '12lead',
       overrideHr: c.overrideHr || c.heartRateBpm,
       overridePrMs: c.prMs,
       overrideQrsMs: c.qrsMs,

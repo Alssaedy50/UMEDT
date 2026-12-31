@@ -2775,6 +2775,7 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   const avgQuality = qualityVals.length > 0 ? qualityVals.reduce((a, b) => a + b, 0) / qualityVals.length : 100;
   const clippedRatio = valid.length > 0 ? valid.filter((l) => l.clippedEdge).length / valid.length : 0;
   const abstentionRecommended = lowResWarning || (valid.length >= 4 && clippedRatio >= 0.5) || (qualityVals.length >= 3 && avgQuality < 55);
+  const severeAbstention = abstentionRecommended && (lowResWarning || (valid.length >= 4 && clippedRatio >= 0.5) || (qualityVals.length >= 3 && avgQuality < 55));
 
   // v3.3.1 Multi-lead Consensus Gate for V-Fib / Torsades:
   // Never let a single clipped, low-quality, or tombstone-ST lead hijack a 12-lead ECG into V-Fib/Torsades!
@@ -2839,11 +2840,16 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   let consensusQtcF = suppressMetrics ? 0 : Math.round(medianOf(qtcList));
   const prList = valid.filter((l) => !l.clippedEdge && l.prMs > 0).map((l) => l.prMs);
   let consensusPr = suppressMetrics ? 0 : Math.round(medianOf(prList));
+  if (lowResWarning || severeAbstention) {
+    consensusPr = 0;
+    consensusQrs = 0;
+  }
 
   const irregLeads = valid.filter((l) => !l.isRegular).length;
-  const consensusRegular = rhythmHasValidRate && rhythmII ? rhythmII.isRegular : irregLeads < Math.ceil(valid.length * 0.5);
   const rrCvList = valid.filter((l) => l.heartRateBpm > 0).map((l) => l.rrCvPercent);
   const consensusRrCvPercent = rhythmHasValidRate && rhythmII ? rhythmII.rrCvPercent : round1(medianOf(rrCvList));
+  const baseRegular = rhythmHasValidRate && rhythmII ? rhythmII.isRegular : irregLeads < Math.ceil(valid.length * 0.5);
+  const consensusRegular = baseRegular && consensusRrCvPercent < 12.0;
   const avgP = valid.length > 0 ? valid.reduce((s, l) => s + l.pWaveRatio, 0) / valid.length : 0;
   const globalP = rhythmHasValidRate && rhythmII ? rhythmII.pWaveRatio : avgP;
   const maxFlutter = Math.max(0, ...valid.map((l) => l.flutterScore ?? 0));
@@ -3251,7 +3257,7 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
   const antQ = ['V1', 'V2', 'V3', 'V4'].filter((n) => byName.get(n)?.hasPathologicalQ);
   const infQ = ['II', 'III', 'aVF'].filter((n) => byName.get(n)?.hasPathologicalQ);
   const latQ = ['I', 'aVL', 'V5', 'V6'].filter((n) => byName.get(n)?.hasPathologicalQ);
-  const suppressPseudoQ = suppressMetrics || isVtach || bundleBranch === 'lbbb' || hasWpwPattern || hasPacedRhythm;
+  const suppressPseudoQ = suppressMetrics || lowResWarning || abstentionRecommended || isVtach || bundleBranch === 'lbbb' || hasWpwPattern || hasPacedRhythm;
   const oldMiTerritory = suppressPseudoQ
     ? ''
     : antQ.length >= 2
@@ -3623,8 +3629,11 @@ export function synthesize12LeadFindings(leads: EcgLeadForSynthesis[], resnet1D?
     );
   }
 
-  if (abstentionRecommended && !lowResWarning && !isVfib && !isTorsades && !isVtach && !isChb) {
-    bullets.push(`Low signal/image quality detected (avg ${Math.round(avgQuality)}%) — recapture a clearer, well-lit photo before relying on this reading.`);
+  if (severeAbstention && !isVfib && !isTorsades && !isVtach && !isChb) {
+    bullets.push(`Abstention gate active (quality ${Math.round(avgQuality)}%, lowRes=${lowResWarning}) — recapture a clearer photo or switch to Single Strip & Crop before relying on timing/Q-wave calls.`);
+    if (lowResWarning) {
+      primaryConclusion = 'Low-Resolution / Uncalibrated ECG — Recapture or Crop Single Strip';
+    }
   }
 
   return {

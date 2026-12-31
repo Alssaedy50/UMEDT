@@ -876,6 +876,82 @@ function run() {
     }
   }
 
+  // Test #22 (v3.5.8): Regularity vs CV gate, severeAbstention suppression, and single-lead rhythm_ii JSON support
+  {
+    const mkLead = (name: string, overrides: Record<string, any> = {}) => ({
+      ok: true,
+      leadName: name,
+      heartRateBpm: 76,
+      isRegular: true,
+      rrCvPercent: 46.3,
+      prMs: 165,
+      qrsMs: 118,
+      qtcMs: 420,
+      qtcFMs: 420,
+      stDeviationMm: 0,
+      pWaveRatio: 0.75,
+      rPeaksCount: 4,
+      signalQualityPercent: 80,
+      clippedEdge: false,
+      pxPerMm: 4.0,
+      gridCalibrated: true,
+      hasPathologicalQ: false,
+      qrsNetMm: 5,
+      ...overrides
+    });
+
+    const highCvLeads = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'Rhythm II'].map((n) =>
+      mkLead(n, { isRegular: true, rrCvPercent: 46.3 })
+    );
+    const highCvSyn = synthesize12LeadFindings(highCvLeads as any);
+
+    const lowResLeads = ['I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map((n) =>
+      mkLead(n, {
+        isRegular: true,
+        rrCvPercent: 3.0,
+        pxPerMm: 1.2,
+        gridCalibrated: false,
+        signalQualityPercent: 42,
+        hasPathologicalQ: ['V1', 'V2', 'V3'].includes(n)
+      })
+    );
+    const lowResSyn = synthesize12LeadFindings(lowResLeads as any);
+
+    const impRes = parseImportedEcgJson(
+      JSON.stringify({
+        titleEn: 'Single Strip Test',
+        titleAr: 'اختبار شريط أحادي',
+        conditionId: 'nsr',
+        layout: 'rhythm_ii',
+        heartRateBpm: 72
+      })
+    );
+    const impCase = impRes.cases[0];
+    const singleSess = impCase ? buildEcgGuidedSessionFromBankCase(impCase) : null;
+    const singleHtml = impCase ? buildStandaloneEcgHtml([impCase], 'Single Test') : '';
+
+    const cvGateOk = highCvSyn.consensusRegular === false && highCvSyn.consensusRrCvPercent >= 12.0;
+    const abstentionOk =
+      Boolean(lowResSyn.lowResWarning) &&
+      Boolean(lowResSyn.abstentionRecommended) &&
+      lowResSyn.consensusPr === 0 &&
+      lowResSyn.consensusQrs === 0 &&
+      !/old \/ prior/i.test(lowResSyn.primaryConclusion);
+    const singleLeadOk =
+      impCase?.digitizedLayout === 'rhythm_ii' &&
+      singleSess?.strip.layout === 'rhythm_ii' &&
+      singleSess?.strip.leads.length === 1 &&
+      singleHtml.includes('"layout":"rhythm_ii"');
+
+    if (!cvGateOk || !abstentionOk || !singleLeadOk) {
+      failures.push(
+        `v3.5.8 Test #22 failed: cvGateOk=${cvGateOk} (reg=${highCvSyn.consensusRegular}, cv=${highCvSyn.consensusRrCvPercent}), abstentionOk=${abstentionOk} (pr=${lowResSyn.consensusPr}, qrs=${lowResSyn.consensusQrs}, concl="${lowResSyn.primaryConclusion}"), singleLeadOk=${singleLeadOk} (layout=${singleSess?.strip.layout}, leads=${singleSess?.strip.leads.length})`
+      );
+    } else {
+      console.log('PASS | Test #22 v3.5.8 (CV regularity gate, severeAbstention PR/QRS/Q-wave suppression, rhythm_ii JSON/Coach)');
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);
