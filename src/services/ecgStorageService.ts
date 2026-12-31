@@ -555,7 +555,8 @@ Exact JSON Schema:
       "isRegular": true,
       "axisLabel": "Normal Axis (-30 to +90 deg)",
       "stDeviationMm": 0,
-      "uWaveNote": "Absent (normal) — or Present (Hypokalemia / Hyperthyroidism)",
+      "layout": "12lead",
+      "uWaveNote": "Absent (normal) — or Present in V2-V4 (Hypokalemia / Hypomagnesemia / Bradycardia)",
       "perLead": {
         "I":   { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
         "II":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Upright sinus P", "findingAr": "موجة P طبيعية" },

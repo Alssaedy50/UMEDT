@@ -880,6 +880,7 @@ export function buildEcgGuidedSession(
     overrideAxisLabel?: string;
     overrideQtcMs?: number;
     pacerSpike?: boolean;
+    multifocalP?: boolean;
     perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
     sourceLabel?: string;
     seed?: number;
@@ -905,6 +906,7 @@ export function buildEcgGuidedSession(
     overrideAxisLabel: options?.overrideAxisLabel,
     overrideQtcMs: options?.overrideQtcMs,
     pacerSpike: options?.pacerSpike,
+    multifocalP: options?.multifocalP,
     perLeadOverrides: options?.perLeadOverrides,
     seed: options?.seed
   });
@@ -1032,7 +1034,7 @@ export function buildEcgGuidedSession(
     `1. Patient Info: ${options?.patientInfo || 'Verify Name, Age, Gender & Date on ECG header'}`,
     `2. Calibration: Good Calibration (10 mm/mV = 2 large boxes; aVR negative)`,
     `3. Speed: ${speed} mm/s (1 small box = ${speed === 50 ? '0.02' : '0.04'} s)`,
-    `4. Rhythm: ${targetCond.regular ? 'Regular R-R intervals' : 'Irregular R-R intervals'} (${steps[2].correctSummary})`,
+    `4. Rhythm: ${targetCond.regular ? 'Regular R-R intervals' : 'Irregular R-R intervals'} — ${steps[2].correctSummary}`,
     `5. Heart Rate: ${targetCond.id === 'vfib' || targetCond.id === 'torsades' ? 'Unmeasurable (Chaotic)' : `~${strip.heartRateBpm} bpm`} (${targetCond.regular ? (speed === 50 ? '600 / Large Squares' : '300 / Large Squares') : '6-second strip × 10'})`,
     `6. Axis: ${axisSummary}`,
     `7. P Wave: ${pWaveSummary}`,
@@ -1074,6 +1076,7 @@ export function buildEcgGuidedSessionFromAtlasCase(atlasCase: Top100EcgCase): Ec
     overrideAxisLabel: atlasCase.overrideAxisLabel,
     overrideQtcMs: atlasCase.overrideQtcMs,
     pacerSpike: atlasCase.pacerSpike,
+    multifocalP: atlasCase.multifocalP,
     perLeadOverrides: atlasCase.perLeadOverrides
   });
   return {

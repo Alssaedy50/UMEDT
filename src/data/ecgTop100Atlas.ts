@@ -49,6 +49,7 @@ export interface Top100EcgCase {
   overrideAxisLabel?: string;
   overrideQtcMs?: number;
   pacerSpike?: boolean;
+  multifocalP?: boolean;
   perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
 }
 
@@ -96,13 +97,13 @@ const RAW_100_CASES: RawCaseTuple[] = [
   ['supraventricular', 'afib', 'Basic', 'Atrial Fibrillation with RVR', 'رجفان أذيني سريع الاستجابة (RVR)', '68M • Palpitations & mild dyspnea x 6 hours', 'Irregularly irregular R-R intervals with absent discrete P waves and fibrillatory baseline.', 'مسافات R-R غير منتظمة إطلاقاً مع غياب موجات P وخط أساس مرتجف.', 'Monitor & Treat Cause', 25, 132],
   ['supraventricular', 'afib', 'Basic', 'Rate-Controlled Atrial Fibrillation', 'رجفان أذيني مضبوط المعدل', '74F • Known chronic AFib on apixaban & bisoprolol', 'Irregularly irregular rhythm with ventricular rate 60-100 bpm; assess anticoagulation.', 'إيقاع غير منتظم بمعدل مضبوط؛ راجع مانعات التجلط.', 'Routine / Reassure', 25, 78],
   ['supraventricular', 'afib', 'Intermediate', 'New-Onset AFib — Thyrotoxicosis', 'رجفان أذيني حديث — فرط نشاط الدرقية', '44F • Weight loss, tremor, heat intolerance', 'Always check TSH, electrolytes, and echo in new-onset AFib.', 'اطلب دائماً فحص TSH والشوارد في الرجفان الأذيني الجديد.', 'Monitor & Treat Cause'],
-  ['supraventricular', 'aflutter', 'Basic', 'Typical Atrial Flutter (2:1 Block • 150 bpm)', 'رفرفة أذينية نموذجية (إحصار 2:1 • 150 نبضة)', '62M • Sudden regular rapid palpitations', 'Classic sawtooth F-waves (~300/min) in II, III, aVF; whenever regular HR is ~150 bpm, think 2:1 flutter!', 'موجات منشارية (~300/دقيقة) في الليدات السفلية؛ النبض المنتظم ~150 يوجّه فوراً للرفرفة 2:1.', 'Monitor & Treat Cause'],
-  ['supraventricular', 'aflutter', 'Intermediate', 'Atrial Flutter with Variable AV Block', 'رفرفة أذينية بإحصار متغير', '70M • COPD exacerbation with irregular pulse', 'Sawtooth baseline F-waves with alternating 2:1 and 4:1 ventricular conduction.', 'موجات F منشارية واضحة مع توصيل بطيني متغير 2:1 و 4:1.', 'Monitor & Treat Cause'],
-  ['supraventricular', 'aflutter', 'Intermediate', 'Atrial Flutter (4:1 Controlled Rate)', 'رفرفة أذينية بإحصار 4:1 مضبوط', '65F • Follow-up after diltiazem loading', 'Clear negative sawtooth flutter waves in inferior leads at 300/min with 75 bpm ventricular rate.', 'موجات رفرفة سفلية واضحة مع معدل بطيني 75 نبضة/دقيقة.', 'Monitor & Treat Cause'],
+  ['supraventricular', 'aflutter', 'Basic', 'Typical Atrial Flutter (2:1 Block • 150 bpm)', 'رفرفة أذينية نموذجية (إحصار 2:1 • 150 نبضة)', '62M • Sudden regular rapid palpitations', 'Classic sawtooth F-waves (~300/min) in II, III, aVF; whenever regular HR is ~150 bpm, think 2:1 flutter!', 'موجات منشارية (~300/دقيقة) في الليدات السفلية؛ النبض المنتظم ~150 يوجّه فوراً للرفرفة 2:1.', 'Monitor & Treat Cause', 25, 150],
+  ['supraventricular', 'aflutter', 'Intermediate', 'Atrial Flutter with Variable AV Block', 'رفرفة أذينية بإحصار متغير', '70M • COPD exacerbation with irregular pulse', 'Sawtooth baseline F-waves with alternating 2:1 and 4:1 ventricular conduction.', 'موجات F منشارية واضحة مع توصيل بطيني متغير 2:1 و 4:1.', 'Monitor & Treat Cause', 25, 100],
+  ['supraventricular', 'aflutter', 'Intermediate', 'Atrial Flutter (4:1 Controlled Rate)', 'رفرفة أذينية بإحصار 4:1 مضبوط', '65F • Follow-up after diltiazem loading', 'Clear negative sawtooth flutter waves in inferior leads at 300/min with 75 bpm ventricular rate.', 'موجات رفرفة سفلية واضحة مع معدل بطيني 75 نبضة/دقيقة.', 'Monitor & Treat Cause', 25, 75],
   ['supraventricular', 'svt', 'Basic', 'AVNRT — Classic Narrow-Complex SVT', 'تسارع فوق بطيني ضيق المركب (AVNRT)', '26F • Abrupt pounding heart rate 180 bpm', 'Regular narrow-complex tachycardia (>150 bpm) with hidden/retrograde P waves; vagal maneuvers or adenosine.', 'تسارع منتظم ضيق المركب فوق 150 مع اختفاء P؛ مناورات العصب الحائر أو الأدينوزين.', 'Monitor & Treat Cause'],
   ['supraventricular', 'svt', 'Intermediate', 'Recurrent Paroxysmal SVT in Young Adult', 'تسارع فوق بطيني نوبي متكرر', '33M • Episodes start and stop abruptly', 'Check baseline ECG after conversion for WPW delta waves.', 'افحص التخطيط بعد العودة للنظم الجيبي لاستبعاد متلازمة WPW.', 'Monitor & Treat Cause'],
   ['supraventricular', 'pac', 'Intermediate', 'Frequent Multifocal Atrial Ectopy', 'نبضات أذينية متعددة البؤر متكررة', '71M • Severe COPD on nebulized albuterol', 'Multiple premature narrow beats with varying P-wave shapes; treat underlying hypoxia.', 'نبضات ضيقة مبكرة بأشكال P متعددة؛ عالج نقص الأكسجة الأساسي.', 'Monitor & Treat Cause'],
-  ['supraventricular', 'afib', 'Advanced', 'Rapid AFib in Acute Heart Failure', 'رجفان أذيني سريع مع فشل قلب حاد', '76M • Orthopnea, crackles, HR > 130 bpm', 'Irregularly irregular rapid narrow-complex rhythm; avoid aggressive negative inotropes if hypotensive.', 'رجفان أذيني سريع مع احتقان رئوي؛ تحكم بالمعدل بحذر دون خفض الضغط.', 'Monitor & Treat Cause'],
+  ['supraventricular', 'afib', 'Advanced', 'Rapid AFib in Acute Heart Failure', 'رجفان أذيني سريع مع فشل قلب حاد', '76M • Orthopnea, crackles, HR > 130 bpm', 'Irregularly irregular rapid narrow-complex rhythm; avoid aggressive negative inotropes if hypotensive.', 'رجفان أذيني سريع مع احتقان رئوي؛ تحكم بالمعدل بحذر دون خفض الضغط.', 'Monitor & Treat Cause', 25, 136],
 
   // ================= TRACK 3: VENTRICULAR EMERGENCIES (10) =================
   ['ventricular_emergency', 'vtach', 'Basic', 'Monomorphic Ventricular Tachycardia', 'تسارع بطيني أحادي الشكل (VTach)', '66M • Prior MI, sudden lightheadedness, BP 88/54', 'Regular wide-complex tachycardia (>135 bpm, QRS >=120 ms); assume VTach until proven otherwise!', 'تسارع منتظم عريض المركب؛ يُعامل دائماً كـ VTach حتى يثبت العكس.', 'Immediate Defib / ACLS'],
@@ -209,11 +210,32 @@ interface AtlasPhysiologicalOverride {
   overrideAxisLabel?: string;
   overrideQtcMs?: number;
   pacerSpike?: boolean;
+  multifocalP?: boolean;
   perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
 }
 
 // v3.5.0: True 12-lead physiological templates for all proxy cases in Top 100 Atlas
 export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> = {
+  'Frequent Multifocal Atrial Ectopy': {
+    overrideHr: 96,
+    multifocalP: true
+  },
+  'Fine Ventricular Fibrillation': {
+    perLeadOverrides: {
+      I: { rScale: 0.26 },
+      II: { rScale: 0.28 },
+      III: { rScale: 0.26 },
+      aVR: { rScale: 0.26 },
+      aVL: { rScale: 0.26 },
+      aVF: { rScale: 0.28 },
+      V1: { rScale: 0.28 },
+      V2: { rScale: 0.28 },
+      V3: { rScale: 0.28 },
+      V4: { rScale: 0.28 },
+      V5: { rScale: 0.28 },
+      V6: { rScale: 0.26 }
+    }
+  },
   'Sinus Tachycardia — Suspect Pulmonary Embolism': {
     overrideHr: 118,
     perLeadOverrides: {
@@ -610,6 +632,7 @@ export const TOP_100_ECG_CASES: Top100EcgCase[] = RAW_100_CASES.map((row, idx) =
     ...(phys?.overrideAxisLabel ? { overrideAxisLabel: phys.overrideAxisLabel } : {}),
     ...(typeof phys?.overrideQtcMs === 'number' ? { overrideQtcMs: phys.overrideQtcMs } : {}),
     ...(phys?.pacerSpike ? { pacerSpike: true } : {}),
+    ...(phys?.multifocalP ? { multifocalP: true } : {}),
     ...(phys?.perLeadOverrides ? { perLeadOverrides: phys.perLeadOverrides } : {})
   };
 });

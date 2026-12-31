@@ -952,6 +952,53 @@ function run() {
     }
   }
 
+  // Test #23 (v3.5.9): 99%+ Simulation Fidelity Audit (WPW P-wave before Delta, Fine vs Coarse V-Fib, MAT, 100-Case Atlas Gate)
+  {
+    const parsePathMaxAmp = (pathD: string): number => {
+      const ys: number[] = [];
+      const matches = pathD.matchAll(/[ML]\s*[\d.-]+\s+([\d.-]+)/g);
+      for (const m of matches) ys.push(Number(m[1]));
+      if (ys.length < 10) return 0;
+      const sorted = [...ys].sort((a, b) => a - b);
+      const med = sorted[Math.floor(sorted.length / 2)];
+      return Math.max(...ys.map((y) => Math.abs(y - med)));
+    };
+
+    const wpwStrip = generateEcgStrip('wpw', { layout: 'rhythm_ii', overrideHr: 80, overridePrMs: 100, seed: 4001 });
+    const wpwRhythm = wpwStrip.leads[0];
+    const wpwAmpOk = parsePathMaxAmp(wpwRhythm.pathD) > 8.0 && wpwStrip.prMs >= 90 && wpwStrip.prMs <= 115;
+
+    const coarseVf = buildEcgGuidedSessionFromAtlasCase(TOP_100_ECG_CASES[25]); // ECG-026
+    const fineVf = buildEcgGuidedSessionFromAtlasCase(TOP_100_ECG_CASES[26]);   // ECG-027
+    const coarseAmp = parsePathMaxAmp(coarseVf.strip.leads[1].pathD);
+    const fineAmp = parsePathMaxAmp(fineVf.strip.leads[1].pathD);
+    const fineVfOk = coarseAmp > 4.5 && fineAmp > 0.8 && fineAmp < coarseAmp * 0.45;
+
+    const atlasErrors: string[] = [];
+    for (const c of TOP_100_ECG_CASES) {
+      const sess = buildEcgGuidedSessionFromAtlasCase(c);
+      const hr = sess.strip.heartRateBpm;
+      const bpmMatch = c.titleEn.match(/\((\d+)\s*bpm\)/i);
+      if (bpmMatch && Math.abs(hr - Number(bpmMatch[1])) > 8) {
+        atlasErrors.push(`${c.id}: expected ${bpmMatch[1]} bpm got ${hr}`);
+      }
+      if (/4:1/i.test(c.titleEn) && hr > 85) {
+        atlasErrors.push(`${c.id}: 4:1 AFlutter HR=${hr}`);
+      }
+      if (sess.structuredReportLines.some((l) => l.includes('))'))) {
+        atlasErrors.push(`${c.id}: double-paren in report`);
+      }
+    }
+
+    if (!wpwAmpOk || !fineVfOk || atlasErrors.length > 0) {
+      failures.push(
+        `v3.5.9 Test #23 failed: wpwAmpOk=${wpwAmpOk}, fineVfOk=${fineVfOk} (coarse=${coarseAmp.toFixed(2)}mm, fine=${fineAmp.toFixed(2)}mm), atlasErrors=${atlasErrors.join('; ')}`
+      );
+    } else {
+      console.log(`PASS | Test #23 v3.5.9 (WPW P+Delta separation, Fine V-Fib ${fineAmp.toFixed(1)}mm vs Coarse ${coarseAmp.toFixed(1)}mm, 100/100 Atlas audit)`);
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);

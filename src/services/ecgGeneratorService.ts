@@ -742,6 +742,7 @@ interface LeadProfile {
   lbbbShape?: 'deep_qs' | 'broad_notched_r' | 'normal';
   pNotched?: boolean;
   pacerSpike?: boolean;
+  vfibScale?: number;
   /** Frontal-plane QRS main vector polarity for exact Einthoven limb projection */
   qrsNetSign?: number;
 }
@@ -897,7 +898,8 @@ function buildLeadProfile(
     rbbbShape,
     lbbbShape,
     pNotched: Boolean(override?.pNotched),
-    pacerSpike: Boolean(override?.pacerSpike)
+    pacerSpike: Boolean(override?.pacerSpike),
+    vfibScale: typeof override?.rScale === 'number' ? Math.max(0.18, Math.min(1.5, Math.abs(override.rScale))) : 1.0
   };
 }
 
@@ -905,9 +907,27 @@ function samplePWaveMv(
   dtMs: number,
   cond: EcgConditionDefinition,
   prof: LeadProfile,
-  isPacBeat: boolean
+  isPacBeat: boolean,
+  beatIdx: number = 0,
+  multifocalP: boolean = false
 ): number {
   if (Math.abs(prof.pMult) < 0.01) return 0;
+  // Multifocal Atrial Ectopy (MAT): >= 3 distinct P-wave morphologies across consecutive beats
+  if (multifocalP) {
+    const m = beatIdx % 4;
+    if (m === 0) return gaussian(dtMs, 42, 13, 0.21 * prof.pMult);
+    if (m === 1) return gaussian(dtMs, 28, 12, 0.14 * prof.pMult) + gaussian(dtMs, 66, 13, 0.15 * prof.pMult);
+    if (m === 2) return gaussian(dtMs, 48, 20, 0.085 * prof.pMult);
+    return gaussian(dtMs, 44, 14, -0.14 * prof.pMult);
+  }
+  // WPW: crisp upright P-wave centered cleanly at 30 ms so it finishes before the slurred Delta wave (PR ~95-105 ms)
+  if (cond.id === 'wpw') {
+    if (prof.leadName === 'V1' && prof.pMult > 0.05) {
+      const v1Scale = prof.pMult / 0.52;
+      return gaussian(dtMs, 24, 9, 0.10 * v1Scale) + gaussian(dtMs, 46, 10, -0.065 * v1Scale);
+    }
+    return gaussian(dtMs, 30, 11, 0.175 * prof.pMult);
+  }
   const pBase = cond.id === 'hyperkalemia' ? 0.06 : isPacBeat ? -0.14 : 0.16;
   // P Mitrale (Left Atrial Enlargement): broad bifid M-shaped P (>120 ms / >3 small boxes) in II & deep wide terminal negative P in V1
   if (prof.pNotched && !isPacBeat && cond.id !== 'hyperkalemia') {
@@ -944,7 +964,9 @@ function sampleBeatVoltageMv(
   isPacBeat: boolean,
   ampMod: number,
   qtShiftMs: number = 0,
-  globalPacerSpike: boolean = false
+  globalPacerSpike: boolean = false,
+  beatIdx: number = 0,
+  multifocalP: boolean = false
 ): number {
   if (dtMs < 0) return 0;
   const polarity = prof.leadName === 'aVR' ? -1 : 1;
@@ -982,7 +1004,7 @@ function sampleBeatVoltageMv(
 
   // P wave
   if (cond.pWavePresent && cond.id !== 'av_block_3') {
-    v += samplePWaveMv(dtMs, cond, prof, isPacBeat);
+    v += samplePWaveMv(dtMs, cond, prof, isPacBeat, beatIdx, multifocalP);
     if (Math.abs(prof.prDepMv) > 0.005 && dtMs > 68 && dtMs < prMs - 4) {
       const prSpan = Math.max(20, prMs - 72);
       const u = (dtMs - 68) / prSpan;
@@ -1023,9 +1045,14 @@ function sampleBeatVoltageMv(
     v += gaussian(dtMs, qrsStart + 68, 20, 1.12 * ampMod);
   } else if (cond.id === 'wpw') {
     const deltaSign = prof.rAmp < 0 ? -1 : polarity;
-    v += gaussian(dtMs, qrsStart - 8, 18, 0.36 * deltaSign * ampMod);
-    v += gaussian(dtMs, qrsStart + 26, 12, prof.rAmp * ampMod);
-    v += gaussian(dtMs, qrsStart + 48, 10, prof.sAmp * ampMod);
+    // Asymmetric Delta ramp anchored cleanly at qrsStart so the preceding P wave is never swallowed
+    v += asymmetricGaussian(dtMs, qrsStart + 10, 10, 16, 0.44 * deltaSign * ampMod);
+    v += gaussian(dtMs, qrsStart + 28, 11, prof.rAmp * ampMod);
+    v += gaussian(dtMs, qrsStart + 50, 10, prof.sAmp * ampMod);
+    // Subtle secondary ST-T discordance opposite dominant delta polarity
+    if (Math.abs(prof.rAmp) >= 0.65) {
+      v += gaussian(dtMs, qrsStart + 105, 36, -0.055 * deltaSign * ampMod);
+    }
   } else {
     v += gaussian(dtMs, qrsStart + 10 * qrsScale, 7 * qrsScale, prof.qAmp * ampMod);
     v += gaussian(dtMs, qrsStart + 28 * qrsScale, 10 * qrsScale, prof.rAmp * ampMod);
@@ -1059,7 +1086,7 @@ function sampleBeatVoltageMv(
   // Physiological Asymmetric T-wave (slower upslope 46ms, steeper downslope 28ms)
   // vs. Symmetrically peaked ("tented") T-wave in Hyperkalemia (22ms / 22ms)
   const tCenter = qrsStart + Math.max(110, 202 * qrsScale + qtShiftMs);
-  const tAmp = 0.32 * cond.tWaveScale * prof.tMult * ampMod;
+  const tAmp = 0.32 * cond.tWaveScale * (cond.id === 'wpw' ? 0.55 : 1.0) * prof.tMult * ampMod;
   if (cond.id === 'hyperkalemia') {
     v += gaussian(dtMs, tCenter, 22, tAmp);
   } else {
@@ -1209,6 +1236,7 @@ export function generateEcgStrip(
     overrideAxisMode?: 'normal' | 'lad' | 'rad' | 'extreme';
     overrideQtcMs?: number;
     pacerSpike?: boolean;
+    multifocalP?: boolean;
     paperSpeedMmPerSec?: 25 | 50;
     perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
   }
@@ -1263,6 +1291,7 @@ export function generateEcgStrip(
     isDroppedQrs: boolean;
     beatPrMs: number;
     ampMod: number;
+    beatIdx: number;
   }> = [];
 
   let cursorMs = 140 + Math.round(rand() * 120);
@@ -1286,13 +1315,16 @@ export function generateEcgStrip(
         }
       } else if (condition.id === 'av_block_2_mobitz2') {
         if (beatIdx % 3 === 2) isDroppedQrs = true;
+      } else if (options?.multifocalP) {
+        const matPrs = [125, 165, 190, 140];
+        beatPrMs = matPrs[beatIdx % 4] ?? 155;
       }
 
       // Subtle physiological respiratory amplitude modulation (~±4%)
       const respWave = Math.sin((cursorMs / 4500) * Math.PI * 2 + respPhase0);
       const ampMod = 1 + 0.038 * respWave + (rand() - 0.5) * 0.016;
 
-      beats.push({ onsetMs: cursorMs, isPvc, isPac, isDroppedQrs, beatPrMs, ampMod });
+      beats.push({ onsetMs: cursorMs, isPvc, isPac, isDroppedQrs, beatPrMs, ampMod, beatIdx });
 
       if (condition.id === 'afib') {
         cursorMs += baseRrMs * (0.6 + rand() * 0.88);
@@ -1375,12 +1407,14 @@ export function generateEcgStrip(
 
     if (condition.id === 'vfib') {
       const leadScale = prof.leadName === 'I' ? 0.65 : prof.leadName === 'III' ? 0.85 : 1.0;
+      const vfAmp = prof.vfibScale ?? 1.0;
       const rawVf =
         (0.38 * Math.sin(tSec * 29 + seed + channelSeed * 0.2) +
           0.26 * Math.sin(tSec * 47 + seed * 0.7) +
           0.18 * Math.cos(tSec * 19 + seed * 1.3)) *
         pol *
-        leadScale;
+        leadScale *
+        vfAmp;
       return Math.max(-0.78, Math.min(0.78, rawVf));
     }
     if (condition.id === 'torsades') {
@@ -1428,7 +1462,9 @@ export function generateEcgStrip(
           b.isPac,
           b.ampMod,
           qtShiftMs,
-          globalPacerSpike
+          globalPacerSpike,
+          b.beatIdx,
+          Boolean(options?.multifocalP)
         );
       }
     }
