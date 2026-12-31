@@ -5,12 +5,19 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+function detectCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+    .Capacitor;
+  return Boolean(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
-  const [isCapacitorNative, setIsCapacitorNative] = useState(false);
+  const [isCapacitorNative, setIsCapacitorNative] = useState<boolean>(detectCapacitorNative);
   const [swNeedRefresh, setSwNeedRefresh] = useState(false);
   const [swOfflineReady, setSwOfflineReady] = useState(false);
   const updateSwFnRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);

@@ -153,8 +153,8 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
               </div>
             )}
 
-            {/* Honest Offline Mode Banner */}
-            {!effectiveOnline && (
+            {/* Simulated Offline Mode Banner (Web testing only — never shown on native Android Offline-First APK) */}
+            {!isCapacitorNative && simulatedOffline && (
               <div
                 dir="ltr"
                 className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] left-4 z-50 max-w-sm rounded-2xl bg-amber-500 text-slate-950 px-3.5 py-2.5 shadow-xl border border-amber-400 flex items-center justify-between gap-3 text-xs font-extrabold"
@@ -162,21 +162,19 @@ export const PWAInstallBanner: React.FC<PWAInstallBannerProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-slate-950 animate-pulse shrink-0" />
                   <div>
-                    <div>Offline Mode Active</div>
+                    <div>Simulated Offline Mode</div>
                     <div className="text-[10px] font-semibold opacity-90">
-                      Search, medical translator, and study tools work locally. Online sync requires a connection.
+                      Testing local offline operation.
                     </div>
                   </div>
                 </div>
-                {simulatedOffline && (
-                  <button
-                    type="button"
-                    onClick={onToggleSimulatedOffline}
-                    className="px-2.5 py-1 rounded-lg bg-slate-950 text-amber-400 text-[10px] font-bold shrink-0"
-                  >
-                    Reconnect
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={onToggleSimulatedOffline}
+                  className="px-2.5 py-1 rounded-lg bg-slate-950 text-amber-400 text-[10px] font-bold shrink-0"
+                >
+                  Reconnect
+                </button>
               </div>
             )}
 
