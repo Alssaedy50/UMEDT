@@ -503,12 +503,19 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       const cw = Math.round(totalW * pxPerMm);
       const ch = Math.round(totalH * pxPerMm);
       const speedVal = strip.paperSpeedMmPerSec || 25;
+      const escapeXml = (val: string) =>
+        val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const titleSafe = (strip.condition?.nameEn || '12-Lead ECG').replace(/[<>&"]/g, '');
-      const patientClean = resolvedPatientHeader.replace(/[<>&"]/g, '').trim();
-      const patientSafe =
-        patientClean.length <= 78
+      const patientNoSpoiler = resolvedPatientHeader
+        .replace(/\s*\([^)]*(?:stemi|nstemi|angina|afib|flutter|block|tachy|brady|kalemia|pericarditis|ischemia|lbbb|rbbb|wpw|vtach|vfib)[^)]*\)/gi, '')
+        .trim();
+      const patientClean = patientNoSpoiler.replace(/\s+/g, ' ').trim();
+      const patientFontSize = patientClean.length > 68 ? '2.55' : '3.0';
+      const patientSafe = escapeXml(
+        patientClean.length <= 96
           ? patientClean
-          : `${patientClean.slice(0, 77).replace(/\s+\S*$/, '')}…`;
+          : `${patientClean.slice(0, 95).replace(/\s+\S*$/, '')}…`
+      );
       const hrText = hideHr
         ? 'HR: --- (Exam)'
         : strip.heartRateBpm
@@ -519,8 +526,8 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
         ? [1, 2, 3].map((c) => {
             const x = 10 + c * colWidthMm;
             return Array.from({ length: Math.min(3, numRows) }, (_, r) => {
-              const yMid = headerMm + r * rowHeightMm + rowHeightMm * 0.56;
-              return `<line x1="${x.toFixed(2)}" y1="${(yMid - 2.4).toFixed(2)}" x2="${x.toFixed(2)}" y2="${(yMid + 2.4).toFixed(2)}" stroke="#111827" stroke-width="0.38"/>`;
+              const yTop = headerMm + r * rowHeightMm + 1.2;
+              return `<line x1="${x.toFixed(2)}" y1="${yTop.toFixed(2)}" x2="${x.toFixed(2)}" y2="${(yTop + 3.4).toFixed(2)}" stroke="#64748b" stroke-width="0.34" stroke-linecap="round"/>`;
             }).join('');
           }).join('')
         : '';
@@ -542,7 +549,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
 <svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}" viewBox="0 0 ${totalW} ${totalH}">
   <defs>
     <pattern id="ecgSmall" width="1" height="1" patternUnits="userSpaceOnUse">
-      <path d="M 1 0 L 0 0 0 1" fill="none" stroke="#f3b8bc" stroke-width="0.11"/>
+      <path d="M 1 0 L 0 0 0 1" fill="none" stroke="#eab0b5" stroke-width="0.13"/>
     </pattern>
     <pattern id="ecgLarge" width="5" height="5" patternUnits="userSpaceOnUse">
       <rect width="5" height="5" fill="url(#ecgSmall)"/>
@@ -554,15 +561,15 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   <line x1="0" y1="${headerMm}" x2="${totalW}" y2="${headerMm}" stroke="#d95b63" stroke-width="0.3"/>
   <line x1="0" y1="${headerMm + strip.heightMm}" x2="${totalW}" y2="${headerMm + strip.heightMm}" stroke="#d95b63" stroke-width="0.3"/>
   ${marginDots}
-  <text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG${patientSafe ? `   |   ${patientSafe}` : ''}</text>
-  <text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#374151">${speedVal} mm/s   10 mm/mV   0.05–150 Hz   AC 50 Hz</text>
+  <text x="3" y="4.5" font-size="${patientFontSize}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG${patientSafe ? `  |  ${patientSafe}` : ''}</text>
+  <text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#374151">${speedVal} mm/s • 10 mm/mV • 0.05–150 Hz • AC 50 Hz</text>
   <text x="${(totalW - 3).toFixed(1)}" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="700" fill="#111827">${hrText}</text>
   <text x="${(totalW - 3).toFixed(1)}" y="8.4" text-anchor="end" font-size="2.4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">Standard Calibration: 10 mm = 1 mV  |  5 mm = ${speedVal === 50 ? '0.10' : '0.20'} s</text>
   <g transform="translate(0, ${headerMm})">
     ${leadsSvg}
   </g>
   ${ticksSvg}
-  <text x="3" y="${(totalH - 2.0).toFixed(1)}" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">${getPublicExportAttributionFooter().replace(/[<>&"]/g, '')} • ${speedVal} mm/s • 10 mm/mV • 300 DPI</text>
+  <text x="3" y="${(totalH - 2.0).toFixed(1)}" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">${escapeXml(getPublicExportAttributionFooter())} • ${speedVal} mm/s • 10 mm/mV • 300 DPI</text>
   <text x="${(totalW - 3).toFixed(1)}" y="${(totalH - 2.0).toFixed(1)}" text-anchor="end" font-size="2.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-weight="600" fill="#4b5563">${strip.layout === '12lead' ? '4x3 + Rhythm II' : 'Lead II Rhythm Strip'}</text>
 </svg>`;
 
@@ -664,16 +671,17 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
                 return (
                   <g key={`col-${c}`}>
                     {Array.from({ length: Math.min(3, numRows) }, (_, r) => {
-                      const yMid = r * rowHeightMm + rowHeightMm * 0.56;
+                      const yTop = r * rowHeightMm + 1.2;
                       return (
                         <line
                           key={`tick-${c}-${r}`}
                           x1={x}
-                          y1={yMid - 2.3}
+                          y1={yTop}
                           x2={x}
-                          y2={yMid + 2.3}
-                          stroke={isHospitalPaper ? '#111827' : '#fda4af'}
-                          strokeWidth="0.38"
+                          y2={yTop + 3.4}
+                          stroke={isHospitalPaper ? '#64748b' : '#fda4af'}
+                          strokeWidth="0.34"
+                          strokeLinecap="round"
                         />
                       );
                     })}

@@ -369,18 +369,27 @@ function renderStandaloneEcgHtmlDocument(
     position: sticky; top: 0; z-index: 40;
     background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
-    padding: 0.5rem 0.7rem;
-    display: flex; align-items: center; justify-content: space-between; gap: 0.45rem;
+    padding: 0.45rem 0.7rem;
+    display: flex; flex-direction: column; gap: 0.38rem;
   }
-  .brand-wrap { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+  .topbar-row1 { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; min-width: 0; }
+  .brand-wrap { display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: 1; }
   .brand-dot {
-    width: 26px; height: 26px; border-radius: 8px;
+    width: 24px; height: 24px; border-radius: 7px;
     background: var(--rose-soft); color: var(--rose);
     display: inline-flex; align-items: center; justify-content: center;
-    font-weight: 900; font-size: 0.8rem; flex-shrink: 0;
+    font-weight: 900; font-size: 0.75rem; flex-shrink: 0;
   }
-  .brand { font-size: 0.82rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .top-actions { display: flex; align-items: center; gap: 0.3rem; flex-shrink: 0; flex-wrap: wrap; }
+  .brand { font-size: 0.84rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scope-badge {
+    font-size: 0.66rem; font-weight: 800; padding: 0.16rem 0.48rem; border-radius: 999px;
+    background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35);
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .top-actions { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
+  .zoom-group { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+  .zoom-group button { border: 0; background: transparent; color: var(--text); height: 26px; padding: 0 0.42rem; font-size: 0.7rem; font-weight: 800; cursor: pointer; }
+  .zoom-group button:hover { background: rgba(148,163,184,0.15); }
   .pill-btn {
     height: 28px; padding: 0 0.52rem; border-radius: 8px;
     border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
@@ -413,7 +422,7 @@ function renderStandaloneEcgHtmlDocument(
     border: 1px solid var(--border); margin-bottom: 0.45rem;
   }
   .learn-step-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.35rem;
     margin-bottom: 0.25rem;
   }
   .learn-badge {
@@ -423,8 +432,8 @@ function renderStandaloneEcgHtmlDocument(
     font-family: ui-monospace, monospace; font-size: 0.72rem; font-weight: 900; flex-shrink: 0;
   }
   .learn-lead {
-    font-family: ui-monospace, monospace; font-size: 0.64rem; font-weight: 800;
-    color: var(--sky); background: rgba(56,189,248,0.12); padding: 0.12rem 0.4rem; border-radius: 6px;
+    font-family: ui-monospace, monospace; font-size: 0.64rem; font-weight: 800; white-space: nowrap; flex-shrink: 0;
+    color: var(--sky); background: rgba(56,189,248,0.12); padding: 0.14rem 0.45rem; border-radius: 6px;
   }
   .learn-ans { font-size: 0.78rem; font-weight: 900; color: #6ee7b7; margin-top: 0.2rem; }
   .ecg-shell {
@@ -434,9 +443,9 @@ function renderStandaloneEcgHtmlDocument(
   html[data-paper="monitor"] .ecg-shell { background: #120b0d; border-color: #4c0519; }
   .cal-bar {
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-    gap: 0.35rem; padding: 0.42rem 0.65rem;
-    background: #1e293b; color: #e2e8f0; font-family: ui-monospace, monospace;
-    font-size: 0.68rem; font-weight: 700;
+    gap: 0.4rem; padding: 0.48rem 0.68rem;
+    background: #1e293b; color: #f1f5f9; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 0.74rem; font-weight: 700; line-height: 1.35;
   }
   .cal-val { color: #38bdf8; font-weight: 900; }
   .ecg-footer {
@@ -471,10 +480,15 @@ function renderStandaloneEcgHtmlDocument(
   }
   .fs-body {
     flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch;
-    display: flex; align-items: center; justify-content: flex-start;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    display: flex; align-items: flex-start; justify-content: flex-start;
   }
-  .fs-svg-wrap { min-width: 100%; height: 100%; display: flex; align-items: center; }
-  .fs-svg-wrap svg { width: 100%; height: 100%; max-height: 100%; display: block; }
+  .fs-svg-wrap { min-width: 100%; display: block; margin: auto 0; }
+  .fs-svg-wrap.fit-screen { height: 100%; display: flex; align-items: center; }
+  .fs-svg-wrap.fit-screen svg { width: 100%; height: auto; max-height: 100%; display: block; }
+  .fs-svg-wrap.zoomed svg { width: 100%; height: auto; max-height: none; display: block; }
   .fs-photo { width: 100%; height: 100%; object-fit: contain; display: block; background: #020617; }
   .ecg-viewport { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .ecg-svg-wrap { min-width: 100%; transform-origin: top left; }
@@ -562,17 +576,23 @@ function renderStandaloneEcgHtmlDocument(
 </head>
 <body>
   <header class="topbar">
-    <div class="brand-wrap">
-      <span class="brand-dot">♥</span>
-      <div class="brand" id="hdrTitle" dir="auto">${escapeHtml(deckTitle)}</div>
+    <div class="topbar-row1">
+      <div class="brand-wrap">
+        <span class="brand-dot">♥</span>
+        <div class="brand" id="hdrTitle" dir="auto">${escapeHtml(deckTitle)}</div>
+      </div>
+      <span class="scope-badge" id="caseCounter">${isSingle ? 'Single Case' : `Case 1 / ${prepared.length}`}</span>
     </div>
     <div class="top-actions">
-      ${isSingle ? '' : `<span class="pill-btn" id="caseCounter">1 / ${prepared.length}</span>`}
-      <button type="button" class="pill-btn" id="fsBtn" onclick="toggleFullscreen()">⛶</button>
+      <button type="button" class="pill-btn" id="fsBtn" onclick="toggleFullscreen()">⛶ Full</button>
       <button type="button" class="pill-btn" id="hdBtn" onclick="downloadHdPng()">⬇ HD</button>
       <button type="button" class="pill-btn" id="langBtn" onclick="toggleLang()">EN</button>
       <button type="button" class="pill-btn" id="paperBtn" onclick="togglePaper()">Paper</button>
-      <button type="button" class="pill-btn" id="zoomBtn" onclick="cycleZoom()">1x</button>
+      <span class="zoom-group">
+        <button type="button" onclick="adjustZoom(-0.25)" aria-label="Zoom Out">−</button>
+        <button type="button" id="zoomBtn" onclick="resetZoom()">100%</button>
+        <button type="button" onclick="adjustZoom(0.25)" aria-label="Zoom In">+</button>
+      </span>
     </div>
   </header>
 
@@ -619,18 +639,47 @@ function toggleLang() {
 }
 
 function togglePaper() {
+  captureScrollState();
   paperMode = paperMode === 'hospital' ? 'monitor' : 'hospital';
   document.documentElement.setAttribute('data-paper', paperMode);
   var btn = document.getElementById('paperBtn');
   if (btn) btn.textContent = paperMode === 'hospital' ? 'Paper' : 'Monitor';
   render();
+  restoreScrollState();
 }
 
-function cycleZoom() {
-  zoomLevel = zoomLevel === 1 ? 1.5 : zoomLevel === 1.5 ? 2.2 : 1;
+var savedScroll = { x: 0, y: 0, fsX: 0, fsY: 0 };
+function captureScrollState() {
+  var vp = document.querySelector('.ecg-viewport');
+  if (vp) { savedScroll.x = vp.scrollLeft; savedScroll.y = vp.scrollTop; }
+  var fb = document.querySelector('.fs-body');
+  if (fb) { savedScroll.fsX = fb.scrollLeft; savedScroll.fsY = fb.scrollTop; }
+}
+function restoreScrollState() {
+  var vp = document.querySelector('.ecg-viewport');
+  if (vp) { vp.scrollLeft = savedScroll.x; vp.scrollTop = savedScroll.y; }
+  var fb = document.querySelector('.fs-body');
+  if (fb) { fb.scrollLeft = savedScroll.fsX; fb.scrollTop = savedScroll.fsY; }
+}
+function syncZoomLabel() {
   var btn = document.getElementById('zoomBtn');
-  if (btn) btn.textContent = zoomLevel + 'x';
+  if (btn) btn.textContent = Math.round(zoomLevel * 100) + '%';
+}
+function adjustZoom(delta) {
+  captureScrollState();
+  zoomLevel = Math.max(1, Math.min(2.5, Math.round((zoomLevel + delta) * 100) / 100));
+  syncZoomLabel();
   render();
+  restoreScrollState();
+}
+function resetZoom() {
+  captureScrollState();
+  zoomLevel = 1;
+  syncZoomLabel();
+  render();
+}
+function cycleZoom() {
+  adjustZoom(zoomLevel >= 2.25 ? -(zoomLevel - 1) : 0.5);
 }
 
 function toggleFullscreen() {
@@ -733,8 +782,8 @@ function downloadHdPng() {
     [1, 2, 3].forEach(function(col) {
       var x = 10 + col * colW;
       for (var r = 0; r < Math.min(3, numRows); r++) {
-        var yMid = headerMm + r * rowH + rowH * 0.56;
-        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + (yMid - 2.3).toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yMid + 2.3).toFixed(2) + '" stroke="#111827" stroke-width="0.38"/>';
+        var yTop = headerMm + r * rowH + 1.2;
+        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + yTop.toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yTop + 3.4).toFixed(2) + '" stroke="#64748b" stroke-width="0.34" stroke-linecap="round"/>';
       }
     });
   }
@@ -747,7 +796,7 @@ function downloadHdPng() {
   }).join('');
 
   var svgStr = '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="' + cw + '" height="' + ch + '" viewBox="0 0 ' + totalW + ' ' + totalH + '">' +
-    '<defs><pattern id="es" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="#f3b8bc" stroke-width="0.11"/></pattern>' +
+    '<defs><pattern id="es" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M 1 0 L 0 0 0 1" fill="none" stroke="#eab0b5" stroke-width="0.13"/></pattern>' +
     '<pattern id="el" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#es)"/><path d="M 5 0 L 0 0 0 5" fill="none" stroke="#de6b73" stroke-width="0.24"/></pattern></defs>' +
     '<rect x="0" y="0" width="' + totalW + '" height="' + totalH + '" fill="#fff7f5"/>' +
     '<rect x="0" y="' + headerMm + '" width="' + totalW + '" height="' + c.heightMm + '" fill="url(#el)"/>' +
@@ -755,7 +804,7 @@ function downloadHdPng() {
     '<line x1="0" y1="' + (headerMm + c.heightMm) + '" x2="' + totalW + '" y2="' + (headerMm + c.heightMm) + '" stroke="#d95b63" stroke-width="0.3"/>' +
     '<text x="3" y="4.5" font-size="3.0" font-family="ui-monospace, monospace" font-weight="800" fill="#111827">UMEDT CLINICAL 12-LEAD ECG' + (getDisplayPatientInfo(c) ? '  |  ' + esc(truncateWordSafe(getDisplayPatientInfo(c), 78)) : '') + '</text>' +
     '<text x="' + (totalW - 3).toFixed(1) + '" y="4.5" text-anchor="end" font-size="2.7" font-family="ui-monospace, monospace" font-weight="700" fill="#111827">' + (hideHr ? 'HR: --- (Exam)' : (c.hr ? 'HR: ' + c.hr + ' bpm' : '')) + '</text>' +
-    '<text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, monospace" font-weight="600" fill="#374151">' + speed + ' mm/s   10 mm/mV   0.05-150 Hz   AC 50 Hz</text>' +
+    '<text x="3" y="8.4" font-size="2.5" font-family="ui-monospace, monospace" font-weight="600" fill="#374151">' + speed + ' mm/s • 10 mm/mV • 0.05–150 Hz • AC 50 Hz</text>' +
     '<g transform="translate(0,' + headerMm + ')">' + leadsSvg + '</g>' + ticks +
     '<text x="3" y="' + (totalH - 2).toFixed(1) + '" font-size="2.2" font-family="ui-monospace, monospace" font-weight="600" fill="#4b5563">${escapeHtml(getPublicExportAttributionFooter()).replace(/'/g, '\\\'')} • ' + speed + ' mm/s • 10 mm/mV (5 mm = ' + (speed === 50 ? '0.10' : '0.20') + ' s) • 300 DPI</text>' +
     '</svg>';
@@ -821,8 +870,8 @@ function buildEcgSvgMarkup(c, svgId, patPrefix) {
     [1, 2, 3].forEach(function(col) {
       var x = 10 + col * colW;
       for (var r = 0; r < Math.min(3, numRows); r++) {
-        var yMid = r * rowH + rowH * 0.56;
-        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + (yMid - 2.3).toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yMid + 2.3).toFixed(2) + '" stroke="' + (isHosp ? '#111827' : '#fda4af') + '" stroke-width="0.38"/>';
+        var yTop = r * rowH + 1.2;
+        ticks += '<line x1="' + x.toFixed(2) + '" y1="' + yTop.toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yTop + 3.4).toFixed(2) + '" stroke="' + (isHosp ? '#64748b' : '#fda4af') + '" stroke-width="0.34" stroke-linecap="round"/>';
       }
     });
     if (numRows >= 4) {
@@ -885,7 +934,6 @@ function renderEcgMedia(c) {
       '<div class="ecg-shell">' +
         '<div class="cal-bar">' +
           '<span>' + (getDisplayPatientInfo(c) ? esc(getDisplayPatientInfo(c)) : 'Original ECG Photo') + '</span>' +
-          '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="toggleFullscreen()">⛶ Full</button>' +
         '</div>' +
         '<img class="ecg-photo" style="cursor:zoom-in;" onclick="toggleFullscreen()" src="' + esc(c.imageDataUrl) + '" alt="ECG Photo" />' +
       '</div>';
@@ -903,7 +951,6 @@ function renderEcgMedia(c) {
           (isFocused ? '<button type="button" class="pill-btn emerald active" style="height:22px;font-size:0.62rem;" onclick="focusedLeadIdx=-1;render()">← 12-Lead</button>' : '') +
           '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="hideHr=!hideHr;render()">' + (hideHr ? 'HR: ---' : (c.hr ? 'HR: ' + c.hr + ' bpm' : 'HR')) + '</button>' +
           '<button type="button" class="pill-btn' + (calipersOn ? ' active' : '') + '" style="height:22px;font-size:0.62rem;" onclick="calipersOn=!calipersOn;render()">Calipers</button>' +
-          '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="toggleFullscreen()">⛶ Full</button>' +
           (calipersOn ? '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + ' bpm' : '--')) + '</span>' : '') +
         '</span>' +
       '</div>' +
@@ -933,7 +980,7 @@ function renderFullscreenOverlay(c) {
 
   var bodyContent = (activeView === 'photo' && hasImg)
     ? '<img class="fs-photo" src="' + esc(c.imageDataUrl) + '" alt="ECG Fullscreen" />'
-    : '<div class="fs-svg-wrap" style="width:' + svgWidthPct + '%;">' + buildEcgSvgMarkup(c, 'ecgSvgFs', 'fs') + '</div>';
+    : '<div class="fs-svg-wrap ' + (zoomLevel > 1 ? 'zoomed' : 'fit-screen') + '" style="width:' + svgWidthPct + '%;">' + buildEcgSvgMarkup(c, 'ecgSvgFs', 'fs') + '</div>';
 
   return '<div class="fs-overlay">' +
     '<div class="fs-stage">' +
@@ -944,7 +991,7 @@ function renderFullscreenOverlay(c) {
           (activeView === 'svg' ? '<button type="button" class="pill-btn' + (calipersOn ? ' active' : '') + '" style="height:24px;font-size:0.64rem;" onclick="calipersOn=!calipersOn;render()">Calipers</button>' : '') +
           (calipersOn && activeView === 'svg' ? '<span class="cal-val">' + distMm + 'mm | ' + ms + 'ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + 'bpm' : '--')) + '</span>' : '') +
           '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="togglePaper()">' + (paperMode === 'hospital' ? 'Paper' : 'Monitor') + '</button>' +
-          '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="cycleZoom()">' + zoomLevel + 'x</button>' +
+          '<span class="zoom-group"><button type="button" onclick="adjustZoom(-0.25)">−</button><button type="button" onclick="resetZoom()">' + Math.round(zoomLevel * 100) + '%</button><button type="button" onclick="adjustZoom(0.25)">+</button></span>' +
           '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="downloadHdPng()">⬇ HD</button>' +
           '<button type="button" class="pill-btn active" style="height:24px;font-size:0.64rem;" onclick="toggleFullscreen()">✕</button>' +
         '</span>' +
@@ -1073,7 +1120,7 @@ function render() {
   var c = CASES[caseIdx];
   if (!c) return;
   var ctr = document.getElementById('caseCounter');
-  if (ctr) ctr.textContent = (caseIdx + 1) + ' / ' + CASES.length;
+  if (ctr) ctr.textContent = CASES.length === 1 ? 'Single Case' : ('Case ' + (caseIdx + 1) + ' / ' + CASES.length);
   var hdr = document.getElementById('hdrTitle');
   if (hdr) hdr.textContent = (mode === 'exam' && !examSubmitted) ? 'ECG Exam' : (c.titleEn || '${escapeHtml(deckTitle)}');
 

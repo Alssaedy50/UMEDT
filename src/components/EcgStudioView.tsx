@@ -545,7 +545,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     () => savedCases.filter((c) => !c.inTrainingBank),
     [savedCases]
   );
-  const bankConditionCases = promotedBankCases;
+  const bankConditionCases = savedCases;
 
   const startNextCoachSession = (nextSource: 'all_patterns' | 'bank_cases' = coachSource) => {
     setCoachSource(nextSource);
@@ -863,13 +863,102 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   };
 
   const handleExportStandaloneHtml = async () => {
-    const html = await buildStandaloneEcgHtmlAsync(savedCases, 'UMEDT 12-Lead ECG Studio');
+    if (savedCases.length === 0) {
+      showToast('No saved ECG cases to export', 'info');
+      return;
+    }
+    const html = await buildStandaloneEcgHtmlAsync(
+      savedCases,
+      `UMEDT ECG Bank (${savedCases.length} Cases)`
+    );
     const res = await prepareAndDownloadFile({
-      filename: `UMEDT-ECG-Offline-Studio-${new Date().toISOString().slice(0, 10)}.html`,
+      filename: `UMEDT-ECG-Full-Bank-${savedCases.length}-Cases-${new Date().toISOString().slice(0, 10)}.html`,
       content: html,
       mime: 'text/html;charset=utf-8'
     });
-    showToast(res.verified ? 'Exported interactive 12-Lead ECG HTML Studio' : 'Exported HTML', 'success');
+    showToast(
+      res.verified
+        ? `Exported Full Bank HTML (${savedCases.length} cases)`
+        : `Exported ${savedCases.length} cases HTML`,
+      'success'
+    );
+  };
+
+  const handleExportFolderHtml = async (folderName: string, folderCases: SavedEcgCase[]) => {
+    if (!folderCases.length) return;
+    try {
+      const html = await buildStandaloneEcgHtmlAsync(
+        folderCases,
+        `${folderName} (${folderCases.length} Cases)`
+      );
+      const slug =
+        folderName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 42) || 'ecg-folder';
+      const res = await prepareAndDownloadFile({
+        filename: `UMEDT-ECG-Folder-${slug}-${folderCases.length}-Cases.html`,
+        content: html,
+        mime: 'text/html;charset=utf-8'
+      });
+      showToast(
+        res.verified
+          ? `Exported folder "${folderName}" (${folderCases.length} cases)`
+          : `Exported folder HTML (${folderCases.length} cases)`,
+        'success'
+      );
+    } catch {
+      showToast('Failed to export folder HTML', 'info');
+    }
+  };
+
+  const handleDeleteFolder = async (folderId: string, folderName: string, folderCases: SavedEcgCase[]) => {
+    if (!folderCases.length) return;
+    const confirmed = window.confirm(
+      `Delete folder "${folderName}" and all ${folderCases.length} cases inside it?`
+    );
+    if (!confirmed) return;
+    let latest = savedCases;
+    for (const c of folderCases) {
+      latest = await deleteEcgCaseWithMediaAsync(c.id);
+    }
+    setSavedCases(latest);
+    if (openImportedFolderId === folderId) setOpenImportedFolderId(null);
+    showToast(`Deleted folder "${folderName}" (${folderCases.length} cases)`, 'info');
+  };
+
+  const handleExportActiveScreenCaseHtml = async () => {
+    if (studioTab !== 'drill' && activeBankCase) {
+      await handleExportCaseHtml(activeBankCase);
+      return;
+    }
+    if (coachSession?.strip) {
+      const cond = coachSession.strip.condition;
+      const syntheticCase: SavedEcgCase = {
+        id: `drill-${cond.id}-${Date.now()}`,
+        titleEn: coachSession.atlasTitleEn || cond.nameEn,
+        titleAr: coachSession.atlasTitleEn || cond.nameEn,
+        source: 'physiology_lab',
+        conditionId: cond.id,
+        overrideHr: coachSession.strip.heartRateBpm,
+        heartRateBpm: coachSession.strip.heartRateBpm,
+        paperSpeedMmPerSec: coachSession.strip.paperSpeedMmPerSec || 25,
+        patientInfo: coachSession.patientInfo || '',
+        explanationEn: cond.subtitleEn || coachSession.highYieldPearlEn || '',
+        explanationAr: coachSession.highYieldPearlAr || cond.subtitleEn || '',
+        highYieldEn: coachSession.highYieldPearlEn || cond.highYieldEn || '',
+        highYieldAr: coachSession.highYieldPearlAr || cond.highYieldEn || '',
+        createdAt: new Date().toISOString()
+      };
+      await handleExportCaseHtml(syntheticCase);
+      return;
+    }
+    if (activeBankCase) {
+      await handleExportCaseHtml(activeBankCase);
+      return;
+    }
+    showToast('Open a single ECG case first to export it', 'info');
   };
 
   const handleExportCaseHtml = async (targetCase: SavedEcgCase) => {
@@ -881,13 +970,13 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
         .replace(/^-+|-+$/g, '')
         .slice(0, 48) || 'ecg-case';
       const res = await prepareAndDownloadFile({
-        filename: `${slug}.ecg.html`,
+        filename: `UMEDT-ECG-${slug}-1-Case.ecg.html`,
         mime: 'text/html;charset=utf-8',
         content: html
       });
       showToast(
         res.verified
-          ? 'Exported interactive ECG HTML (12-Lead + Photo + 7-Step Coach)'
+          ? `Exported 1 Case HTML: ${targetCase.titleEn}`
           : 'Exported ECG HTML file',
         'success'
       );
@@ -1133,17 +1222,31 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   <Download className="w-4 h-4 text-sky-500 shrink-0" />
                   <span>Export Bank (JSON)</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    void handleExportStandaloneHtml();
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
-                >
-                  <FileCode2 className="w-4 h-4 text-teal-500 shrink-0" />
-                  <span>Export Offline HTML</span>
-                </button>
+                {(studioTab === 'drill' || Boolean(activeBankCase)) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void handleExportActiveScreenCaseHtml();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                  >
+                    <FileCode2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Export This Case HTML (1)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void handleExportStandaloneHtml();
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5"
+                  >
+                    <FileCode2 className="w-4 h-4 text-teal-500 shrink-0" />
+                    <span>Export Full Bank HTML ({savedCases.length})</span>
+                  </button>
+                )}
                 <div className="my-1 border-t border-slate-200/70 dark:border-slate-800" />
                 <button
                   type="button"
@@ -3357,7 +3460,29 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                         ) : null}
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        title="Export Case HTML (1 Case)"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleExportCaseHtml(c);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            void handleExportCaseHtml(c);
+                          }
+                        }}
+                        className="h-7 px-2 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-extrabold inline-flex items-center gap-1"
+                      >
+                        <FileCode2 className="w-3.5 h-3.5" />
+                        <span>HTML</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </div>
                   </button>
                 );
 
@@ -3372,18 +3497,38 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                 if (activeFolder) {
                   return (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setOpenImportedFolderId(null)}
-                          className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5"
-                        >
-                          <ArrowLeft className="w-3.5 h-3.5" />
-                          <span>Folders</span>
-                        </button>
-                        <span className="text-xs font-black text-slate-900 dark:text-white truncate">
-                          {activeFolder.name} ({activeFolder.items.length})
-                        </span>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => setOpenImportedFolderId(null)}
+                            className="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-extrabold flex items-center gap-1.5 shrink-0"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5" />
+                            <span>Folders</span>
+                          </button>
+                          <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                            {activeFolder.name} ({activeFolder.items.length})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void handleExportFolderHtml(activeFolder.name, activeFolder.items)}
+                            className="h-8 px-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-700 dark:text-teal-300 text-[11px] font-extrabold inline-flex items-center gap-1"
+                          >
+                            <FileCode2 className="w-3.5 h-3.5" />
+                            <span>HTML ({activeFolder.items.length})</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteFolder(activeFolder.id, activeFolder.name, activeFolder.items)}
+                            aria-label="Delete Folder"
+                            className="h-8 w-8 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <div className="space-y-1.5">
                         {activeFolder.items.map(renderImportedRow)}
@@ -3422,7 +3567,48 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                               </div>
                             </div>
                           </div>
-                          <ChevronRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              title={`Export Folder HTML (${folder.items.length} Cases)`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleExportFolderHtml(folder.name, folder.items);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  void handleExportFolderHtml(folder.name, folder.items);
+                                }
+                              }}
+                              className="h-7 px-2 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 text-teal-700 dark:text-teal-300 text-[10px] font-extrabold inline-flex items-center gap-1"
+                            >
+                              <FileCode2 className="w-3.5 h-3.5" />
+                              <span>HTML</span>
+                            </span>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              title="Delete Folder"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleDeleteFolder(folder.id, folder.name, folder.items);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  void handleDeleteFolder(folder.id, folder.name, folder.items);
+                                }
+                              }}
+                              className="h-7 w-7 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </span>
+                            <ChevronRight className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                          </div>
                         </button>
                       );
                     })}
