@@ -853,6 +853,29 @@ function run() {
     }
   }
 
+  // 21. v3.5.7 Regression: Atlas 100 clinical consistency (AFib RVR > 100, PE RAD, Digoxin ST depression)
+  {
+    const rvrCase = TOP_100_ECG_CASES.find((c) => c.titleEn === 'Atrial Fibrillation with RVR');
+    const peCase = TOP_100_ECG_CASES.find((c) => c.titleEn === 'Acute Pulmonary Embolism (S1Q3T3 + Tachy)');
+    const digCase = TOP_100_ECG_CASES.find((c) => c.titleEn === 'OSCE Final Trap: Regularized AFib = Digoxin Toxicity!');
+    const rvrSess = rvrCase ? buildEcgGuidedSessionFromAtlasCase(rvrCase) : null;
+    const peSess = peCase ? buildEcgGuidedSessionFromAtlasCase(peCase) : null;
+    const digSess = digCase ? buildEcgGuidedSessionFromAtlasCase(digCase) : null;
+
+    const rvrOk = Boolean(rvrSess && rvrSess.strip.heartRateBpm > 100);
+    const peAxis = peSess?.structuredReportLines.find((l) => l.startsWith('6. Axis:')) || '';
+    const digSt = digSess?.structuredReportLines.find((l) => l.startsWith('10. ST Segment:')) || '';
+    const digHrOk = Boolean(digSess && digSess.strip.heartRateBpm <= 48);
+
+    if (!rvrOk || !/right axis/i.test(peAxis) || !/depression/i.test(digSt) || !digHrOk) {
+      failures.push(
+        `v3.5.7 Atlas consistency check failed: rvrHr=${rvrSess?.strip.heartRateBpm}, peAxis="${peAxis}", digSt="${digSt}", digHr=${digSess?.strip.heartRateBpm}`
+      );
+    } else {
+      console.log(`PASS | v3.5.7 Atlas 100 clinical consistency (AFib RVR=${rvrSess?.strip.heartRateBpm} bpm, PE RAD, Digoxin ST depression & 42 bpm)`);
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);

@@ -472,7 +472,32 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
     const distMm = Math.abs(pinB - pinA);
     const largeBoxes = distMm / 5;
     const ms = Math.round(distMm * (1000 / paperSpeed));
-    const bpm = distMm > 1.5 ? Math.round((60 * paperSpeed) / distMm) : 0;
+    const minX = Math.min(pinA, pinB);
+    const maxX = Math.max(pinA, pinB);
+    const rhythmLead =
+      strip.leads.find((l) => l.leadName === 'Rhythm II' || l.gridCol === -1) ||
+      strip.leads.find((l) => Array.isArray(l.rPeaksMm) && l.rPeaksMm.length > 0);
+    const peaksInSpan = (rhythmLead?.rPeaksMm || []).filter((rx) => rx >= minX - 1.0 && rx <= maxX + 1.0);
+    const beatsInSpan = peaksInSpan.length;
+    const isMultiBeatWindow = ms > 2000 || beatsInSpan >= 3;
+
+    let bpm = 0;
+    let bpmLabel = '--';
+    if (isMultiBeatWindow) {
+      if (beatsInSpan >= 2) {
+        const spanMm = peaksInSpan[beatsInSpan - 1] - peaksInSpan[0];
+        const meanRrMs = spanMm > 1.5 ? (spanMm / (beatsInSpan - 1)) * (1000 / paperSpeed) : ms / beatsInSpan;
+        bpm = meanRrMs > 0 ? Math.round(60000 / meanRrMs) : 0;
+        bpmLabel = bpm > 0 ? `${beatsInSpan} R • ${bpm} bpm` : `${beatsInSpan} R`;
+      } else {
+        bpm = 0;
+        bpmLabel = `${(ms / 1000).toFixed(1)}s window`;
+      }
+    } else {
+      bpm = distMm > 1.5 ? Math.round((60 * paperSpeed) / distMm) : 0;
+      bpmLabel = bpm > 0 ? `${bpm} bpm` : '--';
+    }
+
     const vDistMm = Math.abs(vPinB - vPinA);
     const vMv = Number((vDistMm / 10).toFixed(2));
     return {
@@ -480,10 +505,13 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
       largeBoxes: Number(largeBoxes.toFixed(2)),
       ms,
       bpm,
+      bpmLabel,
+      beatsInSpan,
+      isMultiBeatWindow,
       vDistMm: Number(vDistMm.toFixed(1)),
       vMv
     };
-  }, [pinA, pinB, vPinA, vPinB, paperSpeed]);
+  }, [pinA, pinB, vPinA, vPinB, paperSpeed, strip.leads]);
 
   const gridIdSmall = `ecg-gs-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
   const gridIdLarge = `ecg-gl-${strip.seed}-${fullscreenLandscape ? 'fs' : 'in'}`;
@@ -1050,7 +1078,7 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
               <span>{caliperStats.ms} ms</span>
               <span className="opacity-40">|</span>
               <span className="text-amber-300 font-extrabold">
-                {caliperStats.bpm > 0 ? `${caliperStats.bpm} bpm` : '--'}
+                {caliperStats.bpmLabel}
               </span>
             </>
           )}

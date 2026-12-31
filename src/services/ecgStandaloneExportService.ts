@@ -309,6 +309,10 @@ function prepareCasePayload(
     layout,
     imageDataUrl: safeImg,
     leads,
+    rPeaksMm:
+      (guidedSession?.strip?.leads?.find((l) => l.leadName === 'Rhythm II' || l.gridCol === -1)?.rPeaksMm ||
+        c.rPeaksMm ||
+        []).map((v) => Number(v.toFixed(2))),
     widthMm,
     heightMm,
     perLeadSummary,
@@ -909,6 +913,22 @@ function buildEcgSvgMarkup(c, svgId, patPrefix) {
   '</svg>';
 }
 
+function formatCaliperRate(c, distRaw, ms, speed) {
+  var minX = Math.min(pinA, pinB), maxX = Math.max(pinA, pinB);
+  var peaks = (c && Array.isArray(c.rPeaksMm)) ? c.rPeaksMm.filter(function(rx) { return rx >= minX - 1.0 && rx <= maxX + 1.0; }) : [];
+  if (ms > 2000 || peaks.length >= 3) {
+    if (peaks.length >= 2) {
+      var spanMm = peaks[peaks.length - 1] - peaks[0];
+      var meanRrMs = spanMm > 1.5 ? (spanMm / (peaks.length - 1)) * (1000 / speed) : (ms / peaks.length);
+      var wBpm = meanRrMs > 0 ? Math.round(60000 / meanRrMs) : 0;
+      return wBpm > 0 ? (peaks.length + ' R • ' + wBpm + ' bpm') : (peaks.length + ' R');
+    }
+    return (ms / 1000).toFixed(1) + 's window';
+  }
+  var singleBpm = distRaw > 1.5 ? Math.round((60 * speed) / distRaw) : 0;
+  return singleBpm > 0 ? (singleBpm + ' bpm') : '--';
+}
+
 function renderEcgMedia(c) {
   var hasSvg = c.leads && c.leads.length > 0;
   var hasImg = Boolean(c.imageDataUrl);
@@ -920,7 +940,7 @@ function renderEcgMedia(c) {
   var distRaw = Math.abs(pinB - pinA);
   var distMm = distRaw.toFixed(1);
   var ms = Math.round(distRaw * (1000 / speed));
-  var bpm = distRaw > 1.5 ? Math.round((60 * speed) / distRaw) : 0;
+  var bpmLabel = formatCaliperRate(c, distRaw, ms, speed);
 
   var switcher = '';
   if (hasSvg && hasImg) {
@@ -952,7 +972,7 @@ function renderEcgMedia(c) {
           (isFocused ? '<button type="button" class="pill-btn emerald active" style="height:22px;font-size:0.62rem;" onclick="focusedLeadIdx=-1;render()">← 12-Lead</button>' : '') +
           '<button type="button" class="pill-btn" style="height:22px;font-size:0.62rem;" onclick="hideHr=!hideHr;render()">' + (hideHr ? 'HR: ---' : (c.hr ? 'HR: ' + c.hr + ' bpm' : 'HR')) + '</button>' +
           '<button type="button" class="pill-btn' + (calipersOn ? ' active' : '') + '" style="height:22px;font-size:0.62rem;" onclick="calipersOn=!calipersOn;render()">Calipers</button>' +
-          (calipersOn ? '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + ' bpm' : '--')) + '</span>' : '') +
+          (calipersOn ? '<span class="cal-val">' + distMm + ' mm | ' + ms + ' ms' + (hideHr ? '' : ' | ' + bpmLabel) + '</span>' : '') +
         '</span>' +
       '</div>' +
       '<div class="ecg-viewport">' +
@@ -975,7 +995,7 @@ function renderFullscreenOverlay(c) {
   var distRaw = Math.abs(pinB - pinA);
   var distMm = distRaw.toFixed(1);
   var ms = Math.round(distRaw * (1000 / speed));
-  var bpm = distRaw > 1.5 ? Math.round((60 * speed) / distRaw) : 0;
+  var bpmLabel = formatCaliperRate(c, distRaw, ms, speed);
   var isFocused = focusedLeadIdx >= 0 && focusedLeadIdx < c.leads.length && c.layout === '12lead';
   var svgWidthPct = Math.round(zoomLevel * 100);
 
@@ -990,7 +1010,7 @@ function renderFullscreenOverlay(c) {
         '<span style="display:inline-flex;align-items:center;gap:0.3rem;flex-shrink:0;">' +
           (isFocused ? '<button type="button" class="pill-btn emerald active" style="height:24px;font-size:0.64rem;" onclick="focusedLeadIdx=-1;render()">← 12-Lead</button>' : '') +
           (activeView === 'svg' ? '<button type="button" class="pill-btn' + (calipersOn ? ' active' : '') + '" style="height:24px;font-size:0.64rem;" onclick="calipersOn=!calipersOn;render()">Calipers</button>' : '') +
-          (calipersOn && activeView === 'svg' ? '<span class="cal-val">' + distMm + 'mm | ' + ms + 'ms' + (hideHr ? '' : ' | ' + (bpm ? bpm + 'bpm' : '--')) + '</span>' : '') +
+          (calipersOn && activeView === 'svg' ? '<span class="cal-val">' + distMm + 'mm | ' + ms + 'ms' + (hideHr ? '' : ' | ' + bpmLabel) + '</span>' : '') +
           '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="togglePaper()">' + (paperMode === 'hospital' ? 'Paper' : 'Monitor') + '</button>' +
           '<span class="zoom-group"><button type="button" onclick="adjustZoom(-0.25)">−</button><button type="button" onclick="resetZoom()">' + Math.round(zoomLevel * 100) + '%</button><button type="button" onclick="adjustZoom(0.25)">+</button></span>' +
           '<button type="button" class="pill-btn" style="height:24px;font-size:0.64rem;" onclick="downloadHdPng()">⬇ HD</button>' +

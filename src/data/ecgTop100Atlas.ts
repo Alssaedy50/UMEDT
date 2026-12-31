@@ -93,7 +93,7 @@ const RAW_100_CASES: RawCaseTuple[] = [
   ['sinus_basics', 'nsr', 'Intermediate', 'Double-Speed Technical Artifact (50 mm/s)', 'خطأ فني — سرعة ورق مضاعفة (50 ملم/ث)', '40M • Routine clinic ECG appearing falsely slow', 'Always verify Step 3 (Speed): at 50 mm/s, standard 300/RR halves the true heart rate!', 'تحقق دائماً من سرعة الورقة: عند 50 ملم/ثانية تنقسم القراءة الظاهرية للنصف.', 'Routine / Reassure', 50],
 
   // ================= TRACK 2: SUPRAVENTRICULAR ARRHYTHMIAS (10) =================
-  ['supraventricular', 'afib', 'Basic', 'Atrial Fibrillation with RVR', 'رجفان أذيني سريع الاستجابة (RVR)', '68M • Palpitations & mild dyspnea x 6 hours', 'Irregularly irregular R-R intervals with absent discrete P waves and fibrillatory baseline.', 'مسافات R-R غير منتظمة إطلاقاً مع غياب موجات P وخط أساس مرتجف.', 'Monitor & Treat Cause'],
+  ['supraventricular', 'afib', 'Basic', 'Atrial Fibrillation with RVR', 'رجفان أذيني سريع الاستجابة (RVR)', '68M • Palpitations & mild dyspnea x 6 hours', 'Irregularly irregular R-R intervals with absent discrete P waves and fibrillatory baseline.', 'مسافات R-R غير منتظمة إطلاقاً مع غياب موجات P وخط أساس مرتجف.', 'Monitor & Treat Cause', 25, 132],
   ['supraventricular', 'afib', 'Basic', 'Rate-Controlled Atrial Fibrillation', 'رجفان أذيني مضبوط المعدل', '74F • Known chronic AFib on apixaban & bisoprolol', 'Irregularly irregular rhythm with ventricular rate 60-100 bpm; assess anticoagulation.', 'إيقاع غير منتظم بمعدل مضبوط؛ راجع مانعات التجلط.', 'Routine / Reassure', 25, 78],
   ['supraventricular', 'afib', 'Intermediate', 'New-Onset AFib — Thyrotoxicosis', 'رجفان أذيني حديث — فرط نشاط الدرقية', '44F • Weight loss, tremor, heat intolerance', 'Always check TSH, electrolytes, and echo in new-onset AFib.', 'اطلب دائماً فحص TSH والشوارد في الرجفان الأذيني الجديد.', 'Monitor & Treat Cause'],
   ['supraventricular', 'aflutter', 'Basic', 'Typical Atrial Flutter (2:1 Block • 150 bpm)', 'رفرفة أذينية نموذجية (إحصار 2:1 • 150 نبضة)', '62M • Sudden regular rapid palpitations', 'Classic sawtooth F-waves (~300/min) in II, III, aVF; whenever regular HR is ~150 bpm, think 2:1 flutter!', 'موجات منشارية (~300/دقيقة) في الليدات السفلية؛ النبض المنتظم ~150 يوجّه فوراً للرفرفة 2:1.', 'Monitor & Treat Cause'],
@@ -517,8 +517,18 @@ export const ATLAS_PROXY_MORPHOLOGY: Record<string, AtlasPhysiologicalOverride> 
       V6: { rScale: 0.2, abnormal: true, findingEn: 'Tiny QRS in V6 (Dextrocardia)', findingAr: 'ضآلة QRS في V6 (قلب يميني)' }
     }
   },
+  'OSCE Final Trap: Regularized AFib = Digoxin Toxicity!': {
+    overrideHr: 42,
+    perLeadOverrides: {
+      II: { stMm: -1.4, tScale: -0.45, abnormal: true, findingEn: 'Scooped ST depression (Digoxin effect)', findingAr: 'انخفاض ST مقعر (أثر الديجوكسين)' },
+      V4: { stMm: -1.5, tScale: -0.5, abnormal: true, findingEn: 'Scooped ST depression (Digoxin effect)', findingAr: 'انخفاض ST مقعر (أثر الديجوكسين)' },
+      V5: { stMm: -1.6, tScale: -0.55, abnormal: true, findingEn: 'Scooped ST depression (Digoxin effect)', findingAr: 'انخفاض ST مقعر (أثر الديجوكسين)' },
+      V6: { stMm: -1.5, tScale: -0.5, abnormal: true, findingEn: 'Scooped ST depression (Digoxin effect)', findingAr: 'انخفاض ST مقعر (أثر الديجوكسين)' }
+    }
+  },
   'Acute Pulmonary Embolism (S1Q3T3 + Tachy)': {
     overrideHr: 118,
+    overrideAxisLabel: 'Right Axis Deviation (+90° to +180°)',
     perLeadOverrides: {
       I: { sScale: 2.5, abnormal: true, findingEn: 'Deep S in Lead I (S1)', findingAr: 'S عميقة في I' },
       III: { qDepthMm: 3.2, tScale: -1.7, abnormal: true, findingEn: 'Q3 + inverted T3', findingAr: 'Q3 مع انقلاب T3' },
