@@ -1,4 +1,4 @@
-import { generateEcgStrip, type StandardLeadName } from './ecgGeneratorService';
+import { generateEcgStrip, resolveEffectivePerLeadOverrides, type StandardLeadName } from './ecgGeneratorService';
 import {
   buildEcgGuidedSessionFromBankCase,
   type EcgGuidedStep
@@ -236,7 +236,7 @@ function prepareCasePayload(
       overridePrMs: c.prMs,
       overrideQrsMs: c.qrsMs,
       overrideAxisLabel: c.axisLabel,
-      perLeadOverrides: c.perLeadOverrides,
+      perLeadOverrides: resolveEffectivePerLeadOverrides(c),
       seed: 1000 + idx * 77
     });
     layout = strip.layout;
@@ -263,13 +263,14 @@ function prepareCasePayload(
     leads = [{ leadName: 'Lead II (Digitized)', gridCol: -1, gridRow: 0, pathD: segs.join(' ') }];
   }
 
+  const effectiveOverrides = resolveEffectivePerLeadOverrides(c);
   const perLeadSummary: Array<{ lead: string; abnormal: boolean; text: string }> = [];
-  if (c.perLeadOverrides) {
+  if (effectiveOverrides) {
     const order: StandardLeadName[] = [
       'I', 'II', 'III', 'aVR', 'aVL', 'aVF', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6'
     ];
     for (const ln of order) {
-      const ov = c.perLeadOverrides[ln];
+      const ov = effectiveOverrides[ln];
       if (!ov) continue;
       const parts: string[] = [];
       if (typeof ov.stMm === 'number') parts.push(`ST ${ov.stMm >= 0 ? '+' : ''}${ov.stMm}mm`);

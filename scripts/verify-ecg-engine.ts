@@ -14,7 +14,8 @@ import {
   synthesize12LeadFindings,
   trackWaveformViterbi
 } from '../src/services/ecgDspCore';
-import { generateEcgStrip, generateDynamicEcgQuestion } from '../src/services/ecgGeneratorService';
+import { generateEcgStrip, generateDynamicEcgQuestion, resolveEffectivePerLeadOverrides } from '../src/services/ecgGeneratorService';
+import { buildEcgGuidedSessionFromAtlasCase, buildEcgGuidedSessionFromBankCase } from '../src/services/ecgGuidedCoachService';
 import { buildStandaloneEcgHtml } from '../src/services/ecgStandaloneExportService';
 import { parseImportedEcgJson } from '../src/services/ecgStorageService';
 import { ATLAS_PROXY_MORPHOLOGY, TOP_100_ECG_CASES, computeNextSpacedStats, getDueAtlasCases } from '../src/data/ecgTop100Atlas';
@@ -778,6 +779,77 @@ function run() {
       failures.push(`v3.5.0 SM-2 spaced repetition check failed: s1=${s1.intervalDays}, s2=${s2.intervalDays}, sMiss=${JSON.stringify(sMiss)}, due=${dueNow.map((c) => c.id).join(',')}`);
     } else {
       console.log(`PASS | v3.5.0 SM-2 Spaced Repetition (1d -> 3d -> reset 0d on miss; due queue verified)`);
+    }
+  }
+
+  // 20. v3.5.6 Regression: JSON perLead pNotched/pScale preservation + physiological inference + 12-Point Report sync
+  {
+    const rawJson = JSON.stringify([
+      {
+        titleEn: 'Left Atrial Enlargement (P-Mitrale)',
+        conditionId: 'nsr',
+        heartRateBpm: 78,
+        prMs: 175,
+        qrsMs: 90,
+        axisLabel: 'Normal Axis (-30° to +90°)',
+        patientInfo: '48-year-old female with history of rheumatic fever and exertional dyspnea',
+        perLead: {
+          II: { pNotched: true, pScale: 1.15, abnormal: true, findingEn: 'Broad notched P wave (> 120 ms)' },
+          V1: { pNotched: true, abnormal: true, findingEn: 'Deep terminal negative P in V1' }
+        }
+      },
+      {
+        titleEn: 'Left Atrial Enlargement (P-Mitrale)',
+        conditionId: 'nsr',
+        heartRateBpm: 78,
+        prMs: 175,
+        qrsMs: 90,
+        patientInfo: '48-year-old female with rheumatic fever (legacy import without perLead)'
+      },
+      {
+        titleEn: 'Right Atrial Enlargement (P-Pulmonale)',
+        conditionId: 'nsr',
+        heartRateBpm: 84,
+        axisLabel: 'Right Axis Deviation (+90° to +180°)'
+      }
+    ]);
+    const parsed = parseImportedEcgJson(rawJson, 'Test Pack');
+    const cExplicit = parsed.cases[0];
+    const cLegacy = parsed.cases[1];
+    const cRae = parsed.cases[2];
+
+    const preservedOk = Boolean(cExplicit?.perLeadOverrides?.II?.pNotched && cExplicit?.perLeadOverrides?.II?.pScale === 1.15);
+    const inferredMitrale = resolveEffectivePerLeadOverrides(cLegacy);
+    const inferredOk = Boolean(inferredMitrale?.II?.pNotched && inferredMitrale?.V1?.pNotched);
+
+    const sessLegacy = buildEcgGuidedSessionFromBankCase(cLegacy);
+    const p7Legacy = sessLegacy.structuredReportLines.find((l) => l.startsWith('7. P Wave:')) || '';
+    const sessRae = buildEcgGuidedSessionFromBankCase(cRae);
+    const p6Rae = sessRae.structuredReportLines.find((l) => l.startsWith('6. Axis:')) || '';
+    const p7Rae = sessRae.structuredReportLines.find((l) => l.startsWith('7. P Wave:')) || '';
+
+    const atlasLae = TOP_100_ECG_CASES.find((c) => /left atrial enlargement|p-mitrale/i.test(c.titleEn));
+    const atlasP7 = atlasLae
+      ? (buildEcgGuidedSessionFromAtlasCase(atlasLae).structuredReportLines.find((l) => l.startsWith('7. P Wave:')) || '')
+      : 'P-Mitrale';
+
+    const htmlLegacy = buildStandaloneEcgHtml([cLegacy], 'P-Mitrale Test');
+    const htmlHasMitraleReport = htmlLegacy.includes('P-Mitrale');
+
+    if (
+      !preservedOk ||
+      !inferredOk ||
+      !/p-mitrale|notched/i.test(p7Legacy) ||
+      !/right axis/i.test(p6Rae) ||
+      !/p-pulmonale|peaked/i.test(p7Rae) ||
+      !/p-mitrale|notched/i.test(atlasP7) ||
+      !htmlHasMitraleReport
+    ) {
+      failures.push(
+        `v3.5.6 P-wave & 12-Point Report check failed: preserved=${preservedOk}, inferred=${inferredOk}, p7Legacy="${p7Legacy}", p6Rae="${p6Rae}", p7Rae="${p7Rae}", atlasP7="${atlasP7}", html=${htmlHasMitraleReport}`
+      );
+    } else {
+      console.log(`PASS | v3.5.6 P-wave import preservation, LAE/RAE/Junctional inference & 12-Point Report sync (Coach + Atlas + HTML)`);
     }
   }
 

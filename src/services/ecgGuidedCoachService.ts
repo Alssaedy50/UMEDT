@@ -1,6 +1,7 @@
 import {
   ECG_CONDITIONS,
   generateEcgStrip,
+  resolveEffectivePerLeadOverrides,
   type EcgConditionDefinition,
   type EcgConditionId,
   type EcgGeneratedStrip,
@@ -926,22 +927,71 @@ export function buildEcgGuidedSession(
         : strip.prMs > 200
           ? `Prolonged / Wide (${strip.prMs} ms — > 200 ms)`
           : `Normal (${strip.prMs} ms)`;
-  const pWaveSummary =
-    targetCond.id === 'afib' || targetCond.id === 'vfib' || targetCond.id === 'vtach' || targetCond.id === 'torsades'
-      ? 'Absent discrete P waves'
-      : targetCond.id === 'aflutter'
-        ? 'Sawtooth flutter (F) waves (~300/min)'
-        : targetCond.id === 'av_block_3'
-          ? 'Present, independent of QRS (AV dissociation)'
-          : 'Present, upright in Lead II';
-  const qrsSummary =
+  const ovMap = options?.perLeadOverrides;
+  const ovEntries = ovMap
+    ? (Object.entries(ovMap) as Array<[StandardLeadName, EcgLeadMorphologyOverride]>).filter(([, v]) => Boolean(v))
+    : [];
+
+  const hasNotchedP = ovEntries.some(([, v]) => Boolean(v.pNotched));
+  const peakedPLeads = ovEntries
+    .filter(([ln, v]) => (ln === 'II' || ln === 'III' || ln === 'aVF') && typeof v.pScale === 'number' && v.pScale >= 1.6)
+    .map(([ln]) => ln);
+  const invertedInfPLeads = ovEntries
+    .filter(([ln, v]) => (ln === 'II' || ln === 'III' || ln === 'aVF') && typeof v.pScale === 'number' && v.pScale <= -0.3)
+    .map(([ln]) => ln);
+  const isLeadReversalOv =
+    typeof ovMap?.I?.pScale === 'number' && ovMap.I.pScale <= -0.5 &&
+    typeof ovMap?.aVR?.pScale === 'number' && ovMap.aVR.pScale <= -0.5;
+  const absentPOv = ovMap?.II?.pPresent === false;
+
+  const pWaveSummary = hasNotchedP
+    ? 'Broad, notched (M-shaped) P wave (> 120 ms) in Lead II & deep terminal negative P in V1 — P-Mitrale (LAE)'
+    : peakedPLeads.length > 0
+      ? `Tall, peaked P wave (> 2.5 mm) in ${peakedPLeads.join(', ')} — P-Pulmonale (RAE)`
+      : isLeadReversalOv
+        ? 'Inverted P wave in Lead I with upright P in aVR (Lead Reversal / Dextrocardia)'
+        : invertedInfPLeads.length > 0
+          ? `Inverted (retrograde) P wave in ${invertedInfPLeads.join(', ')}`
+          : absentPOv
+            ? 'Absent discrete P waves'
+            : targetCond.id === 'afib' || targetCond.id === 'vfib' || targetCond.id === 'vtach' || targetCond.id === 'torsades'
+              ? 'Absent discrete P waves'
+              : targetCond.id === 'aflutter'
+                ? 'Sawtooth flutter (F) waves (~300/min)'
+                : targetCond.id === 'av_block_3'
+                  ? 'Present, independent of QRS (AV dissociation)'
+                  : 'Present, upright in Lead II';
+
+  const qWaveLeads = ovEntries.filter(([, v]) => typeof v.qDepthMm === 'number' && v.qDepthMm >= 2.0).map(([ln]) => ln);
+  const highVoltLeads = ovEntries
+    .filter(([, v]) => (typeof v.rScale === 'number' && v.rScale >= 1.45) || (typeof v.sScale === 'number' && v.sScale >= 1.45))
+    .map(([ln]) => ln);
+  const lowVoltCount = ovEntries.filter(([, v]) => typeof v.rScale === 'number' && v.rScale > 0 && v.rScale <= 0.55).length;
+  const hasPacerOv = ovEntries.some(([, v]) => Boolean(v.pacerSpike));
+  const baseQrsSummary =
     targetCond.id === 'vfib' || targetCond.id === 'torsades'
       ? 'Chaotic / polymorphic — no discrete QRS'
       : strip.qrsMs >= 120
         ? `Wide (${strip.qrsMs} ms — >= 120 ms)`
         : `Normal / Narrow (${strip.qrsMs} ms)`;
+  const qrsNotes: string[] = [];
+  if (hasPacerOv) qrsNotes.push('Pacing spikes present');
+  if (qWaveLeads.length > 0) qrsNotes.push(`Pathological Q waves in ${qWaveLeads.join(', ')}`);
+  if (highVoltLeads.length > 0) qrsNotes.push(`Increased QRS voltage in ${highVoltLeads.join(', ')}`);
+  else if (lowVoltCount >= 3) qrsNotes.push('Low QRS voltage');
+  const qrsSummary = qrsNotes.length > 0 ? `${baseQrsSummary} — ${qrsNotes.join('; ')}` : baseQrsSummary;
+
   const axisSummary =
-    targetCond.id === 'lbbb' ? 'Left Axis Deviation (-30° to -90°)' : 'Normal Axis (-30° to +90°)';
+    options?.overrideAxisLabel ||
+    targetCond.axisLabelEn ||
+    (targetCond.id === 'lbbb' ? 'Left Axis Deviation (-30° to -90°)' : 'Normal Axis (-30° to +90°)');
+
+  const stElevLeads = ovEntries.filter(([, v]) => typeof v.stMm === 'number' && v.stMm >= 0.8).map(([ln]) => ln);
+  const stDepLeads = ovEntries.filter(([, v]) => typeof v.stMm === 'number' && v.stMm <= -0.8).map(([ln]) => ln);
+  const ovStParts: string[] = [];
+  if (stElevLeads.length > 0) ovStParts.push(`ST elevation in ${stElevLeads.join(', ')}`);
+  if (stDepLeads.length > 0) ovStParts.push(`ST depression in ${stDepLeads.join(', ')}`);
+
   const stSummary =
     targetCond.id === 'stemi_anterior'
       ? 'Convex ST elevation in V1–V4 (reciprocal inferior depression)'
@@ -951,7 +1001,16 @@ export function buildEcgGuidedSession(
           ? 'Diffuse concave ST elevation across multiple leads (PR depression)'
           : targetCond.id === 'hypokalemia'
             ? 'Mild ST depression with T-wave flattening'
-            : 'Isoelectric (Normal)';
+            : ovStParts.length > 0
+              ? ovStParts.join('; ')
+              : 'Isoelectric (Normal)';
+
+  const tInvLeads = ovEntries.filter(([, v]) => typeof v.tScale === 'number' && v.tScale <= -0.3).map(([ln]) => ln);
+  const tTallLeads = ovEntries.filter(([, v]) => typeof v.tScale === 'number' && v.tScale >= 1.7).map(([ln]) => ln);
+  const ovTParts: string[] = [];
+  if (tInvLeads.length > 0) ovTParts.push(`T-wave inversion in ${tInvLeads.join(', ')}`);
+  if (tTallLeads.length > 0) ovTParts.push(`Tall / prominent T waves in ${tTallLeads.join(', ')}`);
+
   const tSummary =
     targetCond.id === 'hyperkalemia'
       ? 'Tall, narrow, symmetrically peaked ("tented") T waves'
@@ -959,7 +1018,9 @@ export function buildEcgGuidedSession(
         ? 'Flattened / inverted T waves'
         : targetCond.id === 'lbbb' || targetCond.id === 'rbbb'
           ? 'Appropriate discordant T-wave inversion'
-          : 'Normal upright concordant T waves';
+          : ovTParts.length > 0
+            ? ovTParts.join('; ')
+            : 'Normal upright concordant T waves';
   const uSummary =
     targetCond.id === 'hypokalemia'
       ? 'Present (Prominent U waves in V2–V4 — Hypokalemia)'
@@ -1039,14 +1100,74 @@ function applyCustomSevenStepNotes(
   });
 }
 
+function applySavedCaseReportOverrides(
+  lines: string[],
+  savedCase: SavedEcgCase
+): string[] {
+  const notes = savedCase.sevenStepNotes || [];
+  const step4Summary = notes.find((n) => n.stepNumber === 4)?.summary?.trim();
+  const step5Summary = notes.find((n) => n.stepNumber === 5)?.summary?.trim();
+  const step6Summary = notes.find((n) => n.stepNumber === 6)?.summary?.trim();
+  const isGenericBase = !savedCase.conditionId || savedCase.conditionId === 'nsr';
+
+  return lines.map((line) => {
+    if (savedCase.patientInfo && line.startsWith('1. Patient Info:')) {
+      return `1. Patient Info: ${savedCase.patientInfo}`;
+    }
+    if (savedCase.axisLabel && line.startsWith('6. Axis:')) {
+      return `6. Axis: ${savedCase.axisLabel}`;
+    }
+    if (
+      line.startsWith('7. P Wave:') &&
+      step4Summary &&
+      isGenericBase &&
+      (line.endsWith('Present, upright in Lead II') || line.endsWith('Present'))
+    ) {
+      return `7. P Wave: ${step4Summary}`;
+    }
+    if (
+      line.startsWith('9. QRS Complex:') &&
+      step5Summary &&
+      isGenericBase &&
+      /normal\s*\/\s*narrow/i.test(line) &&
+      !/normal|narrow/i.test(step5Summary)
+    ) {
+      return `9. QRS Complex: ${step5Summary}`;
+    }
+    if (
+      line.startsWith('10. ST Segment:') &&
+      step6Summary &&
+      isGenericBase &&
+      /isoelectric\s*\(normal\)/i.test(line) &&
+      /st\s*(elevation|depression|cov|scoop|sag|strain|brugada)/i.test(step6Summary)
+    ) {
+      return `10. ST Segment: ${step6Summary}`;
+    }
+    if (
+      line.startsWith('11. T Wave:') &&
+      step6Summary &&
+      isGenericBase &&
+      /normal upright concordant/i.test(line) &&
+      /t[\s-]*wave|peaked|tented|invert|flatten|wellens|biphasic/i.test(step6Summary)
+    ) {
+      return `11. T Wave: ${step6Summary}`;
+    }
+    if (savedCase.uWaveNote && line.startsWith('12. U Wave:')) {
+      return `12. U Wave: ${savedCase.uWaveNote}`;
+    }
+    return line;
+  });
+}
+
 export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgGuidedSession {
+  const effectiveOverrides = resolveEffectivePerLeadOverrides(savedCase);
   if (savedCase.conditionId) {
     const session = buildEcgGuidedSession(savedCase.conditionId, {
       overrideHr: savedCase.overrideHr || savedCase.heartRateBpm,
       overridePrMs: typeof savedCase.prMs === 'number' && savedCase.prMs > 0 ? savedCase.prMs : undefined,
       overrideQrsMs: typeof savedCase.qrsMs === 'number' && savedCase.qrsMs > 0 ? savedCase.qrsMs : undefined,
       overrideAxisLabel: savedCase.axisLabel,
-      perLeadOverrides: savedCase.perLeadOverrides,
+      perLeadOverrides: effectiveOverrides,
       patientInfo: savedCase.patientInfo,
       atlasTitleEn: savedCase.titleEn,
       paperSpeedMmPerSec: savedCase.paperSpeedMmPerSec === 50 ? 50 : 25,
@@ -1055,15 +1176,7 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
         : `Imported • ${savedCase.titleEn}`
     });
     const patchedSteps = applyCustomSevenStepNotes(session.steps, savedCase.sevenStepNotes);
-    const patchedReport = session.structuredReportLines.map((line) => {
-      if (savedCase.patientInfo && line.startsWith('1. Patient Info:')) {
-        return `1. Patient Info: ${savedCase.patientInfo}`;
-      }
-      if (savedCase.uWaveNote && line.startsWith('12. U Wave:')) {
-        return `12. U Wave: ${savedCase.uWaveNote}`;
-      }
-      return line;
-    });
+    const patchedReport = applySavedCaseReportOverrides(session.structuredReportLines, savedCase);
     return {
       ...session,
       atlasTitleEn: savedCase.titleEn || session.atlasTitleEn,
@@ -1094,7 +1207,7 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
     overridePrMs: pr > 0 ? pr : 160,
     overrideQrsMs: qrs > 0 ? qrs : 88,
     overrideAxisLabel: axisTxt,
-    perLeadOverrides: savedCase.perLeadOverrides
+    perLeadOverrides: effectiveOverrides
   });
 
   const strip: EcgGeneratedStrip =
@@ -1279,21 +1392,32 @@ export function buildEcgGuidedSessionFromBankCase(savedCase: SavedEcgCase): EcgG
 
   const shuffledSteps = steps.map((st, idx) => ({ ...st, options: deterministicShuffle(st.options, bankSeed + (idx + 1) * 37) }));
   const patchedSteps = applyCustomSevenStepNotes(shuffledSteps, savedCase.sevenStepNotes);
-  const structuredReportLines = [
+  const nonCondOvEntries = effectiveOverrides
+    ? (Object.entries(effectiveOverrides) as Array<[StandardLeadName, EcgLeadMorphologyOverride]>).filter(([, v]) => Boolean(v))
+    : [];
+  const nonCondPWave = nonCondOvEntries.some(([, v]) => Boolean(v.pNotched))
+    ? 'Broad, notched (M-shaped) P wave (> 120 ms) in Lead II & deep terminal negative P in V1 — P-Mitrale (LAE)'
+    : nonCondOvEntries.some(([ln, v]) => (ln === 'II' || ln === 'III' || ln === 'aVF') && typeof v.pScale === 'number' && v.pScale >= 1.6)
+      ? 'Tall, peaked P wave (> 2.5 mm) in II, III, aVF — P-Pulmonale (RAE)'
+      : nonCondOvEntries.some(([ln, v]) => (ln === 'II' || ln === 'III' || ln === 'aVF') && typeof v.pScale === 'number' && v.pScale <= -0.3)
+        ? 'Inverted (retrograde) P wave in inferior leads (II, III, aVF)'
+        : pr > 0 ? 'Present' : 'Absent / Indeterminate';
+
+  const structuredReportLines = applySavedCaseReportOverrides([
     `1. Patient Info: ${savedCase.patientInfo || savedCase.titleEn || 'Not provided'}`,
     `2. Calibration: Good (10 mm/mV)`,
     `3. Speed: ${speed} mm/s`,
     `4. Rhythm: ${isReg ? 'Regular' : 'Irregular'}`,
     `5. Heart Rate: ~${hr} bpm (${hrBand})`,
     `6. Axis: ${axisTxt}`,
-    `7. P Wave: ${pr > 0 ? 'Present' : 'Absent / Indeterminate'}`,
+    `7. P Wave: ${nonCondPWave}`,
     `8. PR Interval: ${pr > 0 ? `${pr} ms` : 'Not measurable'}`,
     `9. QRS Complex: ${qrs} ms (${qrs >= 120 ? 'Wide' : 'Narrow'})`,
     `10. ST Segment: ${stBand}`,
     `11. T Wave: QTcF ~${qtc} ms`,
     `12. U Wave: ${savedCase.uWaveNote || 'Absent (Normal)'}`,
     `# Diagnosis: ${diagLabel}`
-  ];
+  ], savedCase);
 
   return {
     id: `imported-coach-${savedCase.id}-${Date.now()}`,

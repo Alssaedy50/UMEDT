@@ -56,6 +56,7 @@ import {
   EcgQuestionMode,
   generateDynamicEcgQuestion,
   generateEcgStrip,
+  resolveEffectivePerLeadOverrides,
   StandardLeadName
 } from '../services/ecgGeneratorService';
 import {
@@ -312,7 +313,7 @@ function buildStripForSavedCase(saved: SavedEcgCase) {
       overridePrMs: saved.prMs,
       overrideQrsMs: saved.qrsMs,
       overrideAxisLabel: saved.axisLabel,
-      perLeadOverrides: saved.perLeadOverrides,
+      perLeadOverrides: resolveEffectivePerLeadOverrides(saved),
       seed: 2026 + saved.id.length * 17
     });
   }

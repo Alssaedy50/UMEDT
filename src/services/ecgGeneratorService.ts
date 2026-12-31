@@ -909,17 +909,17 @@ function samplePWaveMv(
 ): number {
   if (Math.abs(prof.pMult) < 0.01) return 0;
   const pBase = cond.id === 'hyperkalemia' ? 0.06 : isPacBeat ? -0.14 : 0.16;
-  // P Mitrale (Left Atrial Enlargement): broad bifid M-shaped P (>120 ms) in II & deep terminal negative P in V1
+  // P Mitrale (Left Atrial Enlargement): broad bifid M-shaped P (>120 ms / >3 small boxes) in II & deep wide terminal negative P in V1
   if (prof.pNotched && !isPacBeat && cond.id !== 'hyperkalemia') {
     if (prof.leadName === 'V1') {
       return (
-        gaussian(dtMs, 34, 11, pBase * 0.45) +
-        gaussian(dtMs, 74, 18, -pBase * 1.15)
+        gaussian(dtMs, 30, 11, pBase * 0.45) +
+        gaussian(dtMs, 78, 19, -pBase * 1.25)
       );
     }
     return (
-      gaussian(dtMs, 34, 14, pBase * prof.pMult * 0.95) +
-      gaussian(dtMs, 78, 16, pBase * prof.pMult * 1.08)
+      gaussian(dtMs, 28, 13, pBase * prof.pMult * 0.96) +
+      gaussian(dtMs, 86, 15, pBase * prof.pMult * 1.08)
     );
   }
   // Physiological biphasic P-wave in V1 (initial positive right-atrial + terminal negative left-atrial)
@@ -1077,6 +1077,123 @@ function sampleBeatVoltageMv(
 
 function buildCalibrationPulsePath(baselineMm: number): string {
   return `M 0 ${baselineMm.toFixed(2)} L 2 ${baselineMm.toFixed(2)} L 2 ${(baselineMm - 10).toFixed(2)} L 7 ${(baselineMm - 10).toFixed(2)} L 7 ${baselineMm.toFixed(2)} L 10 ${baselineMm.toFixed(2)}`;
+}
+
+
+export interface EcgCaseMorphologyHint {
+  conditionId?: EcgConditionId;
+  titleEn?: string;
+  titleAr?: string;
+  explanationEn?: string;
+  highYieldEn?: string;
+  sevenStepNotes?: Array<{ stepNumber: number; summary?: string; rationaleEn?: string }>;
+  perLeadOverrides?: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>>;
+}
+
+/**
+ * Resolves effective per-lead morphology overrides for any saved/imported ECG case.
+ * Preserves all explicit per-lead overrides and safely infers physiological P-wave
+ * or lead-reversal morphology for custom cases anchored on the `nsr` base engine.
+ */
+export function resolveEffectivePerLeadOverrides(
+  input: EcgCaseMorphologyHint
+): Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>> | undefined {
+  const merged: Partial<Record<StandardLeadName, EcgLeadMorphologyOverride>> = {};
+  if (input.perLeadOverrides) {
+    for (const [k, v] of Object.entries(input.perLeadOverrides)) {
+      if (v) merged[k as StandardLeadName] = { ...v };
+    }
+  }
+
+  const baseId = input.conditionId;
+  const allowAtrialInference = !baseId || baseId === 'nsr' || baseId === 'sinus_tachy' || baseId === 'sinus_brady';
+  if (allowAtrialInference) {
+    const step4 = input.sevenStepNotes?.find((s) => s.stepNumber === 4);
+    const corpus = [
+      input.titleEn || '',
+      input.titleAr || '',
+      step4?.summary || '',
+      step4?.rationaleEn || '',
+      input.explanationEn || '',
+      input.highYieldEn || ''
+    ]
+      .join(' ')
+      .toLowerCase();
+
+    const isPMitrale =
+      /p[\s-]*mitrale|left atrial enlargement|lae|bifid\s+p|notched\s*\(?m-shaped\)?\s*p|m-shaped\s+p/.test(corpus);
+    const isPPulmonale =
+      /p[\s-]*pulmonale|right atrial enlargement|rae|tall\s*,?\s*peaked\s+p/.test(corpus);
+    const isJunctional =
+      /junctional\s+(rhythm|escape|tachycardia)|retrograde\s+p|inverted\s+p\s+in\s+(ii|inferior)/.test(corpus);
+    const isLeadReversal =
+      /dextrocardia|limb\s+lead\s+reversal|la[\s/-]*ra\s+reversal/.test(corpus);
+
+    if (isPMitrale) {
+      merged.II = {
+        abnormal: true,
+        findingEn: 'Broad, notched (M-shaped) P wave (> 120 ms) — P-Mitrale',
+        findingAr: 'موجة P عريضة ومشقوقة (> 120 ms) — P-Mitrale',
+        ...merged.II,
+        pNotched: merged.II?.pNotched ?? true,
+        pScale: merged.II?.pScale ?? 1.15
+      };
+      merged.V1 = {
+        abnormal: true,
+        findingEn: 'Deep, wide terminal negative P deflection in V1 (LAE)',
+        findingAr: 'انحراف سالب نهائي عميق وعريض لموجة P في V1',
+        ...merged.V1,
+        pNotched: merged.V1?.pNotched ?? true
+      };
+    } else if (isPPulmonale) {
+      const leads: Array<[StandardLeadName, number]> = [
+        ['II', 2.15],
+        ['III', 2.2],
+        ['aVF', 2.15]
+      ];
+      for (const [ln, scale] of leads) {
+        merged[ln] = {
+          abnormal: true,
+          findingEn: 'Tall, peaked P wave (> 2.5 mm) — P-Pulmonale',
+          findingAr: 'موجة P عالية ومؤتفة (> 2.5 ملم) — P-Pulmonale',
+          ...merged[ln],
+          pScale: merged[ln]?.pScale ?? scale
+        };
+      }
+    } else if (isJunctional) {
+      const leads: StandardLeadName[] = ['II', 'III', 'aVF'];
+      for (const ln of leads) {
+        merged[ln] = {
+          abnormal: true,
+          findingEn: 'Inverted (retrograde) P wave in inferior leads',
+          findingAr: 'موجة P مقلوبة (رجعية) في الليدات السفلية',
+          ...merged[ln],
+          pScale: merged[ln]?.pScale ?? -1.0
+        };
+      }
+    }
+
+    if (isLeadReversal) {
+      merged.I = {
+        pScale: -1.0,
+        rScale: -1.0,
+        tScale: -1.0,
+        abnormal: true,
+        findingEn: 'Inverted P, QRS & T in Lead I',
+        ...merged.I
+      };
+      merged.aVR = {
+        pScale: -1.0,
+        rScale: -1.0,
+        tScale: 1.0,
+        abnormal: true,
+        findingEn: 'Positive P, QRS & T in aVR',
+        ...merged.aVR
+      };
+    }
+  }
+
+  return Object.keys(merged).length > 0 ? merged : undefined;
 }
 
 export function generateEcgStrip(

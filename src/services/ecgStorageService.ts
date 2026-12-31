@@ -281,6 +281,11 @@ function sanitizePerLeadMap(
     if (typeof e.qDepthMm === 'number' && Number.isFinite(e.qDepthMm)) item.qDepthMm = e.qDepthMm;
     if (typeof e.rScale === 'number' && Number.isFinite(e.rScale)) item.rScale = e.rScale;
     if (typeof e.sScale === 'number' && Number.isFinite(e.sScale)) item.sScale = e.sScale;
+    if (typeof e.pScale === 'number' && Number.isFinite(e.pScale)) {
+      item.pScale = Math.max(-2.5, Math.min(3.0, e.pScale));
+    }
+    if (typeof e.pNotched === 'boolean') item.pNotched = e.pNotched;
+    if (typeof e.pacerSpike === 'boolean') item.pacerSpike = e.pacerSpike;
     if (typeof e.pPresent === 'boolean') item.pPresent = e.pPresent;
     if (typeof e.abnormal === 'boolean') item.abnormal = e.abnormal;
     if (typeof e.findingEn === 'string' && e.findingEn.trim()) item.findingEn = e.findingEn.trim();
