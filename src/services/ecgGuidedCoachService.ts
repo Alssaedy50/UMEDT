@@ -966,10 +966,23 @@ export function buildEcgGuidedSession(
                   : 'Present, upright in Lead II';
 
   const qWaveLeads = ovEntries.filter(([, v]) => typeof v.qDepthMm === 'number' && v.qDepthMm >= 2.0).map(([ln]) => ln);
+  const limbLeadSet = new Set(['I', 'II', 'III', 'aVR', 'aVL', 'aVF']);
   const highVoltLeads = ovEntries
-    .filter(([, v]) => (typeof v.rScale === 'number' && v.rScale >= 1.45) || (typeof v.sScale === 'number' && v.sScale >= 1.45))
+    .filter(
+      ([, v]) =>
+        (typeof v.rMm === 'number' && Math.abs(v.rMm) >= 20) ||
+        (typeof v.sMm === 'number' && Math.abs(v.sMm) >= 20) ||
+        (typeof v.rScale === 'number' && v.rScale >= 1.45) ||
+        (typeof v.sScale === 'number' && v.sScale >= 1.45)
+    )
     .map(([ln]) => ln);
-  const lowVoltCount = ovEntries.filter(([, v]) => typeof v.rScale === 'number' && v.rScale > 0 && v.rScale <= 0.55).length;
+  const lowVoltCount = ovEntries.filter(([ln, v]) => {
+    if (typeof v.rMm === 'number') {
+      const totalAmp = Math.abs(v.rMm) + Math.abs(v.sMm ?? 0);
+      return limbLeadSet.has(ln) ? totalAmp > 0 && totalAmp < 5.0 : totalAmp > 0 && totalAmp < 10.0;
+    }
+    return typeof v.rScale === 'number' && v.rScale > 0 && v.rScale <= 0.55;
+  }).length;
   const hasPacerOv = ovEntries.some(([, v]) => Boolean(v.pacerSpike));
   const baseQrsSummary =
     targetCond.id === 'vfib' || targetCond.id === 'torsades'
@@ -1008,8 +1021,23 @@ export function buildEcgGuidedSession(
               ? ovStParts.join('; ')
               : 'Isoelectric (Normal)';
 
-  const tInvLeads = ovEntries.filter(([, v]) => typeof v.tScale === 'number' && v.tScale <= -0.3).map(([ln]) => ln);
-  const tTallLeads = ovEntries.filter(([, v]) => typeof v.tScale === 'number' && v.tScale >= 1.7).map(([ln]) => ln);
+  const tInvLeads = ovEntries
+    .filter(([ln, v]) => {
+      if (ln === 'aVR') return false; // Negative T in aVR is normal physiological polarity
+      if (typeof v.tMm === 'number') {
+        return ln === 'V1' ? v.tMm <= -1.5 : v.tMm <= -0.5;
+      }
+      return typeof v.tScale === 'number' && v.tScale <= -0.3;
+    })
+    .map(([ln]) => ln);
+  const tTallLeads = ovEntries
+    .filter(([ln, v]) => {
+      if (typeof v.tMm === 'number') {
+        return limbLeadSet.has(ln) ? v.tMm >= 6.0 : v.tMm >= 10.0;
+      }
+      return typeof v.tScale === 'number' && v.tScale >= 1.7;
+    })
+    .map(([ln]) => ln);
   const ovTParts: string[] = [];
   if (tInvLeads.length > 0) ovTParts.push(`T-wave inversion in ${tInvLeads.join(', ')}`);
   if (tTallLeads.length > 0) ovTParts.push(`Tall / prominent T waves in ${tTallLeads.join(', ')}`);

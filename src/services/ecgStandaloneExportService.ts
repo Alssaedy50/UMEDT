@@ -273,7 +273,14 @@ function prepareCasePayload(
       const ov = effectiveOverrides[ln];
       if (!ov) continue;
       const parts: string[] = [];
-      if (typeof ov.stMm === 'number') parts.push(`ST ${ov.stMm >= 0 ? '+' : ''}${ov.stMm}mm`);
+      const mmParts: string[] = [];
+      if (typeof ov.pMm === 'number') mmParts.push(`P ${ov.pMm >= 0 ? '+' : ''}${ov.pMm}mm`);
+      if (typeof ov.rMm === 'number') mmParts.push(`R ${ov.rMm}mm`);
+      if (typeof ov.sMm === 'number' && ov.sMm > 0) mmParts.push(`S -${ov.sMm}mm`);
+      if (typeof ov.qDepthMm === 'number' && ov.qDepthMm > 0) mmParts.push(`Q -${ov.qDepthMm}mm`);
+      if (typeof ov.stMm === 'number') mmParts.push(`ST ${ov.stMm >= 0 ? '+' : ''}${ov.stMm}mm`);
+      if (typeof ov.tMm === 'number') mmParts.push(`T ${ov.tMm >= 0 ? '+' : ''}${ov.tMm}mm`);
+      if (mmParts.length > 0) parts.push(mmParts.join(' · '));
       if (ov.findingAr) parts.push(ov.findingAr);
       else if (ov.findingEn) parts.push(ov.findingEn);
       perLeadSummary.push({ lead: ln, abnormal: Boolean(ov.abnormal), text: parts.join(' • ') });

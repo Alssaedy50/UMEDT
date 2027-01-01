@@ -3378,6 +3378,9 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                                         </span>
                                       </span>
                                       <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                                        {typeof det.pMm === 'number' && (
+                                          <span>P {det.pMm >= 0 ? `+${det.pMm}` : det.pMm}mm</span>
+                                        )}
                                         {typeof det.rMm === 'number' && <span>R {det.rMm}mm</span>}
                                         {typeof det.sMm === 'number' && det.sMm > 0 && <span>S -{det.sMm}mm</span>}
                                         {typeof det.stMm === 'number' && (

@@ -1066,13 +1066,19 @@ function run() {
     const legAvrTrace = legacyStrip.leads.find((l) => l.leadName === 'aVR');
     const legAvr = legAvrTrace ? parsePathPosNeg(legAvrTrace.pathD) : { posMm: 0, negMm: 0 };
 
+    const mmHtml = mmCase ? buildStandaloneEcgHtml([mmCase], 'MM Test') : '';
+    const htmlMmOk = mmHtml.includes('R 11mm') && mmHtml.includes('S -11mm') && mmHtml.includes('T +4mm');
+    const reportNoFalseAvrTInv = Boolean(
+      mmSess && !mmSess.structuredReportLines.some((l) => /T-wave inversion in.*aVR/i.test(l))
+    );
+
     const mmLeadIOk = lI.posMm >= 2.0 && lI.posMm <= 4.2;
     const mmAvrOk = lAvr.negMm >= 3.5 && lAvr.negMm <= 5.8 && lAvr.posMm <= 1.8;
     const mmV3Ok = lV3.posMm >= 9.0 && lV3.negMm >= 9.0;
     const mmV4Ok = lV4.posMm >= 10.0 && lV4.negMm >= 5.5;
     const legAvrOk = legAvr.negMm >= 8.0;
 
-    if (!mmLeadIOk || !mmAvrOk || !mmV3Ok || !mmV4Ok || !legAvrOk) {
+    if (!mmLeadIOk || !mmAvrOk || !mmV3Ok || !mmV4Ok || !legAvrOk || !htmlMmOk || !reportNoFalseAvrTInv) {
       failures.push(
         `v3.5.12 Test #24 failed: I=(+${lI.posMm.toFixed(1)}/-${lI.negMm.toFixed(1)}), aVR=(+${lAvr.posMm.toFixed(1)}/-${lAvr.negMm.toFixed(1)}), V3=(+${lV3.posMm.toFixed(1)}/-${lV3.negMm.toFixed(1)}), V4=(+${lV4.posMm.toFixed(1)}/-${lV4.negMm.toFixed(1)}), legacyAvr=-${legAvr.negMm.toFixed(1)}`
       );
