@@ -1,3 +1,4 @@
+import { roundToTenthMm } from './ecgCanonicalStandardService';
 import {
   deleteLocalMediaRecord,
   getLocalMediaRecord,
@@ -276,25 +277,25 @@ function sanitizePerLeadMap(
     if (!entry || typeof entry !== 'object') continue;
     const e = entry as Record<string, unknown>;
     const item: EcgLeadMorphologyOverride = {};
-    if (typeof e.stMm === 'number' && Number.isFinite(e.stMm)) item.stMm = e.stMm;
+    if (typeof e.stMm === 'number' && Number.isFinite(e.stMm)) item.stMm = roundToTenthMm(Math.max(-6, Math.min(8, e.stMm)));
     if (typeof e.tScale === 'number' && Number.isFinite(e.tScale)) item.tScale = e.tScale;
-    if (typeof e.qDepthMm === 'number' && Number.isFinite(e.qDepthMm)) item.qDepthMm = e.qDepthMm;
+    if (typeof e.qDepthMm === 'number' && Number.isFinite(e.qDepthMm)) item.qDepthMm = roundToTenthMm(Math.max(0, Math.min(15, Math.abs(e.qDepthMm))));
     if (typeof e.rScale === 'number' && Number.isFinite(e.rScale)) item.rScale = e.rScale;
     if (typeof e.sScale === 'number' && Number.isFinite(e.sScale)) item.sScale = e.sScale;
     if (typeof e.pScale === 'number' && Number.isFinite(e.pScale)) {
       item.pScale = Math.max(-2.5, Math.min(3.0, e.pScale));
     }
     if (typeof e.pMm === 'number' && Number.isFinite(e.pMm)) {
-      item.pMm = Math.max(-6, Math.min(6, e.pMm));
+      item.pMm = roundToTenthMm(Math.max(-6, Math.min(6, e.pMm)));
     }
     if (typeof e.rMm === 'number' && Number.isFinite(e.rMm)) {
-      item.rMm = Math.max(-35, Math.min(35, e.rMm));
+      item.rMm = roundToTenthMm(Math.max(-35, Math.min(35, e.rMm)));
     }
     if (typeof e.sMm === 'number' && Number.isFinite(e.sMm)) {
-      item.sMm = Math.max(0, Math.min(35, Math.abs(e.sMm)));
+      item.sMm = roundToTenthMm(Math.max(0, Math.min(35, Math.abs(e.sMm))));
     }
     if (typeof e.tMm === 'number' && Number.isFinite(e.tMm)) {
-      item.tMm = Math.max(-18, Math.min(22, e.tMm));
+      item.tMm = roundToTenthMm(Math.max(-18, Math.min(22, e.tMm)));
     }
     if (typeof e.pNotched === 'boolean') item.pNotched = e.pNotched;
     if (typeof e.pacerSpike === 'boolean') item.pacerSpike = e.pacerSpike;
@@ -606,7 +607,7 @@ Exact JSON Schema:
 Strict Medical Rules:
 - Normal adult HR is 60-100 bpm (Bradycardia < 60, Tachycardia > 100); heartRateBpm must match the diagnosis.
 - Provide qtcFMs (Fridericia QTc = QT / RR^(1/3)) and paperSpeedMmPerSec (25 or 50 mm/s).
-- EXACT PHOTO-TO-SIMULATION MEASUREMENTS (1 small box = 1 mm at 10 mm/mV): Measure ACTUAL wave heights in mm directly from the attached ECG photo for EACH lead instead of copying defaults:
+- EXACT 0.1 mm PHOTO-TO-SIMULATION STANDARD (1 small box = 1.0 mm at 10 mm/mV; measure to 0.1 mm precision e.g. 3.5, 11.5, -0.8): Measure ACTUAL wave heights directly from the attached ECG photo for EACH lead instead of copying defaults:
   * pMm: signed P-wave height in mm (+ upright, - inverted e.g. aVR, 0 absent)
   * qDepthMm: Q-wave depth in mm (0 if absent, >0 downward)
   * rMm: R-wave height in mm (0 if QS complex, + upward; capture low limb voltage vs tall precordials accurately)

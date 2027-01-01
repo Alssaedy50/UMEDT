@@ -1,3 +1,4 @@
+import { extractCanonicalFingerprintFromStrip } from './ecgCanonicalStandardService';
 import {
   ECG_CONDITIONS,
   generateEcgStrip,
@@ -990,11 +991,17 @@ export function buildEcgGuidedSession(
       : strip.qrsMs >= 120
         ? `Wide (${strip.qrsMs} ms — >= 120 ms)`
         : `Normal / Narrow (${strip.qrsMs} ms)`;
+  const canonicalFp = extractCanonicalFingerprintFromStrip(strip, ovMap);
   const qrsNotes: string[] = [];
   if (hasPacerOv) qrsNotes.push('Pacing spikes present');
   if (qWaveLeads.length > 0) qrsNotes.push(`Pathological Q waves in ${qWaveLeads.join(', ')}`);
-  if (highVoltLeads.length > 0) qrsNotes.push(`Increased QRS voltage in ${highVoltLeads.join(', ')}`);
-  else if (lowVoltCount >= 3) qrsNotes.push('Low QRS voltage');
+  if (canonicalFp.sokolowLyonMm >= 35.0) {
+    qrsNotes.push(`LVH voltage (Sokolow-Lyon ${canonicalFp.sokolowLyonMm} mm)`);
+  } else if (highVoltLeads.length > 0) {
+    qrsNotes.push(`Increased QRS voltage in ${highVoltLeads.join(', ')}`);
+  } else if (canonicalFp.limbLowVoltage || lowVoltCount >= 3) {
+    qrsNotes.push('Low QRS voltage');
+  }
   const qrsSummary = qrsNotes.length > 0 ? `${baseQrsSummary} — ${qrsNotes.join('; ')}` : baseQrsSummary;
 
   const axisSummary =

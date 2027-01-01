@@ -1,3 +1,4 @@
+import { computeCanonicalStepMs, roundToTenthMm } from './ecgCanonicalStandardService';
 export type EcgConditionId =
   | 'nsr'
   | 'sinus_tachy'
@@ -882,12 +883,12 @@ function buildLeadProfile(
       typeof override.pMm === 'number';
 
     if (typeof override.stMm === 'number' && Number.isFinite(override.stMm)) {
-      stMm = Math.max(-6, Math.min(8, override.stMm));
+      stMm = roundToTenthMm(Math.max(-6, Math.min(8, override.stMm)));
     }
 
     // T-wave: direct tMm takes precedence over legacy tScale
     if (typeof override.tMm === 'number' && Number.isFinite(override.tMm)) {
-      tAmpOverrideMv = Math.max(-1.8, Math.min(2.2, override.tMm / 10));
+      tAmpOverrideMv = roundToTenthMm(Math.max(-18, Math.min(22, override.tMm))) / 10;
     } else if (typeof override.tScale === 'number' && Number.isFinite(override.tScale)) {
       const clampedT = Math.max(-2.5, Math.min(3.0, override.tScale));
       b.tMult = Math.abs(b.tMult || 0.8) * clampedT;
@@ -920,13 +921,13 @@ function buildLeadProfile(
       b.sAmp = -1.05 * Math.max(0, Math.min(2.5, override.sScale!));
     } else {
       if (hasDirectR) {
-        b.rAmp = Math.max(-3.5, Math.min(3.5, override.rMm! / 10));
+        b.rAmp = roundToTenthMm(Math.max(-35, Math.min(35, override.rMm!))) / 10;
       } else if (typeof override.rScale === 'number' && Number.isFinite(override.rScale)) {
         b.rAmp = b.rAmp * Math.max(-2.8, Math.min(2.8, override.rScale));
       }
 
       if (hasDirectS) {
-        b.sAmp = -Math.min(3.5, Math.abs(override.sMm!) / 10);
+        b.sAmp = -roundToTenthMm(Math.min(35, Math.abs(override.sMm!))) / 10;
       } else if (typeof override.sScale === 'number' && Number.isFinite(override.sScale)) {
         b.sAmp = b.sAmp * Math.max(-2.8, Math.min(2.8, override.sScale));
       }
@@ -934,7 +935,7 @@ function buildLeadProfile(
 
     // P-wave: direct pMm takes precedence over legacy pScale
     if (typeof override.pMm === 'number' && Number.isFinite(override.pMm)) {
-      pAmpOverrideMv = Math.max(-0.6, Math.min(0.6, override.pMm / 10));
+      pAmpOverrideMv = roundToTenthMm(Math.max(-6, Math.min(6, override.pMm))) / 10;
     } else if (typeof override.pScale === 'number' && Number.isFinite(override.pScale)) {
       b.pMult = b.pMult * Math.max(-2.5, Math.min(3.0, override.pScale));
     }
@@ -1616,7 +1617,7 @@ export function generateEcgStrip(
     const tEndMs = isFullStrip ? totalMs : (prof.gridCol + 1) * colSpanSec * 1000;
     const rowTopMm = prof.gridRow * rowHeightMm;
     const baselineMm = rowTopMm + rowHeightMm * 0.55;
-    const stepMs = 5; // v3.4.9: unified 200 Hz sampling on both 12-lead and single-lead strips
+    const stepMs = computeCanonicalStepMs(paperSpeed); // v3.5.14: exact 0.10 mm canonical step (4 ms @ 25 mm/s, 2 ms @ 50 mm/s)
 
     const segs: string[] = [];
     if (isFullStrip || prof.gridCol === 0) {

@@ -1,3 +1,4 @@
+import { buildCanonicalPerLeadFromDspCells } from '../services/ecgCanonicalStandardService';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -773,23 +774,10 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     const primaryCondId = syn?.primaryConditionId || analysis.suspectedPatterns?.[0];
     const primaryCond = ECG_CONDITIONS.find((c) => c.id === primaryCondId);
 
-    // Populate per-lead 12-lead inspection map from scanned cells when available
-    let perLeadOverrides: SavedEcgCase['perLeadOverrides'] = undefined;
-    if (grid12Result?.ok) {
-      const map: NonNullable<SavedEcgCase['perLeadOverrides']> = {};
-      for (const cell of grid12Result.leads) {
-        if (!cell.analysis.ok) continue;
-        const ln = cell.leadName as StandardLeadName;
-        const st = cell.analysis.stDeviationMm;
-        const isAbn = Math.abs(st) >= 1.2 || cell.analysis.qrsMs >= 120 || Boolean(cell.analysis.clippedEdge);
-        map[ln] = {
-          stMm: st,
-          abnormal: isAbn,
-          findingEn: cell.analysis.findingsEn.join(' ')
-        };
-      }
-      if (Object.keys(map).length > 0) perLeadOverrides = map;
-    }
+    // Populate unified 0.1 mm canonical per-lead map from scanned cells when available
+    const perLeadOverrides: SavedEcgCase['perLeadOverrides'] = grid12Result?.ok
+      ? buildCanonicalPerLeadFromDspCells(grid12Result.leads)
+      : undefined;
 
     const qtcFVal = syn ? (syn.consensusQtcF || undefined) : (analysis.qtcFMs || undefined);
     const prVal = syn ? (syn.consensusPr || undefined) : (analysis.prMs || undefined);

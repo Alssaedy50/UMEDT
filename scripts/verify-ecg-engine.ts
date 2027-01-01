@@ -1,3 +1,4 @@
+import { buildCanonicalPerLeadFromDspCells, computeCanonicalStepMs, extractCanonicalFingerprintFromStrip } from '../src/services/ecgCanonicalStandardService';
 /**
  * Comprehensive End-to-End Scientific ECG Engine Verification & Benchmark Suite.
  * Renders realistic RGBA ECG sheets (pink grid, gray thermal grid, shadows, labels,
@@ -1085,6 +1086,93 @@ function run() {
     } else {
       console.log(
         `PASS | Test #24 v3.5.12 (Direct mm fidelity: I=+${lI.posMm.toFixed(1)}mm, aVR=-${lAvr.negMm.toFixed(1)}mm, V3=+${lV3.posMm.toFixed(1)}/-${lV3.negMm.toFixed(1)}mm, V4=+${lV4.posMm.toFixed(1)}/-${lV4.negMm.toFixed(1)}mm, legacy aVR=-${legAvr.negMm.toFixed(1)}mm)`
+      );
+    }
+  }
+
+  // Test #25 (v3.5.14): Unified 0.1 mm Canonical Standard (0.10 mm drawing step, DSP->0.1mm bridge, 100/100 Atlas Fingerprint)
+  {
+    const step25 = computeCanonicalStepMs(25);
+    const step50 = computeCanonicalStepMs(50);
+    const stepOk = step25 === 4 && step50 === 2; // exact 0.10 mm horizontal spacing at both speeds
+
+    const strip25 = generateEcgStrip('nsr', { layout: '12lead', paperSpeedMmPerSec: 25, seed: 5001 });
+    const v1Trace = strip25.leads.find((l) => l.leadName === 'V1');
+    const pts25 = v1Trace ? v1Trace.pathD.split('L ').length : 0;
+    const ptsOk = pts25 >= 620; // 2.5s / 4ms = 625 steps at 0.10 mm
+
+    // Scanned DSP cell -> 0.1 mm canonical map check
+    const mockCell = {
+      leadName: 'V3',
+      analysis: {
+        ok: true,
+        widthMm: 62.5,
+        durationSec: 2.5,
+        paperSpeedMmPerSec: 25,
+        gridCalibrated: true,
+        grid2DLocked: true,
+        clippedEdge: false,
+        pxPerMm: 6,
+        pxPerMmY: 6,
+        detectedGainMmPerMv: 10,
+        heartRateBpm: 105,
+        isRegular: true,
+        rrCvPercent: 1.8,
+        pWaveRatio: 0.9,
+        pAmpMm: 0.64,
+        prMs: 140,
+        prVarMs: 4,
+        qrsMs: 84,
+        qrsNetMm: 0.2,
+        qrsMaxPosMm: 10.84,
+        qrsMinNegMm: -10.96,
+        hasTerminalRPrime: false,
+        qtMs: 340,
+        qtcMs: 416,
+        qtcFMs: 379,
+        tToRRatio: 0.35,
+        tAmpMm: 3.94,
+        stDeviationMm: 0.04,
+        stShape: 'flat' as const,
+        flutterScore: 0,
+        pvcCount: 0,
+        pacCount: 0,
+        rPeaksCount: 4,
+        rPeaksCol: [],
+        rPeaksMm: [],
+        samplesMmY: [],
+        smoothTraceY: [],
+        findingsAr: [],
+        findingsEn: ['Equiphasic V3'],
+        suspectedPatterns: ['sinus_tachy'],
+        differentialScores: [],
+        signalQualityPercent: 92,
+        confidencePercent: 92
+      }
+    };
+    const scannedMap = buildCanonicalPerLeadFromDspCells([mockCell]);
+    const scannedOk =
+      scannedMap?.V3?.rMm === 10.8 &&
+      scannedMap?.V3?.sMm === 11 &&
+      scannedMap?.V3?.tMm === 3.9 &&
+      scannedMap?.V3?.pMm === 0.6 &&
+      scannedMap?.V3?.stMm === 0;
+
+    // Fingerprint extraction across all 100 Atlas cases
+    let fpErrors = 0;
+    for (const c of TOP_100_ECG_CASES) {
+      const sess = buildEcgGuidedSessionFromAtlasCase(c);
+      const fp = extractCanonicalFingerprintFromStrip(sess.strip, c.perLeadOverrides);
+      if (fp.resolutionMm !== 0.1 || Object.keys(fp.leads).length < 1) fpErrors += 1;
+    }
+
+    if (!stepOk || !ptsOk || !scannedOk || fpErrors > 0) {
+      failures.push(
+        `v3.5.14 Test #25 failed: stepOk=${stepOk} (${step25}/${step50}ms), ptsOk=${ptsOk} (${pts25}), scannedOk=${scannedOk} (${JSON.stringify(scannedMap?.V3)}), fpErrors=${fpErrors}`
+      );
+    } else {
+      console.log(
+        `PASS | Test #25 v3.5.14 (0.1 mm Canonical Standard: 4ms@25 / 2ms@50, ${pts25} pts/2.5s, DSP->0.1mm bridge, 100/100 Atlas fingerprints)`
       );
     }
   }
