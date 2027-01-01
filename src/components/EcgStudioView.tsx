@@ -3377,14 +3377,21 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                                           {det.abnormal ? 'Abnormal' : 'Normal'}
                                         </span>
                                       </span>
-                                      <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                                        {typeof det.rMm === 'number' && <span>R {det.rMm}mm</span>}
+                                        {typeof det.sMm === 'number' && det.sMm > 0 && <span>S -{det.sMm}mm</span>}
                                         {typeof det.stMm === 'number' && (
                                           <span>ST {det.stMm >= 0 ? `+${det.stMm}` : det.stMm}mm</span>
+                                        )}
+                                        {typeof det.tMm === 'number' && (
+                                          <span>T {det.tMm >= 0 ? `+${det.tMm}` : det.tMm}mm</span>
                                         )}
                                         {typeof det.qDepthMm === 'number' && det.qDepthMm > 0 && (
                                           <span>Q {det.qDepthMm}mm</span>
                                         )}
-                                        {typeof det.tScale === 'number' && det.tScale < 0 && <span>T-Inv</span>}
+                                        {typeof det.tMm !== 'number' && typeof det.tScale === 'number' && det.tScale < 0 && (
+                                          <span>T-Inv</span>
+                                        )}
                                       </div>
                                     </div>
                                     {det.findingAr && (

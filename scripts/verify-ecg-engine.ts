@@ -999,6 +999,90 @@ function run() {
     }
   }
 
+  // Test #24 (v3.5.12): Direct Millimeter Photo-to-Simulation Fidelity (pMm/rMm/sMm/tMm + aVR rescue)
+  {
+    const parsePathPosNeg = (pathD: string): { posMm: number; negMm: number } => {
+      const ys: number[] = [];
+      const matches = pathD.matchAll(/[ML]\s*([\d.-]+)\s+([\d.-]+)/g);
+      for (const m of matches) {
+        if (Number(m[1]) > 14) ys.push(Number(m[2])); // skip 10 mm calibration pulse
+      }
+      if (ys.length < 10) return { posMm: 0, negMm: 0 };
+      const sorted = [...ys].sort((a, b) => a - b);
+      const base = sorted[Math.floor(sorted.length / 2)];
+      // SVG y increases downward: upward deflection = base - minY, downward deflection = maxY - base
+      const posMm = base - Math.min(...ys);
+      const negMm = Math.max(...ys) - base;
+      return { posMm, negMm };
+    };
+
+    const mmJson = parseImportedEcgJson(
+      JSON.stringify({
+        packName: 'v3.5.12 Millimeter Fidelity Test',
+        cases: [
+          {
+            id: 'mm-test-1',
+            titleEn: 'Compensatory Sinus Tachycardia (Low Limb Voltage)',
+            titleAr: 'تسرع جيبي تعويضي',
+            conditionId: 'sinus_tachy',
+            heartRateBpm: 105,
+            prMs: 140,
+            qrsMs: 84,
+            layout: '12lead',
+            perLead: {
+              I: { pMm: 0.5, qDepthMm: 0, rMm: 3.0, sMm: 1.0, stMm: 0, tMm: 0.5 },
+              II: { pMm: 1.0, qDepthMm: 0, rMm: 5.5, sMm: 1.0, stMm: 0, tMm: 1.0 },
+              III: { pMm: 0.4, qDepthMm: 0, rMm: 3.0, sMm: 0.5, stMm: 0, tMm: 0.3 },
+              aVR: { pMm: -0.8, qDepthMm: 0, rMm: 0.5, sMm: 4.5, stMm: 0, tMm: -0.8 },
+              aVL: { pMm: 0.2, qDepthMm: 0, rMm: 1.5, sMm: 1.0, stMm: 0, tMm: 0.2 },
+              aVF: { pMm: 0.7, qDepthMm: 0, rMm: 4.0, sMm: 0.5, stMm: 0, tMm: 0.7 },
+              V1: { pMm: 0.4, qDepthMm: 0, rMm: 1.2, sMm: 2.5, stMm: 0, tMm: 0.3 },
+              V2: { pMm: 0.6, qDepthMm: 0, rMm: 4.5, sMm: 11.5, stMm: 0, tMm: 3.5 },
+              V3: { pMm: 0.6, qDepthMm: 0, rMm: 11.0, sMm: 11.0, stMm: 0, tMm: 4.0 },
+              V4: { pMm: 0.6, qDepthMm: 0, rMm: 12.0, sMm: 7.5, stMm: 0, tMm: 3.5 },
+              V5: { pMm: 0.6, qDepthMm: 0, rMm: 9.0, sMm: 3.5, stMm: 0, tMm: 2.5 },
+              V6: { pMm: 0.5, qDepthMm: 0, rMm: 6.5, sMm: 1.5, stMm: 0, tMm: 1.5 }
+            }
+          }
+        ]
+      })
+    );
+    const mmCase = mmJson.cases[0];
+    const mmSess = mmCase ? buildEcgGuidedSessionFromBankCase(mmCase) : null;
+    const findLead = (name: string) => mmSess?.strip.leads.find((l) => l.leadName === name);
+    const lI = findLead('I') ? parsePathPosNeg(findLead('I')!.pathD) : { posMm: 0, negMm: 0 };
+    const lAvr = findLead('aVR') ? parsePathPosNeg(findLead('aVR')!.pathD) : { posMm: 0, negMm: 0 };
+    const lV3 = findLead('V3') ? parsePathPosNeg(findLead('V3')!.pathD) : { posMm: 0, negMm: 0 };
+    const lV4 = findLead('V4') ? parsePathPosNeg(findLead('V4')!.pathD) : { posMm: 0, negMm: 0 };
+
+    // Legacy aVR rescue check (rScale: 0.2, sScale: 1.0 should produce clean deep negative deflection, NOT 2mm stub)
+    const legacyStrip = generateEcgStrip('sinus_tachy', {
+      layout: '12lead',
+      overrideHr: 105,
+      perLeadOverrides: {
+        aVR: { rScale: 0.2, sScale: 1.0, tScale: -1.0, stMm: 0 }
+      }
+    });
+    const legAvrTrace = legacyStrip.leads.find((l) => l.leadName === 'aVR');
+    const legAvr = legAvrTrace ? parsePathPosNeg(legAvrTrace.pathD) : { posMm: 0, negMm: 0 };
+
+    const mmLeadIOk = lI.posMm >= 2.0 && lI.posMm <= 4.2;
+    const mmAvrOk = lAvr.negMm >= 3.5 && lAvr.negMm <= 5.8 && lAvr.posMm <= 1.8;
+    const mmV3Ok = lV3.posMm >= 9.0 && lV3.negMm >= 9.0;
+    const mmV4Ok = lV4.posMm >= 10.0 && lV4.negMm >= 5.5;
+    const legAvrOk = legAvr.negMm >= 8.0;
+
+    if (!mmLeadIOk || !mmAvrOk || !mmV3Ok || !mmV4Ok || !legAvrOk) {
+      failures.push(
+        `v3.5.12 Test #24 failed: I=(+${lI.posMm.toFixed(1)}/-${lI.negMm.toFixed(1)}), aVR=(+${lAvr.posMm.toFixed(1)}/-${lAvr.negMm.toFixed(1)}), V3=(+${lV3.posMm.toFixed(1)}/-${lV3.negMm.toFixed(1)}), V4=(+${lV4.posMm.toFixed(1)}/-${lV4.negMm.toFixed(1)}), legacyAvr=-${legAvr.negMm.toFixed(1)}`
+      );
+    } else {
+      console.log(
+        `PASS | Test #24 v3.5.12 (Direct mm fidelity: I=+${lI.posMm.toFixed(1)}mm, aVR=-${lAvr.negMm.toFixed(1)}mm, V3=+${lV3.posMm.toFixed(1)}/-${lV3.negMm.toFixed(1)}mm, V4=+${lV4.posMm.toFixed(1)}/-${lV4.negMm.toFixed(1)}mm, legacy aVR=-${legAvr.negMm.toFixed(1)}mm)`
+      );
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);

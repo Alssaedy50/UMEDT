@@ -284,6 +284,18 @@ function sanitizePerLeadMap(
     if (typeof e.pScale === 'number' && Number.isFinite(e.pScale)) {
       item.pScale = Math.max(-2.5, Math.min(3.0, e.pScale));
     }
+    if (typeof e.pMm === 'number' && Number.isFinite(e.pMm)) {
+      item.pMm = Math.max(-6, Math.min(6, e.pMm));
+    }
+    if (typeof e.rMm === 'number' && Number.isFinite(e.rMm)) {
+      item.rMm = Math.max(-35, Math.min(35, e.rMm));
+    }
+    if (typeof e.sMm === 'number' && Number.isFinite(e.sMm)) {
+      item.sMm = Math.max(0, Math.min(35, Math.abs(e.sMm)));
+    }
+    if (typeof e.tMm === 'number' && Number.isFinite(e.tMm)) {
+      item.tMm = Math.max(-18, Math.min(22, e.tMm));
+    }
     if (typeof e.pNotched === 'boolean') item.pNotched = e.pNotched;
     if (typeof e.pacerSpike === 'boolean') item.pacerSpike = e.pacerSpike;
     if (typeof e.pPresent === 'boolean') item.pPresent = e.pPresent;
@@ -558,18 +570,18 @@ Exact JSON Schema:
       "layout": "12lead",
       "uWaveNote": "Absent (normal) — or Present in V2-V4 (Hypokalemia / Hypomagnesemia / Bradycardia)",
       "perLead": {
-        "I":   { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "II":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Upright sinus P", "findingAr": "موجة P طبيعية" },
-        "III": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "aVR": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Expected negative", "findingAr": "سلبي طبيعي" },
-        "aVL": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "aVF": { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "V1":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal rS", "findingAr": "طبيعي" },
-        "V2":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "V3":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "V4":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "V5":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
-        "V6":  { "stMm": 0, "tScale": 1.0, "qDepthMm": 0, "rScale": 1.0, "sScale": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" }
+        "I":   { "pMm": 1.0, "qDepthMm": 0.5, "rMm": 8.0, "sMm": 1.0, "stMm": 0, "tMm": 2.5, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "II":  { "pMm": 1.5, "qDepthMm": 1.0, "rMm": 11.0, "sMm": 1.5, "stMm": 0, "tMm": 3.0, "abnormal": false, "findingEn": "Upright sinus P", "findingAr": "موجة P طبيعية" },
+        "III": { "pMm": 0.5, "qDepthMm": 0.5, "rMm": 4.0, "sMm": 1.0, "stMm": 0, "tMm": 1.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "aVR": { "pMm": -1.2, "qDepthMm": 0, "rMm": 0.5, "sMm": 9.5, "stMm": 0, "tMm": -2.5, "abnormal": false, "findingEn": "Expected negative", "findingAr": "سلبي طبيعي" },
+        "aVL": { "pMm": 0.4, "qDepthMm": 0, "rMm": 3.0, "sMm": 0.5, "stMm": 0, "tMm": 0.8, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "aVF": { "pMm": 1.0, "qDepthMm": 0.5, "rMm": 7.5, "sMm": 1.0, "stMm": 0, "tMm": 2.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "V1":  { "pMm": 0.6, "qDepthMm": 0, "rMm": 2.0, "sMm": 10.0, "stMm": 0, "tMm": -0.5, "abnormal": false, "findingEn": "Normal rS", "findingAr": "طبيعي" },
+        "V2":  { "pMm": 0.7, "qDepthMm": 0, "rMm": 4.5, "sMm": 11.0, "stMm": 0, "tMm": 2.5, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "V3":  { "pMm": 0.8, "qDepthMm": 0, "rMm": 9.0, "sMm": 8.0, "stMm": 0, "tMm": 3.5, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "V4":  { "pMm": 1.0, "qDepthMm": 0.5, "rMm": 13.0, "sMm": 3.5, "stMm": 0, "tMm": 3.5, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "V5":  { "pMm": 1.0, "qDepthMm": 0.5, "rMm": 13.5, "sMm": 1.5, "stMm": 0, "tMm": 3.0, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" },
+        "V6":  { "pMm": 1.0, "qDepthMm": 0.5, "rMm": 11.0, "sMm": 0.5, "stMm": 0, "tMm": 2.5, "abnormal": false, "findingEn": "Normal", "findingAr": "طبيعي" }
       },
       "sevenStepNotes": [
         { "stepNumber": 1, "titleEn": "Calibration & Speed", "titleAr": "المعايرة والسرعة", "summary": "Good calibration (10 mm/mV, 25 mm/s)", "rationaleEn": "Standard 10 mm pulse and 25 mm/s paper speed.", "rationaleAr": "معايرة قياسية 10 مم/ملي فولت وسرعة 25 مم/ث." },
@@ -594,7 +606,13 @@ Exact JSON Schema:
 Strict Medical Rules:
 - Normal adult HR is 60-100 bpm (Bradycardia < 60, Tachycardia > 100); heartRateBpm must match the diagnosis.
 - Provide qtcFMs (Fridericia QTc = QT / RR^(1/3)) and paperSpeedMmPerSec (25 or 50 mm/s).
-- stMm: + elevation, - depression, 0 isoelectric; tScale: 1.0 normal, -1.0 inverted, 1.8 tall peaked; qDepthMm: >0 for pathologic Q.
+- EXACT PHOTO-TO-SIMULATION MEASUREMENTS (1 small box = 1 mm at 10 mm/mV): Measure ACTUAL wave heights in mm directly from the attached ECG photo for EACH lead instead of copying defaults:
+  * pMm: signed P-wave height in mm (+ upright, - inverted e.g. aVR, 0 absent)
+  * qDepthMm: Q-wave depth in mm (0 if absent, >0 downward)
+  * rMm: R-wave height in mm (0 if QS complex, + upward; capture low limb voltage vs tall precordials accurately)
+  * sMm: S-wave depth in mm (0 if absent, >0 downward — e.g. deep S in V2-V4 or dominant negative QRS in aVR)
+  * stMm: signed ST shift at J-point in mm (+ elevation, - depression, 0 isoelectric)
+  * tMm: signed T-wave height in mm (+ upright, - inverted e.g. aVR or strain, ~0.3 if flattened)
 - Always include all 7 items in sevenStepNotes so Learn, Train, and Exam modes display complete step-by-step explanations.`;
 }
 

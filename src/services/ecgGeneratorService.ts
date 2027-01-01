@@ -73,6 +73,11 @@ export interface EcgLeadMorphologyOverride {
   rScale?: number;
   sScale?: number;
   pScale?: number;
+  /** v3.5.12 Direct physical millimeter amplitudes (10 mm = 1 mV; take precedence over relative scales) */
+  pMm?: number;
+  rMm?: number;
+  sMm?: number;
+  tMm?: number;
   pNotched?: boolean;
   pacerSpike?: boolean;
   pPresent?: boolean;
@@ -743,6 +748,9 @@ interface LeadProfile {
   pNotched?: boolean;
   pacerSpike?: boolean;
   vfibScale?: number;
+  /** Direct physical millimeter overrides in mV (bypass relative baseMap multipliers when present) */
+  pAmpOverrideMv?: number;
+  tAmpOverrideMv?: number;
   /** Frontal-plane QRS main vector polarity for exact Einthoven limb projection */
   qrsNetSign?: number;
 }
@@ -863,28 +871,77 @@ function buildLeadProfile(
     }
   }
 
+  let pAmpOverrideMv: number | undefined = undefined;
+  let tAmpOverrideMv: number | undefined = undefined;
+
   if (override) {
+    const hasDirectMm =
+      typeof override.rMm === 'number' ||
+      typeof override.sMm === 'number' ||
+      typeof override.tMm === 'number' ||
+      typeof override.pMm === 'number';
+
     if (typeof override.stMm === 'number' && Number.isFinite(override.stMm)) {
       stMm = Math.max(-6, Math.min(8, override.stMm));
     }
-    if (typeof override.tScale === 'number' && Number.isFinite(override.tScale)) {
+
+    // T-wave: direct tMm takes precedence over legacy tScale
+    if (typeof override.tMm === 'number' && Number.isFinite(override.tMm)) {
+      tAmpOverrideMv = Math.max(-1.8, Math.min(2.2, override.tMm / 10));
+    } else if (typeof override.tScale === 'number' && Number.isFinite(override.tScale)) {
       const clampedT = Math.max(-2.5, Math.min(3.0, override.tScale));
       b.tMult = Math.abs(b.tMult || 0.8) * clampedT;
     }
-    if (typeof override.qDepthMm === 'number' && Number.isFinite(override.qDepthMm) && override.qDepthMm > 0) {
-      b.qAmp = -Math.min(0.8, override.qDepthMm / 10);
+
+    // Q-wave: always downward (-mV); explicit 0 clears base physiological q when direct mm mode is active
+    if (typeof override.qDepthMm === 'number' && Number.isFinite(override.qDepthMm)) {
+      if (override.qDepthMm > 0) {
+        b.qAmp = -Math.min(1.5, Math.abs(override.qDepthMm) / 10);
+      } else if (hasDirectMm) {
+        b.qAmp = 0;
+      }
     }
-    if (typeof override.rScale === 'number' && Number.isFinite(override.rScale)) {
-      b.rAmp = b.rAmp * Math.max(-2.8, Math.min(2.8, override.rScale));
+
+    // R & S waves: direct rMm/sMm take precedence; rescue legacy aVR (rScale < 0.5 + sScale >= 0.7)
+    const hasDirectR = typeof override.rMm === 'number' && Number.isFinite(override.rMm);
+    const hasDirectS = typeof override.sMm === 'number' && Number.isFinite(override.sMm);
+    const isLegacyAvrRs =
+      !hasDirectR &&
+      !hasDirectS &&
+      leadName === 'aVR' &&
+      typeof override.rScale === 'number' &&
+      override.rScale > 0 &&
+      override.rScale < 0.5 &&
+      typeof override.sScale === 'number' &&
+      override.sScale >= 0.7;
+
+    if (isLegacyAvrRs) {
+      b.rAmp = 0.2 * Math.max(0, Math.min(2.0, override.rScale!));
+      b.sAmp = -1.05 * Math.max(0, Math.min(2.5, override.sScale!));
+    } else {
+      if (hasDirectR) {
+        b.rAmp = Math.max(-3.5, Math.min(3.5, override.rMm! / 10));
+      } else if (typeof override.rScale === 'number' && Number.isFinite(override.rScale)) {
+        b.rAmp = b.rAmp * Math.max(-2.8, Math.min(2.8, override.rScale));
+      }
+
+      if (hasDirectS) {
+        b.sAmp = -Math.min(3.5, Math.abs(override.sMm!) / 10);
+      } else if (typeof override.sScale === 'number' && Number.isFinite(override.sScale)) {
+        b.sAmp = b.sAmp * Math.max(-2.8, Math.min(2.8, override.sScale));
+      }
     }
-    if (typeof override.sScale === 'number' && Number.isFinite(override.sScale)) {
-      b.sAmp = b.sAmp * Math.max(-2.8, Math.min(2.8, override.sScale));
-    }
-    if (typeof override.pScale === 'number' && Number.isFinite(override.pScale)) {
+
+    // P-wave: direct pMm takes precedence over legacy pScale
+    if (typeof override.pMm === 'number' && Number.isFinite(override.pMm)) {
+      pAmpOverrideMv = Math.max(-0.6, Math.min(0.6, override.pMm / 10));
+    } else if (typeof override.pScale === 'number' && Number.isFinite(override.pScale)) {
       b.pMult = b.pMult * Math.max(-2.5, Math.min(3.0, override.pScale));
     }
+
     if (override.pPresent === false) {
       b.pMult = 0;
+      pAmpOverrideMv = 0;
     }
   }
 
@@ -899,6 +956,8 @@ function buildLeadProfile(
     lbbbShape,
     pNotched: Boolean(override?.pNotched),
     pacerSpike: Boolean(override?.pacerSpike),
+    pAmpOverrideMv,
+    tAmpOverrideMv,
     vfibScale: typeof override?.rScale === 'number' ? Math.max(0.18, Math.min(1.5, Math.abs(override.rScale))) : 1.0
   };
 }
@@ -911,6 +970,11 @@ function samplePWaveMv(
   beatIdx: number = 0,
   multifocalP: boolean = false
 ): number {
+  if (typeof prof.pAmpOverrideMv === 'number') {
+    if (Math.abs(prof.pAmpOverrideMv) < 0.005) return 0;
+    if (cond.id === 'wpw') return gaussian(dtMs, 30, 11, prof.pAmpOverrideMv);
+    return gaussian(dtMs, 45, 18, prof.pAmpOverrideMv);
+  }
   if (Math.abs(prof.pMult) < 0.01) return 0;
   // Multifocal Atrial Ectopy (MAT): >= 3 distinct P-wave morphologies across consecutive beats
   if (multifocalP) {
@@ -1086,7 +1150,10 @@ function sampleBeatVoltageMv(
   // Physiological Asymmetric T-wave (slower upslope 46ms, steeper downslope 28ms)
   // vs. Symmetrically peaked ("tented") T-wave in Hyperkalemia (22ms / 22ms)
   const tCenter = qrsStart + Math.max(110, 202 * qrsScale + qtShiftMs);
-  const tAmp = 0.32 * cond.tWaveScale * (cond.id === 'wpw' ? 0.55 : 1.0) * prof.tMult * ampMod;
+  const tAmp =
+    typeof prof.tAmpOverrideMv === 'number'
+      ? prof.tAmpOverrideMv * ampMod
+      : 0.32 * cond.tWaveScale * (cond.id === 'wpw' ? 0.55 : 1.0) * prof.tMult * ampMod;
   if (cond.id === 'hyperkalemia') {
     v += gaussian(dtMs, tCenter, 22, tAmp);
   } else {
