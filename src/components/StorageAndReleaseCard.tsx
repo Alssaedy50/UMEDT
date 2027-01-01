@@ -8,12 +8,14 @@ import {
   Trash2,
   ShieldCheck,
   Pause,
-  Play
+  Play,
+  ExternalLink
 } from 'lucide-react';
 import { APP_VERSION } from '../services/dataPlatformService';
 import { countStoreItems, IDB_STORES } from '../services/indexedDbService';
 import {
   AppReleaseUpdateState,
+  GITHUB_RELEASES_LATEST_PAGE,
   cancelInAppApkUpdate,
   checkForAppUpdate,
   formatBytesReadable,
@@ -348,8 +350,19 @@ export const StorageAndReleaseCard: React.FC<{
             )}
 
             {releaseState.status === 'error' && (
-              <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
-                {releaseState.errorText}
+              <div className="space-y-1 mt-0.5">
+                <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                  {releaseState.errorText}
+                </div>
+                <a
+                  href={releaseState.releaseUrl || GITHUB_RELEASES_LATEST_PAGE}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-600 dark:text-sky-400 hover:underline"
+                >
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                  <span>فتح صفحة الإصدارات على GitHub</span>
+                </a>
               </div>
             )}
           </div>

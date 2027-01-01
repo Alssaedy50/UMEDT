@@ -853,6 +853,10 @@ class MainActivity : BridgeActivity() {
         fun getApkDownloadStatus(versionTag: String?, fileName: String?): String =
             NativeApkUpdater.getDownloadStatus(this@MainActivity, versionTag, fileName)
 
+        @JavascriptInterface
+        fun checkLatestGithubRelease(ownerRepo: String?): String =
+            NativeApkUpdater.checkLatestGithubRelease(ownerRepo)
+
 
         @JavascriptInterface
         fun analyzeEcgImageOffline(

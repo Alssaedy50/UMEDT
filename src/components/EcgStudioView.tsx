@@ -413,6 +413,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   // Offline Image-to-Interactive-ECG Digitizer state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadedDataUrl, setUploadedDataUrl] = useState<string | null>(null);
+  const [uploadedImgDims, setUploadedImgDims] = useState<{ width: number; height: number } | null>(null);
+  const [isRotatingImage, setIsRotatingImage] = useState(false);
   const [scanDurationSec, setScanDurationSec] = useState<number>(10);
   const [scanSpeedMmSec, setScanSpeedMmSec] = useState<number>(25);
   const [scanBandMode, setScanBandMode] = useState<EcgScanBandMode>('auto');
@@ -645,7 +647,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
   const run12LeadGridAnalysis = async (
     dataUrl: string,
-    mode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows',
+    mode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'grid_6x2' | 'grid_6x2_rhythm' | 'stacked_4_rows',
     box: { top: number; bottom: number; left: number; right: number },
     rotDeg: number,
     speedOverride?: number
@@ -692,6 +694,54 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
     }
   };
 
+  const handleRotateUploadedImage90 = (direction: 'left' | 'right') => {
+    if (!uploadedDataUrl || isRotatingImage) return;
+    setIsRotatingImage(true);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = srcH;
+        canvas.height = srcW;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setIsRotatingImage(false);
+          return;
+        }
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate(direction === 'right' ? Math.PI / 2 : -Math.PI / 2);
+        ctx.drawImage(img, -srcW / 2, -srcH / 2);
+        const rotatedDataUrl = canvas.toDataURL('image/jpeg', 0.94);
+        setUploadedDataUrl(rotatedDataUrl);
+        setUploadedImgDims({ width: canvas.width, height: canvas.height });
+        setAnalysis(null);
+        setGrid12Result(null);
+        setScanRotationDeg(0);
+        if (scanLayoutMode === 'single') {
+          setCropTopPct(34);
+          setCropBottomPct(62);
+          setCropLeftPct(2);
+          setCropRightPct(98);
+        } else {
+          setCropTopPct(4);
+          setCropBottomPct(96);
+          setCropLeftPct(2);
+          setCropRightPct(98);
+        }
+        showToast(direction === 'right' ? 'Rotated 90° clockwise' : 'Rotated 90° counter-clockwise', 'info');
+      } finally {
+        setIsRotatingImage(false);
+      }
+    };
+    img.onerror = () => {
+      setIsRotatingImage(false);
+      showToast('Could not rotate image', 'info');
+    };
+    img.src = uploadedDataUrl;
+  };
+
   const handleStartConfiguredScan = () => {
     if (!uploadedDataUrl) return;
     const top = Math.min(cropTopPct, cropBottomPct - 10);
@@ -732,6 +782,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (dataUrl) {
         setUploadedDataUrl(dataUrl);
+        setUploadedImgDims(null);
         setAnalysis(null);
         setGrid12Result(null);
         setUseCustomCrop(true);
@@ -1796,18 +1847,42 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           {uploadedDataUrl && (!analysis || !analysis.ok) && !isAnalyzing && (
             <div className="space-y-3">
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300/70 dark:border-emerald-800/60 p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Grid3X3 className="w-4 h-4 text-emerald-500" />
-                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                      Pre-Scan Crop & Layout
-                    </span>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Grid3X3 className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        Pre-Scan Crop & Layout
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isRotatingImage}
+                        onClick={() => handleRotateUploadedImage90('left')}
+                        className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
+                        title="Rotate 90° Left"
+                      >
+                        ↺ 90°
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRotatingImage}
+                        onClick={() => handleRotateUploadedImage90('right')}
+                        className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
+                        title="Rotate 90° Right"
+                      >
+                        ↻ 90°
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                     {(
                       [
-                        { id: 'grid_4x3', label: '12-Lead (4×3)' },
-                        { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
+                        { id: 'grid_4x3', label: '4×3' },
+                        { id: 'grid_4x3_rhythm', label: '4×3 + II' },
+                        { id: 'grid_6x2', label: '6×2' },
+                        { id: 'grid_6x2_rhythm', label: '6×2 + II' },
                         { id: 'grid_4x3_3rhythm', label: '6-Row (3+3)' },
                         { id: 'stacked_4_rows', label: '4-Row Stack' },
                         { id: 'single', label: 'Single / Custom' }
@@ -1828,7 +1903,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                             setCropRightPct(98);
                           }
                         }}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
+                        className={`h-7 px-2.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap shrink-0 transition-colors ${
                           scanLayoutMode === m.id
                             ? 'bg-emerald-600 text-white'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
@@ -1838,6 +1913,19 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       </button>
                     ))}
                   </div>
+                  {uploadedImgDims && uploadedImgDims.height > uploadedImgDims.width && scanLayoutMode !== 'single' && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/12 border border-amber-500/35 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                      <span>الصورة طولية — دوّرها 90° لتصبح خطوط التخطيط أفقية قبل المسح</span>
+                      <button
+                        type="button"
+                        disabled={isRotatingImage}
+                        onClick={() => handleRotateUploadedImage90('left')}
+                        className="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-extrabold whitespace-nowrap shrink-0"
+                      >
+                        تدوير 90°
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
@@ -1853,6 +1941,12 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                       src={uploadedDataUrl}
                       alt="Pre-Scan ECG Crop Preview"
                       className="w-full h-auto block"
+                      onLoad={(e) => {
+                        const el = e.currentTarget;
+                        if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                          setUploadedImgDims({ width: el.naturalWidth, height: el.naturalHeight });
+                        }
+                      }}
                     />
                     <div
                       className="pointer-events-none absolute border-2 border-emerald-400 bg-emerald-400/10"
@@ -1875,6 +1969,32 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                               </span>
                             </div>
                           ))}
+                        </div>
+                      ) : scanLayoutMode === 'grid_6x2' || scanLayoutMode === 'grid_6x2_rhythm' ? (
+                        <div
+                          className={`w-full h-full grid grid-cols-2 ${
+                            scanLayoutMode === 'grid_6x2_rhythm' ? 'grid-rows-7' : 'grid-rows-6'
+                          }`}
+                        >
+                          {['I', 'V1', 'II', 'V2', 'III', 'V3', 'aVR', 'V4', 'aVL', 'V5', 'aVF', 'V6'].map(
+                            (ln) => (
+                              <div
+                                key={ln}
+                                className="border border-cyan-300/60 flex items-start justify-start p-0.5"
+                              >
+                                <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-cyan-300">
+                                  {ln}
+                                </span>
+                              </div>
+                            )
+                          )}
+                          {scanLayoutMode === 'grid_6x2_rhythm' && (
+                            <div className="col-span-2 border border-amber-300/70 flex items-start justify-start p-0.5">
+                              <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
+                                Rhythm II
+                              </span>
+                            </div>
+                          )}
                         </div>
                       ) : scanLayoutMode !== 'single' ? (
                         <div
@@ -2268,9 +2388,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     <div className="flex flex-wrap items-center gap-1 pt-0.5">
                       {(
                         [
-                          { id: 'grid_4x3', label: '12-Lead (4×3)' },
-                          { id: 'grid_4x3_rhythm', label: '12-Lead + II' },
-                        { id: 'grid_4x3_3rhythm', label: '6-Row (3+3)' },
+                          { id: 'grid_4x3', label: '4×3' },
+                          { id: 'grid_4x3_rhythm', label: '4×3 + II' },
+                          { id: 'grid_6x2', label: '6×2' },
+                          { id: 'grid_6x2_rhythm', label: '6×2 + II' },
+                          { id: 'grid_4x3_3rhythm', label: '6-Row (3+3)' },
                           { id: 'stacked_4_rows', label: '4-Row Stack' },
                           { id: 'single', label: 'Single / Custom' }
                         ] as const

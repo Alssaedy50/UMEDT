@@ -83,7 +83,7 @@ export interface EcgGridCalibration {
 }
 
 export interface EcgLayoutDetection {
-  suggestedLayout: 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
+  suggestedLayout: 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'grid_6x2' | 'grid_6x2_rhythm' | 'stacked_4_rows';
   detectedRows: number;
   cropTopRatio: number;
   cropBottomRatio: number;

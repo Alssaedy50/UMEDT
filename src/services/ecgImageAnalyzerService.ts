@@ -81,7 +81,8 @@ export interface EcgImageAnalysisResult {
 }
 
 export type EcgScanBandMode = 'auto' | 'top' | 'middle' | 'bottom';
-export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
+export type EcgScanLayoutMode = 'single' | 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'grid_6x2' | 'grid_6x2_rhythm' | 'stacked_4_rows';
+export type Ecg12LeadGridLayoutMode = Exclude<EcgScanLayoutMode, 'single'>;
 
 export interface Ecg12LeadCellResult {
   leadName: string;
@@ -96,7 +97,7 @@ export interface Ecg12LeadCellResult {
 
 export interface Ecg12LeadScanResult {
   ok: boolean;
-  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
+  layoutMode: Ecg12LeadGridLayoutMode;
   leads: Ecg12LeadCellResult[];
   strip12Lead: EcgGeneratedStrip | null;
   primaryAnalysis: EcgImageAnalysisResult | null;
@@ -156,7 +157,7 @@ interface UmedBridgeWithEcg {
   detectEcgLayoutOffline?: (base64Image: string) => string;
 }
 
-const GRID_12_CELLS: ReadonlyArray<{ leadName: string; col: number; row: number }> = [
+export const GRID_12_CELLS: ReadonlyArray<{ leadName: string; col: number; row: number }> = [
   { leadName: 'I', col: 0, row: 0 },
   { leadName: 'aVR', col: 1, row: 0 },
   { leadName: 'V1', col: 2, row: 0 },
@@ -170,6 +171,45 @@ const GRID_12_CELLS: ReadonlyArray<{ leadName: string; col: number; row: number 
   { leadName: 'V3', col: 2, row: 2 },
   { leadName: 'V6', col: 3, row: 2 }
 ];
+
+export const GRID_6X2_CELLS: ReadonlyArray<{ leadName: string; col: number; row: number }> = [
+  { leadName: 'I', col: 0, row: 0 },
+  { leadName: 'V1', col: 1, row: 0 },
+  { leadName: 'II', col: 0, row: 1 },
+  { leadName: 'V2', col: 1, row: 1 },
+  { leadName: 'III', col: 0, row: 2 },
+  { leadName: 'V3', col: 1, row: 2 },
+  { leadName: 'aVR', col: 0, row: 3 },
+  { leadName: 'V4', col: 1, row: 3 },
+  { leadName: 'aVL', col: 0, row: 4 },
+  { leadName: 'V5', col: 1, row: 4 },
+  { leadName: 'aVF', col: 0, row: 5 },
+  { leadName: 'V6', col: 1, row: 5 }
+];
+
+export function getEcgGridLayoutSpec(mode: Ecg12LeadGridLayoutMode): {
+  rowCount: number;
+  colCount: number;
+  cells: ReadonlyArray<{ leadName: string; col: number; row: number }>;
+  rhythmRowIndex: number | null;
+} {
+  if (mode === 'grid_6x2') {
+    return { rowCount: 6, colCount: 2, cells: GRID_6X2_CELLS, rhythmRowIndex: null };
+  }
+  if (mode === 'grid_6x2_rhythm') {
+    return { rowCount: 7, colCount: 2, cells: GRID_6X2_CELLS, rhythmRowIndex: 6 };
+  }
+  if (mode === 'grid_4x3') {
+    return { rowCount: 3, colCount: 4, cells: GRID_12_CELLS, rhythmRowIndex: null };
+  }
+  if (mode === 'grid_4x3_3rhythm') {
+    return { rowCount: 6, colCount: 4, cells: GRID_12_CELLS, rhythmRowIndex: 4 };
+  }
+  if (mode === 'stacked_4_rows') {
+    return { rowCount: 4, colCount: 1, cells: [], rhythmRowIndex: 3 };
+  }
+  return { rowCount: 4, colCount: 4, cells: GRID_12_CELLS, rhythmRowIndex: 3 };
+}
 
 function getBridge(): UmedBridgeWithEcg | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -771,7 +811,7 @@ export function build12LeadStripFromGridScan(
 export async function analyzeEcg12LeadGridOffline(
   dataUrl: string,
   options: {
-    layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
+    layoutMode: Ecg12LeadGridLayoutMode;
     paperSpeedMmPerSec?: number;
     cropTopRatio: number;
     cropBottomRatio: number;
@@ -797,7 +837,7 @@ export async function analyzeEcg12LeadGridOffline(
       if (raw) {
         const parsed = JSON.parse(raw) as {
           ok: boolean;
-          layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows';
+          layoutMode: Ecg12LeadGridLayoutMode;
           leads: Ecg12LeadCellResult[];
           globalPxPerMm?: number;
           globalPxPerMmY?: number;
@@ -840,9 +880,10 @@ export async function analyzeEcg12LeadGridOffline(
       true
     );
 
-    const rowCount = options.layoutMode === 'grid_4x3' ? 3 : options.layoutMode === 'grid_4x3_3rhythm' ? 6 : 4;
+    const layoutSpec = getEcgGridLayoutSpec(options.layoutMode);
+    const rowCount = layoutSpec.rowCount;
     const rowH = (bottom - top) / rowCount;
-    const colW = (right - left) / 4;
+    const colW = (right - left) / Math.max(1, layoutSpec.colCount);
     const cells: Ecg12LeadCellResult[] = [];
 
     const scanCell = (leadName: string, col: number, row: number, cTop: number, cBot: number, cLeft: number, cRight: number) => {
@@ -980,6 +1021,18 @@ export async function analyzeEcg12LeadGridOffline(
           right
         );
       }
+    } else if (options.layoutMode === 'grid_6x2' || options.layoutMode === 'grid_6x2_rhythm') {
+      for (const c of GRID_6X2_CELLS) {
+        scanCell(c.leadName, c.col, c.row, top + c.row * rowH, top + (c.row + 1) * rowH, left + c.col * colW, left + (c.col + 1) * colW);
+      }
+      if (options.layoutMode === 'grid_6x2_rhythm') {
+        const topEnergies = [0, 1, 2, 3, 4, 5].map((r) => rowBandEnergy(top + r * rowH, top + (r + 1) * rowH)).sort((a, b) => a - b);
+        const medTopEnergy = topEnergies[2] ?? 0;
+        const r6Energy = rowBandEnergy(top + 6 * rowH, bottom);
+        if (medTopEnergy <= 1e-4 || r6Energy >= medTopEnergy * 0.14) {
+          scanCell('Rhythm II', -1, 6, top + 6 * rowH, bottom, left, right);
+        }
+      }
     } else {
       for (const c of GRID_12_CELLS) {
         scanCell(c.leadName, c.col, c.row, top + c.row * rowH, top + (c.row + 1) * rowH, left + c.col * colW, left + (c.col + 1) * colW);
@@ -1023,7 +1076,7 @@ export async function analyzeEcg12LeadGridOffline(
 
 function finalize12LeadResult(
   leads: Ecg12LeadCellResult[],
-  layoutMode: 'grid_4x3' | 'grid_4x3_rhythm' | 'grid_4x3_3rhythm' | 'stacked_4_rows',
+  layoutMode: Ecg12LeadGridLayoutMode,
   speed: number,
   meta: {
     globalPxPerMm?: number;

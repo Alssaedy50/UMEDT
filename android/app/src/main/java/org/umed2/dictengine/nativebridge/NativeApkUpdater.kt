@@ -946,6 +946,125 @@ object NativeApkUpdater {
         throw IOException("تجاوز التحميل الحد الأقصى لإعادة التوجيه.")
     }
 
+    fun checkLatestGithubRelease(ownerRepo: String?): String {
+        val repo = ownerRepo?.trim().takeUnless { it.isNullOrBlank() } ?: "Alssaedy50/UMEDT"
+        val releasesLatestPage = "https://github.com/$repo/releases/latest"
+
+        // Strategy 1: Follow GitHub HTML /releases/latest redirect (zero 60/hr API rate limit!)
+        try {
+            val conn = (URL(releasesLatestPage).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 9_000
+                readTimeout = 9_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "UMEDT-Android-Updater/3.5")
+                setRequestProperty("Accept", "text/html,application/xhtml+xml")
+            }
+            val code = conn.responseCode
+            val location = conn.getHeaderField("Location")
+            conn.disconnect()
+            if (code in listOf(301, 302, 303, 307, 308) && !location.isNullOrBlank()) {
+                val resolvedUrl = URL(URL(releasesLatestPage), location).toString()
+                val tagMarker = "/releases/tag/"
+                val idx = resolvedUrl.indexOf(tagMarker)
+                if (idx >= 0) {
+                    val tag = resolvedUrl.substring(idx + tagMarker.length).substringBefore("?").substringBefore("#").trim()
+                    if (tag.isNotBlank()) {
+                        val cleanVersion = tag.removePrefix("v").removePrefix("V").substringBefore("-")
+                        val apkFileName = "UMEDT-v$cleanVersion-release.apk"
+                        val apkUrl = "https://github.com/$repo/releases/download/$tag/$apkFileName"
+                        var apkSize = 0L
+                        try {
+                            val headConn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                                instanceFollowRedirects = true
+                                connectTimeout = 7_000
+                                readTimeout = 7_000
+                                requestMethod = "HEAD"
+                                setRequestProperty("User-Agent", "UMEDT-Android-Updater/3.5")
+                            }
+                            if (headConn.responseCode in 200..299) {
+                                val cl = headConn.contentLengthLong
+                                if (cl > 0L) apkSize = cl
+                            }
+                            headConn.disconnect()
+                        } catch (_: Exception) {
+                            // Size probe is optional; apkUrl still valid
+                        }
+                        return JSONObject().apply {
+                            put("ok", true)
+                            put("source", "native_redirect")
+                            put("tag_name", tag)
+                            put("html_url", resolvedUrl)
+                            put("apk_url", apkUrl)
+                            put("apk_file_name", apkFileName)
+                            if (apkSize > 0L) put("apk_size_bytes", apkSize)
+                        }.toString()
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall through to Strategy 2
+        }
+
+        // Strategy 2: Direct native GitHub REST API call (bypasses WebView SW/CORS)
+        try {
+            val apiUrl = "https://api.github.com/repos/$repo/releases/latest"
+            val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 9_000
+                readTimeout = 9_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "UMEDT-Android-Updater/3.5")
+                setRequestProperty("Accept", "application/vnd.github+json")
+            }
+            val code = conn.responseCode
+            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            conn.disconnect()
+            if (code in 200..299 && body.isNotBlank()) {
+                val json = JSONObject(body)
+                val tag = json.optString("tag_name", "").trim()
+                if (tag.isNotBlank()) {
+                    val assets = json.optJSONArray("assets")
+                    var apkUrl = ""
+                    var apkFileName = ""
+                    var apkSize = 0L
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val a = assets.optJSONObject(i) ?: continue
+                            val name = a.optString("name", "")
+                            if (name.endsWith("-release.apk") || (apkUrl.isBlank() && name.endsWith(".apk"))) {
+                                apkUrl = a.optString("browser_download_url", "")
+                                apkFileName = name
+                                apkSize = a.optLong("size", 0L)
+                                if (name.endsWith("-release.apk")) break
+                            }
+                        }
+                    }
+                    return JSONObject().apply {
+                        put("ok", true)
+                        put("source", "native_api")
+                        put("tag_name", tag)
+                        put("html_url", json.optString("html_url", releasesLatestPage))
+                        if (apkUrl.isNotBlank()) put("apk_url", apkUrl)
+                        if (apkFileName.isNotBlank()) put("apk_file_name", apkFileName)
+                        if (apkSize > 0L) put("apk_size_bytes", apkSize)
+                    }.toString()
+                }
+            }
+            return JSONObject().apply {
+                put("ok", false)
+                put("http_status", code)
+                put("error", "HTTP $code")
+            }.toString()
+        } catch (e: Exception) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("error", e.message ?: "Native release check failed")
+            }.toString()
+        }
+    }
+
     private fun emitProgress(
         state: String,
         percent: Int,

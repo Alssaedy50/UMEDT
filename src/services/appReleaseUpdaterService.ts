@@ -38,9 +38,12 @@ interface NativeUpdaterBridge {
   pauseApkDownload?: () => string;
   cancelApkDownload?: () => string;
   getApkDownloadStatus?: (versionTag: string, fileName: string) => string;
+  checkLatestGithubRelease?: (ownerRepo?: string) => string;
 }
 
-const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/Alssaedy50/UMEDT/releases/latest';
+const GITHUB_REPO_SLUG = 'Alssaedy50/UMEDT';
+const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO_SLUG}/releases/latest`;
+export const GITHUB_RELEASES_LATEST_PAGE = `https://github.com/${GITHUB_REPO_SLUG}/releases/latest`;
 const DISMISSED_TAG_KEY = 'umedt_dismissed_update_banner_tag_v1';
 const LAST_CHECK_CACHE_KEY = 'umedt_last_release_check_v1';
 const AUTO_CHECK_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes
@@ -575,58 +578,41 @@ export async function checkForAppUpdate(options?: {
   }
 
   inflightCheckPromise = (async () => {
-    try {
-      const resp = await fetch(GITHUB_LATEST_RELEASE_API, {
-        headers: { Accept: 'application/vnd.github+json' },
-        cache: 'no-store'
-      });
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-      const data = (await resp.json()) as {
-        tag_name?: string;
-        html_url?: string;
-        body?: string;
-        assets?: Array<{
-          name?: string;
-          size?: number;
-          browser_download_url?: string;
-        }>;
-      };
-      const tag = String(data.tag_name || '').trim();
-      if (!tag) {
-        throw new Error('No release tag');
-      }
+    let webHttpStatus: number | undefined;
+    let webTimedOut = false;
 
-      const assets = Array.isArray(data.assets) ? data.assets : [];
-      const apkAsset =
-        assets.find((a) => String(a.name || '').endsWith('-release.apk')) ||
-        assets.find((a) => String(a.name || '').endsWith('.apk'));
-
+    const finalizeRelease = (payload: {
+      tag: string;
+      releaseUrl?: string;
+      apkUrl?: string;
+      apkFileName?: string;
+      apkSizeBytes?: number;
+      releaseNotes?: string;
+    }) => {
       const checkedAt = Date.now();
       const cachePayload = {
         checkedAt,
-        latestTag: tag,
-        releaseUrl: data.html_url,
-        apkUrl: apkAsset?.browser_download_url,
-        apkFileName: apkAsset?.name,
-        apkSizeBytes: typeof apkAsset?.size === 'number' ? apkAsset.size : undefined,
-        releaseNotes: typeof data.body === 'string' ? data.body.trim().slice(0, 260) : undefined
+        latestTag: payload.tag,
+        releaseUrl: payload.releaseUrl || GITHUB_RELEASES_LATEST_PAGE,
+        apkUrl: payload.apkUrl,
+        apkFileName: payload.apkFileName,
+        apkSizeBytes: payload.apkSizeBytes,
+        releaseNotes: payload.releaseNotes
       };
       safeSetItem(LAST_CHECK_CACHE_KEY, JSON.stringify(cachePayload));
 
-      const isNewer = compareSemver(tag, APP_VERSION) > 0;
+      const isNewer = compareSemver(payload.tag, APP_VERSION) > 0;
       const diskPatch = isNewer
-        ? hydratePartialDiskStatus(tag, apkAsset?.name, cachePayload.apkSizeBytes)
+        ? hydratePartialDiskStatus(payload.tag, payload.apkFileName, payload.apkSizeBytes)
         : {};
 
       return patchState({
         status: isNewer ? 'update_available' : 'up_to_date',
-        latestTag: tag,
-        latestVersion: tag.replace(/^v/i, '').split('-')[0],
-        releaseUrl: data.html_url,
-        apkUrl: apkAsset?.browser_download_url,
-        apkFileName: apkAsset?.name,
+        latestTag: payload.tag,
+        latestVersion: payload.tag.replace(/^v/i, '').split('-')[0],
+        releaseUrl: cachePayload.releaseUrl,
+        apkUrl: cachePayload.apkUrl,
+        apkFileName: cachePayload.apkFileName,
         apkSizeBytes: cachePayload.apkSizeBytes,
         releaseNotes: cachePayload.releaseNotes,
         lastCheckedAt: checkedAt,
@@ -634,13 +620,108 @@ export async function checkForAppUpdate(options?: {
         message: undefined,
         ...diskPatch
       });
+    };
+
+    try {
+      // Attempt 1: Standard GitHub REST API with 12s AbortController timeout
+      try {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 12_000) : null;
+        try {
+          const resp = await fetch(GITHUB_LATEST_RELEASE_API, {
+            headers: { Accept: 'application/vnd.github+json' },
+            cache: 'no-store',
+            signal: controller?.signal
+          });
+          if (!resp.ok) {
+            webHttpStatus = resp.status;
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          const data = (await resp.json()) as {
+            tag_name?: string;
+            html_url?: string;
+            body?: string;
+            assets?: Array<{
+              name?: string;
+              size?: number;
+              browser_download_url?: string;
+            }>;
+          };
+          const tag = String(data.tag_name || '').trim();
+          if (!tag) {
+            throw new Error('No release tag');
+          }
+          const assets = Array.isArray(data.assets) ? data.assets : [];
+          const apkAsset =
+            assets.find((a) => String(a.name || '').endsWith('-release.apk')) ||
+            assets.find((a) => String(a.name || '').endsWith('.apk'));
+
+          return finalizeRelease({
+            tag,
+            releaseUrl: data.html_url,
+            apkUrl: apkAsset?.browser_download_url,
+            apkFileName: apkAsset?.name,
+            apkSizeBytes: typeof apkAsset?.size === 'number' ? apkAsset.size : undefined,
+            releaseNotes: typeof data.body === 'string' ? data.body.trim().slice(0, 260) : undefined
+          });
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            webTimedOut = true;
+          }
+          throw err;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      } catch {
+        // Attempt 2: Native Android bridge fallback (uses /releases/latest redirect -> bypasses 60/hr API rate limit & WebView CORS)
+        const bridge = getNativeUpdaterBridge();
+        if (bridge && typeof bridge.checkLatestGithubRelease === 'function') {
+          try {
+            const rawNative = bridge.checkLatestGithubRelease(GITHUB_REPO_SLUG);
+            const parsedNative = JSON.parse(rawNative || '{}') as {
+              ok?: boolean;
+              tag_name?: string;
+              html_url?: string;
+              apk_url?: string;
+              apk_file_name?: string;
+              apk_size_bytes?: number;
+              http_status?: number;
+            };
+            if (parsedNative.ok && parsedNative.tag_name) {
+              return finalizeRelease({
+                tag: String(parsedNative.tag_name).trim(),
+                releaseUrl: parsedNative.html_url,
+                apkUrl: parsedNative.apk_url,
+                apkFileName: parsedNative.apk_file_name,
+                apkSizeBytes:
+                  typeof parsedNative.apk_size_bytes === 'number' && parsedNative.apk_size_bytes > 0
+                    ? parsedNative.apk_size_bytes
+                    : undefined
+              });
+            }
+            if (!webHttpStatus && typeof parsedNative.http_status === 'number') {
+              webHttpStatus = parsedNative.http_status;
+            }
+          } catch {
+            // Fall through to descriptive error state
+          }
+        }
+        throw new Error('All release check paths failed');
+      }
     } catch {
       if (silent && state.status === 'idle') {
         return { ...state };
       }
+      const errorText =
+        webHttpStatus === 403 || webHttpStatus === 429
+          ? 'تجاوزت الشبكة حد طلبات GitHub مؤقتاً (HTTP 403) — يمكنك فتح صفحة الإصدارات مباشرة.'
+          : webTimedOut
+            ? 'انتهت مهلة الاتصال بـ GitHub — تحقق من الشبكة أو افتح صفحة الإصدارات.'
+            : 'تعذر الاتصال بـ GitHub للتحقق من التحديثات حالياً — يمكنك فتح صفحة الإصدارات مباشرة.';
       return patchState({
         status: 'error',
-        errorText: 'تعذر الاتصال بـ GitHub للتحقق من التحديثات حالياً.'
+        releaseUrl: GITHUB_RELEASES_LATEST_PAGE,
+        errorText
       });
     } finally {
       inflightCheckPromise = null;

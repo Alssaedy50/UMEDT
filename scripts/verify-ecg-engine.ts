@@ -1,4 +1,6 @@
 import { buildCanonicalPerLeadFromDspCells, computeCanonicalStepMs, extractCanonicalFingerprintFromStrip } from '../src/services/ecgCanonicalStandardService';
+import { GRID_6X2_CELLS, getEcgGridLayoutSpec } from '../src/services/ecgImageAnalyzerService';
+import { compareSemver } from '../src/services/appReleaseUpdaterService';
 /**
  * Comprehensive End-to-End Scientific ECG Engine Verification & Benchmark Suite.
  * Renders realistic RGBA ECG sheets (pink grid, gray thermal grid, shadows, labels,
@@ -1173,6 +1175,41 @@ function run() {
     } else {
       console.log(
         `PASS | Test #25 v3.5.14 (0.1 mm Canonical Standard: 4ms@25 / 2ms@50, ${pts25} pts/2.5s, DSP->0.1mm bridge, 100/100 Atlas fingerprints)`
+      );
+    }
+  }
+
+  // 26. v3.5.15 Regression: 6x2 & 6x2 + Rhythm II Layout Grid Spec + Updater Semver Check
+  {
+    const spec6x2 = getEcgGridLayoutSpec('grid_6x2');
+    const spec6x2R = getEcgGridLayoutSpec('grid_6x2_rhythm');
+    const leadOrderOk =
+      GRID_6X2_CELLS.length === 12 &&
+      GRID_6X2_CELLS[0].leadName === 'I' &&
+      GRID_6X2_CELLS[1].leadName === 'V1' &&
+      GRID_6X2_CELLS[6].leadName === 'aVR' &&
+      GRID_6X2_CELLS[7].leadName === 'V4' &&
+      GRID_6X2_CELLS[10].leadName === 'aVF' &&
+      GRID_6X2_CELLS[11].leadName === 'V6';
+    const specOk =
+      spec6x2.rowCount === 6 &&
+      spec6x2.colCount === 2 &&
+      spec6x2.rhythmRowIndex === null &&
+      spec6x2R.rowCount === 7 &&
+      spec6x2R.colCount === 2 &&
+      spec6x2R.rhythmRowIndex === 6;
+    const semverOk =
+      compareSemver('v3.5.15-b934', '3.5.14') > 0 &&
+      compareSemver('v3.5.15-b934', '3.5.15') === 0 &&
+      compareSemver('v3.5.14-b933', '3.5.15') < 0;
+
+    if (!leadOrderOk || !specOk || !semverOk) {
+      failures.push(
+        `v3.5.15 Test #26 failed: leadOrderOk=${leadOrderOk}, specOk=${specOk}, semverOk=${semverOk}`
+      );
+    } else {
+      console.log(
+        `PASS | Test #26 v3.5.15 (6x2 & 6x2+II 7-row layout spec: 12 leads + Rhythm II row 6 + updater semver)`
       );
     }
   }

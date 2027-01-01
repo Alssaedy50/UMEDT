@@ -93,6 +93,15 @@ object NativeEcgEngine {
         Triple("III", 0, 2), Triple("aVF", 1, 2), Triple("V3", 2, 2), Triple("V6", 3, 2)
     )
 
+    private val GRID_6X2_CELLS: List<Triple<String, Int, Int>> = listOf(
+        Triple("I", 0, 0), Triple("V1", 1, 0),
+        Triple("II", 0, 1), Triple("V2", 1, 1),
+        Triple("III", 0, 2), Triple("V3", 1, 2),
+        Triple("aVR", 0, 3), Triple("V4", 1, 3),
+        Triple("aVL", 0, 4), Triple("V5", 1, 4),
+        Triple("aVF", 0, 5), Triple("V6", 1, 5)
+    )
+
     private fun decodeAndOrientBitmap(base64Image: String?, rotationDeg: Double): DecodedFrame? {
         if (base64Image.isNullOrBlank()) return null
         val cleanBase64 = if (base64Image.contains(",")) base64Image.substringAfter(",") else base64Image
@@ -864,6 +873,8 @@ object NativeEcgEngine {
             val normMode = when (layoutMode) {
                 "grid_4x3" -> "grid_4x3"
                 "grid_4x3_3rhythm" -> "grid_4x3_3rhythm"
+                "grid_6x2" -> "grid_6x2"
+                "grid_6x2_rhythm" -> "grid_6x2_rhythm"
                 "stacked_4_rows" -> "stacked_4_rows"
                 else -> "grid_4x3_rhythm"
             }
@@ -886,13 +897,15 @@ object NativeEcgEngine {
 
             val rowCount = when (normMode) {
                 "grid_4x3" -> 3
-                "grid_4x3_3rhythm" -> 6
+                "grid_4x3_3rhythm", "grid_6x2" -> 6
+                "grid_6x2_rhythm" -> 7
                 else -> 4
             }
+            val colCount = if (normMode == "grid_6x2" || normMode == "grid_6x2_rhythm") 2.0 else 4.0
             val totalH = bottom - top
             val totalW = right - left
             val rowH = totalH / rowCount.toDouble()
-            val colW = totalW / 4.0
+            val colW = totalW / colCount
 
             val cellsArray = JSONArray()
             val leads100HzMv = HashMap<String, FloatArray>(12)
@@ -1006,6 +1019,34 @@ object NativeEcgEngine {
                         cLeft = left,
                         cRight = right
                     )
+                }
+            } else if (normMode == "grid_6x2" || normMode == "grid_6x2_rhythm") {
+                for ((leadName, col, row) in GRID_6X2_CELLS) {
+                    scanCell(
+                        leadName = leadName,
+                        col = col,
+                        row = row,
+                        cTop = top + row * rowH,
+                        cBot = top + (row + 1) * rowH,
+                        cLeft = left + col * colW,
+                        cRight = left + (col + 1) * colW
+                    )
+                }
+                if (normMode == "grid_6x2_rhythm") {
+                    val topEnergies = (0..5).map { r -> rowBandEnergy(top + r * rowH, top + (r + 1) * rowH) }.sorted()
+                    val medTopEnergy = topEnergies[2]
+                    val r6Energy = rowBandEnergy(top + 6 * rowH, bottom)
+                    if (medTopEnergy <= 1e-4 || r6Energy >= medTopEnergy * 0.14) {
+                        scanCell(
+                            leadName = "Rhythm II",
+                            col = -1,
+                            row = 6,
+                            cTop = top + 6 * rowH,
+                            cBot = bottom,
+                            cLeft = left,
+                            cRight = right
+                        )
+                    }
                 }
             } else {
                 for ((leadName, col, row) in GRID_12_CELLS) {
