@@ -1321,6 +1321,26 @@ function run() {
     }
   }
 
+  // Test #29 (v3.5.19): 7-row ZERONE 6x2 + Rhythm II auto-detection in detectLayoutAndFooter
+  {
+    const h7 = 700;
+    const w7 = 1000;
+    const rowE7 = new Float32Array(h7);
+    const centers7 = [70, 160, 250, 340, 430, 520, 615];
+    for (const cy of centers7) {
+      for (let dy = -12; dy <= 12; dy++) {
+        const y = cy + dy;
+        if (y >= 0 && y < h7) rowE7[y] = Math.exp(-(dy * dy) / 28) * 18;
+      }
+    }
+    const det7 = detectLayoutAndFooter(rowE7, w7, h7);
+    if (det7.suggestedLayout !== 'grid_6x2_rhythm' || det7.detectedRows !== 7) {
+      failures.push(`v3.5.19 Test #29 failed: expected grid_6x2_rhythm (7 rows), got ${det7.suggestedLayout} (${det7.detectedRows} rows)`);
+    } else {
+      console.log('PASS | Test #29 v3.5.19 (Auto-detects 7-row grid_6x2_rhythm layout cleanly)');
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);

@@ -190,6 +190,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
         3
       );
       setZoomScale(nextZoom);
+      if (nextZoom <= 1.05) setIsPanMode(false);
     }
   };
 
@@ -349,14 +350,14 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
 
       {/* Maximum-Area Interactive Touch + Pinch-Zoom Canvas (~90% screen height) */}
       <div
-        className="flex-1 min-h-0 overflow-auto bg-black relative flex items-center justify-center p-1"
+        className="flex-1 min-h-0 overflow-auto bg-black relative flex p-1"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
         <div
           ref={stageRef}
-          className="relative inline-block origin-center transition-transform duration-100"
+          className="relative inline-block m-auto origin-center transition-transform duration-100"
           style={
             zoomScale > 1.01
               ? { width: `${Math.round(zoomScale * 100)}%`, maxWidth: 'none' }

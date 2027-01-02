@@ -522,7 +522,7 @@ object EcgSignalDsp {
         if (rowCenters.size >= 2) {
             val diffs = (1 until rowCenters.size).map { rowCenters[it] - rowCenters[it - 1] }.sorted()
             val medDiff = diffs[diffs.size / 2]
-            if (medDiff in (h * 0.10).toInt()..(h * 0.36).toInt()) estRowH = medDiff
+            if (medDiff in (h * 0.085).toInt()..(h * 0.36).toInt()) estRowH = medDiff
         }
         val effectiveTop = when {
             rowCenters.size >= 2 -> max(0, rowCenters.first() - (estRowH * 0.56).roundToInt())
@@ -549,6 +549,7 @@ object EcgSignalDsp {
 
         return when {
             aspect >= 2.7 && realRows <= 1 -> LayoutDetection("single", 1, topR, botR, hasFooter)
+            realRows >= 7 -> LayoutDetection("grid_6x2_rhythm", 7, topR, botR, hasFooter)
             realRows >= 6 && realBands.size >= 6 && aspect < 1.55 -> LayoutDetection("grid_4x3_3rhythm", 6, topR, botR, hasFooter)
             realRows >= 4 -> LayoutDetection("grid_4x3_rhythm", realRows, topR, botR, hasFooter)
             realRows == 3 -> LayoutDetection("grid_4x3", 3, topR, botR, hasFooter)
@@ -2202,6 +2203,10 @@ object EcgSignalDsp {
         intArrayOf(6, 7, 8),   // Col 2: V1, V2, V3
         intArrayOf(9, 10, 11)  // Col 3: V4, V5, V6
     )
+    private val PAPER_COL_GROUPS_6X2 = arrayOf(
+        intArrayOf(0, 1, 2, 3, 4, 5),    // Col 0: I, II, III, aVR, aVL, aVF (5s simultaneous)
+        intArrayOf(6, 7, 8, 9, 10, 11)   // Col 1: V1..V6 (5s simultaneous)
+    )
 
     private fun subtractMeanOnlyClamp(arr: FloatArray): FloatArray {
         if (arr.isEmpty()) return FloatArray(0)
@@ -2314,6 +2319,11 @@ object EcgSignalDsp {
         for (c in 0 until 12) {
             if (cleaned[c].isNotEmpty() && cleaned[c].size < 40) allShortOk = false
         }
+        val colGroups = if (layoutMode == "grid_6x2" || layoutMode == "grid_6x2_rhythm") {
+            PAPER_COL_GROUPS_6X2
+        } else {
+            PAPER_COL_GROUPS
+        }
         val globalPeaksList = ArrayList<Int>()
         if (fullII.size >= 500 && refPeaks.size >= 3) {
             for (p in refPeaks) globalPeaksList.add(p)
@@ -2323,7 +2333,7 @@ object EcgSignalDsp {
                 val rrs = (1 until refPeaks.size).map { (refPeaks[it] - refPeaks[it - 1]).toDouble() }
                 rrMedEst = medianOf(rrs).roundToInt()
             } else {
-                for (grp in PAPER_COL_GROUPS) {
+                for (grp in colGroups) {
                     val sub = grp.map { cleaned[it] }.filter { it.size >= 40 }
                     val cp = findColumnRPeaks100Hz(sub)
                     if (cp.size >= 2) {
@@ -2351,7 +2361,7 @@ object EcgSignalDsp {
         val out = Array(12) { FloatArray(target) }
         val tmpl = Array(12) { FloatArray(rrMed) }
 
-        for (grp in PAPER_COL_GROUPS) {
+        for (grp in colGroups) {
             val segs = grp.map { cleaned[it] }.filter { it.size >= 40 }
             if (segs.isEmpty()) continue
             val pks = findColumnRPeaks100Hz(segs)

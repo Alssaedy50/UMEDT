@@ -589,7 +589,7 @@ export function detectLayoutAndFooter(
     for (let i = 1; i < rowCenters.length; i += 1) diffs.push(rowCenters[i] - rowCenters[i - 1]);
     diffs.sort((a, b) => a - b);
     const medDiff = diffs[Math.floor(diffs.length / 2)];
-    if (medDiff >= h * 0.10 && medDiff <= h * 0.36) estRowH = medDiff;
+    if (medDiff >= h * 0.085 && medDiff <= h * 0.36) estRowH = medDiff;
   }
   const effectiveTop = rowCenters.length >= 2
     ? Math.max(0, rowCenters[0] - Math.round(estRowH * 0.56))
@@ -618,6 +618,9 @@ export function detectLayoutAndFooter(
 
   if (aspect >= 2.7 && realRows <= 1) {
     return { suggestedLayout: 'single', detectedRows: 1, cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
+  }
+  if (realRows >= 7) {
+    return { suggestedLayout: 'grid_6x2_rhythm', detectedRows: 7, cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
   }
   if (realRows >= 6 && bands.length >= 6 && aspect < 1.55) {
     return { suggestedLayout: 'grid_4x3_3rhythm', detectedRows: 6, cropTopRatio: topR, cropBottomRatio: botR, hasFooter };
