@@ -783,21 +783,27 @@ function downloadHdPng() {
   var pxPerMm = c.layout === '12lead' ? 14 : 18;
   var cw = Math.round(totalW * pxPerMm), ch = Math.round(totalH * pxPerMm);
   var speed = Number(c.speed) || 25;
-  var maxRow = 0;
-  for (var i = 0; i < c.leads.length; i++) if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
+  var maxRow = 0, maxCol = -1, hasFullRow = false;
+  for (var i = 0; i < c.leads.length; i++) {
+    if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
+    if (c.leads[i].gridCol >= 0 && c.leads[i].gridCol > maxCol) maxCol = c.leads[i].gridCol;
+    if (c.leads[i].gridCol === -1) hasFullRow = true;
+  }
   var numRows = c.layout === '12lead' ? Math.max(1, maxRow + 1) : 1;
+  var numCols = c.layout === '12lead' ? (maxCol >= 0 ? maxCol + 1 : 4) : 1;
   var rowH = c.heightMm / numRows;
-  var colW = (c.widthMm - 10) / 4;
+  var colW = (c.widthMm - 10) / numCols;
 
   var ticks = '';
-  if (c.layout === '12lead') {
-    [1, 2, 3].forEach(function(col) {
+  if (c.layout === '12lead' && numCols > 1) {
+    var leadRows = hasFullRow ? Math.max(1, numRows - 1) : numRows;
+    for (var col = 1; col < numCols; col++) {
       var x = 10 + col * colW;
-      for (var r = 0; r < Math.min(3, numRows); r++) {
+      for (var r = 0; r < leadRows; r++) {
         var yTop = headerMm + r * rowH + 1.2;
         ticks += '<line x1="' + x.toFixed(2) + '" y1="' + yTop.toFixed(2) + '" x2="' + x.toFixed(2) + '" y2="' + (yTop + 3.4).toFixed(2) + '" stroke="#64748b" stroke-width="0.34" stroke-linecap="round"/>';
       }
-    });
+    }
   }
 
   var leadsSvg = c.leads.map(function(l) {
@@ -850,11 +856,15 @@ function copyReportText() {
 }
 
 function getActiveViewBox(c) {
-  var maxRow = 0;
-  for (var i = 0; i < c.leads.length; i++) if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
+  var maxRow = 0, maxCol = -1;
+  for (var i = 0; i < c.leads.length; i++) {
+    if (c.leads[i].gridRow > maxRow) maxRow = c.leads[i].gridRow;
+    if (c.leads[i].gridCol >= 0 && c.leads[i].gridCol > maxCol) maxCol = c.leads[i].gridCol;
+  }
   var numRows = c.layout === '12lead' ? Math.max(1, maxRow + 1) : 1;
+  var numCols = c.layout === '12lead' ? (maxCol >= 0 ? maxCol + 1 : 4) : 1;
   var rowH = c.heightMm / numRows;
-  var colW = (c.widthMm - 10) / 4;
+  var colW = (c.widthMm - 10) / numCols;
   if (focusedLeadIdx >= 0 && focusedLeadIdx < c.leads.length && c.layout === '12lead') {
     var fl = c.leads[focusedLeadIdx];
     var x = fl.gridCol <= 0 ? 0 : 10 + fl.gridCol * colW;

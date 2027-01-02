@@ -354,15 +354,28 @@ export const StorageAndReleaseCard: React.FC<{
                 <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
                   {releaseState.errorText}
                 </div>
-                <a
-                  href={releaseState.releaseUrl || GITHUB_RELEASES_LATEST_PAGE}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetUrl = releaseState.releaseUrl || GITHUB_RELEASES_LATEST_PAGE;
+                    const bridge = (window as unknown as {
+                      UMEDAndroidBridge?: { openExternalUrl?: (u: string, m: string) => string };
+                    }).UMEDAndroidBridge;
+                    if (bridge && typeof bridge.openExternalUrl === 'function') {
+                      try {
+                        bridge.openExternalUrl(targetUrl, '');
+                        return;
+                      } catch {
+                        // Fall through to window.open
+                      }
+                    }
+                    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                  }}
                   className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-600 dark:text-sky-400 hover:underline"
                 >
                   <ExternalLink className="w-3 h-3 shrink-0" />
                   <span>فتح صفحة الإصدارات على GitHub</span>
-                </a>
+                </button>
               </div>
             )}
           </div>

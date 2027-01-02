@@ -278,8 +278,8 @@ function buildStripForSavedCase(saved: SavedEcgCase) {
   if (saved.digitizedLeads && saved.digitizedLeads.length >= 2) {
     const speed = saved.paperSpeedMmPerSec || 25;
     const widthMm = saved.digitizedWidthMm || 262;
-    const hasRhythmRow = saved.digitizedLeads.some((l) => l.gridRow >= 3);
-    const heightMm = saved.digitizedHeightMm || (hasRhythmRow ? 140 : 105);
+    const maxSavedRow = saved.digitizedLeads.reduce((mx, l) => Math.max(mx, l.gridRow), 0);
+    const heightMm = saved.digitizedHeightMm || Math.max(1, maxSavedRow + 1) * 28;
     const hr = saved.heartRateBpm || saved.overrideHr || 0;
     const matchedCond =
       (saved.conditionId && ECG_CONDITIONS.find((c) => c.id === saved.conditionId)) ||
@@ -418,7 +418,6 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [uploadedImgDims, setUploadedImgDims] = useState<{ width: number; height: number } | null>(null);
   const [isRotatingImage, setIsRotatingImage] = useState(false);
   const [isCropStudioOpen, setIsCropStudioOpen] = useState(false);
-  const [showInlineCropSliders, setShowInlineCropSliders] = useState(false);
   const [scanDurationSec, setScanDurationSec] = useState<number>(10);
   const [scanSpeedMmSec, setScanSpeedMmSec] = useState<number>(25);
   const [scanBandMode, setScanBandMode] = useState<EcgScanBandMode>('auto');
@@ -1851,299 +1850,43 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
           )}
 
           {uploadedDataUrl && (!analysis || !analysis.ok) && !isAnalyzing && (
-            <div className="space-y-3">
-              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300/70 dark:border-emerald-800/60 p-3 space-y-2.5">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <Grid3X3 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                        Pre-Scan Crop & Layout
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setIsCropStudioOpen(true)}
-                        className="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
-                        title="Full-Screen Precision Crop"
-                      >
-                        <Maximize2 className="w-3 h-3" />
-                        <span>شاشة كاملة</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isRotatingImage}
-                        onClick={() => handleRotateUploadedImage90('left')}
-                        className="h-7 px-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
-                        title="Rotate 90° Left"
-                      >
-                        ↺
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isRotatingImage}
-                        onClick={() => handleRotateUploadedImage90('right')}
-                        className="h-7 px-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
-                        title="Rotate 90° Right"
-                      >
-                        ↻
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowInlineCropSliders((v) => !v)}
-                        className={`h-7 w-7 rounded-lg inline-flex items-center justify-center ${
-                          showInlineCropSliders
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                        title="Fine-Tune Sliders"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                    {(
-                      [
-                        { id: 'grid_4x3', label: '4×3' },
-                        { id: 'grid_4x3_rhythm', label: '4×3 + II' },
-                        { id: 'grid_6x2', label: '6×2' },
-                        { id: 'grid_6x2_rhythm', label: '6×2 + II' },
-                        { id: 'grid_4x3_3rhythm', label: '6-Row (3+3)' },
-                        { id: 'stacked_4_rows', label: '4-Row Stack' },
-                        { id: 'single', label: 'Single / Custom' }
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setScanLayoutMode(m.id);
-                          if (m.id === 'single') {
-                            setCropTopPct(34);
-                            setCropBottomPct(62);
-                          } else {
-                            setCropTopPct(4);
-                            setCropBottomPct(96);
-                            setCropLeftPct(2);
-                            setCropRightPct(98);
-                          }
-                        }}
-                        className={`h-7 px-2.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap shrink-0 transition-colors ${
-                          scanLayoutMode === m.id
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                  {uploadedImgDims && uploadedImgDims.height > uploadedImgDims.width && scanLayoutMode !== 'single' && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/12 border border-amber-500/35 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                      <span>الصورة طولية — دوّرها 90° لتصبح خطوط التخطيط أفقية قبل المسح</span>
-                      <button
-                        type="button"
-                        disabled={isRotatingImage}
-                        onClick={() => handleRotateUploadedImage90('left')}
-                        className="px-2 py-1 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-extrabold whitespace-nowrap shrink-0"
-                      >
-                        تدوير 90°
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
-                  <div
-                    className="relative w-full origin-center"
-                    style={
-                      Math.abs(scanRotationDeg) > 0.05
-                        ? { transform: `rotate(${scanRotationDeg}deg)` }
-                        : undefined
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-emerald-300/70 dark:border-emerald-800/60 p-2.5 space-y-2">
+              <div
+                onClick={() => setIsCropStudioOpen(true)}
+                className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black cursor-pointer"
+              >
+                <img
+                  src={uploadedDataUrl}
+                  alt="ECG Paper Preview"
+                  className="w-full max-h-56 object-contain block mx-auto"
+                  onLoad={(e) => {
+                    const el = e.currentTarget;
+                    if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                      setUploadedImgDims({ width: el.naturalWidth, height: el.naturalHeight });
                     }
-                  >
-                    <img
-                      src={uploadedDataUrl}
-                      alt="Pre-Scan ECG Crop Preview"
-                      className="w-full h-auto block"
-                      onLoad={(e) => {
-                        const el = e.currentTarget;
-                        if (el.naturalWidth > 0 && el.naturalHeight > 0) {
-                          setUploadedImgDims({ width: el.naturalWidth, height: el.naturalHeight });
-                        }
-                      }}
-                    />
-                    <div
-                      className="pointer-events-none absolute border-2 border-emerald-400 bg-emerald-400/10"
-                      style={{
-                        top: `${cropTopPct}%`,
-                        height: `${Math.max(8, cropBottomPct - cropTopPct)}%`,
-                        left: `${cropLeftPct}%`,
-                        width: `${Math.max(12, cropRightPct - cropLeftPct)}%`
-                      }}
-                    >
-                      {scanLayoutMode === 'stacked_4_rows' ? (
-                        <div className="w-full h-full grid grid-cols-1 grid-rows-4">
-                          {['V1', 'V2', 'V3', 'Rhythm II'].map((ln) => (
-                            <div
-                              key={ln}
-                              className="border border-amber-300/70 flex items-start justify-start p-0.5"
-                            >
-                              <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
-                                {ln}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : scanLayoutMode === 'grid_6x2' || scanLayoutMode === 'grid_6x2_rhythm' ? (
-                        <div
-                          className={`w-full h-full grid grid-cols-2 ${
-                            scanLayoutMode === 'grid_6x2_rhythm' ? 'grid-rows-7' : 'grid-rows-6'
-                          }`}
-                        >
-                          {['I', 'V1', 'II', 'V2', 'III', 'V3', 'aVR', 'V4', 'aVL', 'V5', 'aVF', 'V6'].map(
-                            (ln) => (
-                              <div
-                                key={ln}
-                                className="border border-cyan-300/60 flex items-start justify-start p-0.5"
-                              >
-                                <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-cyan-300">
-                                  {ln}
-                                </span>
-                              </div>
-                            )
-                          )}
-                          {scanLayoutMode === 'grid_6x2_rhythm' && (
-                            <div className="col-span-2 border border-amber-300/70 flex items-start justify-start p-0.5">
-                              <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
-                                Rhythm II
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      ) : scanLayoutMode !== 'single' ? (
-                        <div
-                          className={`w-full h-full grid grid-cols-4 ${
-                            scanLayoutMode === 'grid_4x3_3rhythm'
-                              ? 'grid-rows-6'
-                              : scanLayoutMode === 'grid_4x3_rhythm'
-                                ? 'grid-rows-4'
-                                : 'grid-rows-3'
-                          }`}
-                        >
-                          {['I', 'aVR', 'V1', 'V4', 'II', 'aVL', 'V2', 'V5', 'III', 'aVF', 'V3', 'V6'].map(
-                            (ln) => (
-                              <div
-                                key={ln}
-                                className="border border-cyan-300/60 flex items-start justify-start p-0.5"
-                              >
-                                <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-cyan-300">
-                                  {ln}
-                                </span>
-                              </div>
-                            )
-                          )}
-                          {scanLayoutMode === 'grid_4x3_rhythm' && (
-                            <div className="col-span-4 border border-amber-300/70 flex items-start justify-start p-0.5">
-                              <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
-                                Rhythm II
-                              </span>
-                            </div>
-                          )}
-                          {scanLayoutMode === 'grid_4x3_3rhythm' &&
-                            ['Rhythm V1', 'Rhythm II', 'Rhythm V5'].map((rl) => (
-                              <div
-                                key={rl}
-                                className="col-span-4 border border-amber-300/70 flex items-start justify-start p-0.5"
-                              >
-                                <span className="px-1 rounded bg-slate-950/75 text-[8px] font-mono font-black text-amber-300">
-                                  {rl}
-                                </span>
-                              </div>
-                            ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-
-                {showInlineCropSliders && (
-                  <>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="text-[10px] text-slate-500 space-y-0.5">
-                    <span>Top ({cropTopPct}%)</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={85}
-                      value={cropTopPct}
-                      onChange={(e) => setCropTopPct(Math.min(Number(e.target.value), cropBottomPct - 10))}
-                      className="w-full accent-emerald-600"
-                    />
-                  </label>
-                  <label className="text-[10px] text-slate-500 space-y-0.5">
-                    <span>Bottom ({cropBottomPct}%)</span>
-                    <input
-                      type="range"
-                      min={15}
-                      max={100}
-                      value={cropBottomPct}
-                      onChange={(e) => setCropBottomPct(Math.max(Number(e.target.value), cropTopPct + 10))}
-                      className="w-full accent-emerald-600"
-                    />
-                  </label>
-                  <label className="text-[10px] text-slate-500 space-y-0.5">
-                    <span>Left ({cropLeftPct}%)</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={80}
-                      value={cropLeftPct}
-                      onChange={(e) => setCropLeftPct(Math.min(Number(e.target.value), cropRightPct - 12))}
-                      className="w-full accent-sky-600"
-                    />
-                  </label>
-                  <label className="text-[10px] text-slate-500 space-y-0.5">
-                    <span>Right ({cropRightPct}%)</span>
-                    <input
-                      type="range"
-                      min={20}
-                      max={100}
-                      value={cropRightPct}
-                      onChange={(e) => setCropRightPct(Math.max(Number(e.target.value), cropLeftPct + 12))}
-                      className="w-full accent-sky-600"
-                    />
-                  </label>
-                </div>
-
-                <label className="block text-[10px] text-slate-500 space-y-0.5">
-                  <span>Tilt ({scanRotationDeg >= 0 ? `+${scanRotationDeg.toFixed(1)}°` : `${scanRotationDeg.toFixed(1)}°`})</span>
-                  <input
-                    type="range"
-                    min={-10}
-                    max={10}
-                    step={0.5}
-                    value={scanRotationDeg}
-                    onChange={(e) => setScanRotationDeg(Number(e.target.value))}
-                    className="w-full accent-rose-600"
-                  />
-                </label>
-                  </>
-                )}
-
+                  }}
+                />
+                <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-950/85 text-emerald-300 text-[10px] font-extrabold inline-flex items-center gap-1">
+                  <Maximize2 className="w-3 h-3" />
+                  <span>تعديل وتحديد بشاشة كاملة</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCropStudioOpen(true)}
+                  className="flex-1 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>تعديل الورقة</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleStartConfiguredScan}
-                  className="w-full h-10 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm"
+                  className="flex-1 h-9 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm"
                 >
-                  <Activity className="w-4 h-4" />
-                  <span>
-                    {scanLayoutMode === 'single'
-                      ? 'Scan Selected Area (Offline)'
-                      : 'Scan All 12 Leads (Offline)'}
-                  </span>
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>{scanLayoutMode === 'single' ? 'Scan Strip' : 'Scan 12-Lead'}</span>
                 </button>
               </div>
             </div>

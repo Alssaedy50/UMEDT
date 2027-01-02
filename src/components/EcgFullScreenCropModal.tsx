@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Activity,
   Grid3X3,
+  Hand,
   Maximize2,
   RotateCcw,
   RotateCw,
@@ -70,6 +71,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
   const [showLayoutMenu, setShowLayoutMenu] = useState(false);
   const [showFineTune, setShowFineTune] = useState(false);
   const [zoomScale, setZoomScale] = useState<number>(1);
+  const [isPanMode, setIsPanMode] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
@@ -163,7 +165,11 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
   };
 
   const cycleZoom = () => {
-    setZoomScale((prev) => (prev < 1.4 ? 1.6 : prev < 2.2 ? 2.4 : 1));
+    setZoomScale((prev) => {
+      const next = prev < 1.4 ? 1.6 : prev < 2.2 ? 2.4 : 1;
+      if (next <= 1.01) setIsPanMode(false);
+      return next;
+    });
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -232,6 +238,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
             type="button"
             onClick={() => {
               setZoomScale(1);
+              setIsPanMode(false);
               onResetCrop();
             }}
             title="Reset Crop & Tilt"
@@ -283,6 +290,21 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
             <ZoomIn className="w-3 h-3 shrink-0" />
             <span>{zoomScale.toFixed(1).replace('.0', '')}×</span>
           </button>
+          {zoomScale > 1.05 && (
+            <button
+              type="button"
+              onClick={() => setIsPanMode((v) => !v)}
+              title="Toggle Pan vs Crop Drag"
+              aria-label="Toggle Pan vs Crop Drag"
+              className={`w-7 h-7 rounded-md border inline-flex items-center justify-center ${
+                isPanMode
+                  ? 'bg-amber-500 border-amber-400 text-slate-950'
+                  : 'bg-slate-900 border-slate-800 text-slate-200'
+              }`}
+            >
+              <Hand className="w-3 h-3" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -335,13 +357,14 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
         <div
           ref={stageRef}
           className="relative inline-block origin-center transition-transform duration-100"
-          style={{
-            width: zoomScale <= 1.01 ? '100%' : `${Math.round(zoomScale * 100)}%`,
-            maxWidth: zoomScale <= 1.01 ? '100%' : 'none'
-          }}
+          style={
+            zoomScale > 1.01
+              ? { width: `${Math.round(zoomScale * 100)}%`, maxWidth: 'none' }
+              : { maxWidth: '100%' }
+          }
         >
           <div
-            className="relative w-full origin-center"
+            className="relative inline-block origin-center"
             style={
               Math.abs(rotationDeg) > 0.05
                 ? { transform: `rotate(${rotationDeg}deg)` }
@@ -352,8 +375,11 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
               src={imageUrl}
               alt="Full-Screen ECG Precision Crop"
               draggable={false}
-              className="w-full h-auto max-h-[84vh] object-contain block mx-auto pointer-events-none"
-              style={zoomScale > 1.01 ? { maxHeight: 'none' } : undefined}
+              className={
+                zoomScale > 1.01
+                  ? 'w-full h-auto block pointer-events-none'
+                  : 'w-auto h-auto max-w-full max-h-[84vh] block pointer-events-none'
+              }
               onLoad={(e) => {
                 const el = e.currentTarget;
                 if (el.naturalWidth > 0 && el.naturalHeight > 0) {
@@ -362,9 +388,11 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
               }}
             />
 
-            {/* Interactive Touch Crop Frame */}
+            {/* Interactive Touch Crop Frame (1:1 aligned to exact image bounds) */}
             <div
-              onPointerDown={(e) => startDrag('move', e)}
+              onPointerDown={(e) => {
+                if (!isPanMode) startDrag('move', e);
+              }}
               onPointerMove={handlePointerMove}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
@@ -374,9 +402,9 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
                 left: `${cropLeftPct}%`,
                 width: `${Math.max(12, cropRightPct - cropLeftPct)}%`,
                 boxShadow: '0 0 0 9999px rgba(2, 6, 23, 0.56)',
-                touchAction: 'none'
+                touchAction: isPanMode ? 'auto' : 'none'
               }}
-              className="absolute border-2 border-emerald-400 cursor-move"
+              className={`absolute border-2 border-emerald-400 ${isPanMode ? 'pointer-events-none opacity-85' : 'cursor-move'}`}
             >
               {/* Grid Overlay */}
               <div className="pointer-events-none w-full h-full">

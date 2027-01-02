@@ -555,10 +555,11 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
           ? `HR: ${strip.heartRateBpm} bpm`
           : '';
 
+      const leadRowCount = strip.leads.some((l) => l.gridCol === -1) ? Math.max(1, numRows - 1) : numRows;
       const ticksSvg = strip.layout === '12lead'
-        ? [1, 2, 3].map((c) => {
+        ? Array.from({ length: Math.max(0, numCols - 1) }, (_, idx) => idx + 1).map((c) => {
             const x = 10 + c * colWidthMm;
-            return Array.from({ length: Math.min(3, numRows) }, (_, r) => {
+            return Array.from({ length: leadRowCount }, (_, r) => {
               const yTop = headerMm + r * rowHeightMm + 1.2;
               return `<line x1="${x.toFixed(2)}" y1="${yTop.toFixed(2)}" x2="${x.toFixed(2)}" y2="${(yTop + 3.4).toFixed(2)}" stroke="#64748b" stroke-width="0.34" stroke-linecap="round"/>`;
             }).join('');
@@ -699,11 +700,12 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
           {/* Authentic GE/Philips Column Transition Ticks & Rhythm Divider */}
           {strip.layout === '12lead' && (
             <g>
-              {[1, 2, 3].map((c) => {
+              {Array.from({ length: Math.max(0, numCols - 1) }, (_, idx) => idx + 1).map((c) => {
                 const x = 10 + c * colWidthMm;
+                const leadRowCount = strip.leads.some((l) => l.gridCol === -1) ? Math.max(1, numRows - 1) : numRows;
                 return (
                   <g key={`col-${c}`}>
-                    {Array.from({ length: Math.min(3, numRows) }, (_, r) => {
+                    {Array.from({ length: leadRowCount }, (_, r) => {
                       const yTop = r * rowHeightMm + 1.2;
                       return (
                         <line

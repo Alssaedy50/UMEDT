@@ -1290,6 +1290,37 @@ function run() {
     }
   }
 
+  // 28. v3.5.18 Regression: Standalone HTML export uses dynamic numCols (supports 6x2 & 6x2+II)
+  {
+    const htmlOut = buildStandaloneEcgHtml([
+      {
+        id: 'v3518-6x2-test',
+        titleEn: '6x2 Dynamic Columns Test',
+        titleAr: 'اختبار الأعمدة الديناميكية',
+        conditionId: 'sinus_tachy',
+        heartRateBpm: 102,
+        isRegular: true,
+        qrsMs: 88,
+        prMs: 150,
+        qtcMs: 410,
+        paperSpeedMmPerSec: 25,
+        explanationEn: 'Sinus tachycardia 6x2 export check.',
+        explanationAr: 'فحص تصدير 6x2.',
+        highYieldAr: 'مراجعة الأعمدة الديناميكية.',
+        source: 'imported_json',
+        createdAt: new Date().toISOString()
+      }
+    ]);
+    const dynamicColsOk =
+      htmlOut.includes('var colW = (c.widthMm - 10) / numCols;') &&
+      !htmlOut.includes('var colW = (c.widthMm - 10) / 4;');
+    if (!dynamicColsOk) {
+      failures.push('v3.5.18 Test #28 failed: buildStandaloneEcgHtml still hardcodes / 4 for colW');
+    } else {
+      console.log('PASS | Test #28 v3.5.18 (Standalone HTML export uses dynamic numCols for 6x2 & 4x3 layouts)');
+    }
+  }
+
   if (failures.length > 0) {
     console.error('\nFAILURES:\n' + failures.map((f) => '  - ' + f).join('\n'));
     process.exit(1);
