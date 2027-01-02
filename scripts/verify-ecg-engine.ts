@@ -1,5 +1,5 @@
 import { buildCanonicalPerLeadFromDspCells, computeCanonicalStepMs, extractCanonicalFingerprintFromStrip } from '../src/services/ecgCanonicalStandardService';
-import { GRID_6X2_CELLS, getEcgGridLayoutSpec } from '../src/services/ecgImageAnalyzerService';
+import { GRID_6X2_CELLS, build12LeadStripFromGridScan, getEcgGridLayoutSpec } from '../src/services/ecgImageAnalyzerService';
 import { compareSemver } from '../src/services/appReleaseUpdaterService';
 /**
  * Comprehensive End-to-End Scientific ECG Engine Verification & Benchmark Suite.
@@ -1210,6 +1210,82 @@ function run() {
     } else {
       console.log(
         `PASS | Test #26 v3.5.15 (6x2 & 6x2+II 7-row layout spec: 12 leads + Rhythm II row 6 + updater semver)`
+      );
+    }
+  }
+
+  // 27. v3.5.17 Regression: 6x2+II full-width 7-row digitized strip + 2x grid harmonic rejection
+  {
+    const mkCell = (leadName: string, gridCol: number, gridRow: number, widthMm: number) => ({
+      leadName,
+      gridCol,
+      gridRow,
+      topRatio: 0,
+      bottomRatio: 0.14,
+      leftRatio: gridCol === 1 ? 0.5 : 0,
+      rightRatio: gridCol === 0 ? 0.5 : 1,
+      analysis: {
+        ok: true,
+        engine: 'web_canvas_offline' as const,
+        widthMm,
+        durationSec: widthMm / 25,
+        paperSpeedMmPerSec: 25,
+        gridCalibrated: true,
+        bandTopRatio: 0,
+        bandBottomRatio: 0.14,
+        heartRateBpm: 102,
+        isRegular: true,
+        rrCvPercent: 3,
+        pWaveRatio: 0.9,
+        prMs: 160,
+        qrsMs: 88,
+        qtMs: 350,
+        qtcMs: 420,
+        tToRRatio: 0.3,
+        stDeviationMm: 0,
+        stShape: 'flat' as const,
+        flutterScore: 0,
+        pvcCount: 0,
+        pacCount: 0,
+        rPeaksCount: 8,
+        rPeaksMm: [20, 35, 50, 65],
+        samplesMmY: [0, 1, 5, -2, 0, 1, 0],
+        findingsAr: [],
+        findingsEn: [],
+        suspectedPatterns: ['sinus_tachy'],
+        confidencePercent: 90
+      }
+    });
+    const cells6x2R = [
+      ...GRID_6X2_CELLS.map((c) => mkCell(c.leadName, c.col, c.row, 125)),
+      mkCell('Rhythm II', -1, 6, 250)
+    ];
+    const strip6x2R = build12LeadStripFromGridScan(cells6x2R, cells6x2R[12].analysis, 25, null);
+    const stripOk = Boolean(
+      strip6x2R &&
+      strip6x2R.widthMm === 260 &&
+      strip6x2R.heightMm === 196 &&
+      strip6x2R.leads.length === 13
+    );
+
+    // Verify 2x harmonic rejection on 12-lead sheet (w=1000 => estPxPerMm=4.0, 2x harmonic=8.0 must be rejected)
+    const wHarm = 1000;
+    const hHarm = 700;
+    const colProf = new Float32Array(wHarm);
+    const rowProf = new Float32Array(hHarm);
+    // Inject strong 40px period (2x harmonic = 8 px/mm) only
+    for (let x = 0; x < wHarm; x += 1) colProf[x] = x % 40 === 0 ? 1 : 0;
+    for (let y = 0; y < hHarm; y += 1) rowProf[y] = y % 40 === 0 ? 1 : 0;
+    const calHarm = calibrateGlobalGrid2D(colProf, rowProf, wHarm, hHarm, 25, 10, true);
+    const harmRejected = calHarm.pxPerMmX <= 4.0 * 1.48 && calHarm.pxPerMmX >= 4.0 * 0.62;
+
+    if (!stripOk || !harmRejected) {
+      failures.push(
+        `v3.5.17 Test #27 failed: stripOk=${stripOk} (w=${strip6x2R?.widthMm}, h=${strip6x2R?.heightMm}), harmRejected=${harmRejected} (pxPerMmX=${calHarm.pxPerMmX.toFixed(2)})`
+      );
+    } else {
+      console.log(
+        `PASS | Test #27 v3.5.17 (6x2+II full-width 7-row strip: ${strip6x2R!.widthMm}x${strip6x2R!.heightMm}mm + 2x harmonic guard: ${calHarm.pxPerMmX.toFixed(2)} px/mm)`
       );
     }
   }

@@ -725,23 +725,29 @@ export function build12LeadStripFromGridScan(
 
   const speed = paperSpeedMmPerSec || primary?.paperSpeedMmPerSec || 25;
   const calOffsetMm = 10;
-  // Honor actual average cell width in mm (instead of forcing 62.5 mm regardless of speed/paper!)
+  const maxCol = validCells.reduce((mx, c) => (c.gridCol >= 0 ? Math.max(mx, c.gridCol) : mx), -1);
+  const numCols = maxCol >= 0 ? maxCol + 1 : 4;
+  const maxRow = validCells.reduce((mx, c) => Math.max(mx, c.gridRow), 0);
+  const numRows = Math.max(1, maxRow + 1);
+  const defaultCellMm = (10 / Math.max(1, numCols)) * speed;
+  // Honor actual average cell width in mm scaled to the real column count (2 cols for 6x2, 4 cols for 4x3)
   const stdCells = validCells.filter((c) => c.gridCol >= 0 && c.analysis.widthMm > 15);
+  const minCellMm = numCols <= 2 ? 90 : 45;
+  const maxCellMm = numCols <= 2 ? 160 : 130;
   const avgCellMm = stdCells.length > 0
-    ? Math.max(45, Math.min(130, stdCells.reduce((s, c) => s + c.analysis.widthMm, 0) / stdCells.length))
-    : 2.5 * speed;
+    ? Math.max(minCellMm, Math.min(maxCellMm, stdCells.reduce((s, c) => s + c.analysis.widthMm, 0) / stdCells.length))
+    : defaultCellMm;
   const colWidthMm = Number(avgCellMm.toFixed(1));
-  const widthMm = calOffsetMm + colWidthMm * 4;
+  const widthMm = calOffsetMm + colWidthMm * numCols;
   const rowHeightMm = 28;
-  const hasRhythm = validCells.some((c) => c.gridCol === -1);
-  const heightMm = rowHeightMm * (hasRhythm ? 4 : 3);
+  const heightMm = rowHeightMm * numRows;
 
   const leads = validCells.map((cell) => {
     const isFull = cell.gridCol === -1;
     const rowTopMm = cell.gridRow * rowHeightMm;
     const baselineMm = rowTopMm + rowHeightMm * 0.62;
     const xOriginMm = isFull ? calOffsetMm : calOffsetMm + cell.gridCol * colWidthMm;
-    const spanMm = isFull ? colWidthMm * 4 : colWidthMm;
+    const spanMm = isFull ? colWidthMm * numCols : colWidthMm;
     const samples = cell.analysis.samplesMmY;
     const n = Math.max(2, samples.length);
 
@@ -793,7 +799,7 @@ export function build12LeadStripFromGridScan(
     prMs: synthesis?.consensusPr || primary?.prMs || 0,
     qrsMs: synthesis?.consensusQrs || primary?.qrsMs || 0,
     rrMmAvg: hr > 0 ? Number(((60 / hr) * speed).toFixed(2)) : 20,
-    durationSec: Number(((colWidthMm * 4) / speed).toFixed(1)),
+    durationSec: Number(((colWidthMm * numCols) / speed).toFixed(1)),
     paperSpeedMmPerSec: speed,
     widthMm,
     heightMm,
@@ -887,8 +893,11 @@ export async function analyzeEcg12LeadGridOffline(
     const cells: Ecg12LeadCellResult[] = [];
 
     const scanCell = (leadName: string, col: number, row: number, cTop: number, cBot: number, cLeft: number, cRight: number) => {
-      const x0 = Math.max(0, Math.min(fullW - 16, Math.round(fullW * cLeft)));
-      const x1 = Math.max(x0 + 16, Math.min(fullW, Math.round(fullW * cRight)));
+      // Trim 1.2% outer paper border shadow to prevent Viterbi vertical edge spikes
+      const effLeft = cLeft <= 0.03 ? Math.min(cRight - 0.05, cLeft + 0.012) : cLeft;
+      const effRight = cRight >= 0.97 ? Math.max(effLeft + 0.05, cRight - 0.012) : cRight;
+      const x0 = Math.max(0, Math.min(fullW - 16, Math.round(fullW * effLeft)));
+      const x1 = Math.max(x0 + 16, Math.min(fullW, Math.round(fullW * effRight)));
       const y0 = Math.max(0, Math.min(fullH - 12, Math.round(fullH * cTop)));
       const y1 = Math.max(y0 + 12, Math.min(fullH, Math.round(fullH * cBot)));
       const cw = x1 - x0;

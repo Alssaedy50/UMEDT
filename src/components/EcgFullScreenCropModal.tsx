@@ -40,8 +40,8 @@ const LAYOUT_OPTIONS: ReadonlyArray<{ id: EcgScanLayoutMode; short: string; labe
   { id: 'grid_6x2', short: '6×2', label: '6×2' },
   { id: 'grid_6x2_rhythm', short: '6×2+II', label: '6×2 + II' },
   { id: 'grid_4x3_3rhythm', short: '3+3', label: '6-Row (3+3)' },
-  { id: 'stacked_4_rows', short: '4-Row', label: '4-Row Stack' },
-  { id: 'single', short: 'Single', label: 'Single / Custom' }
+  { id: 'stacked_4_rows', short: '4-Row', label: '4-Row' },
+  { id: 'single', short: '1-Lead', label: 'Single' }
 ];
 
 const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val));
@@ -69,9 +69,10 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
 }) => {
   const [showLayoutMenu, setShowLayoutMenu] = useState(false);
   const [showFineTune, setShowFineTune] = useState(false);
-  const [zoomScale, setZoomScale] = useState<1 | 1.6 | 2.4>(1);
+  const [zoomScale, setZoomScale] = useState<number>(1);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
   const dragRef = useRef<{
     handle: DragHandle;
     startX: number;
@@ -162,7 +163,32 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
   };
 
   const cycleZoom = () => {
-    setZoomScale((prev) => (prev === 1 ? 1.6 : prev === 1.6 ? 2.4 : 1));
+    setZoomScale((prev) => (prev < 1.4 ? 1.6 : prev < 2.2 ? 2.4 : 1));
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchRef.current = { dist: Math.hypot(dx, dy), startZoom: zoomScale };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchRef.current && pinchRef.current.dist > 10) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const nextZoom = clamp(
+        Number(((Math.hypot(dx, dy) / pinchRef.current.dist) * pinchRef.current.startZoom).toFixed(2)),
+        1,
+        3
+      );
+      setZoomScale(nextZoom);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchRef.current = null;
   };
 
   return (
@@ -170,17 +196,17 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
       className="fixed inset-0 z-[120] bg-slate-950 text-white flex flex-col select-none"
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      {/* Ultra-Compact Top Icon Bar */}
-      <div className="h-11 px-2 border-b border-slate-800/80 bg-slate-950/95 flex items-center justify-between gap-1 shrink-0 relative z-20">
+      {/* Ultra-Slim Icon-Only Top Bar (~36px) */}
+      <div className="h-9 px-1.5 border-b border-slate-800/80 bg-slate-950/95 flex items-center justify-between gap-1 shrink-0 relative z-20">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onClose}
             title="Close"
             aria-label="Close"
-            className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center"
+            className="w-7 h-7 rounded-md bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -188,7 +214,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
             onClick={() => onRotate90('left')}
             title="Rotate 90° Left"
             aria-label="Rotate 90° Left"
-            className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center disabled:opacity-40"
+            className="w-7 h-7 rounded-md bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center disabled:opacity-40"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -198,7 +224,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
             onClick={() => onRotate90('right')}
             title="Rotate 90° Right"
             aria-label="Rotate 90° Right"
-            className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center disabled:opacity-40"
+            className="w-7 h-7 rounded-md bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center disabled:opacity-40"
           >
             <RotateCw className="w-3.5 h-3.5" />
           </button>
@@ -210,19 +236,19 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
             }}
             title="Reset Crop & Tilt"
             aria-label="Reset Crop & Tilt"
-            className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center"
+            className="w-7 h-7 rounded-md bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 inline-flex items-center justify-center"
           >
-            <Maximize2 className="w-3.5 h-3.5" />
+            <Maximize2 className="w-3 h-3" />
           </button>
           {isPortraitGrid && (
             <button
               type="button"
               disabled={isRotating}
               onClick={() => onRotate90('left')}
-              title="Portrait photo detected — tap to rotate 90°"
-              className="h-8 px-2 rounded-lg bg-amber-500 text-slate-950 text-[10px] font-black whitespace-nowrap animate-pulse"
+              title="Portrait photo — tap to rotate 90°"
+              className="h-7 px-1.5 rounded-md bg-amber-500 text-slate-950 text-[9px] font-black whitespace-nowrap animate-pulse"
             >
-              ↺ 90°
+              ↺90°
             </button>
           )}
         </div>
@@ -235,27 +261,27 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
               setShowFineTune(false);
             }}
             title="Grid Layout"
-            className={`h-8 px-2 rounded-lg border text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap ${
+            className={`h-7 px-1.5 rounded-md border text-[9px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap ${
               showLayoutMenu
                 ? 'bg-emerald-600 border-emerald-500 text-white'
                 : 'bg-slate-900 border-slate-800 text-emerald-300'
             }`}
           >
-            <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
+            <Grid3X3 className="w-3 h-3 shrink-0" />
             <span>{currentLayoutShort}</span>
           </button>
           <button
             type="button"
             onClick={cycleZoom}
-            title="Zoom"
-            className={`h-8 px-2 rounded-lg border text-[10px] font-mono font-extrabold inline-flex items-center gap-1 whitespace-nowrap ${
-              zoomScale > 1
+            title="Zoom (or Pinch)"
+            className={`h-7 px-1.5 rounded-md border text-[9px] font-mono font-extrabold inline-flex items-center gap-0.5 whitespace-nowrap ${
+              zoomScale > 1.05
                 ? 'bg-sky-600 border-sky-500 text-white'
                 : 'bg-slate-900 border-slate-800 text-slate-200'
             }`}
           >
-            <ZoomIn className="w-3.5 h-3.5 shrink-0" />
-            <span>{zoomScale}×</span>
+            <ZoomIn className="w-3 h-3 shrink-0" />
+            <span>{zoomScale.toFixed(1).replace('.0', '')}×</span>
           </button>
           <button
             type="button"
@@ -265,20 +291,20 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
             }}
             title="Fine-Tune Sliders"
             aria-label="Fine-Tune Sliders"
-            className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center ${
+            className={`w-7 h-7 rounded-md border inline-flex items-center justify-center ${
               showFineTune
                 ? 'bg-rose-600 border-rose-500 text-white'
                 : 'bg-slate-900 border-slate-800 text-slate-200'
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SlidersHorizontal className="w-3 h-3" />
           </button>
         </div>
       </div>
 
-      {/* Floating Compact Layout Selector Strip (Zero permanent space) */}
+      {/* Floating Compact Layout Strip (Auto-closes on tap) */}
       {showLayoutMenu && (
-        <div className="px-2 py-1.5 bg-slate-900/95 border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto shrink-0 z-20">
+        <div className="px-1.5 py-1 bg-slate-900/95 border-b border-slate-800 flex items-center gap-1 overflow-x-auto shrink-0 z-20">
           {LAYOUT_OPTIONS.map((m) => (
             <button
               key={m.id}
@@ -287,7 +313,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
                 onLayoutChange(m.id);
                 setShowLayoutMenu(false);
               }}
-              className={`h-7 px-2.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap shrink-0 ${
+              className={`h-6 px-2 rounded-md text-[10px] font-extrabold whitespace-nowrap shrink-0 ${
                 layoutMode === m.id
                   ? 'bg-emerald-600 text-white'
                   : 'bg-slate-800 text-slate-300'
@@ -299,14 +325,19 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
         </div>
       )}
 
-      {/* Maximum-Area Interactive Crop Canvas */}
-      <div className="flex-1 min-h-0 overflow-auto bg-black relative flex items-center justify-center p-2">
+      {/* Maximum-Area Interactive Touch + Pinch-Zoom Canvas (~90% screen height) */}
+      <div
+        className="flex-1 min-h-0 overflow-auto bg-black relative flex items-center justify-center p-1"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
         <div
           ref={stageRef}
-          className="relative inline-block origin-center transition-transform duration-150"
+          className="relative inline-block origin-center transition-transform duration-100"
           style={{
-            width: zoomScale === 1 ? '100%' : `${Math.round(zoomScale * 100)}%`,
-            maxWidth: zoomScale === 1 ? '100%' : 'none'
+            width: zoomScale <= 1.01 ? '100%' : `${Math.round(zoomScale * 100)}%`,
+            maxWidth: zoomScale <= 1.01 ? '100%' : 'none'
           }}
         >
           <div
@@ -321,8 +352,8 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
               src={imageUrl}
               alt="Full-Screen ECG Precision Crop"
               draggable={false}
-              className="w-full h-auto max-h-[80vh] object-contain block mx-auto pointer-events-none"
-              style={zoomScale > 1 ? { maxHeight: 'none' } : undefined}
+              className="w-full h-auto max-h-[84vh] object-contain block mx-auto pointer-events-none"
+              style={zoomScale > 1.01 ? { maxHeight: 'none' } : undefined}
               onLoad={(e) => {
                 const el = e.currentTarget;
                 if (el.naturalWidth > 0 && el.naturalHeight > 0) {
@@ -436,7 +467,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
                 )}
               </div>
 
-              {/* 4 Corner Handles (Large touch target) */}
+              {/* 4 Corner Handles */}
               {(
                 [
                   { id: 'nw', cls: '-top-3 -left-3 cursor-nwse-resize', dot: 'top-2 left-2 border-t-[3px] border-l-[3px]' },
@@ -506,10 +537,10 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
 
       {/* On-Demand Floating Fine-Tune Drawer (Hidden by default) */}
       {showFineTune && (
-        <div className="px-3 py-2 bg-slate-900/95 border-t border-slate-800 space-y-1.5 shrink-0 z-20">
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-            <label className="text-[10px] text-slate-300 flex items-center gap-1.5">
-              <span className="w-11 shrink-0 font-mono">T {cropTopPct.toFixed(0)}%</span>
+        <div className="px-2.5 py-1.5 bg-slate-900/95 border-t border-slate-800 space-y-1 shrink-0 z-20">
+          <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">
+            <label className="text-[9px] text-slate-300 flex items-center gap-1">
+              <span className="w-9 shrink-0 font-mono">T{cropTopPct.toFixed(0)}%</span>
               <input
                 type="range"
                 min={0}
@@ -524,11 +555,11 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
                     right: cropRightPct
                   })
                 }
-                className="w-full accent-emerald-500 h-1.5"
+                className="w-full accent-emerald-500 h-1"
               />
             </label>
-            <label className="text-[10px] text-slate-300 flex items-center gap-1.5">
-              <span className="w-11 shrink-0 font-mono">B {cropBottomPct.toFixed(0)}%</span>
+            <label className="text-[9px] text-slate-300 flex items-center gap-1">
+              <span className="w-9 shrink-0 font-mono">B{cropBottomPct.toFixed(0)}%</span>
               <input
                 type="range"
                 min={15}
@@ -543,11 +574,11 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
                     right: cropRightPct
                   })
                 }
-                className="w-full accent-emerald-500 h-1.5"
+                className="w-full accent-emerald-500 h-1"
               />
             </label>
-            <label className="text-[10px] text-slate-300 flex items-center gap-1.5">
-              <span className="w-11 shrink-0 font-mono">L {cropLeftPct.toFixed(0)}%</span>
+            <label className="text-[9px] text-slate-300 flex items-center gap-1">
+              <span className="w-9 shrink-0 font-mono">L{cropLeftPct.toFixed(0)}%</span>
               <input
                 type="range"
                 min={0}
@@ -562,11 +593,11 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
                     right: cropRightPct
                   })
                 }
-                className="w-full accent-sky-500 h-1.5"
+                className="w-full accent-sky-500 h-1"
               />
             </label>
-            <label className="text-[10px] text-slate-300 flex items-center gap-1.5">
-              <span className="w-11 shrink-0 font-mono">R {cropRightPct.toFixed(0)}%</span>
+            <label className="text-[9px] text-slate-300 flex items-center gap-1">
+              <span className="w-9 shrink-0 font-mono">R{cropRightPct.toFixed(0)}%</span>
               <input
                 type="range"
                 min={20}
@@ -581,13 +612,13 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
                     right: Math.max(Number(e.target.value), cropLeftPct + 12)
                   })
                 }
-                className="w-full accent-sky-500 h-1.5"
+                className="w-full accent-sky-500 h-1"
               />
             </label>
           </div>
-          <label className="text-[10px] text-slate-300 flex items-center gap-2">
-            <span className="w-16 shrink-0 font-mono">
-              Tilt {rotationDeg >= 0 ? `+${rotationDeg.toFixed(1)}°` : `${rotationDeg.toFixed(1)}°`}
+          <label className="text-[9px] text-slate-300 flex items-center gap-1.5">
+            <span className="w-14 shrink-0 font-mono">
+              {rotationDeg >= 0 ? `+${rotationDeg.toFixed(1)}°` : `${rotationDeg.toFixed(1)}°`}
             </span>
             <input
               type="range"
@@ -596,19 +627,19 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
               step={0.5}
               value={rotationDeg}
               onChange={(e) => onRotationDegChange(Number(e.target.value))}
-              className="w-full accent-rose-500 h-1.5"
+              className="w-full accent-rose-500 h-1"
             />
           </label>
         </div>
       )}
 
-      {/* Ultra-Compact Bottom Action Bar */}
-      <div className="h-12 px-2.5 border-t border-slate-800/80 bg-slate-950/95 flex items-center justify-between gap-2 shrink-0 z-20">
+      {/* Ultra-Slim Bottom Action Bar (~40px) */}
+      <div className="h-10 px-2 border-t border-slate-800/80 bg-slate-950/95 flex items-center justify-between gap-1.5 shrink-0 z-20">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => onRotationDegChange(clamp(roundHalf(rotationDeg - 0.5), -10, 10))}
-            className="h-7 px-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono font-bold text-slate-200"
+            className="h-7 px-1.5 rounded-md bg-slate-900 border border-slate-800 text-[9px] font-mono font-bold text-slate-200"
             title="Tilt -0.5°"
           >
             -0.5°
@@ -616,7 +647,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
           <button
             type="button"
             onClick={() => onRotationDegChange(0)}
-            className="h-7 px-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono font-extrabold text-rose-300 min-w-[44px]"
+            className="h-7 px-1.5 rounded-md bg-slate-900 border border-slate-800 text-[9px] font-mono font-extrabold text-rose-300 min-w-[38px]"
             title="Reset Tilt to 0°"
           >
             {rotationDeg >= 0 ? `+${rotationDeg.toFixed(1)}°` : `${rotationDeg.toFixed(1)}°`}
@@ -624,7 +655,7 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
           <button
             type="button"
             onClick={() => onRotationDegChange(clamp(roundHalf(rotationDeg + 0.5), -10, 10))}
-            className="h-7 px-2 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-mono font-bold text-slate-200"
+            className="h-7 px-1.5 rounded-md bg-slate-900 border border-slate-800 text-[9px] font-mono font-bold text-slate-200"
             title="Tilt +0.5°"
           >
             +0.5°
@@ -634,10 +665,10 @@ export const EcgFullScreenCropModal: React.FC<EcgFullScreenCropModalProps> = ({
         <button
           type="button"
           onClick={onScan}
-          className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+          className="h-7 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1 shadow-sm whitespace-nowrap"
         >
           <Activity className="w-3.5 h-3.5" />
-          <span>{layoutMode === 'single' ? 'Scan Strip' : 'Scan 12-Lead'}</span>
+          <span>Scan</span>
         </button>
       </div>
     </div>

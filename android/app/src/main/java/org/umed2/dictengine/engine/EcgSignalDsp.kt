@@ -371,8 +371,9 @@ object EcgSignalDsp {
         var pxPerMmX = estPxPerMm
         var pxPerMmY = estPxPerMm
 
-        val minValid = max(1.2, if (is12LeadGrid) estPxPerMm * 0.42 else w.toDouble() / maxWidthMm)
-        val maxValid = min(48.0, if (is12LeadGrid) estPxPerMm * 2.35 else w.toDouble() / minWidthMm)
+        // 2x harmonic rejection guard for 12-lead sheets: true pitch stays within 0.62x..1.48x of 250mm estimate
+        val minValid = max(1.2, if (is12LeadGrid) estPxPerMm * 0.62 else w.toDouble() / maxWidthMm)
+        val maxValid = min(48.0, if (is12LeadGrid) estPxPerMm * 1.48 else w.toDouble() / minWidthMm)
 
         if (resX in minValid..maxValid) {
             pxPerMmX = resX

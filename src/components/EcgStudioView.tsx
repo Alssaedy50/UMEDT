@@ -2177,14 +2177,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setScannerDisplayMode('crop')}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold ${
-                      scannerDisplayMode === 'crop'
-                        ? 'bg-rose-600 text-white'
-                        : 'text-slate-600 dark:text-slate-300'
-                    }`}
+                    onClick={() => setIsCropStudioOpen(true)}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 inline-flex items-center gap-1"
                   >
-                    Crop & Tilt
+                    <Maximize2 className="w-3 h-3" />
+                    <span>Crop & Tilt</span>
                   </button>
                 </div>
 
@@ -2312,10 +2309,11 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setScannerDisplayMode('crop')}
-                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold"
+                      onClick={() => setIsCropStudioOpen(true)}
+                      className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold inline-flex items-center gap-1"
                     >
-                      Adjust Crop / Tilt
+                      <Maximize2 className="w-3 h-3" />
+                      <span>Adjust Crop / Tilt</span>
                     </button>
                   </div>
                   {grid12Result && grid12Result.ok && (
@@ -2352,221 +2350,18 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
-                    <div
-                      className="relative w-full origin-center"
-                      style={
-                        Math.abs(scanRotationDeg) > 0.05
-                          ? { transform: `rotate(${scanRotationDeg}deg)` }
-                          : undefined
-                      }
-                    >
-                      <img
-                        src={uploadedDataUrl}
-                        alt="Uploaded ECG Crop Preview"
-                        className="w-full h-auto block"
-                      />
-                      <div
-                        className="pointer-events-none absolute border-2 border-emerald-400 bg-emerald-400/15"
-                        style={{
-                          top: `${useCustomCrop ? cropTopPct : analysis.bandTopRatio * 100}%`,
-                          height: `${
-                            useCustomCrop
-                              ? Math.max(8, cropBottomPct - cropTopPct)
-                              : (analysis.bandBottomRatio - analysis.bandTopRatio) * 100
-                          }%`,
-                          left: `${useCustomCrop ? cropLeftPct : (analysis.cropLeftRatio ?? 0) * 100}%`,
-                          width: `${
-                            useCustomCrop
-                              ? Math.max(12, cropRightPct - cropLeftPct)
-                              : ((analysis.cropRightRatio ?? 1) - (analysis.cropLeftRatio ?? 0)) * 100
-                          }%`
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                      <span>
-                        4-Edge Crop & Tilt ({scanRotationDeg >= 0 ? `+${scanRotationDeg.toFixed(1)}°` : `${scanRotationDeg.toFixed(1)}°`})
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUseCustomCrop(false);
-                            setCropTopPct(60);
-                            setCropBottomPct(88);
-                            setCropLeftPct(0);
-                            setCropRightPct(100);
-                            setScanRotationDeg(0);
-                            void runOfflineImageAnalysis(uploadedDataUrl, scanSpeedMmSec, scanDurationSec, scanBandMode, null, 0);
-                          }}
-                          className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold"
-                        >
-                          Reset
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsCropStudioOpen(true)}
-                          className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold inline-flex items-center gap-1"
-                          title="Full-Screen Precision Crop"
-                        >
-                          <Maximize2 className="w-3 h-3" />
-                          <span>Full</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleStartConfiguredScan}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold"
-                        >
-                          {scanLayoutMode === 'single' ? 'Scan Area' : 'Scan 12-Lead'}
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                      {(
-                        [
-                          { id: 'grid_4x3', label: '4×3' },
-                          { id: 'grid_4x3_rhythm', label: '4×3 + II' },
-                          { id: 'grid_6x2', label: '6×2' },
-                          { id: 'grid_6x2_rhythm', label: '6×2 + II' },
-                          { id: 'grid_4x3_3rhythm', label: '6-Row (3+3)' },
-                          { id: 'stacked_4_rows', label: '4-Row Stack' },
-                          { id: 'single', label: 'Single / Custom' }
-                        ] as const
-                      ).map((m) => (
-                        <button
-                          key={`post-${m.id}`}
-                          type="button"
-                          onClick={() => {
-                            setScanLayoutMode(m.id);
-                            setUseCustomCrop(true);
-                            if (m.id !== 'single') {
-                              setCropTopPct(4);
-                              setCropBottomPct(96);
-                              setCropLeftPct(2);
-                              setCropRightPct(98);
-                            }
-                          }}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-                            scanLayoutMode === m.id
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                      {(
-                        [
-                          { label: 'Rhythm II', top: 72, bottom: 98, left: 0, right: 100 },
-                          { label: 'Row 1', top: 6, bottom: 32, left: 0, right: 100 },
-                          { label: 'Row 2', top: 30, bottom: 56, left: 0, right: 100 },
-                          { label: 'Row 3', top: 52, bottom: 76, left: 0, right: 100 },
-                          { label: 'V1–V3', top: 10, bottom: 72, left: 48, right: 76 }
-                        ] as const
-                      ).map((preset) => (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => {
-                            setUseCustomCrop(true);
-                            setCropTopPct(preset.top);
-                            setCropBottomPct(preset.bottom);
-                            setCropLeftPct(preset.left);
-                            setCropRightPct(preset.right);
-                            void runOfflineImageAnalysis(
-                              uploadedDataUrl,
-                              scanSpeedMmSec,
-                              scanDurationSec,
-                              scanBandMode,
-                              { top: preset.top, bottom: preset.bottom, left: preset.left, right: preset.right },
-                              scanRotationDeg
-                            );
-                          }}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-700 dark:text-slate-200 text-[10px] font-bold"
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="text-[10px] text-slate-500 space-y-0.5">
-                        <span>Top ({cropTopPct}%)</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={85}
-                          value={cropTopPct}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setUseCustomCrop(true);
-                            setCropTopPct(Math.min(val, cropBottomPct - 10));
-                          }}
-                          className="w-full accent-emerald-600"
-                        />
-                      </label>
-                      <label className="text-[10px] text-slate-500 space-y-0.5">
-                        <span>Bottom ({cropBottomPct}%)</span>
-                        <input
-                          type="range"
-                          min={15}
-                          max={100}
-                          value={cropBottomPct}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setUseCustomCrop(true);
-                            setCropBottomPct(Math.max(val, cropTopPct + 10));
-                          }}
-                          className="w-full accent-emerald-600"
-                        />
-                      </label>
-                      <label className="text-[10px] text-slate-500 space-y-0.5">
-                        <span>Left ({cropLeftPct}%)</span>
-                        <input
-                          type="range"
-                          min={0}
-                          max={80}
-                          value={cropLeftPct}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setUseCustomCrop(true);
-                            setCropLeftPct(Math.min(val, cropRightPct - 15));
-                          }}
-                          className="w-full accent-sky-600"
-                        />
-                      </label>
-                      <label className="text-[10px] text-slate-500 space-y-0.5">
-                        <span>Right ({cropRightPct}%)</span>
-                        <input
-                          type="range"
-                          min={20}
-                          max={100}
-                          value={cropRightPct}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setUseCustomCrop(true);
-                            setCropRightPct(Math.max(val, cropLeftPct + 15));
-                          }}
-                          className="w-full accent-sky-600"
-                        />
-                      </label>
-                    </div>
-                    <label className="block text-[10px] text-slate-500 space-y-0.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-                      <span>Fine Deskew / Tilt ({scanRotationDeg >= 0 ? `+${scanRotationDeg.toFixed(1)}°` : `${scanRotationDeg.toFixed(1)}°`})</span>
-                      <input
-                        type="range"
-                        min={-10}
-                        max={10}
-                        step={0.5}
-                        value={scanRotationDeg}
-                        onChange={(e) => setScanRotationDeg(Number(e.target.value))}
-                        className="w-full accent-rose-600"
-                      />
-                    </label>
-                  </div>
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                    شاشة التعديل والتحديد الموحدة جاهزة
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsCropStudioOpen(true)}
+                    className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>فتح شاشة التحديد</span>
+                  </button>
                 </div>
               )}
 

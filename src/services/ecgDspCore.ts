@@ -414,8 +414,9 @@ export function calibrateGlobalGrid2D(
   let pxPerMmX = estPxPerMm;
   let pxPerMmY = estPxPerMm;
 
-  const minValidPxMm = Math.max(1.2, is12LeadGrid ? estPxPerMm * 0.42 : w / maxWidthMm);
-  const maxValidPxMm = Math.min(48.0, is12LeadGrid ? estPxPerMm * 2.35 : w / minWidthMm);
+  // 2x harmonic rejection guard for 12-lead sheets: true pitch stays within 0.62x..1.48x of 250mm estimate
+  const minValidPxMm = Math.max(1.2, is12LeadGrid ? estPxPerMm * 0.62 : w / maxWidthMm);
+  const maxValidPxMm = Math.min(48.0, is12LeadGrid ? estPxPerMm * 1.48 : w / minWidthMm);
 
   if (resX.pxPerMm >= minValidPxMm && resX.pxPerMm <= maxValidPxMm) {
     pxPerMmX = resX.pxPerMm;

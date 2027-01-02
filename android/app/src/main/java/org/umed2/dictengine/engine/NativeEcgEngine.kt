@@ -912,8 +912,10 @@ object NativeEcgEngine {
             var okCount = 0
 
             fun scanCell(leadName: String, col: Int, row: Int, cTop: Double, cBot: Double, cLeft: Double, cRight: Double) {
-                val x0 = (fullW * cLeft).roundToInt().coerceIn(0, fullW - 16)
-                val x1 = (fullW * cRight).roundToInt().coerceIn(x0 + 16, fullW)
+                val effLeft = if (cLeft <= 0.03) minOf(cRight - 0.05, cLeft + 0.012) else cLeft
+                val effRight = if (cRight >= 0.97) maxOf(effLeft + 0.05, cRight - 0.012) else cRight
+                val x0 = (fullW * effLeft).roundToInt().coerceIn(0, fullW - 16)
+                val x1 = (fullW * effRight).roundToInt().coerceIn(x0 + 16, fullW)
                 val y0 = (fullH * cTop).roundToInt().coerceIn(0, fullH - 12)
                 val y1 = (fullH * cBot).roundToInt().coerceIn(y0 + 12, fullH)
                 val cw = x1 - x0

@@ -78,7 +78,12 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
   } | null>(null);
   const tapMetaRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
 
-  const colWidthMm = (strip.widthMm - 10) / 4;
+  const numCols = useMemo(() => {
+    if (strip.layout !== '12lead') return 1;
+    const maxCol = strip.leads.reduce((mx, l) => (l.gridCol >= 0 ? Math.max(mx, l.gridCol) : mx), -1);
+    return maxCol >= 0 ? maxCol + 1 : 4;
+  }, [strip.layout, strip.leads]);
+  const colWidthMm = (strip.widthMm - 10) / numCols;
   const numRows = useMemo(() => {
     if (strip.layout !== '12lead') return 1;
     const maxRow = strip.leads.reduce((mx, l) => Math.max(mx, l.gridRow), 0);
@@ -1136,7 +1141,17 @@ export const EcgInteractiveViewer: React.FC<EcgInteractiveViewerProps> = ({
           className="flex items-center justify-between px-2.5 py-1 bg-[#fff1ee] border-t border-rose-200/80 text-[9px] font-mono font-bold text-slate-600"
         >
           <span>{paperSpeed} mm/s • 10 mm/mV • 0.05–150 Hz</span>
-          <span>{strip.layout === '12lead' ? '12-Lead • 4×3 + Rhythm II' : 'Lead II'}</span>
+          <span>
+            {strip.layout === '12lead'
+              ? numCols === 2
+                ? numRows >= 7
+                  ? '12-Lead • 6×2 + Rhythm II'
+                  : '12-Lead • 6×2'
+                : numRows >= 4
+                  ? '12-Lead • 4×3 + Rhythm II'
+                  : '12-Lead • 4×3'
+              : 'Lead II'}
+          </span>
         </div>
       )}
     </div>
