@@ -1,4 +1,5 @@
 import { buildCanonicalPerLeadFromDspCells } from '../services/ecgCanonicalStandardService';
+import { EcgFullScreenCropModal } from './EcgFullScreenCropModal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -24,6 +25,7 @@ import {
   Image as ImageIcon,
   Layers,
   ListChecks,
+  Maximize2,
   MoreVertical,
   Play,
   RefreshCw,
@@ -415,6 +417,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
   const [uploadedDataUrl, setUploadedDataUrl] = useState<string | null>(null);
   const [uploadedImgDims, setUploadedImgDims] = useState<{ width: number; height: number } | null>(null);
   const [isRotatingImage, setIsRotatingImage] = useState(false);
+  const [isCropStudioOpen, setIsCropStudioOpen] = useState(false);
+  const [showInlineCropSliders, setShowInlineCropSliders] = useState(false);
   const [scanDurationSec, setScanDurationSec] = useState<number>(10);
   const [scanSpeedMmSec, setScanSpeedMmSec] = useState<number>(25);
   const [scanBandMode, setScanBandMode] = useState<EcgScanBandMode>('auto');
@@ -744,6 +748,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
 
   const handleStartConfiguredScan = () => {
     if (!uploadedDataUrl) return;
+    setIsCropStudioOpen(false);
     const top = Math.min(cropTopPct, cropBottomPct - 10);
     const bot = Math.max(cropBottomPct, top + 10);
     const left = Math.min(cropLeftPct, cropRightPct - 12);
@@ -793,6 +798,7 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
         setScanRotationDeg(0);
         setScannedLeads([]);
         setScannerDisplayMode('crop');
+        setIsCropStudioOpen(true);
         // Auto-detect 4-row 12-Lead + Rhythm II vs 3-row vs Stacked 4-Row vs Single Strip + ML Kit OCR speed
         void detectImageLayoutPreset(dataUrl).then((det) => {
           if (!det) return;
@@ -1858,21 +1864,42 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
+                        onClick={() => setIsCropStudioOpen(true)}
+                        className="h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+                        title="Full-Screen Precision Crop"
+                      >
+                        <Maximize2 className="w-3 h-3" />
+                        <span>شاشة كاملة</span>
+                      </button>
+                      <button
+                        type="button"
                         disabled={isRotatingImage}
                         onClick={() => handleRotateUploadedImage90('left')}
-                        className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
+                        className="h-7 px-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
                         title="Rotate 90° Left"
                       >
-                        ↺ 90°
+                        ↺
                       </button>
                       <button
                         type="button"
                         disabled={isRotatingImage}
                         onClick={() => handleRotateUploadedImage90('right')}
-                        className="h-7 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
+                        className="h-7 px-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold whitespace-nowrap disabled:opacity-50"
                         title="Rotate 90° Right"
                       >
-                        ↻ 90°
+                        ↻
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowInlineCropSliders((v) => !v)}
+                        className={`h-7 w-7 rounded-lg inline-flex items-center justify-center ${
+                          showInlineCropSliders
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                        title="Fine-Tune Sliders"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
@@ -2042,6 +2069,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                   </div>
                 </div>
 
+                {showInlineCropSliders && (
+                  <>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[10px] text-slate-500 space-y-0.5">
                     <span>Top ({cropTopPct}%)</span>
@@ -2101,6 +2130,8 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                     className="w-full accent-rose-600"
                   />
                 </label>
+                  </>
+                )}
 
                 <button
                   type="button"
@@ -2375,6 +2406,15 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
                           className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold"
                         >
                           Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsCropStudioOpen(true)}
+                          className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-extrabold inline-flex items-center gap-1"
+                          title="Full-Screen Precision Crop"
+                        >
+                          <Maximize2 className="w-3 h-3" />
+                          <span>Full</span>
                         </button>
                         <button
                           type="button"
@@ -4454,6 +4494,59 @@ export const EcgStudioView: React.FC<EcgStudioViewProps> = ({
             )}
           </div>
         </div>
+      )}
+      {uploadedDataUrl && (
+        <EcgFullScreenCropModal
+          open={isCropStudioOpen}
+          imageUrl={uploadedDataUrl}
+          imgDims={uploadedImgDims}
+          isRotating={isRotatingImage}
+          layoutMode={scanLayoutMode}
+          cropTopPct={cropTopPct}
+          cropBottomPct={cropBottomPct}
+          cropLeftPct={cropLeftPct}
+          cropRightPct={cropRightPct}
+          rotationDeg={scanRotationDeg}
+          onImageLoad={setUploadedImgDims}
+          onClose={() => setIsCropStudioOpen(false)}
+          onRotate90={handleRotateUploadedImage90}
+          onLayoutChange={(m) => {
+            setScanLayoutMode(m);
+            setUseCustomCrop(true);
+            if (m === 'single') {
+              setCropTopPct(34);
+              setCropBottomPct(62);
+            } else {
+              setCropTopPct(4);
+              setCropBottomPct(96);
+              setCropLeftPct(2);
+              setCropRightPct(98);
+            }
+          }}
+          onCropChange={({ top, bottom, left, right }) => {
+            setUseCustomCrop(true);
+            setCropTopPct(top);
+            setCropBottomPct(bottom);
+            setCropLeftPct(left);
+            setCropRightPct(right);
+          }}
+          onRotationDegChange={setScanRotationDeg}
+          onResetCrop={() => {
+            setScanRotationDeg(0);
+            if (scanLayoutMode === 'single') {
+              setCropTopPct(34);
+              setCropBottomPct(62);
+              setCropLeftPct(2);
+              setCropRightPct(98);
+            } else {
+              setCropTopPct(4);
+              setCropBottomPct(96);
+              setCropLeftPct(2);
+              setCropRightPct(98);
+            }
+          }}
+          onScan={handleStartConfiguredScan}
+        />
       )}
     </div>
   );
